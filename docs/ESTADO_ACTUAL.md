@@ -54,11 +54,12 @@ Añadir al JSON, solo con archivos no vacíos verificados:
 - `StarterGui.HUDMisionNivel` / `MenuJuego` con sus propiedades reales y LocalScript hijo
 - Opcional: declarar los 17 RemoteEvents, solo con los nombres exactos del audit
 
-## Herramienta destructiva (aislada)
+## Constructor del mapa (fuente unica)
 
-`tools\ConstruirMapaMedieval_Completo.lua` hace `Workspace.MapaMedieval:Destroy()` y borra
-`SpawnLocation`, `Baseplate` y `MM_*`. Está copiada bajo `tools\` (fuera de todo `$path`)
-y **nunca debe ejecutarse en este place**.
+`src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua` es la unica copia y
+la que Argon mapea a `ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo`.
+Al ejecutarse hace `Workspace.MapaMedieval:Destroy()` y reconstruye el mapa, por lo que
+solo debe lanzarse de forma intencionada desde el Command Bar en modo Edit.
 
 ## Verificación Fase 1a (realizada)
 
@@ -89,11 +90,11 @@ emite, con lo que queda simplemente fuera de la gestión de Argon (protegido por
 - `ServerStorage.Espada` (`Tool`, `$keepUnknowns`, 5 Parts + `ControlArma`).
 
 `sourcemap.json` regenerado con `argon sourcemap` (redirigido a archivo; el comando solo imprime
-por stdout). `tools\ConstruirMapaMedieval_Completo.lua` sigue fuera de todo `$path` y nunca se ejecutó.
+por stdout). No existen copias sueltas del constructor fuera de `src/`.
 
 ### Conexión del plugin
 
-- `argon serve --host 127.0.0.1 --port 8000` activo.
+- `argon serve --host localhost --port 8000` activo (escucha en IPv4 e IPv6).
 - Plugin Argon v2.0.23 conectado a `localhost:8000`, proyecto `MI JUEGO`, estado `Synced`.
 - El error `Failed to connect!` desapareció tras dejar el servidor escuchando en el puerto 8000
   (el plugin reconecta automáticamente; no hizo falta pulsar `Connect` manualmente).
