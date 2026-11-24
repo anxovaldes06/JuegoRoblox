@@ -1,19 +1,6 @@
 --[[==========================================================================
-  MAPA MEDIEVAL COMPLETO v8  (Luau - ejecutar en Command Bar o via execute_luau, modo Edit)
+  MAPA MEDIEVAL COMPLETO v8 (ASCII limpio - ejecutar en Command Bar en modo Edit)
   Crea Workspace.MapaMedieval. Todas las piezas Anchored = true.
-
-  Cambios v2-v7:
-   - 14 tipos de flores silvestres mezcladas con la hierba fuera del pavimento.
-   - Caminos principales alargados hasta los bordes y brazos secundarios de manzana.
-   - Dos puentes secundarios en Z = +-110.
-   - Farolas pegadas al borde de caminos con separacion minima de 50 studs.
-
-  Cambios v8:
-   - ZonaTela en PradoOeste (nodos de tela, arboles con telaranas solo en algunos y Aranas).
-   - ZonaCuarzo (formaciones rocosas alternando con/sin cuarzo y Golems).
-   - ZonaSavia (arboles con savia colgante solo en algunos, recoleccion y Guardianes de Savia).
-   - ZonaBosque (agrupacion densa de arboles variados, arbustos y Lobos).
-   - Todos los enemigos con Model, Humanoid, HumanoidRootPart apoyado en el suelo y BillboardGui de vida.
 ============================================================================]]
 
 local Workspace = game:GetService("Workspace")
@@ -73,7 +60,6 @@ local function colPiedra() return PIEDRAS[rndI(1, #PIEDRAS)] end
 local VERDES = { rgb(70, 140, 60), rgb(55, 120, 50), rgb(95, 155, 65), rgb(80, 130, 45), rgb(110, 150, 70) }
 local HOJAS = { rgb(56, 118, 52), rgb(44, 98, 44), rgb(72, 132, 56), rgb(62, 112, 46), rgb(48, 88, 52) }
 
--- Catorce tipos de flor silvestre (formas y colores distintos)
 local TIPOS_FLOR = {
 	{ nombre = "Margarita",   color = rgb(248, 246, 236), centro = rgb(246, 205, 62),  forma = "disco",   tam = 0.52, alto = 0.62 },
 	{ nombre = "Amapola",     color = rgb(212, 48, 56),   centro = rgb(45, 36, 30),    forma = "disco",   tam = 0.56, alto = 0.70 },
@@ -93,15 +79,12 @@ local TIPOS_FLOR = {
 
 local PLAZA = { x = -90, z = 0 }
 
--- Tramos de camino: se usan para dibujar y para que la vegetacion y zonas no los invadan
 local SEGMENTOS_CAMINO = {
-	-- Caminos principales (ancho 11), alargados hasta los bordes del mapa
 	{ ax = -396, az = 0, bx = -116.5, bz = 0, ancho = 11 },
 	{ ax = -63.5, az = 0, bx = -26, bz = 0, ancho = 11 },
 	{ ax = 26, az = 0, bx = 396, bz = 0, ancho = 11 },
 	{ ax = -90, az = 26.5, bx = -90, bz = 396, ancho = 11 },
 	{ ax = -90, az = -26.5, bx = -90, bz = -396, ancho = 11 },
-	-- Brazos secundarios (ancho 8): manzanas donde irian las casas medievales
 	{ ax = -280, az = 110, bx = -20, bz = 110, ancho = 8 },
 	{ ax = -280, az = -110, bx = -20, bz = -110, ancho = 8 },
 	{ ax = -170, az = -240, bx = -170, bz = 240, ancho = 8 },
@@ -119,7 +102,6 @@ local function carpeta(padre, nombre)
 	return f
 end
 
--- Zonas ocupadas (para repartir vegetacion y estructuras sin pisar nada)
 local OCUP = {}
 local function ocupar(x, z, r) OCUP[#OCUP + 1] = { x, z, r } end
 
@@ -138,17 +120,12 @@ end
 
 local function libre(x, z, m)
 	m = m or 0
-	-- Fuera de la pradera central (montanas y borde del mapa)
 	if math.abs(x) > 296 or math.abs(z) > 296 then return false end
-	-- Rio
 	if math.abs(x) < 20 + m then return false end
-	-- Puentes y accesos (principal y los dos secundarios)
 	if math.abs(x) < 29 + m and math.abs(z) < 10 + m then return false end
 	if math.abs(x) < 29 + m and math.abs(math.abs(z) - 110) < 10 + m then return false end
-	-- Plaza (sin flores ni estructuras dentro)
 	local dxp, dzp = x - PLAZA.x, z - PLAZA.z
 	if dxp * dxp + dzp * dzp < (32 + m) * (32 + m) then return false end
-	-- Caminos y un margen ancho a ambos lados
 	for _, s in ipairs(SEGMENTOS_CAMINO) do
 		if distSeg(x, z, s.ax, s.az, s.bx, s.bz) < s.ancho * 0.5 + 2.0 + m then
 			return false
@@ -162,7 +139,6 @@ local function libre(x, z, m)
 	return true
 end
 
--- Pieza base: SIEMPRE anclada
 local function parte(padre, nombre, tam, pos, mat, color, extra)
 	local p = Instance.new("Part")
 	p.Name = nombre
@@ -183,7 +159,6 @@ local function parte(padre, nombre, tam, pos, mat, color, extra)
 	return p
 end
 
--- Cilindro con eje vertical (cf = centro)
 local function cilindroCF(padre, nombre, cf, radio, alto, mat, color, extra)
 	local e = { Shape = Enum.PartType.Cylinder }
 	if extra then for k, v in pairs(extra) do e[k] = v end end
@@ -198,7 +173,6 @@ local function esfera(padre, nombre, centro, diam, mat, color, extra)
 	return parte(padre, nombre, V3(diam, diam, diam), CF(centro), mat, color, e)
 end
 
--- Barra entre dos puntos (X = canto lateral, Y = grosor, Z = largo). base opcional (coords locales)
 local function segmento(padre, nombre, a, b, sx, sy, mat, color, extra, solape, base)
 	local mid = (a + b) / 2
 	local len = (b - a).Magnitude + (solape or 0)
@@ -207,7 +181,6 @@ local function segmento(padre, nombre, a, b, sx, sy, mat, color, extra, solape, 
 	return parte(padre, nombre, V3(sx, sy, len), cf, mat, color, extra)
 end
 
--- Anillo de bloques tangenciales alrededor de un centro
 local function anillo(padre, nombre, centro, radio, n, alto, grosor, mat, color, extra)
 	local largo = 2 * radio * math.tan(PI / n) + 0.08
 	for i = 1, n do
@@ -247,21 +220,6 @@ local function soldar(a, b)
 	return w
 end
 
--- Barril (cf en el suelo, eje vertical)
-local function barril(padre, cf)
-	cilindroCF(padre, "Barril", cf * CF(0, 0.95, 0), 0.85, 2.1, MAT.WoodPlanks, COL.Madera)
-	cilindroCF(padre, "Aro", cf * CF(0, 0.55, 0), 0.9, 0.18, MAT.Metal, COL.Hierro)
-	cilindroCF(padre, "Aro", cf * CF(0, 1.5, 0), 0.9, 0.18, MAT.Metal, COL.Hierro)
-	cilindroCF(padre, "Tapa", cf * CF(0, 2.02, 0), 0.78, 0.1, MAT.Wood, COL.MaderaOscura)
-end
--- Caja de madera
-local function caja(padre, cf, s)
-	s = s or 1.8
-	parte(padre, "Caja", V3(s, s, s), cf * CF(0, s / 2 - 0.05, 0), MAT.WoodPlanks, COL.MaderaClara)
-	parte(padre, "Fleje", V3(s + 0.1, 0.2, s + 0.1), cf * CF(0, s * 0.2, 0), MAT.Wood, COL.MaderaOscura)
-	parte(padre, "Fleje", V3(s + 0.1, 0.2, s + 0.1), cf * CF(0, s * 0.8, 0), MAT.Wood, COL.MaderaOscura)
-end
--- Mata de hierba alta con briznas inclinadas
 local function mataHierba(padre, x, z, escala)
 	local s = escala or 1
 	local colBase = varia(VERDES[rndI(1, #VERDES)], 10)
@@ -277,7 +235,7 @@ local function mataHierba(padre, x, z, escala)
 		end
 	end
 end
--- Flor individual con formas distintas
+
 local function flor(padre, x, z, tipoIdx, escala)
 	local t = TIPOS_FLOR[tipoIdx] or TIPOS_FLOR[1]
 	local s = escala or 1
@@ -329,7 +287,7 @@ local function flor(padre, x, z, tipoIdx, escala)
 		end
 	end
 end
--- Parche de flores silvestres
+
 local function parcheFlores(padre, x, z, cantidad, tipoBase)
 	local n = cantidad or rndI(4, 7)
 	tipoBase = tipoBase or rndI(1, #TIPOS_FLOR)
@@ -344,7 +302,7 @@ local function parcheFlores(padre, x, z, cantidad, tipoBase)
 		end
 	end
 end
--- Farola de hierro con luz calida
+
 local function farola(padre, x, z, y0)
 	y0 = y0 or 0
 	local m = Instance.new("Model")
@@ -363,7 +321,7 @@ local function farola(padre, x, z, y0)
 	esfera(m, "Remate", V3(x, y0 + 7.65, z), 0.4, MAT.Metal, COL.Hierro)
 	luz(nucleo, COL.LuzCalida, 1.5, 22)
 end
--- Banco de madera y hierro (B en el suelo, -Z = frente)
+
 local function banco(padre, B)
 	for i = -1, 1 do
 		parte(padre, "Asiento", V3(5.4, 0.22, 0.5), B * CF(0, 1.2, i * 0.55), MAT.WoodPlanks, COL.Madera)
@@ -380,7 +338,6 @@ local function banco(padre, B)
 	end
 end
 
--- Camino de losas irregulares con bordillos de piedra
 local function camino(padre, a, b, ancho)
 	local dir = b - a
 	local largo = dir.Magnitude
@@ -425,7 +382,6 @@ end
 local function construirTerreno(raiz)
 	local f = carpeta(raiz, "Terreno")
 
-	-- Suelo 800x800 (tope Y = 0) partido por el cauce (X -14..14)
 	parte(f, "PradoOeste", V3(386, 4, 800), V3(-207, -2, 0), MAT.Grass, COL.Hierba)
 	parte(f, "PradoEste", V3(386, 4, 800), V3(207, -2, 0), MAT.Grass, COL.Hierba)
 
@@ -558,7 +514,7 @@ local function construirRio(raiz)
 end
 
 -- ============================================================================
--- 3. PLAZA CENTRAL, FUENTE, SPAWN Y BANCOS (lado oeste)
+-- 3. PLAZA CENTRAL, FUENTE, SPAWN Y BANCOS
 -- ============================================================================
 local function construirPlaza(raiz)
 	local f = carpeta(raiz, "Plaza")
@@ -642,7 +598,7 @@ local function construirPlaza(raiz)
 end
 
 -- ============================================================================
--- 4. PUENTE DE PIEDRA Y MADERA, ARQUEADO (X -22..22, Z = 0)
+-- 4. PUENTE DE PIEDRA Y MADERA (X -22..22, Z = 0)
 -- ============================================================================
 local function hDeck(x)
 	local t = x / 22
@@ -719,9 +675,6 @@ local function construirPuente(raiz)
 	end
 end
 
--- ============================================================================
--- 4b. PUENTES SECUNDARIOS SOBRE EL RIO (Z = +-110)
--- ============================================================================
 local function construirPuentesSecundarios(raiz)
 	local f = carpeta(raiz, "PuentesSecundarios")
 	for _, z in ipairs({ 110, -110 }) do
@@ -778,7 +731,7 @@ local function construirPuentesSecundarios(raiz)
 end
 
 -- ============================================================================
--- 5. CAMINOS PRINCIPALES, BRAZOS DE MANZANA Y FAROLAS
+-- 5. CAMINOS Y FAROLAS
 -- ============================================================================
 local function construirCaminos(raiz)
 	local f = carpeta(raiz, "Caminos")
@@ -853,7 +806,7 @@ local function construirCaminos(raiz)
 end
 
 -- ============================================================================
--- 6. UTILIDADES DE ARBOLES, ARBUSTOS Y ENEMIGOS (CON BILLBOARD DE VIDA)
+-- 6. ENEMIGOS (BILLBOARD DE VIDA SIN ACENTOS)
 -- ============================================================================
 local function agregarBillboardVida(adornee, nombreMostrar, maxSalud, offsetY)
 	local bb = Instance.new("BillboardGui")
@@ -941,9 +894,8 @@ local function crearBaseEnemigo(padre, nombreModelo, nombreMostrar, x, z, yaw, h
 	return m, hrp, cfBase
 end
 
--- Enemigo: Arana (ZonaTela)
 local function crearArana(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Arana", "Araña", x, z, yaw, V3(3.4, 2.0, 4.4), 1.0, 80, 2.6)
+	local m, hrp, base = crearBaseEnemigo(padre, "Arana", "Arana", x, z, yaw, V3(3.4, 2.0, 4.4), 1.0, 80, 2.6)
 	local colCuerpo = rgb(34, 30, 42)
 	local colAbdomen = rgb(48, 34, 58)
 	local colPata = rgb(26, 24, 32)
@@ -955,13 +907,11 @@ local function crearArana(padre, x, z, yaw)
 	soldar(hrp, abdomen)
 	soldar(hrp, cabeza)
 
-	-- Ojos rojos brillantes
 	for _, sx in ipairs({ -0.32, -0.12, 0.12, 0.32 }) do
 		local ojo = esfera(m, "Ojo", (base * CF(sx, 0.25, -2.08)).Position, 0.2, MAT.Neon, rgb(235, 45, 45), { CanCollide = false })
 		soldar(hrp, ojo)
 	end
 
-	-- 8 patas articuladas apoyadas en Y = 0 (local Y = -1.0)
 	local zPatas = { -0.95, -0.35, 0.25, 0.85 }
 	for _, lado in ipairs({ -1, 1 }) do
 		for i, zp in ipairs(zPatas) do
@@ -977,13 +927,11 @@ local function crearArana(padre, x, z, yaw)
 	return m
 end
 
--- Enemigo: Golem (ZonaCuarzo)
 local function crearGolem(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Golem", "Gólem de Cuarzo", x, z, yaw, V3(4.2, 6.4, 3.0), 3.2, 220, 4.8)
+	local m, hrp, base = crearBaseEnemigo(padre, "Golem", "Golem de Cuarzo", x, z, yaw, V3(4.2, 6.4, 3.0), 3.2, 220, 4.8)
 	local colPiedraG = rgb(104, 102, 112)
 	local colOscuraG = rgb(76, 74, 84)
 
-	-- Piernas apoyadas en Y = 0 (local Y = -3.2)
 	for _, sx in ipairs({ -1.05, 1.05 }) do
 		local pierna = parte(m, "Pierna", V3(1.3, 2.7, 1.4), base * CF(sx, -1.85, 0), MAT.Rock, colOscuraG)
 		local pie = parte(m, "Pie", V3(1.45, 0.55, 1.75), base * CF(sx, -2.92, -0.15), MAT.Slate, colPiedraG)
@@ -991,7 +939,6 @@ local function crearGolem(padre, x, z, yaw)
 		soldar(hrp, pie)
 	end
 
-	-- Torso macizo y hombreras
 	local torso = parte(m, "Torso", V3(3.6, 2.8, 2.2), base * CF(0, 0.8, 0), MAT.Rock, colPiedraG)
 	local nucleo = parte(m, "NucleoCuarzo", V3(1.1, 1.1, 0.4), base * CF(0, 0.85, -1.05) * CFrame.Angles(0, 0, rad(45)),
 		MAT.Neon, COL.CuarzoBrillo)
@@ -1000,7 +947,6 @@ local function crearGolem(padre, x, z, yaw)
 	soldar(hrp, nucleo)
 	soldar(hrp, cabeza)
 
-	-- Cristales de cuarzo incrustados en el hombro
 	local cr1 = parte(m, "CristalHombro1", V3(0.55, 1.5, 0.55), base * CF(1.6, 2.35, 0.1) * CFrame.Angles(rad(14), 0, rad(-22)),
 		MAT.Neon, COL.Cuarzo)
 	local cr2 = parte(m, "CristalHombro2", V3(0.4, 1.05, 0.4), base * CF(-1.55, 2.15, 0.2) * CFrame.Angles(rad(-10), 0, rad(24)),
@@ -1008,13 +954,11 @@ local function crearGolem(padre, x, z, yaw)
 	soldar(hrp, cr1)
 	soldar(hrp, cr2)
 
-	-- Ojos brillantes
 	for _, sx in ipairs({ -0.38, 0.38 }) do
 		local ojo = parte(m, "Ojo", V3(0.28, 0.18, 0.12), base * CF(sx, 2.85, -0.96), MAT.Neon, COL.CuarzoBrillo, { CanCollide = false })
 		soldar(hrp, ojo)
 	end
 
-	-- Brazos largos de piedra
 	for _, sx in ipairs({ -2.4, 2.4 }) do
 		local hombro = parte(m, "Hombro", V3(1.3, 1.3, 1.4), base * CF(sx * 0.9, 1.65, 0), MAT.Slate, colOscuraG)
 		local brazo = parte(m, "Brazo", V3(1.15, 3.1, 1.2), base * CF(sx, 0.0, -0.15) * CFrame.Angles(rad(8), 0, 0), MAT.Rock, colPiedraG)
@@ -1024,13 +968,11 @@ local function crearGolem(padre, x, z, yaw)
 	return m
 end
 
--- Enemigo: Guardian de Savia (ZonaSavia)
 local function crearGuardianSavia(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "GuardianSavia", "Guardián de Savia", x, z, yaw, V3(3.0, 5.2, 2.4), 2.6, 130, 4.1)
+	local m, hrp, base = crearBaseEnemigo(padre, "GuardianSavia", "Guardian de Savia", x, z, yaw, V3(3.0, 5.2, 2.4), 2.6, 130, 4.1)
 	local colCorteza = rgb(86, 58, 36)
 	local colMusgo = rgb(62, 108, 48)
 
-	-- Piernas/raices apoyadas en Y = 0 (local Y = -2.6)
 	for _, sx in ipairs({ -0.75, 0.75 }) do
 		local pierna = parte(m, "Pierna", V3(0.85, 2.2, 0.95), base * CF(sx, -1.5, 0), MAT.Wood, colCorteza)
 		local raizPie = parte(m, "RaizPie", V3(1.1, 0.45, 1.35), base * CF(sx, -2.38, -0.15), MAT.Wood, COL.MaderaOscura)
@@ -1062,7 +1004,6 @@ local function crearGuardianSavia(padre, x, z, yaw)
 	return m
 end
 
--- Enemigo: Lobo (ZonaBosque)
 local function crearLobo(padre, x, z, yaw)
 	local m, hrp, base = crearBaseEnemigo(padre, "Lobo", "Lobo", x, z, yaw, V3(2.0, 2.6, 4.2), 1.3, 100, 2.8)
 	local colPelo = varia(rgb(112, 108, 104), 10)
@@ -1086,7 +1027,6 @@ local function crearLobo(padre, x, z, yaw)
 		soldar(hrp, ojo)
 	end
 
-	-- 4 patas apoyadas en Y = 0 (local Y = -1.3)
 	for _, sx in ipairs({ -0.52, 0.52 }) do
 		for _, sz in ipairs({ -0.95, 1.05 }) do
 			local pata = parte(m, "Pata", V3(0.38, 1.35, 0.42), base * CF(sx, -0.625, sz), MAT.SmoothPlastic, colOscuro)
@@ -1096,7 +1036,6 @@ local function crearLobo(padre, x, z, yaw)
 	return m
 end
 
--- Arbol variado (roble o pino) con opciones opcionales de telaranas o savia colgante
 local function construirArbol(padre, x, z, estilo, escala, opciones)
 	opciones = opciones or {}
 	local s = escala or 1
@@ -1109,9 +1048,7 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 	local altoTronco = (estilo == "pino" and 9.5 or 8.5) * s
 	local radioTronco = (estilo == "pino" and 0.75 or 0.95) * s
 
-	-- Tronco clavado en Y = -0.5 para no flotar nunca
 	cilindro(m, "Tronco", V3(x, altoTronco * 0.5 - 0.5, z), radioTronco, altoTronco + 1.0, MAT.Wood, colTronco)
-	-- Raices en la base
 	for i = 1, 3 do
 		local a = i * (2 * PI / 3) + rnd(-0.25, 0.25)
 		parte(m, "Raiz" .. i, V3(0.55 * s, 0.9 * s, 1.6 * s),
@@ -1137,7 +1074,6 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 		end
 	end
 
-	-- Telaranas colgantes o enredadas SOLO si el arbol esta marcado con opciones.conTela
 	if opciones.conTela then
 		m:SetAttribute("TieneTela", true)
 		for i = 1, 3 do
@@ -1145,14 +1081,12 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 			local pCopa = V3(x + cos(a) * (radioCopa * 0.62), yCopa - 0.3 * s, z + sin(a) * (radioCopa * 0.62))
 			local pTronco = V3(x + cos(a) * (radioTronco * 0.9), yCopa * 0.48, z + sin(a) * (radioTronco * 0.9))
 			segmento(m, "HiloTela" .. i, pCopa, pTronco, 0.16, 0.16, MAT.Fabric, COL.Tela, { Transparency = 0.2, CanCollide = false })
-			-- Velo de telarana colgando directamente bajo la copa
 			parte(m, "TelaranaColgante" .. i, V3(1.6 * s, 2.2 * s, 0.12),
 				CF(pCopa.X, pCopa.Y - 1.1 * s, pCopa.Z) * CFrame.Angles(0, -a, 0),
 				MAT.Fabric, COL.TelaSeda, { Transparency = 0.3, CanCollide = false })
 		end
 	end
 
-	-- Savia colgante SOLO si el arbol esta marcado con opciones.conSavia
 	if opciones.conSavia then
 		m:SetAttribute("TieneSavia", true)
 		for i = 1, 4 do
@@ -1161,13 +1095,11 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 			local rz = z + sin(a) * (radioCopa * 0.52)
 			local largoHilo = rnd(1.5, 2.6) * s
 			local yInicio = yCopa - 0.1 * s
-			-- Hilo de savia unido a la copa y gota en la punta
 			cilindro(m, "SaviaColgante" .. i, V3(rx, yInicio - largoHilo * 0.5, rz), 0.12 * s, largoHilo,
 				MAT.Neon, COL.Savia, { Transparency = 0.15, CanCollide = false })
 			esfera(m, "GotaSavia" .. i, V3(rx, yInicio - largoHilo, rz), 0.42 * s,
 				MAT.Neon, COL.SaviaBrillo, { Transparency = 0.1, CanCollide = false })
 		end
-		-- Grifo de madera y cubo recolector apoyado en el suelo junto al tronco
 		local angCubo = rnd(0, 2 * PI)
 		local cx = x + cos(angCubo) * (radioTronco + 0.95)
 		local cz = z + sin(angCubo) * (radioTronco + 0.95)
@@ -1200,7 +1132,7 @@ local function construirArbusto(padre, x, z, escala)
 end
 
 -- ============================================================================
--- 7. ZONA DE TELA (PradoOeste: X = -246..-184, Z = 18..94)
+-- 7. ZONA DE TELA (PradoOeste)
 -- ============================================================================
 local function construirZonaTela(raiz)
 	local f = carpeta(raiz, "ZonaTela")
@@ -1208,7 +1140,6 @@ local function construirZonaTela(raiz)
 	local fNodos = carpeta(f, "NodosTela")
 	local fEnemigos = carpeta(f, "Enemigos")
 
-	-- 10 arboles en el prado oeste despejado: SOLO 4 tienen telaranas colgantes/enredadas
 	local arbolesTela = {
 		{ x = -240, z = 28,  escala = 1.05, conTela = true  },
 		{ x = -222, z = 24,  escala = 0.95, conTela = false },
@@ -1230,7 +1161,6 @@ local function construirZonaTela(raiz)
 		end
 	end
 
-	-- 6 puntos/nodos de tela anclados sobre el suelo
 	local nodos = {
 		{ x = -230, z = 40 }, { x = -206, z = 34 }, { x = -228, z = 68 },
 		{ x = -202, z = 68 }, { x = -224, z = 80 }, { x = -194, z = 72 },
@@ -1243,7 +1173,6 @@ local function construirZonaTela(raiz)
 			m.Parent = fNodos
 			local yaw = rnd(0, PI)
 			local base = CF(n.x, 0, n.z) * CFrame.Angles(0, yaw, 0)
-			-- Dos estacas clavadas y lienzo/telarana tensada entre ellas
 			cilindroCF(m, "Estaca1", base * CF(-1.3, 1.35, 0), 0.16, 3.1, MAT.Wood, COL.MaderaOscura)
 			cilindroCF(m, "Estaca2", base * CF(1.3, 1.35, 0), 0.16, 3.1, MAT.Wood, COL.MaderaOscura)
 			parte(m, "Travesano", V3(2.9, 0.2, 0.2), base * CF(0, 2.55, 0), MAT.Wood, COL.Madera)
@@ -1253,7 +1182,6 @@ local function construirZonaTela(raiz)
 		end
 	end
 
-	-- 4 enemigos Arana bien apoyados en el suelo
 	local aranas = {
 		{ x = -232, z = 50, yaw = rad(35) },
 		{ x = -208, z = 48, yaw = rad(-60) },
@@ -1268,14 +1196,13 @@ local function construirZonaTela(raiz)
 end
 
 -- ============================================================================
--- 8. ZONA DE CUARZO (PradoEste: X = 146..224, Z = 18..94)
+-- 8. ZONA DE CUARZO (PradoEste)
 -- ============================================================================
 local function construirZonaCuarzo(raiz)
 	local f = carpeta(raiz, "ZonaCuarzo")
 	local fFormaciones = carpeta(f, "Formaciones")
 	local fEnemigos = carpeta(f, "Enemigos")
 
-	-- 12 formaciones rocosas: SOLO 5 tienen cristales de cuarzo (alternando rocas sin cuarzo)
 	local formaciones = {
 		{ x = 154, z = 26, escala = 1.15, conCuarzo = true  },
 		{ x = 178, z = 24, escala = 1.00, conCuarzo = false },
@@ -1301,7 +1228,6 @@ local function construirZonaCuarzo(raiz)
 			local s = r.escala
 			local yaw = rnd(0, 2 * PI)
 			local base = CF(r.x, 0, r.z) * CFrame.Angles(0, yaw, 0)
-			-- Roca principal y dos rocas laterales bien asentadas en el suelo
 			parte(m, "RocaBase", V3(4.6 * s, 3.2 * s, 4.2 * s), base * CF(0, 1.2 * s, 0) * CFrame.Angles(rad(4), 0, rad(-5)),
 				MAT.Rock, varia(COL.Roca, 12))
 			parte(m, "RocaLado1", V3(3.0 * s, 2.2 * s, 2.8 * s), base * CF(2.1 * s, 0.85 * s, 0.9 * s) * CFrame.Angles(0, rad(28), rad(8)),
@@ -1309,7 +1235,6 @@ local function construirZonaCuarzo(raiz)
 			parte(m, "RocaLado2", V3(2.6 * s, 1.9 * s, 2.5 * s), base * CF(-1.9 * s, 0.7 * s, -0.8 * s) * CFrame.Angles(rad(-6), rad(-22), 0),
 				MAT.Rock, varia(COL.RocaClara, 10))
 
-			-- Cristales de cuarzo SOLO en las vetas seleccionadas
 			if r.conCuarzo then
 				for k = 1, 5 do
 					local ang = (k / 5) * 2 * PI + rnd(-0.2, 0.2)
@@ -1329,7 +1254,6 @@ local function construirZonaCuarzo(raiz)
 		end
 	end
 
-	-- 3 enemigos Golem apoyados en el suelo
 	local golems = {
 		{ x = 168, z = 66, yaw = rad(-30) },
 		{ x = 196, z = 40, yaw = rad(115) },
@@ -1343,14 +1267,13 @@ local function construirZonaCuarzo(raiz)
 end
 
 -- ============================================================================
--- 9. ZONA DE SAVIA (PradoEste Sur: X = 36..114, Z = -94..-18)
+-- 9. ZONA DE SAVIA (PradoEste Sur)
 -- ============================================================================
 local function construirZonaSavia(raiz)
 	local f = carpeta(raiz, "ZonaSavia")
 	local fArboles = carpeta(f, "Arboles")
 	local fEnemigos = carpeta(f, "Enemigos")
 
-	-- 11 arboles: SOLO 5 seleccionados tienen savia colgante y cubo recolector
 	local arbolesSavia = {
 		{ x = 44,  z = -28, escala = 1.10, conSavia = true  },
 		{ x = 68,  z = -24, escala = 0.95, conSavia = false },
@@ -1374,7 +1297,6 @@ local function construirZonaSavia(raiz)
 		end
 	end
 
-	-- 4 enemigos Guardianes de Savia asignados a la zona
 	local guardianes = {
 		{ x = 58, z = -66, yaw = rad(20) },
 		{ x = 84, z = -40, yaw = rad(-80) },
@@ -1389,7 +1311,7 @@ local function construirZonaSavia(raiz)
 end
 
 -- ============================================================================
--- 10. ZONA DE BOSQUE (PradoEste Norte: X = 36..114, Z = 18..94)
+-- 10. ZONA DE BOSQUE (PradoEste Norte)
 -- ============================================================================
 local function construirZonaBosque(raiz)
 	local f = carpeta(raiz, "ZonaBosque")
@@ -1397,7 +1319,6 @@ local function construirZonaBosque(raiz)
 	local fArbustos = carpeta(f, "Arbustos")
 	local fEnemigos = carpeta(f, "Enemigos")
 
-	-- Agrupacion densa de arboles variados (roble y pino) sin pisar caminos ni el rio
 	local arbolesBosque = {
 		{ 40, 24, "pino", 1.15 }, { 54, 22, "roble", 1.05 }, { 70, 24, "pino", 1.20 },
 		{ 88, 22, "roble", 1.00 }, { 106, 26, "pino", 1.10 }, { 42, 42, "roble", 1.15 },
@@ -1414,7 +1335,6 @@ local function construirZonaBosque(raiz)
 		end
 	end
 
-	-- 18 arbustos repartidos por el sotobosque
 	for _ = 1, 18 do
 		for _ = 1, 10 do
 			local bx, bz = rnd(38, 112), rnd(20, 92)
@@ -1425,7 +1345,6 @@ local function construirZonaBosque(raiz)
 		end
 	end
 
-	-- 5 enemigos Lobo bien apoyados sobre el suelo
 	local lobos = {
 		{ x = 48, z = 32, yaw = rad(40) },
 		{ x = 82, z = 30, yaw = rad(-70) },
@@ -1441,7 +1360,7 @@ local function construirZonaBosque(raiz)
 end
 
 -- ============================================================================
--- 11. FLORES SILVESTRES Y HIERBA ALTA
+-- 11. VEGETACION
 -- ============================================================================
 local function construirVegetacion(raiz)
 	local f = carpeta(raiz, "Vegetacion")
@@ -1482,7 +1401,6 @@ local function construirVegetacion(raiz)
 		end
 	end
 
-	-- Barrido final: cualquier pieza que rozara el pavimento se elimina
 	for _, d in ipairs(f:GetDescendants()) do
 		if d:IsA("BasePart") then
 			local x, z = d.Position.X, d.Position.Z
@@ -1503,7 +1421,6 @@ local function construirVegetacion(raiz)
 	end
 end
 
--- EJECUCION: construir todo el mapa
 local raiz = Instance.new("Folder")
 raiz.Name = "MapaMedieval"
 raiz.Parent = Workspace
@@ -1518,4 +1435,4 @@ construirZonaCuarzo(raiz)
 construirZonaSavia(raiz)
 construirZonaBosque(raiz)
 construirVegetacion(raiz)
-print("Mapa medieval v8 construido en Workspace.MapaMedieval (con ZonaTela, ZonaCuarzo, ZonaSavia y ZonaBosque)")
+print("Mapa medieval v8 construido en Workspace.MapaMedieval")

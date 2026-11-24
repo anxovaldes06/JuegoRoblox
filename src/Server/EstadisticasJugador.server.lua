@@ -1,22 +1,53 @@
 --!strict
--- Estadisticas del jugador: leaderstats, guardado en DataStore, subida de nivel y vida maxima.
+-- Estadisticas del jugador, DataStore, subida de nivel y puntos de atributo.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local SubirNivel = Remotes:WaitForChild("SubirNivel") :: RemoteEvent
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes") :: Folder
+if not Remotes then
+	Remotes = Instance.new("Folder")
+	Remotes.Name = "Remotes"
+	Remotes.Parent = ReplicatedStorage
+end
 
-local store = DataStoreService:GetDataStore("EstadisticasJugador_v1")
+local function asegurarRemote(nombre: string): RemoteEvent
+	local existente = Remotes:FindFirstChild(nombre)
+	if existente and existente:IsA("RemoteEvent") then
+		return existente
+	end
+	local nuevo = Instance.new("RemoteEvent")
+	nuevo.Name = nombre
+	nuevo.Parent = Remotes
+	return nuevo
+end
 
-local VALORES_POR_DEFECTO = { Nivel = 1, Oro = 100, Fuerza = 10, XP = 0 }
+local SubirNivel = asegurarRemote("SubirNivel")
+local GastarPuntoAtributo = asegurarRemote("GastarPuntoAtributo")
+local EstadoAtributos = asegurarRemote("EstadoAtributos")
+local Aviso = asegurarRemote("Aviso")
 
--- Valores que no deben salir en la lista de jugadores pero si se guardan.
+local store = DataStoreService:GetDataStore("EstadisticasJugador_v2")
+
+local PUNTOS_POR_NIVEL = 3
+local BONO_FUERZA_PUNTO = 3
+local BONO_ESTAMINA_PUNTO = 1
+local BONO_VIDA_PUNTO = 1
+
+local VALORES_POR_DEFECTO = {
+	Nivel = 1,
+	Oro = 100,
+	Fuerza = 10,
+	XP = 0,
+}
+
 local PERFIL_POR_DEFECTO = {
 	Estamina = 1,
+	Vida = 1,
 	Defensa = 1,
 	Afilado = 1,
+	PuntosAtributo = 0,
 	Savia = 0,
 	Cuarzo = 0,
 	Tela = 0,
@@ -25,22 +56,26 @@ local PERFIL_POR_DEFECTO = {
 	PaseReclamado = 0,
 }
 
-local function vidaMaxima(nivel: number): number
-	return 100 + (nivel - 1) * 20
+local function vidaMaxima(nivel: number, nivelVida: number): number
+	return 100 + (nivel - 1) * 15 + (nivelVida - 1) * 25
 end
 
 local function clave(player: Player): string
-	return "jugador_" .. player.UserId
+	return "jugador_" .. tostring(player.UserId)
 end
 
 local function aplicarVida(player: Player, curar: boolean)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local nivel = player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild("Nivel")
+	local stats = player:FindFirstChild("leaderstats")
+	local perfil = player:FindFirstChild("Perfil")
+	local nivel = stats and stats:FindFirstChild("Nivel") :: IntValue?
+	local nivelVida = perfil and perfil:FindFirstChild("Vida") :: IntValue?
 	if not humanoid or not nivel then
 		return
 	end
-	local maximo = vidaMaxima(nivel.Value)
+	local vVida = if nivelVida then nivelVida.Value else 1
+	local maximo = vidaMaxima(nivel.Value, vVida)
 	humanoid.MaxHealth = maximo
 	if curar or humanoid.Health <= 0 then
 		humanoid.Health = maximo
@@ -49,37 +84,61 @@ local function aplicarVida(player: Player, curar: boolean)
 	end
 end
 
+local function enviarEstadoAtributos(player: Player)
+	local stats = player:FindFirstChild("leaderstats")
+	local perfil = player:FindFirstChild("Perfil")
+	if not stats or not perfil then
+		return
+	end
+	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
+	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
+	local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
+	local vida = perfil:FindFirstChild("Vida") :: IntValue?
+	local nivel = stats:FindFirstChild("Nivel") :: IntValue?
+
+	EstadoAtributos:FireClient(player, {
+		puntos = if puntos then puntos.Value else 0,
+		fuerza = if fuerza then fuerza.Value else 10,
+		estamina = if estamina then estamina.Value else 1,
+		vida = if vida then vida.Value else 1,
+		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
+		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
+	})
+end
+
 local function cargar(player: Player, stats: Folder, perfil: Folder)
 	local ok, datos = pcall(function()
 		return store:GetAsync(clave(player))
 	end)
 	if ok and type(datos) == "table" then
-		-- Compatibilidad con el formato plano anterior (sin sub-tabla leaderstats).
 		local guardadosStats = if type(datos.leaderstats) == "table" then datos.leaderstats else datos
 		local guardadosPerfil = if type(datos.perfil) == "table" then datos.perfil else {}
 
 		for nombre, _ in pairs(VALORES_POR_DEFECTO) do
 			local obj = stats:FindFirstChild(nombre)
-			if obj and type(guardadosStats[nombre]) == "number" then
+			if obj and obj:IsA("IntValue") and type(guardadosStats[nombre]) == "number" then
 				obj.Value = guardadosStats[nombre]
 			end
 		end
 		for nombre, _ in pairs(PERFIL_POR_DEFECTO) do
 			local obj = perfil:FindFirstChild(nombre)
-			if obj and type(guardadosPerfil[nombre]) == "number" then
+			if obj and obj:IsA("IntValue") and type(guardadosPerfil[nombre]) == "number" then
 				obj.Value = guardadosPerfil[nombre]
 			end
 		end
 	elseif not ok then
-		warn("[EstadisticasJugador] no se pudo cargar " .. player.Name .. ": " .. tostring(datos))
+		warn("[EstadisticasJugador] Error al cargar datos de " .. player.Name .. ": " .. tostring(datos))
 	end
 
 	local mm = perfil:FindFirstChild("MisionMercader") :: IntValue?
 	local mc = perfil:FindFirstChild("MisionCazador") :: IntValue?
-	if mm then mm.Value = math.clamp(mm.Value, 5, 50) end
-	if mc then mc.Value = math.clamp(mc.Value, 5, 50) end
+	if mm then
+		mm.Value = math.clamp(mm.Value, 5, 50)
+	end
+	if mc then
+		mc.Value = math.clamp(mc.Value, 5, 50)
+	end
 
-	-- Marca para que otros sistemas (Rebirth) sepan que la carga ya termino.
 	player:SetAttribute("DatosCargados", true)
 end
 
@@ -107,29 +166,27 @@ local function guardar(player: Player)
 		store:SetAsync(clave(player), datos)
 	end)
 	if not ok then
-		warn("[EstadisticasJugador] no se pudo guardar " .. player.Name .. ": " .. tostring(err))
+		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
 	end
 end
 
--- Subir el XP dispara XP.Changed otra vez; sin esta proteccion el bucle anidado
--- regalaba niveles y Fuerza de mas en las subidas multiples.
 local procesandoXP: { [Player]: boolean } = {}
 
-local function subirNiveles(player: Player, stats: Folder)
+local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
 	if procesandoXP[player] then
 		return
 	end
 	procesandoXP[player] = true
 
-	local nivel = stats.Nivel :: IntValue
-	local xp = stats.XP :: IntValue
-	local fuerza = stats.Fuerza :: IntValue
+	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+	local xp = stats:FindFirstChild("XP") :: IntValue
+	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
 
 	local subio = false
 	while xp.Value >= nivel.Value * 100 do
 		xp.Value -= nivel.Value * 100
 		nivel.Value += 1
-		fuerza.Value += 5
+		puntos.Value += PUNTOS_POR_NIVEL
 		subio = true
 	end
 
@@ -137,7 +194,8 @@ local function subirNiveles(player: Player, stats: Folder)
 
 	if subio then
 		aplicarVida(player, true)
-		SubirNivel:FireClient(player, nivel.Value)
+		enviarEstadoAtributos(player)
+		SubirNivel:FireClient(player, nivel.Value, puntos.Value)
 	end
 end
 
@@ -145,13 +203,11 @@ local function crearEstadisticas(player: Player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
 
-	local creados: { [string]: IntValue } = {}
 	for nombre, defecto in pairs(VALORES_POR_DEFECTO) do
 		local valor = Instance.new("IntValue")
 		valor.Name = nombre
 		valor.Value = defecto
 		valor.Parent = stats
-		creados[nombre] = valor
 	end
 
 	local perfil = Instance.new("Folder")
@@ -167,20 +223,97 @@ local function crearEstadisticas(player: Player)
 	perfil.Parent = player
 	cargar(player, stats, perfil)
 
-	local nivel = creados.Nivel
-	local xp = creados.XP
+	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+	local xp = stats:FindFirstChild("XP") :: IntValue
+	local vida = perfil:FindFirstChild("Vida") :: IntValue
+	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
+	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
+	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
 
 	xp.Changed:Connect(function()
-		subirNiveles(player, stats)
+		subirNiveles(player, stats, perfil)
 	end)
 	nivel.Changed:Connect(function()
 		aplicarVida(player, true)
+		enviarEstadoAtributos(player)
+	end)
+	vida.Changed:Connect(function()
+		aplicarVida(player, false)
+		enviarEstadoAtributos(player)
+	end)
+	puntos.Changed:Connect(function()
+		enviarEstadoAtributos(player)
+	end)
+	fuerza.Changed:Connect(function()
+		enviarEstadoAtributos(player)
+	end)
+	estamina.Changed:Connect(function()
+		enviarEstadoAtributos(player)
 	end)
 end
+
+-- Validacion en servidor del gasto de puntos de atributo
+local cooldownGasto: { [Player]: number } = {}
+
+GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
+	if type(atributo) ~= "string" then
+		return
+	end
+	local ahora = os.clock()
+	if ahora - (cooldownGasto[player] or 0) < 0.15 then
+		return
+	end
+	cooldownGasto[player] = ahora
+
+	local stats = player:FindFirstChild("leaderstats")
+	local perfil = player:FindFirstChild("Perfil")
+	if not stats or not perfil then
+		return
+	end
+
+	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
+	if not puntos or puntos.Value <= 0 then
+		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
+		return
+	end
+
+	if atributo == "Fuerza" then
+		local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
+		if fuerza then
+			puntos.Value -= 1
+			fuerza.Value += BONO_FUERZA_PUNTO
+			Aviso:FireClient(player, string.format("Fuerza aumentada (+%d)", BONO_FUERZA_PUNTO))
+		end
+	elseif atributo == "Estamina" then
+		local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
+		if estamina then
+			puntos.Value -= 1
+			estamina.Value += BONO_ESTAMINA_PUNTO
+			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
+		end
+	elseif atributo == "Vida" then
+		local vida = perfil:FindFirstChild("Vida") :: IntValue?
+		if vida then
+			puntos.Value -= 1
+			vida.Value += BONO_VIDA_PUNTO
+			aplicarVida(player, true)
+			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
+		end
+	else
+		return
+	end
+
+	enviarEstadoAtributos(player)
+end)
 
 local function alEntrar(player: Player)
 	crearEstadisticas(player)
 	aplicarVida(player, true)
+	task.delay(1, function()
+		if player.Parent then
+			enviarEstadoAtributos(player)
+		end
+	end)
 end
 
 local function alAparecer(player: Player, character: Model)
@@ -190,7 +323,6 @@ local function alAparecer(player: Player, character: Model)
 	end
 	aplicarVida(player, true)
 	humanoid.Died:Connect(function()
-		-- al reaparecer se vuelve a curar al maximo
 		task.delay(3.5, function()
 			if player.Character then
 				aplicarVida(player, true)
@@ -209,8 +341,20 @@ Players.PlayerAdded:Connect(function(player)
 	end
 end)
 
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(function()
+		if not player:FindFirstChild("leaderstats") then
+			alEntrar(player)
+		end
+		if player.Character then
+			alAparecer(player, player.Character)
+		end
+	end)
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	procesandoXP[player] = nil
+	cooldownGasto[player] = nil
 	guardar(player)
 end)
 
@@ -221,7 +365,6 @@ game:BindToClose(function()
 	task.wait(1)
 end)
 
--- Guardado automatico: si el servidor se cae, se pierde como maximo lo de los ultimos 3 minutos.
 task.spawn(function()
 	while true do
 		task.wait(180)

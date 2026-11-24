@@ -2,72 +2,62 @@
   "name": "MI JUEGO",
   "tree": {
     "$className": "DataModel",
-
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$keepUnknowns": true,
       "Hello": {
-        "$path": "src/Shared/Hello.luau"
+        "$path": "src/ServerStorage/Shared/Hello.luau"
       },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true
       }
     },
-
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "$keepUnknowns": true,
-      "Main": {
-        "$path": "src/Server/Main.server.luau"
-      },
-      "SistemaRebirth": {
-        "$path": "src/Server/SistemaRebirth.server.lua"
-      },
       "EstadisticasJugador": {
         "$path": "src/Server/EstadisticasJugador.server.lua"
       },
-      "SistemaMisiones": {
-        "$path": "src/Server/SistemaMisiones.server.lua"
+      "Main": {
+        "$path": "src/Server/Main.server.luau"
       },
       "SistemaCombate": {
         "$path": "src/Server/SistemaCombate.server.lua"
       },
       "SistemaEconomia": {
         "$path": "src/Server/SistemaEconomia.server.lua"
+      },
+      "SistemaMisiones": {
+        "$path": "src/Server/SistemaMisiones.server.lua"
       }
     },
-
-    "StarterPlayer": {
-      "$className": "StarterPlayer",
+    "ServerStorage": {
+      "$className": "ServerStorage",
       "$keepUnknowns": true,
-      "StarterPlayerScripts": {
-        "$className": "StarterPlayerScripts",
+      "Espada": {
+        "$className": "Tool",
         "$keepUnknowns": true,
-        "Main": {
-          "$path": "src/Client/Main.client.luau"
+        "ControlArma": {
+          "$path": "src/Server/Espada/ControlArma.client.lua"
+        }
+      },
+      "HerramientasMapa": {
+        "$className": "Folder",
+        "$keepUnknowns": true,
+        "ConstruirMapaMedieval_Completo": {
+          "$path": "mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua"
         }
       }
     },
-
     "StarterGui": {
       "$className": "StarterGui",
       "$keepUnknowns": true,
-      "PanelRebirth": {
-        "$className": "ScreenGui",
-        "$properties": {
-          "ResetOnSpawn": false,
-          "DisplayOrder": 10
-        },
-        "PanelRebirth": {
-          "$path": "src/Gui/PanelRebirth/PanelRebirth.client.lua"
-        }
-      },
       "HUDMisionNivel": {
         "$className": "ScreenGui",
         "$properties": {
-          "ResetOnSpawn": false,
-          "DisplayOrder": 5
+          "DisplayOrder": 5,
+          "ResetOnSpawn": false
         },
         "HUDMisionNivel": {
           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
@@ -76,30 +66,32 @@
       "MenuJuego": {
         "$className": "ScreenGui",
         "$properties": {
-          "ResetOnSpawn": false,
-          "DisplayOrder": 5
+          "DisplayOrder": 10,
+          "ResetOnSpawn": false
         },
         "MenuJuego": {
           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
         }
+      },
+      "PanelAtributos": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 8,
+          "ResetOnSpawn": false
+        },
+        "PanelAtributos": {
+          "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+        }
       }
     },
-
-    "ServerStorage": {
-      "$className": "ServerStorage",
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
       "$keepUnknowns": true,
-      "HerramientasMapa": {
-        "$className": "Folder",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
         "$keepUnknowns": true,
-        "ConstruirMapaMedieval_Completo": {
-          "$path": "mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua"
-        }
-      },
-      "Espada": {
-        "$className": "Tool",
-        "$keepUnknowns": true,
-        "ControlArma": {
-          "$path": "src/Server/Espada/ControlArma.client.lua"
+        "Main": {
+          "$path": "src/Client/Main.client.luau"
         }
       }
     }

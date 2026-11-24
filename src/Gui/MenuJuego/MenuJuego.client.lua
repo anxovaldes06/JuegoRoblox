@@ -1,16 +1,21 @@
 --!strict
--- Menu principal, tienda (Mercader/Cazador), pase de batalla y opciones.
--- Todo se construye una sola vez por sesion: sin conexiones duplicadas.
+-- Menu Principal: Tienda, Pase de Batalla y Ajustes (Audio y Video).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
 local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local gui = script.Parent :: ScreenGui
+
+if gui:GetAttribute("Construido") then
+	return
+end
+gui:SetAttribute("Construido", true)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local AbrirTienda = Remotes:WaitForChild("AbrirTienda") :: RemoteEvent
@@ -21,472 +26,510 @@ local PedirPase = Remotes:WaitForChild("PedirPase") :: RemoteEvent
 local ReclamarPase = Remotes:WaitForChild("ReclamarPase") :: RemoteEvent
 local EstadoPase = Remotes:WaitForChild("EstadoPase") :: RemoteEvent
 
-local FUENTE = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
-local FUENTE_SUAVE = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium)
+local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
 
-local FONDO = Color3.fromRGB(22, 20, 26)
-local DORADO = Color3.fromRGB(255, 206, 92)
-local TEXTO = Color3.fromRGB(236, 232, 222)
-local GRIS = Color3.fromRGB(150, 146, 160)
+local C_FONDO = Color3.fromRGB(16, 18, 26)
+local C_TARJETA = Color3.fromRGB(26, 30, 44)
+local C_BORDE = Color3.fromRGB(70, 82, 114)
+local C_ORO = Color3.fromRGB(255, 208, 86)
+local C_AZUL = Color3.fromRGB(110, 186, 255)
+local C_VERDE = Color3.fromRGB(84, 214, 132)
+local C_TEXTO = Color3.fromRGB(240, 244, 255)
+local C_SUB = Color3.fromRGB(164, 176, 204)
 
-local function redondear(inst: Instance, radio: number)
+local function redondear(inst: Instance, r: number)
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radio)
+	c.CornerRadius = UDim.new(0, r)
 	c.Parent = inst
 end
 
-local function borde(inst: Instance, grosor: number, color: Color3?, transparencia: number?)
+local function borde(inst: Instance, color: Color3, grosor: number)
 	local s = Instance.new("UIStroke")
+	s.Color = color
 	s.Thickness = grosor
-	s.Color = color or Color3.new(0, 0, 0)
-	s.Transparency = transparencia or 0.15
 	s.Parent = inst
 end
 
-local function panelPadre(nombre: string, padre: Instance): Frame
-	local f = Instance.new("Frame")
-	f.Name = nombre
-	f.BackgroundColor3 = FONDO
-	f.BackgroundTransparency = 0.08
-	f.BorderSizePixel = 0
-	f.Parent = padre
-	redondear(f, 12)
-	borde(f, 2)
-	return f
-end
-
-local function texto(padre: Instance, contenido: string, posicion: UDim2, tamano: UDim2, color: Color3, fuente: Font, alineado: Enum.TextXAlignment?): TextLabel
+local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Color3, size: UDim2, pos: UDim2, align: Enum.TextXAlignment?): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Text = contenido
+	l.Text = txt
 	l.FontFace = fuente
 	l.TextColor3 = color
 	l.TextScaled = true
-	l.TextXAlignment = alineado or Enum.TextXAlignment.Left
-	l.Position = posicion
-	l.Size = tamano
-	l.Parent = padre
+	l.Size = size
+	l.Position = pos
+	l.TextXAlignment = align or Enum.TextXAlignment.Left
+	l.Parent = parent
 	return l
 end
 
-local function boton(padre: Instance, contenido: string, posicion: UDim2, tamano: UDim2, color: Color3, accion: () -> ()): TextButton
+local function crearBoton(parent: Instance, txt: string, pos: UDim2, size: UDim2, colorBg: Color3, colorTxt: Color3): TextButton
 	local b = Instance.new("TextButton")
-	b.BackgroundColor3 = color
+	b.Position = pos
+	b.Size = size
+	b.BackgroundColor3 = colorBg
 	b.BorderSizePixel = 0
-	b.Text = contenido
-	b.FontFace = FUENTE
-	b.TextColor3 = Color3.fromRGB(28, 22, 12)
+	b.FontFace = FUENTE_BOLD
+	b.Text = txt
+	b.TextColor3 = colorTxt
 	b.TextScaled = true
 	b.AutoButtonColor = true
-	b.Position = posicion
-	b.Size = tamano
-	b.Parent = padre
+	b.Parent = parent
 	redondear(b, 8)
-	borde(b, 2)
-	b.Activated:Connect(accion)
 	return b
 end
 
 --------------------------------------------------------------------------------
--- Boton MENU
+-- Boton Superior Derecho para abrir el Menu
 --------------------------------------------------------------------------------
 
-local botonMenu = Instance.new("TextButton")
-botonMenu.Name = "BotonMenu"
-botonMenu.AnchorPoint = Vector2.new(1, 0)
-botonMenu.Position = UDim2.new(1, -18, 0, 18)
-botonMenu.Size = UDim2.fromOffset(104, 36)
-botonMenu.BackgroundColor3 = FONDO
-botonMenu.BackgroundTransparency = 0.08
-botonMenu.Text = "MENÃš"
-botonMenu.FontFace = FUENTE
-botonMenu.TextColor3 = DORADO
-botonMenu.TextScaled = true
-botonMenu.BorderSizePixel = 0
-botonMenu.ZIndex = 20
-botonMenu.Parent = gui
-redondear(botonMenu, 10)
-borde(botonMenu, 2)
+local btnMenu = crearBoton(gui, "MENU [M]", UDim2.new(1, -138, 0, 18), UDim2.fromOffset(120, 38), C_FONDO, C_ORO)
+btnMenu.AnchorPoint = Vector2.new(0, 0)
+btnMenu.BackgroundTransparency = 0.08
+btnMenu.ZIndex = 20
+borde(btnMenu, C_BORDE, 1.6)
 
 --------------------------------------------------------------------------------
--- Ventana
+-- Ventana Principal del Menu
 --------------------------------------------------------------------------------
 
-local ventana = panelPadre("Ventana", gui)
+local ventana = Instance.new("Frame")
+ventana.Name = "VentanaMenu"
 ventana.AnchorPoint = Vector2.new(0.5, 0.5)
 ventana.Position = UDim2.fromScale(0.5, 0.5)
-ventana.Size = UDim2.new(1, -40, 1, -120)
-ventana.ZIndex = 30
+ventana.Size = UDim2.fromOffset(560, 440)
+ventana.BackgroundColor3 = C_FONDO
+ventana.BackgroundTransparency = 0.05
+ventana.BorderSizePixel = 0
 ventana.Visible = false
-local limite = Instance.new("UISizeConstraint")
-limite.MaxSize = Vector2.new(520, 420)
-limite.Parent = ventana
+ventana.ZIndex = 30
+ventana.Parent = gui
+redondear(ventana, 16)
+borde(ventana, C_BORDE, 2)
 
-local titulo = texto(ventana, "MENÃš", UDim2.fromOffset(18, 10), UDim2.new(1, -110, 0, 30), DORADO, FUENTE)
+local lblTitulo = crearTexto(ventana, "MENU PRINCIPAL", FUENTE_BOLD, C_ORO, UDim2.new(0.5, 0, 0, 26), UDim2.fromOffset(18, 12))
 
-local botonCerrar = boton(ventana, "X", UDim2.new(1, -46, 0, 12), UDim2.fromOffset(34, 30), Color3.fromRGB(214, 96, 84), function() end)
-botonCerrar.TextColor3 = Color3.fromRGB(255, 240, 235)
+local btnCerrar = crearBoton(ventana, "X", UDim2.new(1, -46, 0, 12), UDim2.fromOffset(32, 28), Color3.fromRGB(205, 74, 74), Color3.new(1, 1, 1))
+btnCerrar.ZIndex = 32
 
-local contenido = Instance.new("Frame")
-contenido.Name = "Contenido"
-contenido.BackgroundTransparency = 1
-contenido.Position = UDim2.fromOffset(16, 50)
-contenido.Size = UDim2.new(1, -32, 1, -66)
-contenido.Parent = ventana
+-- Barra de Pestanas Principales: TIENDA | PASE | AJUSTES
+local barraTabs = Instance.new("Frame")
+barraTabs.BackgroundTransparency = 1
+barraTabs.Position = UDim2.fromOffset(18, 48)
+barraTabs.Size = UDim2.new(1, -36, 0, 36)
+barraTabs.ZIndex = 31
+barraTabs.Parent = ventana
 
-local function seccion(nombre: string): Frame
+local tabTienda = crearBoton(barraTabs, "TIENDA", UDim2.new(0, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), C_ORO, Color3.fromRGB(28, 20, 8))
+local tabPase = crearBoton(barraTabs, "PASE", UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), C_TARJETA, C_TEXTO)
+local tabAjustes = crearBoton(barraTabs, "AJUSTES", UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), C_TARJETA, C_TEXTO)
+
+local contenedor = Instance.new("Frame")
+contenedor.BackgroundTransparency = 1
+contenedor.Position = UDim2.fromOffset(18, 94)
+contenedor.Size = UDim2.new(1, -36, 1, -110)
+contenedor.ZIndex = 31
+contenedor.Parent = ventana
+
+local function crearPagina(): Frame
 	local f = Instance.new("Frame")
-	f.Name = nombre
 	f.BackgroundTransparency = 1
 	f.Size = UDim2.fromScale(1, 1)
 	f.Visible = false
-	f.Parent = contenido
+	f.ZIndex = 31
+	f.Parent = contenedor
 	return f
 end
 
-local secTienda = seccion("Tienda")
-local secPase = seccion("Pase")
-local secOpciones = seccion("Opciones")
-local secMenu = seccion("Principal")
+local pagTienda = crearPagina()
+local pagPase = crearPagina()
+local pagAjustes = crearPagina()
 
 --------------------------------------------------------------------------------
--- Seccion principal
+-- 1. PAGINA DE TIENDA
 --------------------------------------------------------------------------------
 
-local filaBotones = Instance.new("Frame")
-filaBotones.BackgroundTransparency = 1
-filaBotones.Size = UDim2.new(1, 0, 0, 56)
-filaBotones.Position = UDim2.fromOffset(0, 6)
-filaBotones.Parent = secMenu
+local lblOroTienda = crearTexto(pagTienda, "ORO DISPONIBLE: 0", FUENTE_BOLD, C_ORO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
 
-local botonTienda = boton(filaBotones, "TIENDA", UDim2.fromOffset(0, 0), UDim2.new(0.32, -6, 1, 0), DORADO, function() end)
-local botonPase = boton(filaBotones, "PASE", UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, -6, 1, 0), Color3.fromRGB(150, 200, 255), function() end)
-local botonOpciones = boton(filaBotones, "OPCIONES", UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), Color3.fromRGB(198, 184, 240), function() end)
+local scrollTienda = Instance.new("ScrollingFrame")
+scrollTienda.BackgroundTransparency = 1
+scrollTienda.BorderSizePixel = 0
+scrollTienda.Position = UDim2.fromOffset(0, 28)
+scrollTienda.Size = UDim2.new(1, 0, 1, -28)
+scrollTienda.ScrollBarThickness = 5
+scrollTienda.ScrollBarImageColor3 = C_ORO
+scrollTienda.ZIndex = 32
+scrollTienda.Parent = pagTienda
 
-local ayudaMenu = texto(secMenu, "Habla con el Mercader o con el Cazador para comerciar.\nClic derecho = atacar. E = interactuar.", UDim2.fromOffset(4, 80), UDim2.new(1, -8, 0, 60), GRIS, FUENTE_SUAVE)
-ayudaMenu.TextWrapped = true
-ayudaMenu.TextYAlignment = Enum.TextYAlignment.Top
+local layoutTienda = Instance.new("UIListLayout")
+layoutTienda.Padding = UDim.new(0, 8)
+layoutTienda.Parent = scrollTienda
 
-local resumen = texto(secMenu, "", UDim2.fromOffset(4, 150), UDim2.new(1, -8, 0, 90), TEXTO, FUENTE_SUAVE)
-resumen.TextWrapped = true
-resumen.TextYAlignment = Enum.TextYAlignment.Top
-
-local function refrescarResumen()
-	local est = player:FindFirstChild("leaderstats")
-	local perfil = player:FindFirstChild("Perfil")
-	if not est or not perfil then
-		return
-	end
-	resumen.Text = string.format(
-		"Nivel %d Â· Oro %d Â· Fuerza %d\nEstamina %d Â· Defensa %d Â· Afilado %d\nSavia %d Â· Cuarzo %d Â· Tela %d\nMisiÃ³n Mercader: %d Â· MisiÃ³n Cazador: %d",
-		est.Nivel.Value, est.Oro.Value, est.Fuerza.Value,
-		perfil.Estamina.Value, perfil.Defensa.Value, perfil.Afilado.Value,
-		perfil.Savia.Value, perfil.Cuarzo.Value, perfil.Tela.Value,
-		perfil.MisionMercader.Value, perfil.MisionCazador.Value
-	)
-end
-
---------------------------------------------------------------------------------
--- Seccion tienda
---------------------------------------------------------------------------------
-
-local cabeceraTienda = Instance.new("Frame")
-cabeceraTienda.BackgroundTransparency = 1
-cabeceraTienda.Size = UDim2.new(1, 0, 0, 40)
-cabeceraTienda.Parent = secTienda
-
-local botonTabMercader = boton(cabeceraTienda, "MERCADER", UDim2.fromOffset(0, 0), UDim2.new(0.32, 0, 1, 0), DORADO, function() end)
-local botonTabCazador = boton(cabeceraTienda, "CAZADOR", UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), Color3.fromRGB(198, 184, 240), function() end)
-local lblOroTienda = texto(cabeceraTienda, "ORO 0", UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), DORADO, FUENTE, Enum.TextXAlignment.Right)
-
-local listaTienda = Instance.new("ScrollingFrame")
-listaTienda.Name = "Lista"
-listaTienda.BackgroundTransparency = 1
-listaTienda.BorderSizePixel = 0
-listaTienda.Position = UDim2.fromOffset(0, 48)
-listaTienda.Size = UDim2.new(1, 0, 1, -48)
-listaTienda.CanvasSize = UDim2.new()
-listaTienda.AutomaticCanvasSize = Enum.AutomaticSize.Y
-listaTienda.ScrollBarThickness = 6
-listaTienda.ScrollBarImageColor3 = DORADO
-listaTienda.Parent = secTienda
-
-local tiendaActual = "Mercader"
-local TAB_APAGADA = Color3.fromRGB(74, 70, 86)
-local TAB_TEXTO_APAGADO = Color3.fromRGB(230, 226, 236)
-
-local function marcarTab()
-	local mercader = tiendaActual == "Mercader"
-	botonTabMercader.BackgroundColor3 = if mercader then DORADO else TAB_APAGADA
-	botonTabCazador.BackgroundColor3 = if mercader then TAB_APAGADA else Color3.fromRGB(198, 184, 240)
-	botonTabMercader.TextColor3 = if mercader then Color3.fromRGB(28, 22, 12) else TAB_TEXTO_APAGADO
-	botonTabCazador.TextColor3 = if mercader then TAB_TEXTO_APAGADO else Color3.fromRGB(28, 22, 12)
-end
-
-local function limpiar(inst: Instance)
-	for _, c in ipairs(inst:GetChildren()) do
-		if not c:IsA("UIListLayout") and not c:IsA("UIPadding") then
-			c:Destroy()
-		end
-	end
-end
-
-local function renderCatalogo(datos)
+local function renderTienda(datos: any)
 	if type(datos) ~= "table" then
 		return
 	end
-	tiendaActual = datos.npc or tiendaActual
-	marcarTab()
-	lblOroTienda.Text = "ORO " .. tostring(datos.oro or 0)
-	limpiar(listaTienda)
-	local alto = 0
-	for _, item in ipairs(datos.items or {}) do
-		local tarjeta = Instance.new("Frame")
-		tarjeta.BackgroundColor3 = Color3.fromRGB(34, 31, 40)
-		tarjeta.BorderSizePixel = 0
-		tarjeta.Position = UDim2.fromOffset(0, alto)
-		tarjeta.Size = UDim2.new(1, -8, 0, 76)
-		tarjeta.Parent = listaTienda
-		redondear(tarjeta, 10)
-		borde(tarjeta, 2, Color3.fromRGB(70, 66, 82), 0.4)
+	lblOroTienda.Text = string.format("ORO DISPONIBLE: %d", datos.oro or 0)
 
-		texto(tarjeta, item.nombre, UDim2.fromOffset(14, 8), UDim2.new(0.5, 0, 0, 24), TEXTO, FUENTE)
-		texto(tarjeta, item.detalle, UDim2.fromOffset(14, 34), UDim2.new(0.62, 0, 0, 20), GRIS, FUENTE_SUAVE)
-
-		local partes = {string.format("%d Oro", item.costoOro)}
-		for _, m in ipairs(item.materiales or {}) do
-			table.insert(partes, string.format("%s %d/%d", m.nombre, m.tiene, m.requerido))
+	for _, c in ipairs(scrollTienda:GetChildren()) do
+		if c:IsA("Frame") then
+			c:Destroy()
 		end
-		local colorCoste = if item.puede then DORADO else Color3.fromRGB(214, 120, 110)
-		texto(tarjeta, table.concat(partes, " Â· "), UDim2.fromOffset(14, 52), UDim2.new(0.62, 0, 0, 18), colorCoste, FUENTE_SUAVE)
+	end
 
-		local comprar = boton(tarjeta, if item.puede then "COMPRAR" else "FALTA", UDim2.new(1, -128, 0.5, -17), UDim2.fromOffset(112, 34), if item.puede then DORADO else Color3.fromRGB(96, 92, 104), function() end)
-		if not item.puede then
-			comprar.TextColor3 = Color3.fromRGB(230, 226, 236)
-			comprar.Active = false
-		else
-			comprar.Activated:Connect(function()
-				Comprar:FireServer(tiendaActual, item.id)
+	local totalAlto = 0
+	for _, item in ipairs(datos.items or {}) do
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -8, 0, 64)
+		card.BackgroundColor3 = C_TARJETA
+		card.BorderSizePixel = 0
+		card.ZIndex = 32
+		card.Parent = scrollTienda
+		redondear(card, 10)
+		borde(card, C_BORDE, 1)
+
+		crearTexto(card, tostring(item.nombre), FUENTE_BOLD, C_TEXTO, UDim2.new(0.62, 0, 0, 20), UDim2.fromOffset(12, 6))
+		crearTexto(card, tostring(item.detalle), FUENTE_MED, C_SUB, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 27))
+		crearTexto(card, string.format("Coste: %d Oro", item.costoOro or 0), FUENTE_BOLD, C_ORO, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 44))
+
+		local puede = item.puede == true
+		local btnComp = crearBoton(
+			card,
+			if puede then "COMPRAR" else "SIN ORO",
+			UDim2.new(1, -118, 0.5, -17),
+			UDim2.fromOffset(106, 34),
+			if puede then C_ORO else Color3.fromRGB(68, 72, 88),
+			if puede then Color3.fromRGB(28, 20, 8) else C_SUB
+		)
+		btnComp.ZIndex = 33
+		btnComp.Active = puede
+		if puede then
+			btnComp.Activated:Connect(function()
+				Comprar:FireServer(item.id)
 			end)
 		end
-		alto += 84
+		totalAlto += 72
 	end
-	listaTienda.CanvasSize = UDim2.fromOffset(0, alto)
+	scrollTienda.CanvasSize = UDim2.fromOffset(0, totalAlto)
 end
 
 --------------------------------------------------------------------------------
--- Seccion pase
+-- 2. PAGINA DE PASE DE BATALLA
 --------------------------------------------------------------------------------
 
-local listaPase = Instance.new("ScrollingFrame")
-listaPase.Name = "ListaPase"
-listaPase.BackgroundTransparency = 1
-listaPase.BorderSizePixel = 0
-listaPase.Size = UDim2.fromScale(1, 1)
-listaPase.CanvasSize = UDim2.new()
-listaPase.AutomaticCanvasSize = Enum.AutomaticSize.Y
-listaPase.ScrollBarThickness = 6
-listaPase.ScrollBarImageColor3 = DORADO
-listaPase.Parent = secPase
+local lblCabPase = crearTexto(pagPase, "NIVEL 1  |  RECOMPENSAS 0 / 10", FUENTE_BOLD, C_AZUL, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 0))
 
-local function renderPase(datos)
-	if type(datos) ~= "table" or type(datos.tiers) ~= "table" then
+-- Barra visual de progreso del Pase
+local bgBarraPase = Instance.new("Frame")
+bgBarraPase.Position = UDim2.fromOffset(0, 24)
+bgBarraPase.Size = UDim2.new(1, 0, 0, 10)
+bgBarraPase.BackgroundColor3 = C_TARJETA
+bgBarraPase.BorderSizePixel = 0
+bgBarraPase.ZIndex = 32
+bgBarraPase.Parent = pagPase
+redondear(bgBarraPase, 10)
+
+local fillBarraPase = Instance.new("Frame")
+fillBarraPase.Size = UDim2.fromScale(0, 1)
+fillBarraPase.BackgroundColor3 = C_AZUL
+fillBarraPase.BorderSizePixel = 0
+fillBarraPase.ZIndex = 33
+fillBarraPase.Parent = bgBarraPase
+redondear(fillBarraPase, 10)
+
+local scrollPase = Instance.new("ScrollingFrame")
+scrollPase.BackgroundTransparency = 1
+scrollPase.BorderSizePixel = 0
+scrollPase.Position = UDim2.fromOffset(0, 42)
+scrollPase.Size = UDim2.new(1, 0, 1, -42)
+scrollPase.ScrollBarThickness = 5
+scrollPase.ScrollBarImageColor3 = C_AZUL
+scrollPase.ZIndex = 32
+scrollPase.Parent = pagPase
+
+local layoutPase = Instance.new("UIListLayout")
+layoutPase.Padding = UDim.new(0, 8)
+layoutPase.Parent = scrollPase
+
+local function renderPase(datos: any)
+	if type(datos) ~= "table" then
 		return
 	end
-	limpiar(listaPase)
-	local alto = 0
-	local cabecera = texto(listaPase, string.format("NIVEL %d Â· pase %d/10", datos.nivel or 1, datos.reclamado or 0), UDim2.fromOffset(0, 0), UDim2.new(1, -8, 0, 26), DORADO, FUENTE)
-	cabecera.Name = "CabeceraPase"
-	alto = 34
-	for _, tier in ipairs(datos.tiers) do
-		local fila = Instance.new("Frame")
-		fila.BackgroundColor3 = Color3.fromRGB(34, 31, 40)
-		fila.BorderSizePixel = 0
-		fila.Position = UDim2.fromOffset(0, alto)
-		fila.Size = UDim2.new(1, -8, 0, 56)
-		fila.Parent = listaPase
-		redondear(fila, 10)
-		borde(fila, 2, Color3.fromRGB(70, 66, 82), 0.4)
+	local reclamado = datos.reclamado or 0
+	local maxTiers = datos.maxTiers or 10
+	lblCabPase.Text = string.format("NIVEL %d  |  RECOMPENSAS %d / %d", datos.nivel or 1, reclamado, maxTiers)
+	fillBarraPase.Size = UDim2.fromScale(math.clamp(reclamado / maxTiers, 0, 1), 1)
 
-		texto(fila, string.format("Pase %d", tier.tier), UDim2.fromOffset(14, 6), UDim2.new(0.4, 0, 0, 22), TEXTO, FUENTE)
-		texto(fila, string.format("Nivel %d Â· +%d Oro Â· +%d XP", tier.requisito, tier.oro, tier.xp), UDim2.fromOffset(14, 30), UDim2.new(0.66, 0, 0, 18), GRIS, FUENTE_SUAVE)
+	for _, c in ipairs(scrollPase:GetChildren()) do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
 
-		local colorEstado = if tier.estado == "disponible" then DORADO elseif tier.estado == "reclamado" then Color3.fromRGB(120, 200, 140) else Color3.fromRGB(96, 92, 104)
-		local etiquetaEstado = texto(fila, if tier.estado == "disponible" then "RECLAMAR" elseif tier.estado == "reclamado" then "RECLAMADO" else "BLOQUEADO", UDim2.new(1, -134, 0, 0), UDim2.fromOffset(120, 56), colorEstado, FUENTE, Enum.TextXAlignment.Right)
-		etiquetaEstado.Name = "Estado"
+	local totalAlto = 0
+	for _, tier in ipairs(datos.tiers or {}) do
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -8, 0, 56)
+		card.BackgroundColor3 = C_TARJETA
+		card.BorderSizePixel = 0
+		card.ZIndex = 32
+		card.Parent = scrollPase
+		redondear(card, 10)
+		borde(card, C_BORDE, 1)
 
-		if tier.estado == "disponible" then
-			local b = Instance.new("TextButton")
-			b.BackgroundTransparency = 1
-			b.Text = ""
-			b.Size = UDim2.new(1, 0, 1, 0)
-			b.Parent = fila
-			b.Activated:Connect(function()
+		crearTexto(card, string.format("Nivel de Pase %d (Requiere Nivel %d)", tier.tier, tier.requisito), FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(12, 6))
+		crearTexto(card, string.format("Recompensa: +%d Oro  |  +%d XP", tier.oro, tier.xp), FUENTE_MED, C_ORO, UDim2.new(0.65, 0, 0, 18), UDim2.fromOffset(12, 28))
+
+		local est = tier.estado
+		local txtBtn = if est == "disponible" then "RECLAMAR" elseif est == "reclamado" then "RECLAMADO" else "BLOQUEADO"
+		local colBg = if est == "disponible" then C_VERDE elseif est == "reclamado" then Color3.fromRGB(48, 86, 68) else Color3.fromRGB(68, 72, 88)
+		local colTx = if est == "disponible" then Color3.fromRGB(16, 28, 18) else C_SUB
+
+		local btnRec = crearBoton(card, txtBtn, UDim2.new(1, -118, 0.5, -16), UDim2.fromOffset(106, 32), colBg, colTx)
+		btnRec.ZIndex = 33
+		btnRec.Active = est == "disponible"
+		if est == "disponible" then
+			btnRec.Activated:Connect(function()
 				ReclamarPase:FireServer()
 			end)
 		end
-		alto += 64
+		totalAlto += 64
 	end
-	listaPase.CanvasSize = UDim2.fromOffset(0, alto + 8)
+	scrollPase.CanvasSize = UDim2.fromOffset(0, totalAlto)
 end
 
 --------------------------------------------------------------------------------
--- Seccion opciones
+-- 3. PAGINA DE AJUSTES (SUB-APARTADOS: AUDIO Y VIDEO)
 --------------------------------------------------------------------------------
 
-local mostrarHUD = true
+local subBarraAjustes = Instance.new("Frame")
+subBarraAjustes.BackgroundTransparency = 1
+subBarraAjustes.Size = UDim2.new(1, 0, 0, 32)
+subBarraAjustes.ZIndex = 32
+subBarraAjustes.Parent = pagAjustes
 
-local function filaOpcion(nombre: string, textoBoton: string, alPulsar: () -> ()): TextButton
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = Color3.fromRGB(34, 31, 40)
-	f.BorderSizePixel = 0
-	f.Size = UDim2.new(1, -8, 0, 48)
-	f.Parent = secOpciones
-	redondear(f, 10)
-	borde(f, 2, Color3.fromRGB(70, 66, 82), 0.4)
-	texto(f, nombre, UDim2.fromOffset(14, 0), UDim2.new(0.6, 0, 1, 0), TEXTO, FUENTE_SUAVE)
-	local b = boton(f, textoBoton, UDim2.new(1, -124, 0.5, -15), UDim2.fromOffset(108, 30), DORADO, alPulsar)
-	return b
+local btnSubAudio = crearBoton(subBarraAjustes, "AUDIO", UDim2.fromOffset(0, 0), UDim2.new(0.49, 0, 1, 0), C_AZUL, Color3.fromRGB(16, 24, 38))
+local btnSubVideo = crearBoton(subBarraAjustes, "VIDEO", UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), C_TARJETA, C_TEXTO)
+
+local contAudio = Instance.new("Frame")
+contAudio.BackgroundTransparency = 1
+contAudio.Position = UDim2.fromOffset(0, 42)
+contAudio.Size = UDim2.new(1, 0, 1, -42)
+contAudio.Visible = true
+contAudio.ZIndex = 32
+contAudio.Parent = pagAjustes
+
+local layoutAudio = Instance.new("UIListLayout")
+layoutAudio.Padding = UDim.new(0, 10)
+layoutAudio.Parent = contAudio
+
+local contVideo = Instance.new("Frame")
+contVideo.BackgroundTransparency = 1
+contVideo.Position = UDim2.fromOffset(0, 42)
+contVideo.Size = UDim2.new(1, 0, 1, -42)
+contVideo.Visible = false
+contVideo.ZIndex = 32
+contVideo.Parent = pagAjustes
+
+local layoutVideo = Instance.new("UIListLayout")
+layoutVideo.Padding = UDim.new(0, 10)
+layoutVideo.Parent = contVideo
+
+local function filaAjusteSelector(padre: Instance, etiqueta: string, opciones: { string }, indiceInicial: number, alCambiar: (indice: number, valor: string) -> ())
+	local fila = Instance.new("Frame")
+	fila.Size = UDim2.new(1, 0, 0, 48)
+	fila.BackgroundColor3 = C_TARJETA
+	fila.BorderSizePixel = 0
+	fila.ZIndex = 32
+	fila.Parent = padre
+	redondear(fila, 10)
+	borde(fila, C_BORDE, 1)
+
+	crearTexto(fila, etiqueta, FUENTE_MED, C_TEXTO, UDim2.new(0.55, 0, 1, 0), UDim2.fromOffset(14, 0))
+
+	local idx = indiceInicial
+	local btn = crearBoton(fila, opciones[idx], UDim2.new(1, -154, 0.5, -15), UDim2.fromOffset(140, 30), C_ORO, Color3.fromRGB(28, 20, 8))
+	btn.ZIndex = 33
+
+	btn.Activated:Connect(function()
+		idx += 1
+		if idx > #opciones then
+			idx = 1
+		end
+		btn.Text = opciones[idx]
+		alCambiar(idx, opciones[idx])
+	end)
 end
 
-local layoutOpciones = Instance.new("UIListLayout")
-layoutOpciones.Padding = UDim.new(0, 8)
-layoutOpciones.Parent = secOpciones
+-- Sub-apartado AUDIO (aplica volumen real en SoundService y sonidos del juego)
+local volumenGeneral = 1.0
+local efectosActivos = true
+local ambienteActivo = true
 
--- Los botones se declaran antes de asignarlos: dentro del callback el local
--- debe existir ya, si no la referencia apunta a un global nil.
-local botonHUD: TextButton
-local botonSombras: TextButton
-local botonLuces: TextButton
-
-botonHUD = filaOpcion("Mostrar HUD", "SÃ", function()
-	mostrarHUD = not mostrarHUD
-	botonHUD.Text = if mostrarHUD then "SÃ" else "NO"
-	local hud = playerGui:FindFirstChild("HUDMisionNivel")
-	if hud and hud:IsA("ScreenGui") then
-		hud.Enabled = mostrarHUD
+local function aplicarAudio()
+	for _, s in ipairs(SoundService:GetDescendants()) do
+		if s:IsA("Sound") then
+			if s.Looped then
+				s.Volume = if ambienteActivo then 0.4 * volumenGeneral else 0
+			else
+				s.Volume = if efectosActivos then 0.8 * volumenGeneral else 0
+			end
+		end
 	end
+	for _, s in ipairs(Workspace:GetDescendants()) do
+		if s:IsA("Sound") then
+			if s.Looped then
+				s.Volume = if ambienteActivo then 0.4 * volumenGeneral else 0
+			else
+				s.Volume = if efectosActivos then 0.8 * volumenGeneral else 0
+			end
+		end
+	end
+end
+
+filaAjusteSelector(contAudio, "Volumen General", { "100%", "75%", "50%", "25%", "SILENCIO" }, 1, function(idx)
+	local niveles = { 1.0, 0.75, 0.5, 0.25, 0 }
+	volumenGeneral = niveles[idx] or 1.0
+	aplicarAudio()
 end)
 
-botonSombras = filaOpcion("Sombras", "SÃ", function()
-	Lighting.GlobalShadows = not Lighting.GlobalShadows
-	botonSombras.Text = if Lighting.GlobalShadows then "SÃ" else "NO"
+filaAjusteSelector(contAudio, "Efectos de Combate", { "ACTIVADO", "DESACTIVADO" }, 1, function(idx)
+	efectosActivos = (idx == 1)
+	aplicarAudio()
 end)
 
-botonLuces = filaOpcion("Luces de antorchas", "SÃ", function()
-	local activas = botonLuces:GetAttribute("Activas")
-	local nuevas = activas ~= true
-	botonLuces:SetAttribute("Activas", nuevas)
-	botonLuces.Text = if nuevas then "SÃ" else "NO"
-	for _, d in ipairs(workspace:GetDescendants()) do
+filaAjusteSelector(contAudio, "Sonido Ambiental", { "ACTIVADO", "DESACTIVADO" }, 1, function(idx)
+	ambienteActivo = (idx == 1)
+	aplicarAudio()
+end)
+
+-- Sub-apartado VIDEO (aplica cambios reales en Lighting, Camera y HUD)
+filaAjusteSelector(contVideo, "Sombras Globales", { "ACTIVADO", "DESACTIVADO" }, 1, function(idx)
+	Lighting.GlobalShadows = (idx == 1)
+end)
+
+filaAjusteSelector(contVideo, "Iluminacion y Antorchas", { "ALTA", "BAJA" }, 1, function(idx)
+	local encendidas = (idx == 1)
+	Lighting.Brightness = if encendidas then 2 else 1.2
+	for _, d in ipairs(Workspace:GetDescendants()) do
 		if d:IsA("PointLight") then
-			d.Enabled = nuevas
+			d.Enabled = encendidas
 		end
 	end
 end)
--- Las luces empiezan encendidas: el primer clic debe apagarlas.
-botonLuces:SetAttribute("Activas", true)
 
---------------------------------------------------------------------------------
--- Navegacion
---------------------------------------------------------------------------------
-
--- Boton de atras en la barra de titulo (solo en las secciones)
-local botonAtras = boton(ventana, "ATRÃS", UDim2.new(1, -136, 0, 12), UDim2.fromOffset(80, 30), Color3.fromRGB(198, 184, 240), function() end)
-
-local function mostrar(nombreSeccion: string)
-	titulo.Text = if nombreSeccion == "Tienda" then "TIENDA"
-		elseif nombreSeccion == "Pase" then "PASE DE BATALLA"
-		elseif nombreSeccion == "Opciones" then "OPCIONES"
-		else "MENÃš"
-	secMenu.Visible = nombreSeccion == "Principal"
-	secTienda.Visible = nombreSeccion == "Tienda"
-	secPase.Visible = nombreSeccion == "Pase"
-	secOpciones.Visible = nombreSeccion == "Opciones"
-	botonAtras.Visible = nombreSeccion ~= "Principal"
-	if nombreSeccion == "Principal" then
-		refrescarResumen()
+filaAjusteSelector(contVideo, "Campo de Vision (Camara)", { "NORMAL (70)", "AMPLIO (85)", "EPICO (95)" }, 1, function(idx)
+	local fovs = { 70, 85, 95 }
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.FieldOfView = fovs[idx] or 70
 	end
-	if nombreSeccion == "Pase" then
+end)
+
+filaAjusteSelector(contVideo, "Interfaz HUD", { "VISIBLE", "OCULTO" }, 1, function(idx)
+	local hud = playerGui:FindFirstChild("HUDMisionNivel")
+	if hud and hud:IsA("ScreenGui") then
+		hud.Enabled = (idx == 1)
+	end
+end)
+
+btnSubAudio.Activated:Connect(function()
+	contAudio.Visible = true
+	contVideo.Visible = false
+	btnSubAudio.BackgroundColor3 = C_AZUL
+	btnSubAudio.TextColor3 = Color3.fromRGB(16, 24, 38)
+	btnSubVideo.BackgroundColor3 = C_TARJETA
+	btnSubVideo.TextColor3 = C_TEXTO
+end)
+
+btnSubVideo.Activated:Connect(function()
+	contAudio.Visible = false
+	contVideo.Visible = true
+	btnSubVideo.BackgroundColor3 = C_AZUL
+	btnSubVideo.TextColor3 = Color3.fromRGB(16, 24, 38)
+	btnSubAudio.BackgroundColor3 = C_TARJETA
+	btnSubAudio.TextColor3 = C_TEXTO
+end)
+
+--------------------------------------------------------------------------------
+-- Navegacion entre Pestanas Principales
+--------------------------------------------------------------------------------
+
+local function seleccionarPestana(nombre: string)
+	pagTienda.Visible = (nombre == "Tienda")
+	pagPase.Visible = (nombre == "Pase")
+	pagAjustes.Visible = (nombre == "Ajustes")
+
+	tabTienda.BackgroundColor3 = if nombre == "Tienda" then C_ORO else C_TARJETA
+	tabTienda.TextColor3 = if nombre == "Tienda" then Color3.fromRGB(28, 20, 8) else C_TEXTO
+
+	tabPase.BackgroundColor3 = if nombre == "Pase" then C_AZUL else C_TARJETA
+	tabPase.TextColor3 = if nombre == "Pase" then Color3.fromRGB(16, 24, 38) else C_TEXTO
+
+	tabAjustes.BackgroundColor3 = if nombre == "Ajustes" then C_VERDE else C_TARJETA
+	tabAjustes.TextColor3 = if nombre == "Ajustes" then Color3.fromRGB(16, 28, 18) else C_TEXTO
+
+	if nombre == "Tienda" then
+		lblTitulo.Text = "TIENDA DE MEJORAS"
+		PedirCatalogo:FireServer()
+	elseif nombre == "Pase" then
+		lblTitulo.Text = "PASE DE BATALLA"
 		PedirPase:FireServer()
+	else
+		lblTitulo.Text = "AJUSTES DEL JUEGO"
 	end
-	if nombreSeccion == "Tienda" then
-		marcarTab()
-		PedirCatalogo:FireServer(tiendaActual)
-	end
+
 	ventana.Visible = true
 end
 
-local function cerrar()
-	ventana.Visible = false
-end
-
--- La seccion de tienda vuelve al menu con el boton ATRÃS de la barra de titulo.
-botonAtras.Activated:Connect(function() mostrar("Principal") end)
-
-botonCerrar.Activated:Connect(cerrar)
-botonMenu.Activated:Connect(function()
+btnMenu.Activated:Connect(function()
 	if ventana.Visible then
-		cerrar()
+		ventana.Visible = false
 	else
-		mostrar("Principal")
+		seleccionarPestana("Tienda")
 	end
 end)
 
-botonTienda.Activated:Connect(function() mostrar("Tienda") end)
-botonPase.Activated:Connect(function() mostrar("Pase") end)
-botonOpciones.Activated:Connect(function() mostrar("Opciones") end)
-botonTabMercader.Activated:Connect(function()
-	tiendaActual = "Mercader"
-	marcarTab()
-	PedirCatalogo:FireServer("Mercader")
-end)
-botonTabCazador.Activated:Connect(function()
-	tiendaActual = "Cazador"
-	marcarTab()
-	PedirCatalogo:FireServer("Cazador")
+btnCerrar.Activated:Connect(function()
+	ventana.Visible = false
 end)
 
--- La seccion de tienda vuelve al menu con el boton ATRÃS de la barra de titulo.
-
---------------------------------------------------------------------------------
--- Remotes
---------------------------------------------------------------------------------
-
-AbrirTienda.OnClientEvent:Connect(function(npcId: string)
-	tiendaActual = if npcId == "Cazador" then "Cazador" else "Mercader"
-	mostrar("Tienda")
+tabTienda.Activated:Connect(function()
+	seleccionarPestana("Tienda")
 end)
 
--- Solo se redibuja la lista: volver a llamar a mostrar() reenviaria PedirCatalogo
--- y crearia un bucle de render que destruye los botones bajo el cursor.
-CatalogoTienda.OnClientEvent:Connect(renderCatalogo)
+tabPase.Activated:Connect(function()
+	seleccionarPestana("Pase")
+end)
 
-EstadoPase.OnClientEvent:Connect(renderPase)
-
---------------------------------------------------------------------------------
--- Atajos y cierre
---------------------------------------------------------------------------------
+tabAjustes.Activated:Connect(function()
+	seleccionarPestana("Ajustes")
+end)
 
 UserInputService.InputBegan:Connect(function(entrada, procesado)
 	if procesado then
 		return
 	end
-	if entrada.KeyCode == Enum.KeyCode.Escape and ventana.Visible then
-		cerrar()
-	elseif entrada.KeyCode == Enum.KeyCode.M then
-		if ventana.Visible then cerrar() else mostrar("Principal") end
+	if entrada.KeyCode == Enum.KeyCode.M then
+		if ventana.Visible then
+			ventana.Visible = false
+		else
+			seleccionarPestana("Tienda")
+		end
+	elseif entrada.KeyCode == Enum.KeyCode.Escape and ventana.Visible then
+		ventana.Visible = false
 	end
 end)
 
-local est = player:WaitForChild("leaderstats")
-local perfil = player:WaitForChild("Perfil")
-for _, v in ipairs({est.Nivel, est.Oro, est.Fuerza, perfil.Estamina, perfil.Defensa, perfil.Afilado, perfil.Savia, perfil.Cuarzo, perfil.Tela, perfil.MisionMercader, perfil.MisionCazador}) do
-	if v:IsA("IntValue") then
-		v.Changed:Connect(function()
-			if secMenu.Visible and ventana.Visible then
-				refrescarResumen()
-			end
-		end)
-	end
-end
+--------------------------------------------------------------------------------
+-- Eventos del Servidor
+--------------------------------------------------------------------------------
+
+AbrirTienda.OnClientEvent:Connect(function()
+	seleccionarPestana("Tienda")
+end)
+
+CatalogoTienda.OnClientEvent:Connect(renderTienda)
+EstadoPase.OnClientEvent:Connect(renderPase)
