@@ -14,7 +14,7 @@
 | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 862.527 | 2026-11-24 12:47:26 | `D8B9193D30E5D5CB640379B6D2DBCB3CA9EFBF903BD3C30DB67ADB5EE4160358` |
 | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 855.960 | 2026-11-24 10:09:39 | `1AD3D45C98BAA6946304DB5F7801AB43D7EBC4068B72D944BCD18CED37BAFCEF` |
 
-El backup viejo permanece además en `mi-juego-roblox\backup\` e ignorado por Git.
+El backup viejo permanece además en `C:\Users\anxov\Documents\RobloxBackups\historial\`; no hay copias dentro del repositorio.
 
 ## Ajustes del plugin Argon (confirmados por el usuario)
 

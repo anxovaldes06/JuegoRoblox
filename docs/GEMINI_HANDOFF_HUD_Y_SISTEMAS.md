@@ -1,7 +1,7 @@
 # HANDOFF PARA GEMINI - HUD, ATRIBUTOS, RECOLECCION Y COMBATE
 
 Fuente de verdad: C:\Proyectos\src\ (gestionado por Argon).
-Los archivos bajo mi-juego-roblox\Rebirth\ son copias sueltas; el constructor de mapa esta sincronizado como ModuleScript en ServerStorage.HerramientasMapa.
+Todos los archivos fuente estan bajo src/ (gestionado por Argon). El constructor de mapa es src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua, sincronizado como ModuleScript en ServerStorage.HerramientasMapa.
 
 ## PROMPT (copiar tal cual)
 
@@ -22,7 +22,7 @@ Trabaja sobre mi proyecto de Roblox Studio (Workspace.MapaMedieval con PradoOest
 - CREAR: src/Gui/PanelAtributos/PanelAtributos.client.lua (Fuerza/Estamina/Vida).
 - ELIMINAR: src/Gui/PanelRebirth/PanelRebirth.client.lua y su entrada en el JSON.
 - ELIMINAR (opcional): src/Server/SistemaRebirth.server.lua y sus 4 remotes si se quiere borrar Rebirth tambien del servidor.
-- MODIFICAR: mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua (nombres visibles sin tildes).
+- MODIFICAR: src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua (nombres visibles sin tildes).
 
 REMOTES NUEVOS: GastarPuntoAtributo, EstadoAtributos, Recolectar, AtacarEnemigo.
 REGLA: todo el codigo entregado debe ser Luau completo, sin cortar, con strings/nombres solo ASCII.
@@ -126,7 +126,7 @@ REGLA: todo el codigo entregado debe ser Luau completo, sin cortar, con strings/
         "$className": "Folder",
         "$keepUnknowns": true,
         "ConstruirMapaMedieval_Completo": {
-          "$path": "mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua"
+          "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
         }
       },
       "Espada": {
@@ -3218,7 +3218,7 @@ end)
 
 ---
 
-## ARCHIVO: mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua
+## ARCHIVO: src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua
 
 ```luau
 --[[==========================================================================

@@ -15,4 +15,6 @@
 
 # Misc
 .DS_Store
-/mi-juego-roblox/backup/
+/backup/
+/_staging/
+/exports/

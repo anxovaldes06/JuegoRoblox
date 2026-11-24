@@ -1,0 +1,25 @@
+{
+  "include": [
+    "default.project.json",
+    "**/*.lua",
+    "**/*.luau",
+    "**/*.md"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "**/*.rbxl",
+      "**/*.rbxlx",
+      "**/backup/**",
+      "repomix-output.xml",
+      "repomix.config.json"
+    ]
+  },
+  "output": {
+    "filePath": "repomix-output.xml",
+    "style": "xml",
+    "removeComments": false,
+    "showLineNumbers": true
+  }
+}
