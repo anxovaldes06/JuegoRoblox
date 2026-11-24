@@ -1228,10 +1228,56 @@ local function construirArbusto(padre, x, z, escala)
 	ocupar(x, z, 1.9 * s)
 	return m
 end
+-- ============================================================================
+-- 7. ZONA DE TELA Y ARANAS (PradoOeste) - Unico lugar con telaranas detalladas
+-- ============================================================================
+local function crearTelaranaDetallada(padre, nombre, x, z, yaw)
+	local m = Instance.new("Model")
+	m.Name = nombre
+	m:SetAttribute("TipoRecurso", "Tela")
+	m.Parent = padre
 
--- ============================================================================
--- 7. ZONA DE TELA Y ARANAS (PradoOeste) - Unico lugar con telas de arana
--- ============================================================================
+	local baseCF = CF(x, 2.2, z) * CFrame.Angles(0, yaw, 0)
+	local nucleo = parte(m, "NucleoTelarana", V3(2.8, 2.8, 0.8), baseCF, MAT.SmoothPlastic, COL.Tela, {
+		Transparency = 1,
+		CanCollide = false,
+		CastShadow = false,
+	})
+	m.PrimaryPart = nucleo
+
+	-- Postes de apoyo para que no flote
+	cilindroCF(m, "EstacaIzq", CF(x, 0, z) * CFrame.Angles(0, yaw, 0) * CF(-1.95, 1.8, 0), 0.14, 3.6, MAT.Wood, COL.MaderaOscura)
+	cilindroCF(m, "EstacaDer", CF(x, 0, z) * CFrame.Angles(0, yaw, 0) * CF(1.95, 1.8, 0), 0.14, 3.6, MAT.Wood, COL.MaderaOscura)
+
+	-- 8 hilos radiales
+	for r = 1, 8 do
+		local a = (r / 8) * PI
+		parte(m, "HiloTela_" .. r, V3(0.08, 3.9, 0.08), baseCF * CFrame.Angles(0, 0, a), MAT.Fabric, COL.Tela, {
+			Transparency = 0.15,
+			CanCollide = false,
+			CastShadow = false,
+		})
+	end
+
+	-- 3 anillos concentricos de seda
+	for nivel, radAnillo in ipairs({ 0.65, 1.25, 1.85 }) do
+		local segs = 8
+		local largoSeg = 2 * radAnillo * math.tan(PI / segs) + 0.08
+		for s = 1, segs do
+			local a = (s / segs) * 2 * PI
+			local pLocal = CF(cos(a) * radAnillo, sin(a) * radAnillo, 0) * CFrame.Angles(0, 0, a + PI / 2)
+			parte(m, "TelaAnillo_" .. nivel .. "_" .. s, V3(largoSeg, 0.07, 0.07), baseCF * pLocal, MAT.Fabric, COL.TelaSeda, {
+				Transparency = 0.22,
+				CanCollide = false,
+				CastShadow = false,
+			})
+		end
+	end
+
+	ocupar(x, z, 2.4)
+	return m
+end
+
 local function construirZonaTela(raiz)
 	local f = carpeta(raiz, "ZonaTela")
 	local fArboles = carpeta(f, "Arboles")
@@ -1259,24 +1305,16 @@ local function construirZonaTela(raiz)
 		end
 	end
 
+	-- Telaranas detalladas unicamente dentro de ZonaTela (bosque de aranas)
 	local nodos = {
 		{ x = -230, z = 40 }, { x = -206, z = 34 }, { x = -228, z = 68 },
 		{ x = -202, z = 68 }, { x = -224, z = 80 }, { x = -194, z = 72 },
+		{ x = -235, z = 48 }, { x = -214, z = 42 }, { x = -209, z = 60 },
+		{ x = -232, z = 76 },
 	}
 	for i, n in ipairs(nodos) do
-		if libre(n.x, n.z, 2.5) then
-			local m = Instance.new("Model")
-			m.Name = "NodoTela_" .. i
-			m:SetAttribute("TipoRecurso", "Tela")
-			m.Parent = fNodos
-			local yaw = rnd(0, PI)
-			local base = CF(n.x, 0, n.z) * CFrame.Angles(0, yaw, 0)
-			cilindroCF(m, "Estaca1", base * CF(-1.3, 1.35, 0), 0.16, 3.1, MAT.Wood, COL.MaderaOscura)
-			cilindroCF(m, "Estaca2", base * CF(1.3, 1.35, 0), 0.16, 3.1, MAT.Wood, COL.MaderaOscura)
-			parte(m, "Travesano", V3(2.9, 0.2, 0.2), base * CF(0, 2.55, 0), MAT.Wood, COL.Madera)
-			parte(m, "MantoTela", V3(2.3, 1.9, 0.14), base * CF(0, 1.5, 0), MAT.Fabric, COL.Tela, { Transparency = 0.15 })
-			esfera(m, "CapulloSeda", (base * CF(0, 0.45, 0.35)).Position, 1.05, MAT.Fabric, COL.TelaSeda)
-			ocupar(n.x, n.z, 2.6)
+		if libre(n.x, n.z, 2.2) then
+			crearTelaranaDetallada(fNodos, "NodoTela_" .. i, n.x, n.z, rnd(0, PI))
 		end
 	end
 
@@ -1294,35 +1332,32 @@ local function construirZonaTela(raiz)
 end
 
 -- ============================================================================
--- 8. ZONA DE CUARZO Y GOLEMS (PradoEste) - Sin arboles ni savia
+-- 8A. ZONA DE PIEDRA Y GOLEMS (PradoEste Norte) - Sin Cuarzo ni Savia
 -- ============================================================================
-local function construirZonaCuarzo(raiz)
-	local f = carpeta(raiz, "ZonaCuarzo")
+local function construirZonaGolems(raiz)
+	local f = carpeta(raiz, "ZonaGolems")
 	local fFormaciones = carpeta(f, "Formaciones")
 	local fEnemigos = carpeta(f, "Enemigos")
 
 	local formaciones = {
-		{ x = 154, z = 26, escala = 1.15, conCuarzo = true  },
-		{ x = 178, z = 24, escala = 1.00, conCuarzo = false },
-		{ x = 204, z = 28, escala = 1.20, conCuarzo = false },
-		{ x = 218, z = 42, escala = 1.10, conCuarzo = true  },
-		{ x = 156, z = 54, escala = 1.05, conCuarzo = false },
-		{ x = 184, z = 52, escala = 1.35, conCuarzo = true  },
-		{ x = 208, z = 58, escala = 0.95, conCuarzo = false },
-		{ x = 152, z = 82, escala = 1.15, conCuarzo = true  },
-		{ x = 176, z = 84, escala = 1.00, conCuarzo = false },
-		{ x = 202, z = 82, escala = 1.25, conCuarzo = true  },
-		{ x = 218, z = 74, escala = 0.90, conCuarzo = false },
-		{ x = 168, z = 40, escala = 0.90, conCuarzo = false },
+		{ x = 154, z = 26, escala = 1.15 },
+		{ x = 178, z = 24, escala = 1.00 },
+		{ x = 204, z = 28, escala = 1.20 },
+		{ x = 218, z = 42, escala = 1.10 },
+		{ x = 156, z = 54, escala = 1.05 },
+		{ x = 184, z = 52, escala = 1.35 },
+		{ x = 208, z = 58, escala = 0.95 },
+		{ x = 152, z = 82, escala = 1.15 },
+		{ x = 176, z = 84, escala = 1.00 },
+		{ x = 202, z = 82, escala = 1.25 },
+		{ x = 218, z = 74, escala = 0.90 },
+		{ x = 168, z = 40, escala = 0.90 },
 	}
 
 	for i, r in ipairs(formaciones) do
 		if libre(r.x, r.z, 4.0) then
 			local m = Instance.new("Model")
-			m.Name = r.conCuarzo and ("VetaCuarzo_" .. i) or ("Roca_" .. i)
-			if r.conCuarzo then
-				m:SetAttribute("TipoRecurso", "Cuarzo")
-			end
+			m.Name = "RocaGolem_" .. i
 			m.Parent = fFormaciones
 
 			local s = r.escala
@@ -1334,22 +1369,6 @@ local function construirZonaCuarzo(raiz)
 				MAT.Slate, varia(COL.RocaOscura, 10))
 			parte(m, "RocaLado2", V3(2.6 * s, 1.9 * s, 2.5 * s), base * CF(-1.9 * s, 0.7 * s, -0.8 * s) * CFrame.Angles(rad(-6), rad(-22), 0),
 				MAT.Rock, varia(COL.RocaClara, 10))
-
-			if r.conCuarzo then
-				for k = 1, 5 do
-					local ang = (k / 5) * 2 * PI + rnd(-0.2, 0.2)
-					local altoC = rnd(2.2, 3.8) * s
-					local anchoC = rnd(0.55, 0.95) * s
-					local off = V3(cos(ang) * 1.1 * s, 2.1 * s + altoC * 0.25, sin(ang) * 1.1 * s)
-					local cfC = base * CF(off) * CFrame.Angles(rad(rnd(-20, 20)), ang, rad(rnd(-20, 20)))
-					local cr = parte(m, "CristalCuarzo" .. k, V3(anchoC, altoC, anchoC), cfC,
-						(k % 2 == 0) and MAT.Neon or MAT.Glass, (k % 2 == 0) and COL.CuarzoBrillo or COL.Cuarzo,
-						{ Transparency = (k % 2 == 0) and 0.1 or 0.2 })
-					if k == 1 then
-						luz(cr, COL.CuarzoBrillo, 0.9, 14)
-					end
-				end
-			end
 			ocupar(r.x, r.z, 4.4 * s)
 		end
 	end
@@ -1367,7 +1386,57 @@ local function construirZonaCuarzo(raiz)
 end
 
 -- ============================================================================
--- 9. UNICO BOSQUE DE LOBOS CON SAVIA SELECCIONADA (PradoEste Norte)
+-- 8B. ZONA DEDICADA DE CUARZO (PradoEste Sur) - Separada de los Golems
+-- ============================================================================
+local function construirZonaCuarzo(raiz)
+	local f = carpeta(raiz, "ZonaCuarzo")
+	local fFormaciones = carpeta(f, "Formaciones")
+
+	local vetas = {
+		{ x = 166, z = -74,  escala = 1.10 },
+		{ x = 194, z = -68,  escala = 1.20 },
+		{ x = 224, z = -80,  escala = 1.05 },
+		{ x = 176, z = -102, escala = 1.25 },
+		{ x = 208, z = -98,  escala = 1.15 },
+		{ x = 236, z = -112, escala = 1.00 },
+		{ x = 168, z = -132, escala = 1.15 },
+		{ x = 198, z = -128, escala = 1.30 },
+		{ x = 228, z = -140, escala = 1.10 },
+	}
+
+	for i, r in ipairs(vetas) do
+		if libre(r.x, r.z, 4.0) then
+			local m = Instance.new("Model")
+			m.Name = "VetaCuarzo_" .. i
+			m:SetAttribute("TipoRecurso", "Cuarzo")
+			m.Parent = fFormaciones
+
+			local s = r.escala
+			local yaw = rnd(0, 2 * PI)
+			local base = CF(r.x, 0, r.z) * CFrame.Angles(0, yaw, 0)
+			parte(m, "RocaBase", V3(4.2 * s, 2.4 * s, 3.8 * s), base * CF(0, 1.0 * s, 0),
+				MAT.Slate, varia(COL.RocaOscura, 10))
+
+			for k = 1, 5 do
+				local ang = (k / 5) * 2 * PI + rnd(-0.2, 0.2)
+				local altoC = rnd(2.2, 3.8) * s
+				local anchoC = rnd(0.55, 0.95) * s
+				local off = V3(cos(ang) * 1.1 * s, 1.8 * s + altoC * 0.25, sin(ang) * 1.1 * s)
+				local cfC = base * CF(off) * CFrame.Angles(rad(rnd(-20, 20)), ang, rad(rnd(-20, 20)))
+				local cr = parte(m, "CristalCuarzo" .. k, V3(anchoC, altoC, anchoC), cfC,
+					(k % 2 == 0) and MAT.Neon or MAT.Glass, (k % 2 == 0) and COL.CuarzoBrillo or COL.Cuarzo,
+					{ Transparency = (k % 2 == 0) and 0.1 or 0.2 })
+				if k == 1 then
+					luz(cr, COL.CuarzoBrillo, 0.9, 14)
+				end
+			end
+			ocupar(r.x, r.z, 4.2 * s)
+		end
+	end
+end
+
+-- ============================================================================
+-- 9. BOSQUE DE LOBOS (PradoEste Norte) - Savia en arboles seleccionados
 -- ============================================================================
 local function construirZonaBosque(raiz)
 	local f = carpeta(raiz, "ZonaBosque")
@@ -1376,35 +1445,34 @@ local function construirZonaBosque(raiz)
 	local fEnemigos = carpeta(f, "Enemigos")
 
 	local arbolesBosque = {
-		{ x = 40,  z = 24, estilo = "pino",  escala = 1.15, conSavia = false },
-		{ x = 54,  z = 22, estilo = "roble", escala = 1.12, conSavia = true  },
-		{ x = 70,  z = 24, estilo = "pino",  escala = 1.20, conSavia = false },
-		{ x = 88,  z = 22, estilo = "roble", escala = 1.08, conSavia = true  },
-		{ x = 106, z = 26, estilo = "pino",  escala = 1.10, conSavia = false },
-		{ x = 42,  z = 42, estilo = "roble", escala = 1.15, conSavia = false },
-		{ x = 58,  z = 38, estilo = "pino",  escala = 1.00, conSavia = false },
-		{ x = 76,  z = 40, estilo = "roble", escala = 1.20, conSavia = true  },
-		{ x = 94,  z = 38, estilo = "pino",  escala = 1.15, conSavia = false },
-		{ x = 110, z = 44, estilo = "roble", escala = 1.05, conSavia = false },
-		{ x = 40,  z = 60, estilo = "pino",  escala = 1.10, conSavia = false },
-		{ x = 54,  z = 56, estilo = "roble", escala = 1.10, conSavia = true  },
-		{ x = 72,  z = 58, estilo = "pino",  escala = 1.25, conSavia = false },
-		{ x = 90,  z = 56, estilo = "roble", escala = 1.10, conSavia = false },
-		{ x = 108, z = 62, estilo = "pino",  escala = 1.05, conSavia = false },
-		{ x = 42,  z = 78, estilo = "roble", escala = 1.05, conSavia = false },
-		{ x = 58,  z = 76, estilo = "pino",  escala = 1.15, conSavia = false },
-		{ x = 74,  z = 78, estilo = "roble", escala = 1.15, conSavia = true  },
-		{ x = 92,  z = 74, estilo = "pino",  escala = 1.05, conSavia = false },
-		{ x = 108, z = 82, estilo = "roble", escala = 1.15, conSavia = false },
-		{ x = 50,  z = 90, estilo = "pino",  escala = 1.00, conSavia = false },
-		{ x = 84,  z = 90, estilo = "roble", escala = 1.08, conSavia = true  },
+		{ x = 40,  z = 24, estilo = "pino",  escala = 1.15 },
+		{ x = 54,  z = 22, estilo = "roble", escala = 1.12, conSavia = true },
+		{ x = 70,  z = 24, estilo = "pino",  escala = 1.20 },
+		{ x = 88,  z = 22, estilo = "roble", escala = 1.08, conSavia = true },
+		{ x = 106, z = 26, estilo = "pino",  escala = 1.10 },
+		{ x = 42,  z = 42, estilo = "roble", escala = 1.15 },
+		{ x = 58,  z = 38, estilo = "pino",  escala = 1.00 },
+		{ x = 76,  z = 40, estilo = "roble", escala = 1.20, conSavia = true },
+		{ x = 94,  z = 38, estilo = "pino",  escala = 1.15 },
+		{ x = 110, z = 44, estilo = "roble", escala = 1.05 },
+		{ x = 40,  z = 60, estilo = "pino",  escala = 1.10 },
+		{ x = 54,  z = 56, estilo = "roble", escala = 1.10, conSavia = true },
+		{ x = 72,  z = 58, estilo = "pino",  escala = 1.25 },
+		{ x = 90,  z = 56, estilo = "roble", escala = 1.10 },
+		{ x = 108, z = 62, estilo = "pino",  escala = 1.05 },
+		{ x = 42,  z = 78, estilo = "roble", escala = 1.05 },
+		{ x = 58,  z = 76, estilo = "pino",  escala = 1.15 },
+		{ x = 74,  z = 78, estilo = "roble", escala = 1.15, conSavia = true },
+		{ x = 92,  z = 74, estilo = "pino",  escala = 1.05 },
+		{ x = 108, z = 82, estilo = "roble", escala = 1.15 },
+		{ x = 50,  z = 90, estilo = "pino",  escala = 1.00 },
+		{ x = 84,  z = 90, estilo = "roble", escala = 1.08, conSavia = true },
 	}
 	for i, a in ipairs(arbolesBosque) do
 		if libre(a.x, a.z, 3.5) then
 			construirArbol(fArboles, a.x, a.z, a.estilo, a.escala, {
 				nombre = a.conSavia and ("ArbolSavia_" .. i) or ("ArbolBosque_" .. i),
-				conSavia = a.conSavia,
-				colHojas = a.conSavia and rgb(86, 128, 44) or nil,
+				conSavia = a.conSavia == true,
 			})
 		end
 	end
@@ -1434,41 +1502,40 @@ local function construirZonaBosque(raiz)
 end
 
 -- ============================================================================
--- 10. VEGETACION
+-- 10. VEGETACION Y RELLENO DE PRADOS (HIERBA Y FLORES ANCLADAS)
 -- ============================================================================
 local function construirVegetacion(raiz)
 	local f = carpeta(raiz, "Vegetacion")
 
 	local function hierbaBaja(padre, x, z)
-		local s = rnd(0.6, 1.1)
+		local s = rnd(0.65, 1.15)
 		local col = varia(VERDES[rndI(1, #VERDES)], 12)
 		local cf = CF(x, 0.28 * s, z) * CFrame.Angles(0, rnd(0, 2 * PI), rad(rnd(8, 22)))
 		parte(padre, "HierbaBaja", V3(0.1 * s, 0.55 * s, 0.16 * s), cf, MAT.Grass, col,
 			{ CanCollide = false, CastShadow = false })
 	end
 
-	for _ = 1, 360 do
-		local x, z = rnd(-290, 290), rnd(-290, 290)
-		if libre(x, z, 3.0) then
-			parcheFlores(f, x, z, rndI(4, 7))
+	-- Barrido uniforme sobre PradoOeste y PradoEste para rellenar huecos sin pisar zonas ocupadas
+	local regionesPrado = {
+		{ xMin = -288, xMax = -24, zMin = -288, zMax = 288 },
+		{ xMin = 24,   xMax = 288, zMin = -288, zMax = 288 },
+	}
+	for _, reg in ipairs(regionesPrado) do
+		for gx = reg.xMin, reg.xMax, 14 do
+			for gz = reg.zMin, reg.zMax, 14 do
+				local x = gx + rnd(-5.0, 5.0)
+				local z = gz + rnd(-5.0, 5.0)
+				if libre(x, z, 1.6) then
+					mataHierba(f, x, z, rnd(0.85, 1.35))
+					if rng:NextNumber() < 0.30 then
+						parcheFlores(f, x + rnd(-1.5, 1.5), z + rnd(-1.5, 1.5), rndI(3, 6))
+					end
+				end
+			end
 		end
 	end
 
-	for _ = 1, 900 do
-		local x, z = rnd(-290, 290), rnd(-290, 290)
-		if libre(x, z, 2.2) then
-			mataHierba(f, x, z, rnd(0.85, 1.35))
-		end
-	end
-
-	for _ = 1, 180 do
-		local x, z = rnd(-290, 290), rnd(-290, 290)
-		if libre(x, z, 2.0) then
-			flor(f, x, z, rndI(1, #TIPOS_FLOR), rnd(0.9, 1.15))
-		end
-	end
-
-	for _ = 1, 5200 do
+	for _ = 1, 4200 do
 		local x, z = rnd(-290, 290), rnd(-290, 290)
 		if libre(x, z, 1.6) then
 			hierbaBaja(f, x, z)
@@ -1506,7 +1573,8 @@ construirPuente(raiz)
 construirPuentesSecundarios(raiz)
 construirCaminos(raiz)
 construirZonaTela(raiz)
+construirZonaGolems(raiz)
 construirZonaCuarzo(raiz)
 construirZonaBosque(raiz)
 construirVegetacion(raiz)
-print("Mapa medieval v9 construido en Workspace.MapaMedieval")
+print("Mapa medieval v10 construido en Workspace.MapaMedieval")

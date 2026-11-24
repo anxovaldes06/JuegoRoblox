@@ -6,7 +6,7 @@
       "$className": "ReplicatedStorage",
       "$keepUnknowns": true,
       "Hello": {
-        "$path": "src/ServerStorage/Shared/Hello.luau"
+        "$path": "src/Shared/Hello.luau"
       },
       "Remotes": {
         "$className": "Folder",
@@ -39,7 +39,7 @@
         "$className": "Tool",
         "$keepUnknowns": true,
         "ControlArma": {
-          "$path": "src/Server/Espada/ControlArma.client.lua"
+          "$path": "src/Equipamiento/ControlArma.client.lua"
         }
       },
       "HerramientasMapa": {
@@ -73,6 +73,16 @@
           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
         }
       },
+      "MenuNPCs": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 12,
+          "ResetOnSpawn": false
+        },
+        "MenuNPCs": {
+          "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+        }
+      },
       "PanelAtributos": {
         "$className": "ScreenGui",
         "$properties": {
@@ -92,6 +102,9 @@
         "$keepUnknowns": true,
         "Main": {
           "$path": "src/Client/Main.client.luau"
+        },
+        "ControlEscudo": {
+          "$path": "src/Equipamiento/ControlEscudo.client.lua"
         }
       }
     }

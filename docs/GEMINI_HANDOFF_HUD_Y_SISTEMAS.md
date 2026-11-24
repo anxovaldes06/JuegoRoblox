@@ -1,5 +1,7 @@
 # HANDOFF PARA GEMINI - HUD, ATRIBUTOS, RECOLECCION Y COMBATE
 
+> **DOCUMENTO HISTORICO — NO APLICAR TAL CUAL.** El JSON de `default.project.json`, las rutas y los fragmentos de codigo de abajo corresponden a una fase anterior. La estructura actual esta en `README.md` y `docs/ESTADO_ACTUAL.md`; la fuente de verdad es `src/` + `default.project.json`. Rebirth ya no existe y el escudo esta integrado en `SistemaCombate`.
+
 Fuente de verdad: C:\Proyectos\src\ (gestionado por Argon).
 Todos los archivos fuente estan bajo src/ (gestionado por Argon). El constructor de mapa es src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua, sincronizado como ModuleScript en ServerStorage.HerramientasMapa.
 

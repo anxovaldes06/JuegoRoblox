@@ -1,8 +1,9 @@
 --!strict
--- Sistema de combate unificado: Arana, Golem, Lobo y Bandidos.
--- Ataque unicamente con Click Izquierdo (sin tecla E) y Escudo funcional con Click Derecho.
+-- Sistema de combate unificado: Arana, Golem, Lobo, Bandidos, Espada y Escudo.
+-- El cliente solo envia intenciones (AtacarEnemigo/EscudoEstado); el servidor resuelve todo.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
@@ -22,20 +23,22 @@ end
 
 local AtacarArma = asegurarRemote("AtacarArma")
 local AtacarEnemigo = asegurarRemote("AtacarEnemigo")
-local UsarEscudo = asegurarRemote("UsarEscudo")
+local EscudoEstado = asegurarRemote("EscudoEstado")
+local EscudoFeedback = asegurarRemote("EscudoFeedback")
 local Aviso = asegurarRemote("Aviso")
 
 local ENFRIAMIENTO_ATAQUE = 0.45
 local ALCANCE_MAXIMO = 15
 local COSTE_ESTAMINA_ESPADA = 6
-local REGENERACION_ESTAMINA = 8
 local BONO_AFILADO = 4
 local ESPERA_REAPARICION = 12
 
--- Configuracion de Escudo (Click Derecho)
-local COSTE_ESTAMINA_ESCUDO = 14
-local DURACION_BLOQUEO = 1.35
-local COOLDOWN_ESCUDO = 2.2
+-- Escudo: unico estado de estamina, bloqueo y recuperacion
+local COSTE_ESTAMINA_BLOQUEO_SEG = 16
+local REGEN_ESTAMINA_SEG = 14
+local COSTE_IMPACTO_BASE = 18
+local COOLDOWN_ROTURA = 3.0
+local COSTE_MINIMO_BLOQUEO = 10
 
 local RECOMPENSAS_ENEMIGO: { [string]: { xp: number, oro: number, danoBase: number } } = {
 	Bandido = { xp = 40, oro = 35, danoBase = 14 },
@@ -46,9 +49,14 @@ local RECOMPENSAS_ENEMIGO: { [string]: { xp: number, oro: number, danoBase: numb
 
 local plantillaEspada = ServerStorage:FindFirstChild("Espada")
 local golpeReciente: { [Player]: number } = {}
-local ultimoEscudo: { [Player]: number } = {}
-local bloqueoHasta: { [Player]: number } = {}
-local estamina: { [Player]: number } = {}
+
+type DatosEscudo = {
+	bloqueando: boolean,
+	estamina: number,
+	maxEstamina: number,
+	cooldownHasta: number,
+}
+local estadosEscudo: { [Player]: DatosEscudo } = {}
 
 local prototipos = ServerStorage:FindFirstChild("PrototiposEnemigos")
 if not prototipos then
@@ -80,8 +88,69 @@ local function sumarStat(player: Player, nombre: string, cantidad: number)
 	end
 end
 
-local function estaminaMaxima(player: Player): number
-	return 100 + valorPerfil(player, "Estamina") * 10
+-- Estado unico de Estamina/Bloqueo: lo usan la espada, el escudo y el dano recibido.
+local function maxEstamina(player: Player): number
+	return 100 + math.max(1, valorPerfil(player, "Estamina")) * 10
+end
+
+local function obtenerEstado(player: Player): DatosEscudo
+	local e = estadosEscudo[player]
+	if e then
+		e.maxEstamina = maxEstamina(player)
+		return e
+	end
+	local maxE = maxEstamina(player)
+	e = {
+		bloqueando = false,
+		estamina = maxE,
+		maxEstamina = maxE,
+		cooldownHasta = 0,
+	}
+	estadosEscudo[player] = e
+	return e
+end
+
+local function sincronizar(player: Player, evento: string?)
+	local e = obtenerEstado(player)
+	player:SetAttribute("Bloqueando", e.bloqueando)
+	player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+	player:SetAttribute("EstaminaMaxima", e.maxEstamina)
+	local escudo = player.Character and player.Character:FindFirstChild("EscudoEquipado")
+	if escudo then
+		for _, parte in ipairs(escudo:GetDescendants()) do
+			if parte:IsA("BasePart") then
+				parte.Material = if e.bloqueando then Enum.Material.Neon else Enum.Material.Metal
+			end
+		end
+	end
+	EscudoFeedback:FireClient(player, {
+		bloqueando = e.bloqueando,
+		estamina = e.estamina,
+		maxEstamina = e.maxEstamina,
+		enCooldown = os.clock() < e.cooldownHasta,
+		evento = evento,
+	})
+end
+
+local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number, boolean)
+	local e = obtenerEstado(player)
+	if not e.bloqueando then
+		return danoBruto, false
+	end
+
+	local nivelEscudo = math.max(1, valorPerfil(player, "NivelEscudo"))
+	local reduccion = math.clamp(0.75 + (nivelEscudo - 1) * 0.05, 0.75, 1.0)
+	local costeImpacto = math.max(8, COSTE_IMPACTO_BASE - (nivelEscudo - 1))
+	e.estamina = math.max(0, e.estamina - costeImpacto)
+
+	if e.estamina <= 0 then
+		e.bloqueando = false
+		e.cooldownHasta = os.clock() + COOLDOWN_ROTURA
+		sincronizar(player, "guardia_rota")
+	else
+		sincronizar(player, "bloqueo_exitoso")
+	end
+	return math.floor(danoBruto * (1 - reduccion)), true
 end
 
 local function danoDe(player: Player, conEspada: boolean): number
@@ -90,29 +159,6 @@ local function danoDe(player: Player, conEspada: boolean): number
 		return fuerza + valorPerfil(player, "Afilado") * BONO_AFILADO
 	end
 	return fuerza
-end
-
-local function publicarEstamina(player: Player)
-	local maximo = estaminaMaxima(player)
-	local actual = math.clamp(estamina[player] or maximo, 0, maximo)
-	player:SetAttribute("EstaminaActual", math.floor(actual))
-	player:SetAttribute("EstaminaMaxima", maximo)
-end
-
-local function estaBloqueando(player: Player): boolean
-	return os.clock() <= (bloqueoHasta[player] or 0)
-end
-
-local function actualizarVisualEscudo(character: Model, activo: boolean)
-	local escudo = character:FindFirstChild("EscudoEquipado")
-	if not escudo then
-		return
-	end
-	for _, p in ipairs(escudo:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.Material = if activo then Enum.Material.Neon else Enum.Material.Metal
-		end
-	end
 end
 
 local function equiparEscudoVisual(player: Player, character: Model)
@@ -259,37 +305,28 @@ local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp:
 	end
 end
 
--- Dano recibido por el jugador (evalua Escudo activo con Click Derecho y Defensa)
-local function danarJugador(player: Player, danoBruto: number, nombreAtacante: string)
+-- Dano recibido: primero Escudo, despues Defensa de Perfil.
+local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string)
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
 		return
 	end
 
-	local defensa = math.max(1, valorPerfil(player, "Defensa"))
-	local nivelEscudo = math.max(1, valorPerfil(player, "NivelEscudo"))
-
-	if estaBloqueando(player) then
-		-- Bloqueo/esquiva activa con Escudo
-		local reduccion = math.clamp(0.75 + (nivelEscudo - 1) * 0.05, 0.75, 1.0)
-		local danoFinal = math.max(0, math.floor(danoBruto * (1 - reduccion)))
-		bloqueoHasta[player] = 0
-		player:SetAttribute("Bloqueando", false)
-		if character then
-			actualizarVisualEscudo(character, false)
-		end
-		if danoFinal > 0 then
-			hum:TakeDamage(danoFinal)
-			Aviso:FireClient(player, string.format("Golpe bloqueado con Escudo (-%d HP)", danoFinal))
+	local danoReducido, bloqueo = aplicarDanoConEscudo(player, danoBruto)
+	if bloqueo then
+		if danoReducido > 0 then
+			hum:TakeDamage(danoReducido)
+			Aviso:FireClient(player, string.format("Golpe de %s bloqueado (-%d HP)", nombreEnemigo, danoReducido))
 		else
-			Aviso:FireClient(player, string.format("Golpe de %s bloqueado por completo!", nombreAtacante))
+			Aviso:FireClient(player, string.format("Golpe de %s anulado por el Escudo", nombreEnemigo))
 		end
 		return
 	end
 
+	local defensa = math.max(1, valorPerfil(player, "Defensa"))
 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
-	local danoFinal = math.max(2, math.floor(danoBruto * (1 - mitigacion)))
+	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
 	hum:TakeDamage(danoFinal)
 end
 
@@ -322,13 +359,13 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 	end
 
 	if conEspada then
-		local actualEst = estamina[player] or estaminaMaxima(player)
-		if actualEst < COSTE_ESTAMINA_ESPADA then
+		local e = obtenerEstado(player)
+		if e.estamina < COSTE_ESTAMINA_ESPADA then
 			Aviso:FireClient(player, "Estamina insuficiente")
 			return
 		end
-		estamina[player] = actualEst - COSTE_ESTAMINA_ESPADA
-		publicarEstamina(player)
+		e.estamina -= COSTE_ESTAMINA_ESPADA
+		sincronizar(player, nil)
 	end
 
 	golpeReciente[player] = ahora
@@ -508,41 +545,34 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 	end
 end)
 
--- Defensa / Bloqueo con Escudo por Click Derecho (MouseButton2)
-UsarEscudo.OnServerEvent:Connect(function(player: Player)
-	local character = player.Character
-	local hum = character and character:FindFirstChildOfClass("Humanoid")
-	if not character or not hum or hum.Health <= 0 then
+-- Escudo: el cliente solo avisa de si mantiene Click Derecho; el servidor decide.
+EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: boolean)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
 		return
 	end
-
+	local e = obtenerEstado(player)
 	local ahora = os.clock()
-	if ahora < (ultimoEscudo[player] or 0) + COOLDOWN_ESCUDO then
-		return
-	end
 
-	local actualEst = estamina[player] or estaminaMaxima(player)
-	if actualEst < COSTE_ESTAMINA_ESCUDO then
-		Aviso:FireClient(player, "Estamina insuficiente para levantar el Escudo")
-		return
-	end
-
-	estamina[player] = actualEst - COSTE_ESTAMINA_ESCUDO
-	publicarEstamina(player)
-
-	ultimoEscudo[player] = ahora
-	bloqueoHasta[player] = ahora + DURACION_BLOQUEO
-	player:SetAttribute("Bloqueando", true)
-	actualizarVisualEscudo(character, true)
-
-	task.delay(DURACION_BLOQUEO, function()
-		if player.Parent and os.clock() >= (bloqueoHasta[player] or 0) then
-			player:SetAttribute("Bloqueando", false)
-			if player.Character then
-				actualizarVisualEscudo(player.Character, false)
-			end
+	if activar == true then
+		if ahora < e.cooldownHasta then
+			e.bloqueando = false
+			Aviso:FireClient(player, "Guardia en recuperacion, espera un momento")
+			sincronizar(player, "cooldown")
+			return
 		end
-	end)
+		if e.estamina < COSTE_MINIMO_BLOQUEO then
+			e.bloqueando = false
+			Aviso:FireClient(player, "Estamina insuficiente para levantar el Escudo")
+			sincronizar(player, "sin_estamina")
+			return
+		end
+		e.bloqueando = true
+		sincronizar(player, "activar")
+	else
+		e.bloqueando = false
+		sincronizar(player, "desactivar")
+	end
 end)
 
 -- Escaneo de enemigos (Arana, Golem, Lobo y Bandidos)
@@ -588,16 +618,25 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
--- Regeneracion de estamina
-task.spawn(function()
-	while true do
-		task.wait(0.5)
-		for _, player in ipairs(Players:GetPlayers()) do
-			local maximo = estaminaMaxima(player)
-			local actual = estamina[player] or maximo
-			if actual < maximo then
-				estamina[player] = math.min(maximo, actual + REGENERACION_ESTAMINA * 0.5)
-				publicarEstamina(player)
+-- Estamina: drenaje mientras bloquea y regeneracion el resto del tiempo.
+RunService.Heartbeat:Connect(function(dt: number)
+	local ahora = os.clock()
+	for player, e in pairs(estadosEscudo) do
+		if player.Parent then
+			e.maxEstamina = maxEstamina(player)
+			if e.bloqueando then
+				e.estamina = math.max(0, e.estamina - COSTE_ESTAMINA_BLOQUEO_SEG * dt)
+				if e.estamina <= 0 then
+					e.bloqueando = false
+					e.cooldownHasta = ahora + COOLDOWN_ROTURA
+					Aviso:FireClient(player, "Guardia rota! Espera a recuperar Estamina")
+					sincronizar(player, "guardia_rota")
+				else
+					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+				end
+			elseif e.estamina < e.maxEstamina then
+				e.estamina = math.min(e.maxEstamina, e.estamina + REGEN_ESTAMINA_SEG * dt)
+				player:SetAttribute("EstaminaActual", math.floor(e.estamina))
 			end
 		end
 	end
@@ -605,9 +644,8 @@ end)
 
 local function alEntrar(player: Player)
 	local perfil = player:WaitForChild("Perfil", 10)
-	estamina[player] = estaminaMaxima(player)
-	player:SetAttribute("Bloqueando", false)
-	publicarEstamina(player)
+	obtenerEstado(player)
+	sincronizar(player, "inicio")
 
 	local nivelEscudo = perfil and perfil:FindFirstChild("NivelEscudo")
 	if nivelEscudo and nivelEscudo:IsA("IntValue") then
@@ -619,16 +657,12 @@ local function alEntrar(player: Player)
 	end
 
 	player.CharacterAdded:Connect(function(character)
-		estamina[player] = estaminaMaxima(player)
-		player:SetAttribute("Bloqueando", false)
-		publicarEstamina(player)
+		obtenerEstado(player)
+		sincronizar(player, "inicio")
 		darArma(player, character)
 		equiparEscudoVisual(player, character)
 	end)
 	if player.Character then
-		estamina[player] = estaminaMaxima(player)
-		player:SetAttribute("Bloqueando", false)
-		publicarEstamina(player)
 		darArma(player, player.Character)
 		equiparEscudoVisual(player, player.Character)
 	end
@@ -641,7 +675,5 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	golpeReciente[player] = nil
-	ultimoEscudo[player] = nil
-	bloqueoHasta[player] = nil
-	estamina[player] = nil
+	estadosEscudo[player] = nil
 end)

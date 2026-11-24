@@ -124,25 +124,19 @@ end
 
 local cooldownForja: { [Player]: number } = {}
 
-MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
+local function cercaDeNPC(player: Player, nombre: string, alcance: number): boolean
+	local npc = Workspace:FindFirstChild(nombre)
+	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not npc or not raiz or not npc:IsA("Model") then
+		return true
+	end
+	return (raiz.Position - npc:GetPivot().Position).Magnitude <= alcance
+end
+
+local function forjarEquipo(player: Player, equipoId: any)
 	if type(equipoId) ~= "string" then
 		return
 	end
-	local ahora = os.clock()
-	if ahora - (cooldownForja[player] or 0) < 0.25 then
-		return
-	end
-	cooldownForja[player] = ahora
-
-	local npcHerrero = Workspace:FindFirstChild("NPC_Herrero")
-	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if npcHerrero and npcHerrero:IsA("Model") and raiz then
-		if (raiz.Position - npcHerrero:GetPivot().Position).Magnitude > ALCANCE_HERRERO then
-			Aviso:FireClient(player, "Acercate al Herrero para forjar")
-			return
-		end
-	end
-
 	local oroActual = valorStat(player, "Oro")
 	if equipoId == "Espada" then
 		local costo = precioEspada(player)
@@ -168,6 +162,19 @@ MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
 	end
 
 	enviarHerreria(player)
+end
+
+MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
+	local ahora = os.clock()
+	if ahora - (cooldownForja[player] or 0) < 0.25 then
+		return
+	end
+	cooldownForja[player] = ahora
+	if not cercaDeNPC(player, "NPC_Herrero", ALCANCE_HERRERO) then
+		Aviso:FireClient(player, "Acercate al Herrero para forjar")
+		return
+	end
+	forjarEquipo(player, equipoId)
 end)
 
 PedirHerreria.OnServerEvent:Connect(function(player: Player)
@@ -580,30 +587,197 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
--- Conexion del NPC Herrero para abrir la interfaz de forja
-local herreroConectado: { [Instance]: boolean } = {}
-local function conectarHerrero(npc: Instance?)
-	if not npc or herreroConectado[npc] then
-		return
-	end
-	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
-	local prompt = torso and torso:FindFirstChild("HablarHerrero")
-	if prompt and prompt:IsA("ProximityPrompt") then
-		herreroConectado[npc] = true
-		prompt.Triggered:Connect(function(player: Player)
-			AbrirHerreria:FireClient(player)
-			enviarHerreria(player)
-		end)
+
+-- ============================================================================
+-- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
+-- ============================================================================
+local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
+local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
+
+local function enviarMenuNPC(player: Player, tipo: string)
+	local oro = valorStat(player, "Oro")
+	local nvEspada = math.max(1, valor(player, "Afilado"))	
+	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+	local nvEstamina = math.max(1, valor(player, "Estamina"))
+	local cuarzo = valor(player, "Cuarzo")
+	local tela = valor(player, "Tela")
+
+	if tipo == "Herrero" then
+		local cEsp = precioEspada(player)
+		local cEsc = precioEscudo(player)
+		AbrirMenuNPC:FireClient(player, {
+			tipo = "Herrero",
+			titulo = "HERRERO - FORJA DE EQUIPO",
+			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
+			opciones = {
+				{
+					id = "Espada",
+					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
+					descripcion = "Aumenta el dano de todos tus golpes.",
+					iconoTexto = "ESPADA",
+					colorPreview = Color3.fromRGB(168, 72, 54),
+					costeTexto = tostring(cEsp) .. " Oro",
+					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
+					textoBoton = "MEJORAR",
+					habilitado = oro >= cEsp,
+				},
+				{
+					id = "Escudo",
+					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
+					descripcion = "Reduce mas dano al bloquear con Click Derecho.",
+					iconoTexto = "ESCUDO",
+					colorPreview = Color3.fromRGB(58, 102, 168),
+					costeTexto = tostring(cEsc) .. " Oro",
+					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
+					textoBoton = "MEJORAR",
+					habilitado = oro >= cEsc,
+				},
+			},
+		})
+	elseif tipo == "Mercader" then
+		local cEst = precioEstamina(player)
+		AbrirMenuNPC:FireClient(player, {
+			tipo = "Mercader",
+			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
+			resumen = string.format("Oro: %d | Cuarzo: %d | Tela: %d | Estamina Nv.%d", oro, cuarzo, tela, nvEstamina),
+			opciones = {
+				{
+					id = "VenderCuarzo",
+					nombre = "Vender Cuarzo (x1)",
+					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
+					iconoTexto = "CUARZO",
+					colorPreview = Color3.fromRGB(164, 114, 186),
+					costeTexto = "1 Cuarzo",
+					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
+					textoBoton = "VENDER",
+					habilitado = cuarzo >= 1,
+				},
+				{
+					id = "VenderTela",
+					nombre = "Vender Telarana (x1)",
+					descripcion = "Entrega 1 Tela por 35 Oro.",
+					iconoTexto = "TELA",
+					colorPreview = Color3.fromRGB(130, 140, 160),
+					costeTexto = "1 Tela",
+					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
+					textoBoton = "VENDER",
+					habilitado = tela >= 1,
+				},
+				{
+					id = "Estamina",
+					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
+					descripcion = "+10 Estamina maxima para Escudo y combate.",
+					iconoTexto = "ELIXIR",
+					colorPreview = Color3.fromRGB(56, 146, 86),
+					costeTexto = tostring(cEst) .. " Oro",
+					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
+					textoBoton = "COMPRAR",
+					habilitado = oro >= cEst,
+				},
+			},
+		})
+	elseif tipo == "Cazador" then
+		local activa = player:GetAttribute("MisionCazadorActiva") == true
+		AbrirMenuNPC:FireClient(player, {
+			tipo = "Cazador",
+			titulo = "CAZADOR - CONTRATOS DE CAZA",
+			resumen = string.format("Oro: %d | Meta actual: %d enemigos", oro, valor(player, "MisionCazador")),
+			opciones = {
+				{
+					id = "HablarCazador",
+					nombre = "Mision de Caza",
+					descripcion = "Derrota criaturas y bandidos para ganar Oro y XP.",
+					iconoTexto = "CAZA",
+					colorPreview = Color3.fromRGB(145, 96, 48),
+					costeTexto = "Recompensa: Oro + XP",
+					estado = if activa then "ACTIVA" else "DISPONIBLE",
+					textoBoton = if activa then "ENTREGAR" else "ACEPTAR",
+					habilitado = true,
+				},
+			},
+		})
 	end
 end
 
-conectarHerrero(Workspace:FindFirstChild("NPC_Herrero"))
-Workspace.ChildAdded:Connect(function(child)
-	if child.Name == "NPC_Herrero" then
-		task.wait(0.1)
-		conectarHerrero(child)
+local NPCS_MENU: { [string]: string } = {
+	Herrero = "NPC_Herrero",
+	Mercader = "NPC_Mercader",
+	Cazador = "NPC_Cazador",
+}
+
+AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
+	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
+		return
 	end
+	local ahora = os.clock()
+	if ahora - (cooldownForja[player] or 0) < 0.25 then
+		return
+	end
+	cooldownForja[player] = ahora
+
+	local nombreNPC = NPCS_MENU[tipo]
+	if not nombreNPC then
+		return
+	end
+	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
+		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
+		return
+	end
+
+	if tipo == "Herrero" then
+		forjarEquipo(player, idAccion)
+	elseif tipo == "Mercader" then
+		if idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
+			sumarPerfil(player, "Cuarzo", -1)
+			sumarStat(player, "Oro", 45)
+			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
+		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
+			sumarPerfil(player, "Tela", -1)
+			sumarStat(player, "Oro", 35)
+			Aviso:FireClient(player, "Tela vendida: +35 Oro")
+		elseif idAccion == "Estamina" then
+			local c = precioEstamina(player)
+			if valorStat(player, "Oro") >= c then
+				sumarStat(player, "Oro", -c)
+				sumarPerfil(player, "Estamina", 1)
+				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
+			else
+				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
+			end
+		end
+	end
+	-- La mision del Cazador la gestiona SistemaMisiones mediante AceptarMision.
+	enviarMenuNPC(player, tipo)
 end)
+
+local promptsMenuConectados: { [Instance]: boolean } = {}
+local function conectarMenuPrompt(nombreNPC: string, nombrePrompt: string, tipoMenu: string)
+	local function intentar(npc: Instance?)
+		if not npc or promptsMenuConectados[npc] then
+			return
+		end
+		local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
+		local prompt = torso and torso:FindFirstChild(nombrePrompt)
+		if not prompt or not prompt:IsA("ProximityPrompt") then
+			return
+		end
+		promptsMenuConectados[npc] = true
+		prompt.Triggered:Connect(function(player: Player)
+			enviarMenuNPC(player, tipoMenu)
+		end)
+	end
+	intentar(Workspace:FindFirstChild(nombreNPC))
+	Workspace.ChildAdded:Connect(function(child)
+		if child.Name == nombreNPC then
+			task.wait(0.1)
+			intentar(child)
+		end
+	end)
+end
+
+conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
+conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
+conectarMenuPrompt("NPC_Cazador", "HablarCazador", "Cazador")
 
 Players.PlayerRemoving:Connect(function(player)
 	cooldownCompra[player] = nil
