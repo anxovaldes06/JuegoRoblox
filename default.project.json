@@ -2,16 +2,56 @@
   "name": "Proyectos",
   "tree": {
     "$className": "DataModel",
+
     "ReplicatedStorage": {
-      "$path": "src/Shared"
-    },
-    "ServerScriptService": {
-      "$path": "src/Server"
-    },
-    "StarterPlayer": {
-      "StarterPlayerScripts": {
-        "$path": "src/Client"
+      "$className": "ReplicatedStorage",
+      "$keepUnknowns": true,
+      "Hello": {
+        "$path": "src/Shared/Hello.luau"
       }
+    },
+
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$keepUnknowns": true,
+      "Main": {
+        "$path": "src/Server/Main.server.luau"
+      },
+      "SistemaRebirth": {
+        "$path": "src/Server/SistemaRebirth.server.lua"
+      }
+    },
+
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$keepUnknowns": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$keepUnknowns": true,
+        "Main": {
+          "$path": "src/Client/Main.client.luau"
+        }
+      }
+    },
+
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$keepUnknowns": true,
+      "PanelRebirth": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "ResetOnSpawn": false,
+          "DisplayOrder": 10
+        },
+        "PanelRebirth": {
+          "$path": "src/Gui/PanelRebirth/PanelRebirth.client.lua"
+        }
+      }
+    },
+
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$keepUnknowns": true
     }
   }
 }
