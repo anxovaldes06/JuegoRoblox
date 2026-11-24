@@ -406,7 +406,7 @@ local function registrarNodoRecurso(modelo: Model, tipo: string)
 	if not prompt then
 		prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PromptRecolectar"
-		prompt.KeyboardCode = Enum.KeyCode.E
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.ActionText = "Recolectar"
 		prompt.ObjectText = tipo
 		prompt.HoldDuration = 0.25
