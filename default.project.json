@@ -88,6 +88,13 @@
     "ServerStorage": {
       "$className": "ServerStorage",
       "$keepUnknowns": true,
+      "HerramientasMapa": {
+        "$className": "Folder",
+        "$keepUnknowns": true,
+        "ConstruirMapaMedieval_Completo": {
+          "$path": "mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua"
+        }
+      },
       "Espada": {
         "$className": "Tool",
         "$keepUnknowns": true,
