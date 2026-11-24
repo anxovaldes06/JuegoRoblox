@@ -46,7 +46,7 @@
         "$className": "Folder",
         "$keepUnknowns": true,
         "ConstruirMapaMedieval_Completo": {
-          "$path": "mi-juego-roblox/Rebirth/ConstruirMapaMedieval_Completo.lua"
+          "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
         }
       }
     },

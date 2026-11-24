@@ -1,17 +1,29 @@
 --!strict
--- HUD RPG: Nivel, XP, Oro, Fuerza, Estamina, Materiales y Mision activa.
+-- HUD RPG: Nivel, XP, Oro, Vida, Estamina, Defensa, Fuerza, Materiales y Mision activa.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 local gui = script.Parent :: ScreenGui
 
 if gui:GetAttribute("Construido") then
 	return
 end
 gui:SetAttribute("Construido", true)
+
+-- Eliminar cualquier panel o boton de Rebirth sin uso
+local panelRebirth = playerGui:FindFirstChild("PanelRebirth")
+if panelRebirth then
+	panelRebirth:Destroy()
+end
+playerGui.ChildAdded:Connect(function(child)
+	if child.Name == "PanelRebirth" then
+		child:Destroy()
+	end
+end)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ProgresoActualizado = Remotes:WaitForChild("ProgresoActualizado") :: RemoteEvent
@@ -25,6 +37,8 @@ local C_FONDO = Color3.fromRGB(16, 18, 26)
 local C_TARJETA = Color3.fromRGB(24, 28, 40)
 local C_BORDE = Color3.fromRGB(64, 74, 102)
 local C_ORO = Color3.fromRGB(255, 208, 86)
+local C_VIDA_1 = Color3.fromRGB(236, 86, 92)
+local C_VIDA_2 = Color3.fromRGB(178, 44, 54)
 local C_XP_1 = Color3.fromRGB(86, 204, 255)
 local C_XP_2 = Color3.fromRGB(56, 118, 255)
 local C_EST_1 = Color3.fromRGB(92, 236, 152)
@@ -69,7 +83,7 @@ end
 local panelStats = Instance.new("Frame")
 panelStats.Name = "PanelEstadisticas"
 panelStats.Position = UDim2.fromOffset(18, 18)
-panelStats.Size = UDim2.fromOffset(264, 214)
+panelStats.Size = UDim2.fromOffset(274, 274)
 panelStats.Parent = gui
 estiloPanel(panelStats, 14)
 
@@ -100,8 +114,8 @@ local lblXPTexto = crearTexto(panelStats, "XP 0 / 100", FUENTE_MED, C_SUB, UDim2
 
 -- Barra de XP
 local bgXP = Instance.new("Frame")
-bgXP.Position = UDim2.fromOffset(0, 42)
-bgXP.Size = UDim2.new(1, 0, 0, 10)
+bgXP.Position = UDim2.fromOffset(0, 40)
+bgXP.Size = UDim2.new(1, 0, 0, 9)
 bgXP.BackgroundColor3 = C_TARJETA
 bgXP.BorderSizePixel = 0
 bgXP.Parent = panelStats
@@ -121,30 +135,56 @@ local gradXP = Instance.new("UIGradient")
 gradXP.Color = ColorSequence.new(C_XP_1, C_XP_2)
 gradXP.Parent = fillXP
 
--- Tarjetas de Oro y Fuerza
-local function miniTarjeta(xScale: number, titulo: string, colorValor: Color3): TextLabel
+-- Tarjetas de Oro, Fuerza y Defensa
+local function miniTarjeta3(xScale: number, titulo: string, colorValor: Color3): TextLabel
 	local box = Instance.new("Frame")
-	box.Position = UDim2.new(xScale, 0, 0, 60)
-	box.Size = UDim2.new(0.48, 0, 0, 42)
+	box.Position = UDim2.new(xScale, 0, 0, 56)
+	box.Size = UDim2.new(0.315, 0, 0, 42)
 	box.BackgroundColor3 = C_TARJETA
 	box.BorderSizePixel = 0
 	box.Parent = panelStats
 	local cb = Instance.new("UICorner")
-	cb.CornerRadius = UDim.new(0, 9)
+	cb.CornerRadius = UDim.new(0, 8)
 	cb.Parent = box
 
-	crearTexto(box, titulo, FUENTE_MED, C_SUB, UDim2.new(1, -12, 0, 14), UDim2.fromOffset(8, 4))
-	return crearTexto(box, "0", FUENTE_BOLD, colorValor, UDim2.new(1, -12, 0, 20), UDim2.fromOffset(8, 18))
+	crearTexto(box, titulo, FUENTE_MED, C_SUB, UDim2.new(1, -10, 0, 13), UDim2.fromOffset(6, 4))
+	return crearTexto(box, "0", FUENTE_BOLD, colorValor, UDim2.new(1, -10, 0, 20), UDim2.fromOffset(6, 18))
 end
 
-local lblOro = miniTarjeta(0, "ORO", C_ORO)
-local lblFuerza = miniTarjeta(0.52, "FUERZA", Color3.fromRGB(255, 134, 114))
+local lblOro = miniTarjeta3(0, "ORO", C_ORO)
+local lblFuerza = miniTarjeta3(0.342, "FUERZA", Color3.fromRGB(255, 134, 114))
+local lblDefensa = miniTarjeta3(0.684, "DEFENSA", Color3.fromRGB(116, 184, 255))
+
+-- Barra de Vida
+local lblVida = crearTexto(panelStats, "VIDA 100 / 100", FUENTE_MED, C_VIDA_1, UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 106))
+
+local bgVida = Instance.new("Frame")
+bgVida.Position = UDim2.fromOffset(0, 123)
+bgVida.Size = UDim2.new(1, 0, 0, 10)
+bgVida.BackgroundColor3 = C_TARJETA
+bgVida.BorderSizePixel = 0
+bgVida.Parent = panelStats
+local cv1 = Instance.new("UICorner")
+cv1.CornerRadius = UDim.new(1, 0)
+cv1.Parent = bgVida
+
+local fillVida = Instance.new("Frame")
+fillVida.Size = UDim2.fromScale(1, 1)
+fillVida.BackgroundColor3 = Color3.new(1, 1, 1)
+fillVida.BorderSizePixel = 0
+fillVida.Parent = bgVida
+local cv2 = Instance.new("UICorner")
+cv2.CornerRadius = UDim.new(1, 0)
+cv2.Parent = fillVida
+local gradVida = Instance.new("UIGradient")
+gradVida.Color = ColorSequence.new(C_VIDA_1, C_VIDA_2)
+gradVida.Parent = fillVida
 
 -- Barra de Estamina
-local lblEstamina = crearTexto(panelStats, "ESTAMINA 110 / 110", FUENTE_MED, C_EST_1, UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 110))
+local lblEstamina = crearTexto(panelStats, "ESTAMINA 110 / 110", FUENTE_MED, C_EST_1, UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 140))
 
 local bgEst = Instance.new("Frame")
-bgEst.Position = UDim2.fromOffset(0, 128)
+bgEst.Position = UDim2.fromOffset(0, 157)
 bgEst.Size = UDim2.new(1, 0, 0, 10)
 bgEst.BackgroundColor3 = C_TARJETA
 bgEst.BorderSizePixel = 0
@@ -167,8 +207,8 @@ gradEst.Parent = fillEst
 
 -- Fila de Recursos recolectados
 local boxMat = Instance.new("Frame")
-boxMat.Position = UDim2.fromOffset(0, 146)
-boxMat.Size = UDim2.new(1, 0, 0, 42)
+boxMat.Position = UDim2.fromOffset(0, 176)
+boxMat.Size = UDim2.new(1, 0, 0, 40)
 boxMat.BackgroundColor3 = C_TARJETA
 boxMat.BorderSizePixel = 0
 boxMat.Parent = panelStats
@@ -176,8 +216,11 @@ local cm = Instance.new("UICorner")
 cm.CornerRadius = UDim.new(0, 9)
 cm.Parent = boxMat
 
-crearTexto(boxMat, "RECURSOS", FUENTE_MED, C_SUB, UDim2.new(1, -12, 0, 13), UDim2.fromOffset(8, 4))
-local lblMateriales = crearTexto(boxMat, "TELA 0  |  CUARZO 0  |  SAVIA 0", FUENTE_BOLD, Color3.fromRGB(190, 232, 206), UDim2.new(1, -12, 0, 18), UDim2.fromOffset(8, 19))
+crearTexto(boxMat, "RECURSOS", FUENTE_MED, C_SUB, UDim2.new(1, -12, 0, 13), UDim2.fromOffset(8, 3))
+local lblMateriales = crearTexto(boxMat, "TELA 0  |  CUARZO 0  |  SAVIA 0", FUENTE_BOLD, Color3.fromRGB(190, 232, 206), UDim2.new(1, -12, 0, 18), UDim2.fromOffset(8, 18))
+
+-- Indicador de controles de combate
+local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  Click Der: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 224), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
 -- Panel Superior Central de Mision
@@ -187,7 +230,7 @@ local panelMision = Instance.new("Frame")
 panelMision.Name = "PanelMision"
 panelMision.AnchorPoint = Vector2.new(0.5, 0)
 panelMision.Position = UDim2.new(0.5, 0, 0, 18)
-panelMision.Size = UDim2.fromOffset(320, 68)
+panelMision.Size = UDim2.fromOffset(330, 68)
 panelMision.Parent = gui
 estiloPanel(panelMision, 14, Color3.fromRGB(92, 108, 150))
 
@@ -240,6 +283,7 @@ local vFuerza = leaderstats:WaitForChild("Fuerza") :: IntValue
 local vXP = leaderstats:WaitForChild("XP") :: IntValue
 
 local perfil = player:WaitForChild("Perfil") :: Folder
+local vDefensa = perfil:WaitForChild("Defensa") :: IntValue
 local vSavia = perfil:WaitForChild("Savia") :: IntValue
 local vCuarzo = perfil:WaitForChild("Cuarzo") :: IntValue
 local vTela = perfil:WaitForChild("Tela") :: IntValue
@@ -252,6 +296,7 @@ local function actualizarStats()
 	lblXPTexto.Text = string.format("XP %d / %d", vXP.Value, metaXP)
 	lblOro.Text = tostring(vOro.Value)
 	lblFuerza.Text = tostring(vFuerza.Value)
+	lblDefensa.Text = tostring(vDefensa.Value)
 	lblMateriales.Text = string.format("TELA %d  |  CUARZO %d  |  SAVIA %d", vTela.Value, vCuarzo.Value, vSavia.Value)
 
 	local frac = if metaXP > 0 then math.clamp(vXP.Value / metaXP, 0, 1) else 0
@@ -264,6 +309,45 @@ local function actualizarEstamina()
 	lblEstamina.Text = string.format("ESTAMINA %d / %d", actEst, maxEst)
 	local frac = if maxEst > 0 then math.clamp(actEst / maxEst, 0, 1) else 1
 	TweenService:Create(fillEst, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(frac, 1) }):Play()
+end
+
+local function actualizarEstadoEscudo()
+	local bloqueando = player:GetAttribute("Bloqueando") == true
+	if bloqueando then
+		lblControles.Text = "ESCUDO ACTIVO (BLOQUEANDO)"
+		lblControles.TextColor3 = C_ORO
+	else
+		lblControles.Text = "Click Izq: Atacar  |  Click Der: Escudo"
+		lblControles.TextColor3 = C_SUB
+	end
+end
+
+local conexionVida: RBXScriptConnection? = nil
+local conexionMaxVida: RBXScriptConnection? = nil
+
+local function vincularHumanoid(character: Model)
+	if conexionVida then
+		conexionVida:Disconnect()
+		conexionVida = nil
+	end
+	if conexionMaxVida then
+		conexionMaxVida:Disconnect()
+		conexionMaxVida = nil
+	end
+	local hum = character:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not hum then
+		return
+	end
+	local function refrescarVida()
+		local act = math.max(0, math.ceil(hum.Health))
+		local max = math.max(1, math.ceil(hum.MaxHealth))
+		lblVida.Text = string.format("VIDA %d / %d", act, max)
+		local frac = math.clamp(act / max, 0, 1)
+		TweenService:Create(fillVida, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(frac, 1) }):Play()
+	end
+	refrescarVida()
+	conexionVida = hum.HealthChanged:Connect(refrescarVida)
+	conexionMaxVida = hum:GetPropertyChangedSignal("MaxHealth"):Connect(refrescarVida)
 end
 
 local function mostrarAviso(txt: string)
@@ -281,17 +365,25 @@ end
 
 actualizarStats()
 actualizarEstamina()
+actualizarEstadoEscudo()
 
 vNivel.Changed:Connect(actualizarStats)
 vOro.Changed:Connect(actualizarStats)
 vFuerza.Changed:Connect(actualizarStats)
 vXP.Changed:Connect(actualizarStats)
+vDefensa.Changed:Connect(actualizarStats)
 vSavia.Changed:Connect(actualizarStats)
 vCuarzo.Changed:Connect(actualizarStats)
 vTela.Changed:Connect(actualizarStats)
 
 player:GetAttributeChangedSignal("EstaminaActual"):Connect(actualizarEstamina)
 player:GetAttributeChangedSignal("EstaminaMaxima"):Connect(actualizarEstamina)
+player:GetAttributeChangedSignal("Bloqueando"):Connect(actualizarEstadoEscudo)
+
+player.CharacterAdded:Connect(vincularHumanoid)
+if player.Character then
+	vincularHumanoid(player.Character)
+end
 
 ProgresoActualizado.OnClientEvent:Connect(function(datos)
 	if type(datos) ~= "table" then
@@ -316,7 +408,7 @@ end)
 Aviso.OnClientEvent:Connect(mostrarAviso)
 
 SubirNivel.OnClientEvent:Connect(function(nivel: number, puntos: number?)
-	local extra = if type(puntos) == "number" and puntos > 0 then string.format(" (+%d Puntos de Atributo)", puntos) else ""
+	local extra = if type(puntos) == "number" and puntos > 0 then string.format(" (+%d Punto de Atributo)", puntos) else ""
 	bannerNivel.Text = string.format("SUBISTE A NIVEL %d!%s", nivel, extra)
 	bannerNivel.TextTransparency = 0
 	bannerNivel.Size = UDim2.fromOffset(340, 46)

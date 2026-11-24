@@ -1,5 +1,5 @@
 --!strict
--- Recoleccion de Tela, Cuarzo y Savia, Tienda con Oro y Pase de Batalla.
+-- Recoleccion condicionada a mision (Tela, Cuarzo y Savia con E), Tienda, Herreria y Pase de Batalla.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,9 +20,13 @@ end
 
 local Aviso = asegurarRemote("Aviso")
 local AbrirTienda = asegurarRemote("AbrirTienda")
+local AbrirHerreria = asegurarRemote("AbrirHerreria")
 local CatalogoTienda = asegurarRemote("CatalogoTienda")
+local CatalogoHerreria = asegurarRemote("CatalogoHerreria")
 local Comprar = asegurarRemote("Comprar")
+local MejorarHerreria = asegurarRemote("MejorarHerreria")
 local PedirCatalogo = asegurarRemote("PedirCatalogo")
+local PedirHerreria = asegurarRemote("PedirHerreria")
 local PedirPase = asegurarRemote("PedirPase")
 local ReclamarPase = asegurarRemote("ReclamarPase")
 local EstadoPase = asegurarRemote("EstadoPase")
@@ -30,6 +34,7 @@ local Recolectar = asegurarRemote("Recolectar")
 
 local COOLDOWN_RECURSO = 18
 local ALCANCE_RECOLECCION = 14
+local ALCANCE_HERRERO = 18
 
 local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
 	Tela = { xp = 20, oro = 15 },
@@ -74,6 +79,102 @@ local function sumarStat(player: Player, nombre: string, cantidad: number)
 end
 
 --------------------------------------------------------------------------------
+-- Herreria (Mejora de Espada y Escudo a cambio de Oro)
+--------------------------------------------------------------------------------
+
+local function precioEspada(player: Player): number
+	return 85 + (valor(player, "Afilado") - 1) * 65
+end
+
+local function precioEscudo(player: Player): number
+	return 85 + (valor(player, "NivelEscudo") - 1) * 65
+end
+
+local function generarHerreria(player: Player)
+	local oroActual = valorStat(player, "Oro")
+	local nvEspada = math.max(1, valor(player, "Afilado"))
+	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+	local cEspada = precioEspada(player)
+	local cEscudo = precioEscudo(player)
+
+	return {
+		oro = oroActual,
+		items = {
+			{
+				id = "Espada",
+				nombre = string.format("Forjar Espada (Nivel %d -> %d)", nvEspada, nvEspada + 1),
+				detalle = string.format("Aumenta +4 de dano con espada (Bono actual: +%d)", nvEspada * 4),
+				costoOro = cEspada,
+				puede = oroActual >= cEspada,
+			},
+			{
+				id = "Escudo",
+				nombre = string.format("Reforzar Escudo (Nivel %d -> %d)", nvEscudo, nvEscudo + 1),
+				detalle = string.format("Mejora el bloqueo con Click Derecho (+5%% bloqueo y +1 Defensa)"),
+				costoOro = cEscudo,
+				puede = oroActual >= cEscudo,
+			},
+		},
+	}
+end
+
+local function enviarHerreria(player: Player)
+	CatalogoHerreria:FireClient(player, generarHerreria(player))
+end
+
+local cooldownForja: { [Player]: number } = {}
+
+MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
+	if type(equipoId) ~= "string" then
+		return
+	end
+	local ahora = os.clock()
+	if ahora - (cooldownForja[player] or 0) < 0.25 then
+		return
+	end
+	cooldownForja[player] = ahora
+
+	local npcHerrero = Workspace:FindFirstChild("NPC_Herrero")
+	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if npcHerrero and npcHerrero:IsA("Model") and raiz then
+		if (raiz.Position - npcHerrero:GetPivot().Position).Magnitude > ALCANCE_HERRERO then
+			Aviso:FireClient(player, "Acercate al Herrero para forjar")
+			return
+		end
+	end
+
+	local oroActual = valorStat(player, "Oro")
+	if equipoId == "Espada" then
+		local costo = precioEspada(player)
+		if oroActual < costo then
+			Aviso:FireClient(player, "Oro insuficiente para mejorar la Espada")
+			return
+		end
+		sumarStat(player, "Oro", -costo)
+		sumarPerfil(player, "Afilado", 1)
+		Aviso:FireClient(player, string.format("Espada mejorada a Nivel %d (-%d Oro)", valor(player, "Afilado"), costo))
+	elseif equipoId == "Escudo" then
+		local costo = precioEscudo(player)
+		if oroActual < costo then
+			Aviso:FireClient(player, "Oro insuficiente para mejorar el Escudo")
+			return
+		end
+		sumarStat(player, "Oro", -costo)
+		sumarPerfil(player, "NivelEscudo", 1)
+		sumarPerfil(player, "Defensa", 1)
+		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
+	else
+		return
+	end
+
+	enviarHerreria(player)
+end)
+
+PedirHerreria.OnServerEvent:Connect(function(player: Player)
+	enviarHerreria(player)
+end)
+
+--------------------------------------------------------------------------------
 -- Tienda (objetos y mejoras con Oro)
 --------------------------------------------------------------------------------
 
@@ -91,10 +192,6 @@ end
 
 local function precioDefensa(player: Player): number
 	return 75 + (valor(player, "Defensa") - 1) * 50
-end
-
-local function precioAfilado(player: Player): number
-	return 80 + (valor(player, "Afilado") - 1) * 60
 end
 
 local function generarCatalogo(player: Player)
@@ -127,13 +224,6 @@ local function generarCatalogo(player: Player)
 			detalle = string.format("Nivel %d (+1 Defensa)", valor(player, "Defensa")),
 			costoOro = precioDefensa(player),
 			puede = oroActual >= precioDefensa(player),
-		},
-		{
-			id = "Afilado",
-			nombre = "Piedra de Afilar",
-			detalle = string.format("Nivel %d (+4 Dano con espada)", valor(player, "Afilado")),
-			costoOro = precioAfilado(player),
-			puede = oroActual >= precioAfilado(player),
 		},
 	}
 	return {
@@ -201,15 +291,6 @@ Comprar.OnServerEvent:Connect(function(player: Player, itemId: any)
 		sumarStat(player, "Oro", -costo)
 		sumarPerfil(player, "Defensa", 1)
 		Aviso:FireClient(player, string.format("Defensa +1 (-%d Oro)", costo))
-	elseif itemId == "Afilado" then
-		local costo = precioAfilado(player)
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente")
-			return
-		end
-		sumarStat(player, "Oro", -costo)
-		sumarPerfil(player, "Afilado", 1)
-		Aviso:FireClient(player, string.format("Espada afilada (-%d Oro)", costo))
 	else
 		return
 	end
@@ -278,6 +359,7 @@ end)
 
 --------------------------------------------------------------------------------
 -- Recoleccion en MapaMedieval (Tela, Cuarzo y Savia con tecla E)
+-- SOLO disponible si el jugador tiene aceptada la mision activa de recursos
 --------------------------------------------------------------------------------
 
 local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
@@ -288,6 +370,10 @@ local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: n
 	if bindable and bindable:IsA("BindableEvent") then
 		bindable:Fire(player, tipoRecurso, xp, oro)
 	end
+end
+
+local function tieneMisionRecursosActiva(player: Player): boolean
+	return player:GetAttribute("MisionRecursosActiva") == true
 end
 
 local function esParteRecolectable(parte: BasePart, tipo: string): boolean
@@ -351,6 +437,12 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 		return
 	end
 
+	-- Validacion estricta en servidor: requiere mision activa de recursos
+	if not tieneMisionRecursosActiva(player) then
+		Aviso:FireClient(player, "Acepta primero la mision de recursos del Mercader")
+		return
+	end
+
 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not raiz then
 		return
@@ -407,7 +499,7 @@ local function registrarNodoRecurso(modelo: Model, tipo: string)
 		prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PromptRecolectar"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.ActionText = "Recolectar"
+		prompt.ActionText = "Recolectar (Mision)"
 		prompt.ObjectText = tipo
 		prompt.HoldDuration = 0.25
 		prompt.MaxActivationDistance = 11
@@ -442,7 +534,7 @@ local function configurarZonasRecoleccion(mapa: Instance)
 		end
 	end
 
-	-- 2. ZonaCuarzo: SOLO vetas con cuarzo (ignora rocas normales sin cuarzo)
+	-- 2. ZonaCuarzo: SOLO vetas con cuarzo
 	local zonaCuarzo = mapa:FindFirstChild("ZonaCuarzo")
 	if zonaCuarzo then
 		for _, desc in ipairs(zonaCuarzo:GetDescendants()) do
@@ -454,10 +546,10 @@ local function configurarZonasRecoleccion(mapa: Instance)
 		end
 	end
 
-	-- 3. ZonaSavia: SOLO arboles con savia colgante (TieneSavia / ArbolSavia)
-	local zonaSavia = mapa:FindFirstChild("ZonaSavia")
-	if zonaSavia then
-		for _, desc in ipairs(zonaSavia:GetDescendants()) do
+	-- 3. ZonaBosque: Unico bosque de lobos con arboles seleccionados de savia
+	local zonaBosque = mapa:FindFirstChild("ZonaBosque")
+	if zonaBosque then
+		for _, desc in ipairs(zonaBosque:GetDescendants()) do
 			if desc:IsA("Model") then
 				if desc:GetAttribute("TieneSavia") or string.find(desc.Name, "ArbolSavia", 1, true) then
 					registrarNodoRecurso(desc, "Savia")
@@ -467,7 +559,6 @@ local function configurarZonasRecoleccion(mapa: Instance)
 	end
 end
 
--- Remote de respaldo por si el cliente envia E manualmente
 Recolectar.OnServerEvent:Connect(function(player: Player, objetivo: any)
 	if typeof(objetivo) == "Instance" then
 		local modelo = if objetivo:IsA("Model") then objetivo else objetivo:FindFirstAncestorOfClass("Model")
@@ -489,23 +580,32 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
--- NPCs de tienda si existen en el mundo
-task.spawn(function()
-	for _, nombreNpc in ipairs({ "NPC_Mercader", "NPC_Cazador" }) do
-		local npc = Workspace:FindFirstChild(nombreNpc)
-		if npc then
-			local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
-			local prompt = torso and torso:FindFirstChildWhichIsA("ProximityPrompt")
-			if prompt then
-				prompt.Triggered:Connect(function(player: Player)
-					AbrirTienda:FireClient(player)
-					enviarCatalogo(player)
-				end)
-			end
-		end
+-- Conexion del NPC Herrero para abrir la interfaz de forja
+local herreroConectado: { [Instance]: boolean } = {}
+local function conectarHerrero(npc: Instance?)
+	if not npc or herreroConectado[npc] then
+		return
+	end
+	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
+	local prompt = torso and torso:FindFirstChild("HablarHerrero")
+	if prompt and prompt:IsA("ProximityPrompt") then
+		herreroConectado[npc] = true
+		prompt.Triggered:Connect(function(player: Player)
+			AbrirHerreria:FireClient(player)
+			enviarHerreria(player)
+		end)
+	end
+end
+
+conectarHerrero(Workspace:FindFirstChild("NPC_Herrero"))
+Workspace.ChildAdded:Connect(function(child)
+	if child.Name == "NPC_Herrero" then
+		task.wait(0.1)
+		conectarHerrero(child)
 	end
 end)
 
 Players.PlayerRemoving:Connect(function(player)
 	cooldownCompra[player] = nil
+	cooldownForja[player] = nil
 end)

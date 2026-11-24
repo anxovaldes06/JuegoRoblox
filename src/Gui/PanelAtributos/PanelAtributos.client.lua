@@ -1,5 +1,5 @@
 --!strict
--- Panel de Atributos: permite gastar puntos de nivel en Fuerza, Estamina o Vida.
+-- Panel de Atributos: permite gastar 1 punto por nivel en Vida, Estamina, Defensa o Fuerza.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,8 +60,8 @@ end
 
 local btnAbrir = Instance.new("TextButton")
 btnAbrir.Name = "BotonAtributos"
-btnAbrir.Position = UDim2.fromOffset(18, 240)
-btnAbrir.Size = UDim2.fromOffset(264, 34)
+btnAbrir.Position = UDim2.fromOffset(18, 300)
+btnAbrir.Size = UDim2.fromOffset(274, 34)
 btnAbrir.BackgroundColor3 = C_FONDO
 btnAbrir.BackgroundTransparency = 0.1
 btnAbrir.BorderSizePixel = 0
@@ -81,7 +81,7 @@ local ventana = Instance.new("Frame")
 ventana.Name = "VentanaAtributos"
 ventana.AnchorPoint = Vector2.new(0.5, 0.5)
 ventana.Position = UDim2.fromScale(0.5, 0.5)
-ventana.Size = UDim2.fromOffset(380, 320)
+ventana.Size = UDim2.fromOffset(390, 396)
 ventana.BackgroundColor3 = C_FONDO
 ventana.BackgroundTransparency = 0.06
 ventana.BorderSizePixel = 0
@@ -106,7 +106,7 @@ btnCerrar.ZIndex = 26
 btnCerrar.Parent = ventana
 redondear(btnCerrar, 7)
 
-local lblPuntos = crearTexto(ventana, "Puntos disponibles: 0", FUENTE_MED, C_VERDE, UDim2.new(1, -32, 0, 20), UDim2.fromOffset(16, 44))
+local lblPuntos = crearTexto(ventana, "Puntos disponibles: 0 (1 por nivel)", FUENTE_MED, C_VERDE, UDim2.new(1, -32, 0, 20), UDim2.fromOffset(16, 44))
 
 local botonesMas: { [string]: TextButton } = {}
 local etiquetasValor: { [string]: TextLabel } = {}
@@ -146,23 +146,21 @@ local function crearFilaAtributo(yOffset: number, id: string, titulo: string, de
 	end)
 end
 
-crearFilaAtributo(74, "Fuerza", "FUERZA", "+3 Dano base en combate", Color3.fromRGB(255, 134, 114))
+crearFilaAtributo(74, "Vida", "VIDA", "+25 Salud maxima", Color3.fromRGB(236, 96, 102))
 crearFilaAtributo(150, "Estamina", "ESTAMINA", "+10 Estamina maxima", Color3.fromRGB(92, 236, 152))
-crearFilaAtributo(226, "Vida", "VIDA", "+25 Salud maxima", Color3.fromRGB(108, 196, 255))
+crearFilaAtributo(226, "Defensa", "DEFENSA", "+1 Mitigacion de dano", Color3.fromRGB(116, 184, 255))
+crearFilaAtributo(302, "Fuerza", "FUERZA", "+3 Dano base en combate", Color3.fromRGB(255, 134, 114))
 
 --------------------------------------------------------------------------------
 -- Actualizacion de estado
 --------------------------------------------------------------------------------
 
-local puntosActuales = 0
-
-local function actualizarUI(puntos: number, fuerza: number, estamina: number, estaminaMax: number, vida: number, vidaMax: number)
-	puntosActuales = puntos
-	lblPuntos.Text = string.format("Puntos disponibles: %d", puntos)
+local function actualizarUI(puntos: number, fuerza: number, estamina: number, estaminaMax: number, vida: number, vidaMax: number, defensa: number)
+	lblPuntos.Text = string.format("Puntos disponibles: %d (1 por nivel)", puntos)
 	lblPuntos.TextColor3 = if puntos > 0 then C_VERDE else C_SUB
 
 	if puntos > 0 then
-		btnAbrir.Text = string.format("ATRIBUTOS (+%d DISPONIBLES)", puntos)
+		btnAbrir.Text = string.format("ATRIBUTOS (+%d DISPONIBLE)", puntos)
 		btnAbrir.TextColor3 = C_ORO
 		btnAbrir.BackgroundColor3 = Color3.fromRGB(36, 32, 22)
 	else
@@ -171,9 +169,10 @@ local function actualizarUI(puntos: number, fuerza: number, estamina: number, es
 		btnAbrir.BackgroundColor3 = C_FONDO
 	end
 
-	etiquetasValor.Fuerza.Text = string.format("Fuerza actual: %d", fuerza)
-	etiquetasValor.Estamina.Text = string.format("Nivel %d (%d Estamina max)", estamina, estaminaMax)
 	etiquetasValor.Vida.Text = string.format("Nivel %d (%d Salud max)", vida, vidaMax)
+	etiquetasValor.Estamina.Text = string.format("Nivel %d (%d Estamina max)", estamina, estaminaMax)
+	etiquetasValor.Defensa.Text = string.format("Defensa actual: %d", defensa)
+	etiquetasValor.Fuerza.Text = string.format("Fuerza actual: %d", fuerza)
 
 	for _, btn in pairs(botonesMas) do
 		btn.Active = puntos > 0
@@ -200,11 +199,11 @@ EstadoAtributos.OnClientEvent:Connect(function(datos)
 		datos.estamina or 1,
 		datos.estaminaMax or 110,
 		datos.vida or 1,
-		datos.vidaMax or 100
+		datos.vidaMax or 100,
+		datos.defensa or 1
 	)
 end)
 
--- Lectura inicial desde leaderstats y Perfil
 task.spawn(function()
 	local stats = player:WaitForChild("leaderstats", 15)
 	local perfil = player:WaitForChild("Perfil", 15)
@@ -217,6 +216,7 @@ task.spawn(function()
 	local vPuntos = perfil:WaitForChild("PuntosAtributo") :: IntValue
 	local vEst = perfil:WaitForChild("Estamina") :: IntValue
 	local vVida = perfil:WaitForChild("Vida") :: IntValue
+	local vDef = perfil:WaitForChild("Defensa") :: IntValue
 
 	local function refrescarLocal()
 		actualizarUI(
@@ -225,7 +225,8 @@ task.spawn(function()
 			vEst.Value,
 			100 + vEst.Value * 10,
 			vVida.Value,
-			100 + (vNivel.Value - 1) * 15 + (vVida.Value - 1) * 25
+			100 + (vNivel.Value - 1) * 15 + (vVida.Value - 1) * 25,
+			vDef.Value
 		)
 	end
 
@@ -234,5 +235,6 @@ task.spawn(function()
 	vFuerza.Changed:Connect(refrescarLocal)
 	vEst.Changed:Connect(refrescarLocal)
 	vVida.Changed:Connect(refrescarLocal)
+	vDef.Changed:Connect(refrescarLocal)
 	vNivel.Changed:Connect(refrescarLocal)
 end)

@@ -6,7 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
 local herramienta = script.Parent :: Tool
-local AtacarEnemigo = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AtacarEnemigo") :: RemoteEvent
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local AtacarEnemigo = Remotes:WaitForChild("AtacarEnemigo") :: RemoteEvent
 
 local equipada = false
 local ultimo = 0

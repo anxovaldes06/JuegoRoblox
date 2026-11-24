@@ -1,5 +1,5 @@
 --!strict
--- Misiones del Mercader (suministros y recursos) y del Cazador (enemigos).
+-- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,7 +25,6 @@ local ProgresoActualizado = asegurarRemote("ProgresoActualizado")
 local META_INICIAL = 5
 local META_MAXIMA = 50
 local PASO_META = 5
-local ESPERA_SUMINISTRO = 15
 
 local function recompensaMercader(meta: number): (number, number)
 	return 60 + meta * 12, 40 + meta * 8
@@ -35,7 +34,6 @@ local function recompensaCazador(meta: number): (number, number)
 	return 50 + meta * 10, 35 + meta * 7
 end
 
-local carpetaSuministros = Workspace:FindFirstChild("SuministrosMision")
 local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
 local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
 
@@ -54,6 +52,12 @@ local function estadoDe(player: Player): EstadoJugador
 		estados[player] = e
 	end
 	return e
+end
+
+local function sincronizarAtributosMision(player: Player)
+	local e = estadoDe(player)
+	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
+	player:SetAttribute("MisionCazadorActiva", e.cazador.estado == "activa")
 end
 
 local function stat(player: Player, nombre: string): IntValue?
@@ -84,6 +88,8 @@ end
 
 local function enviarProgreso(player: Player, mensaje: string?)
 	local e = estadoDe(player)
+	sincronizarAtributosMision(player)
+
 	local mision: string? = nil
 	local titulo = ""
 	local progreso = 0
@@ -102,7 +108,7 @@ local function enviarProgreso(player: Player, mensaje: string?)
 	end
 
 	if principal == "mercader" then
-		mision, titulo, progreso, meta = "Mercader", "Recolectar recursos y suministros", e.mercader.progreso, objetivo(player, "MisionMercader")
+		mision, titulo, progreso, meta = "Mercader", "Recolectar Tela, Cuarzo y Savia", e.mercader.progreso, objetivo(player, "MisionMercader")
 	elseif principal == "cazador" then
 		mision, titulo, progreso, meta = "Cazador", "Derrotar criaturas y bandidos", e.cazador.progreso, objetivo(player, "MisionCazador")
 	end
@@ -122,7 +128,7 @@ local function cercaDe(player: Player, posicion: Vector3, radio: number): boolea
 	return root ~= nil and (root.Position - posicion).Magnitude <= radio
 end
 
--- Funciones globales de enlace para Combate y Recoleccion (BindableEvents internos)
+-- BindableEvents internos
 local EventosInternos = ReplicatedStorage:FindFirstChild("EventosInternos")
 if not EventosInternos then
 	EventosInternos = Instance.new("Folder")
@@ -186,12 +192,12 @@ local function hablarMercader(player: Player)
 			avanzarObjetivo(player, "MisionMercader")
 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
 		else
-			enviarProgreso(player, string.format("Te faltan %d recursos o suministros.", meta - st.progreso))
+			enviarProgreso(player, string.format("Te faltan %d recursos (Tela, Cuarzo o Savia).", meta - st.progreso))
 		end
 	else
 		st.estado = "activa"
 		st.progreso = 0
-		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos o suministros.", meta))
+		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela, Cuarzo o Savia) con E.", meta))
 	end
 end
 
@@ -247,80 +253,6 @@ AceptarMision.OnServerEvent:Connect(solicitarHablar)
 EntregarMision.OnServerEvent:Connect(solicitarHablar)
 
 --------------------------------------------------------------------------------
--- Suministros tradicionales (si existen en Workspace)
---------------------------------------------------------------------------------
-
-local function ocultarSuministro(parte: BasePart)
-	parte:SetAttribute("Recogido", true)
-	parte.Transparency = 1
-	parte.CanTouch = false
-	parte.CanQuery = false
-	local aviso = parte:FindFirstChild("Aviso")
-	if aviso and aviso:IsA("BillboardGui") then
-		aviso.Enabled = false
-	end
-	local luz = parte:FindFirstChildOfClass("PointLight")
-	if luz then
-		luz.Enabled = false
-	end
-end
-
-local function restaurarSuministro(parte: BasePart)
-	parte:SetAttribute("Recogido", false)
-	parte.Transparency = 0
-	parte.CanTouch = true
-	parte.CanQuery = true
-	local aviso = parte:FindFirstChild("Aviso")
-	if aviso and aviso:IsA("BillboardGui") then
-		aviso.Enabled = true
-	end
-	local luz = parte:FindFirstChildOfClass("PointLight")
-	if luz then
-		luz.Enabled = true
-	end
-end
-
-local function recogerSuministro(player: Player, parte: BasePart)
-	if parte:GetAttribute("Recogido") then
-		return
-	end
-	local st = estadoDe(player).mercader
-	local meta = objetivo(player, "MisionMercader")
-	local cuenta = st.estado == "activa" and st.progreso < meta
-
-	ocultarSuministro(parte)
-	task.delay(ESPERA_SUMINISTRO, function()
-		if parte.Parent then
-			restaurarSuministro(parte)
-		end
-	end)
-
-	if cuenta then
-		st.progreso += 1
-		estadoDe(player).ultima = "mercader"
-		enviarProgreso(player, string.format("Suministro %d/%d", st.progreso, meta))
-	end
-end
-
-if carpetaSuministros then
-	for _, parte in ipairs(carpetaSuministros:GetChildren()) do
-		if parte:IsA("BasePart") then
-			parte:SetAttribute("Recogido", false)
-			parte.Touched:Connect(function(hit)
-				if parte:GetAttribute("Recogido") then
-					return
-				end
-				local character = hit:FindFirstAncestorOfClass("Model")
-				local player = character and Players:GetPlayerFromCharacter(character)
-				if player then
-					recogerSuministro(player, parte)
-				end
-			end)
-		end
-	end
-end
-
---------------------------------------------------------------------------------
 -- Ciclo de vida del jugador
 --------------------------------------------------------------------------------
 
@@ -329,6 +261,7 @@ local function alEntrarJugador(player: Player)
 		return
 	end
 	estadoDe(player)
+	sincronizarAtributosMision(player)
 	task.delay(1.2, function()
 		if player.Parent then
 			enviarProgreso(player)

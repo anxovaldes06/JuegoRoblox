@@ -1,5 +1,5 @@
 --!strict
--- Estadisticas del jugador, DataStore, subida de nivel y puntos de atributo.
+-- Estadisticas del jugador, DataStore, subida de nivel (1 punto por nivel) y atributos.
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
@@ -30,10 +30,11 @@ local Aviso = asegurarRemote("Aviso")
 
 local store = DataStoreService:GetDataStore("EstadisticasJugador_v2")
 
-local PUNTOS_POR_NIVEL = 3
+local PUNTOS_POR_NIVEL = 1
 local BONO_FUERZA_PUNTO = 3
 local BONO_ESTAMINA_PUNTO = 1
 local BONO_VIDA_PUNTO = 1
+local BONO_DEFENSA_PUNTO = 1
 
 local VALORES_POR_DEFECTO = {
 	Nivel = 1,
@@ -47,6 +48,7 @@ local PERFIL_POR_DEFECTO = {
 	Vida = 1,
 	Defensa = 1,
 	Afilado = 1,
+	NivelEscudo = 1,
 	PuntosAtributo = 0,
 	Savia = 0,
 	Cuarzo = 0,
@@ -94,6 +96,7 @@ local function enviarEstadoAtributos(player: Player)
 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
 	local vida = perfil:FindFirstChild("Vida") :: IntValue?
+	local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
 	local nivel = stats:FindFirstChild("Nivel") :: IntValue?
 
 	EstadoAtributos:FireClient(player, {
@@ -101,6 +104,7 @@ local function enviarEstadoAtributos(player: Player)
 		fuerza = if fuerza then fuerza.Value else 10,
 		estamina = if estamina then estamina.Value else 1,
 		vida = if vida then vida.Value else 1,
+		defensa = if defensa then defensa.Value else 1,
 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
 		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
 	})
@@ -229,6 +233,7 @@ local function crearEstadisticas(player: Player)
 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
+	local defensa = perfil:FindFirstChild("Defensa") :: IntValue
 
 	xp.Changed:Connect(function()
 		subirNiveles(player, stats, perfil)
@@ -250,9 +255,12 @@ local function crearEstadisticas(player: Player)
 	estamina.Changed:Connect(function()
 		enviarEstadoAtributos(player)
 	end)
+	defensa.Changed:Connect(function()
+		enviarEstadoAtributos(player)
+	end)
 end
 
--- Validacion en servidor del gasto de puntos de atributo
+-- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel
 local cooldownGasto: { [Player]: number } = {}
 
 GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
@@ -260,7 +268,7 @@ GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any
 		return
 	end
 	local ahora = os.clock()
-	if ahora - (cooldownGasto[player] or 0) < 0.15 then
+	if ahora - (cooldownGasto[player] or 0) < 0.2 then
 		return
 	end
 	cooldownGasto[player] = ahora
@@ -272,7 +280,7 @@ GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any
 	end
 
 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
-	if not puntos or puntos.Value <= 0 then
+	if not puntos or puntos.Value < 1 then
 		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
 		return
 	end
@@ -298,6 +306,13 @@ GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any
 			vida.Value += BONO_VIDA_PUNTO
 			aplicarVida(player, true)
 			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
+		end
+	elseif atributo == "Defensa" then
+		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
+		if defensa then
+			puntos.Value -= 1
+			defensa.Value += BONO_DEFENSA_PUNTO
+			Aviso:FireClient(player, "Defensa aumentada (+1)")
 		end
 	else
 		return

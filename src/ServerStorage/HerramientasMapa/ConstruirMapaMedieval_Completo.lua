@@ -1,5 +1,5 @@
 --[[==========================================================================
-  MAPA MEDIEVAL COMPLETO v8 (ASCII limpio - ejecutar en Command Bar en modo Edit)
+  MAPA MEDIEVAL COMPLETO v9 (ASCII limpio - ejecutar en Command Bar en modo Edit)
   Crea Workspace.MapaMedieval. Todas las piezas Anchored = true.
 ============================================================================]]
 
@@ -7,18 +7,27 @@ local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 
 -- ============================================================================
--- 0. LIMPIEZA AUTOMATICA
+-- 0. LIMPIEZA AUTOMATICA (Mapa, Baseplate, Suministros residuales)
 -- ============================================================================
 if Workspace:FindFirstChild("MapaMedieval") then
 	Workspace.MapaMedieval:Destroy()
 end
+if Workspace:FindFirstChild("SuministrosMision") then
+	Workspace.SuministrosMision:Destroy()
+end
 for _, o in ipairs(Workspace:GetDescendants()) do
-	if o.Parent and (o:IsA("SpawnLocation") or (o.Name == "Baseplate" and o:IsA("BasePart"))) then
+	if o.Parent and (
+		o:IsA("SpawnLocation")
+		or (o.Name == "Baseplate" and o:IsA("BasePart"))
+		or string.find(string.lower(o.Name), "suministro", 1, true)
+	) then
 		o:Destroy()
 	end
 end
 for _, c in ipairs(Lighting:GetChildren()) do
-	if string.sub(c.Name, 1, 3) == "MM_" then c:Destroy() end
+	if string.sub(c.Name, 1, 3) == "MM_" then
+		c:Destroy()
+	end
 end
 
 -- ============================================================================
@@ -43,7 +52,8 @@ local COL = {
 	Adoquin = rgb(125, 123, 118), AdoquinClaro = rgb(150, 146, 138),
 	Pizarra = rgb(92, 96, 104), PizarraOscura = rgb(70, 74, 82),
 	Madera = rgb(150, 106, 66), MaderaClara = rgb(176, 132, 86), MaderaOscura = rgb(72, 46, 28),
-	Crema = rgb(238, 228, 200), Hierro = rgb(44, 44, 50), Dorado = rgb(220, 170, 60),
+	Crema = rgb(238, 228, 200), Hierro = rgb(44, 44, 50), Acero = rgb(168, 176, 188),
+	Dorado = rgb(220, 170, 60),
 	LuzCalida = rgb(255, 196, 120), VentanaLuz = rgb(255, 168, 84), Fuego = rgb(255, 120, 30),
 	Tierra = rgb(92, 74, 56), MuroCastillo = rgb(132, 130, 124), MuroClaro = rgb(146, 144, 138),
 	Torre = rgb(122, 120, 116), TejadoTorre = rgb(150, 48, 40),
@@ -598,6 +608,126 @@ local function construirPlaza(raiz)
 end
 
 -- ============================================================================
+-- 3b. HERRERIA Y NPC HERRERO (junto a la Plaza y el camino principal)
+-- ============================================================================
+local function construirHerreria(raiz)
+	local f = carpeta(raiz, "Herreria")
+	local hx, hz = -54, -24
+	ocupar(hx, hz, 16)
+
+	local baseCF = CF(hx, 0, hz) * CFrame.Angles(0, rad(-20), 0)
+
+	-- Plataforma de piedra
+	parte(f, "SueloHerreria", V3(18, 0.4, 14), baseCF * CF(0, 0.1, 0), MAT.Cobblestone, COL.Adoquin)
+	parte(f, "BordilloHerreria", V3(18.6, 0.5, 14.6), baseCF * CF(0, -0.02, 0), MAT.Slate, COL.PizarraOscura)
+
+	-- Postes de madera y tejado inclinado
+	for _, px in ipairs({ -7.8, 7.8 }) do
+		for _, pz in ipairs({ -5.8, 5.8 }) do
+			parte(f, "PosteHerreria", V3(0.7, 7.2, 0.7), baseCF * CF(px, 3.7, pz), MAT.Wood, COL.MaderaOscura)
+		end
+	end
+	parte(f, "VigaFrontal", V3(17.2, 0.55, 0.65), baseCF * CF(0, 7.1, 5.8), MAT.Wood, COL.MaderaOscura)
+	parte(f, "VigaTrasera", V3(17.2, 0.55, 0.65), baseCF * CF(0, 8.2, -5.8), MAT.Wood, COL.MaderaOscura)
+	parte(f, "TejadoHerreria", V3(18.6, 0.45, 13.6), baseCF * CF(0, 7.9, 0) * CFrame.Angles(rad(9.5), 0, 0),
+		MAT.Slate, COL.PizarraOscura)
+
+	-- Muro trasero de piedra y fragua con fuego
+	parte(f, "MuroTrasero", V3(16.4, 5.2, 1.0), baseCF * CF(0, 2.8, -5.5), MAT.Cobblestone, COL.Roca)
+	parte(f, "FraguaBase", V3(4.6, 2.6, 3.4), baseCF * CF(-4.5, 1.5, -3.5), MAT.Cobblestone, COL.RocaOscura)
+	parte(f, "CampanaFragua", V3(4.2, 3.2, 3.0), baseCF * CF(-4.5, 5.4, -3.7), MAT.Slate, COL.PizarraOscura)
+	parte(f, "ChimeneaFragua", V3(1.8, 3.4, 1.8), baseCF * CF(-4.5, 8.4, -4.1), MAT.Cobblestone, COL.RocaOscura)
+
+	local brasas = parte(f, "BrasasFragua", V3(2.8, 0.35, 1.8), baseCF * CF(-4.5, 2.85, -3.3), MAT.Neon, COL.Fuego, { CanCollide = false })
+	fuego(brasas, 5, 9)
+	luz(brasas, rgb(255, 145, 50), 2.2, 24)
+
+	-- Yunque de acero sobre tocon de madera
+	cilindroCF(f, "ToconYunque", baseCF * CF(-0.6, 1.1, -1.6), 1.05, 1.8, MAT.Wood, COL.MaderaOscura)
+	parte(f, "YunqueBase", V3(2.4, 0.55, 1.1), baseCF * CF(-0.6, 2.25, -1.6), MAT.Metal, COL.Hierro)
+	parte(f, "YunqueCuerpo", V3(3.1, 0.75, 1.25), baseCF * CF(-0.6, 2.85, -1.6), MAT.Metal, COL.Acero)
+
+	-- Barril de temple con agua
+	cilindroCF(f, "BarrilAgua", baseCF * CF(2.2, 1.15, -2.5), 1.0, 2.0, MAT.WoodPlanks, COL.Madera)
+	cilindroCF(f, "AguaTemple", baseCF * CF(2.2, 2.05, -2.5), 0.88, 0.15, MAT.Glass, COL.Agua, { Transparency = 0.25 })
+
+	-- Expositor de armas y escudos
+	parte(f, "MostradorHerreria", V3(5.6, 1.8, 1.5), baseCF * CF(4.2, 1.1, 1.4), MAT.WoodPlanks, COL.Madera)
+	parte(f, "HojaEspadaMuestra", V3(0.18, 2.5, 0.42), baseCF * CF(3.4, 2.35, 1.4) * CFrame.Angles(0, 0, rad(24)),
+		MAT.Metal, COL.Acero)
+	parte(f, "GuardiaEspadaMuestra", V3(0.24, 0.22, 1.05), baseCF * CF(3.1, 1.65, 1.4) * CFrame.Angles(0, 0, rad(24)),
+		MAT.Metal, COL.Dorado)
+	cilindroCF(f, "EscudoMuestra", baseCF * CF(5.2, 2.45, 1.4) * CFrame.Angles(rad(75), 0, 0), 1.15, 0.22, MAT.Metal, COL.Acero)
+	cilindroCF(f, "BordeEscudoMuestra", baseCF * CF(5.2, 2.45, 1.42) * CFrame.Angles(rad(75), 0, 0), 1.22, 0.16, MAT.Metal, COL.Dorado)
+
+	-- Cartel exterior de la Herreria
+	parte(f, "PosteCartel", V3(0.35, 4.6, 0.35), baseCF * CF(7.8, 2.5, 6.8), MAT.Wood, COL.MaderaOscura)
+	local tablaCartel = parte(f, "TablaCartel", V3(3.6, 1.2, 0.22), baseCF * CF(6.2, 4.1, 6.8), MAT.WoodPlanks, COL.MaderaClara)
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "LetreroHerreria"
+	sg.Face = Enum.NormalId.Front
+	sg.Parent = tablaCartel
+	local lblCartel = Instance.new("TextLabel")
+	lblCartel.Size = UDim2.fromScale(1, 1)
+	lblCartel.BackgroundTransparency = 1
+	lblCartel.Font = Enum.Font.GothamBold
+	lblCartel.Text = "HERRERIA"
+	lblCartel.TextColor3 = rgb(44, 26, 12)
+	lblCartel.TextScaled = true
+	lblCartel.Parent = sg
+
+	-- NPC Herrero (anclado y con ProximityPrompt para abrir mejora)
+	local npc = Instance.new("Model")
+	npc.Name = "NPC_Herrero"
+	npc.Parent = Workspace
+
+	local npcCF = baseCF * CF(1.2, 3.0, 2.4)
+	local hrp = parte(npc, "HumanoidRootPart", V3(2.0, 2.0, 1.0), npcCF, MAT.SmoothPlastic, COL.Hierro, { Transparency = 1, CanCollide = false })
+	npc.PrimaryPart = hrp
+
+	local torso = parte(npc, "Torso", V3(2.0, 2.0, 1.0), npcCF, MAT.WoodPlanks, rgb(120, 62, 36))
+	parte(npc, "DelantalCuero", V3(1.85, 1.85, 1.12), npcCF * CF(0, -0.1, 0), MAT.Fabric, rgb(58, 42, 30))
+	parte(npc, "Head", V3(1.2, 1.2, 1.2), npcCF * CF(0, 1.65, 0), MAT.SmoothPlastic, rgb(228, 184, 146))
+	parte(npc, "Barba", V3(1.1, 0.65, 0.8), npcCF * CF(0, 1.25, 0.35), MAT.SmoothPlastic, rgb(64, 48, 38))
+	parte(npc, "PiernaIzq", V3(0.9, 2.0, 0.9), npcCF * CF(-0.5, -2.0, 0), MAT.Fabric, rgb(42, 44, 52))
+	parte(npc, "PiernaDer", V3(0.9, 2.0, 0.9), npcCF * CF(0.5, -2.0, 0), MAT.Fabric, rgb(42, 44, 52))
+	parte(npc, "BrazoIzq", V3(0.85, 1.9, 0.85), npcCF * CF(-1.45, 0.05, 0), MAT.SmoothPlastic, rgb(228, 184, 146))
+	parte(npc, "BrazoDer", V3(0.85, 1.9, 0.85), npcCF * CF(1.45, 0.25, 0.3) * CFrame.Angles(rad(-35), 0, 0), MAT.SmoothPlastic, rgb(228, 184, 146))
+	parte(npc, "MangoMartillo", V3(0.2, 1.5, 0.2), npcCF * CF(1.45, 0.1, 1.0) * CFrame.Angles(rad(55), 0, 0), MAT.Wood, COL.MaderaOscura)
+	parte(npc, "CabezaMartillo", V3(0.55, 0.55, 0.95), npcCF * CF(1.45, 0.55, 1.55) * CFrame.Angles(rad(55), 0, 0), MAT.Metal, COL.Hierro)
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "EtiquetaHerrero"
+	bb.Adornee = hrp
+	bb.Size = UDim2.fromOffset(170, 42)
+	bb.StudsOffset = V3(0, 3.3, 0)
+	bb.MaxDistance = 60
+	bb.Parent = hrp
+
+	local lblNpc = Instance.new("TextLabel")
+	lblNpc.Size = UDim2.fromScale(1, 1)
+	lblNpc.BackgroundColor3 = rgb(20, 20, 26)
+	lblNpc.BackgroundTransparency = 0.25
+	lblNpc.Font = Enum.Font.GothamBold
+	lblNpc.Text = "HERRERO"
+	lblNpc.TextColor3 = COL.Dorado
+	lblNpc.TextScaled = true
+	lblNpc.Parent = bb
+	local cNpc = Instance.new("UICorner")
+	cNpc.CornerRadius = UDim.new(0, 8)
+	cNpc.Parent = lblNpc
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "HablarHerrero"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.ActionText = "Forjar y Mejorar"
+	prompt.ObjectText = "Herrero"
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = torso
+end
+
+-- ============================================================================
 -- 4. PUENTE DE PIEDRA Y MADERA (X -22..22, Z = 0)
 -- ============================================================================
 local function hDeck(x)
@@ -806,7 +936,7 @@ local function construirCaminos(raiz)
 end
 
 -- ============================================================================
--- 6. ENEMIGOS (BILLBOARD DE VIDA SIN ACENTOS)
+-- 6. ENEMIGOS (SIN PROMPTS DE E - SOLO COMBATE POR CLICK IZQUIERDO)
 -- ============================================================================
 local function agregarBillboardVida(adornee, nombreMostrar, maxSalud, offsetY)
 	local bb = Instance.new("BillboardGui")
@@ -968,42 +1098,6 @@ local function crearGolem(padre, x, z, yaw)
 	return m
 end
 
-local function crearGuardianSavia(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "GuardianSavia", "Guardian de Savia", x, z, yaw, V3(3.0, 5.2, 2.4), 2.6, 130, 4.1)
-	local colCorteza = rgb(86, 58, 36)
-	local colMusgo = rgb(62, 108, 48)
-
-	for _, sx in ipairs({ -0.75, 0.75 }) do
-		local pierna = parte(m, "Pierna", V3(0.85, 2.2, 0.95), base * CF(sx, -1.5, 0), MAT.Wood, colCorteza)
-		local raizPie = parte(m, "RaizPie", V3(1.1, 0.45, 1.35), base * CF(sx, -2.38, -0.15), MAT.Wood, COL.MaderaOscura)
-		soldar(hrp, pierna)
-		soldar(hrp, raizPie)
-	end
-
-	local torso = parte(m, "Torso", V3(2.3, 2.3, 1.5), base * CF(0, 0.65, 0), MAT.Wood, colCorteza)
-	local veta = parte(m, "VetaSavia", V3(0.75, 1.45, 0.22), base * CF(0, 0.65, -0.72), MAT.Neon, COL.SaviaBrillo)
-	local corona = esfera(m, "CopaMusgo", (base * CF(0, 2.75, 0.1)).Position, 2.2, MAT.Grass, colMusgo)
-	local cabeza = parte(m, "Head", V3(1.3, 1.25, 1.25), base * CF(0, 2.15, -0.1), MAT.Wood, colCorteza)
-	soldar(hrp, torso)
-	soldar(hrp, veta)
-	soldar(hrp, corona)
-	soldar(hrp, cabeza)
-
-	for _, sx in ipairs({ -0.32, 0.32 }) do
-		local ojo = esfera(m, "Ojo", (base * CF(sx, 2.25, -0.72)).Position, 0.24, MAT.Neon, COL.SaviaBrillo, { CanCollide = false })
-		soldar(hrp, ojo)
-	end
-
-	for _, sx in ipairs({ -1.55, 1.55 }) do
-		local brazo = parte(m, "Brazo", V3(0.7, 2.45, 0.75), base * CF(sx, 0.45, -0.1) * CFrame.Angles(rad(10), 0, rad(sx > 0 and -8 or 8)),
-			MAT.Wood, colCorteza)
-		local gota = esfera(m, "GotaMano", (base * CF(sx * 1.05, -0.75, -0.25)).Position, 0.42, MAT.Neon, COL.Savia)
-		soldar(hrp, brazo)
-		soldar(hrp, gota)
-	end
-	return m
-end
-
 local function crearLobo(padre, x, z, yaw)
 	local m, hrp, base = crearBaseEnemigo(padre, "Lobo", "Lobo", x, z, yaw, V3(2.0, 2.6, 4.2), 1.3, 100, 2.8)
 	local colPelo = varia(rgb(112, 108, 104), 10)
@@ -1074,8 +1168,10 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 		end
 	end
 
+	-- Solo se genera tela en ZonaTela cuando opciones.conTela == true
 	if opciones.conTela then
 		m:SetAttribute("TieneTela", true)
+		m:SetAttribute("TipoRecurso", "Tela")
 		for i = 1, 3 do
 			local a = (i / 3) * 2 * PI + rnd(-0.3, 0.3)
 			local pCopa = V3(x + cos(a) * (radioCopa * 0.62), yCopa - 0.3 * s, z + sin(a) * (radioCopa * 0.62))
@@ -1087,8 +1183,10 @@ local function construirArbol(padre, x, z, estilo, escala, opciones)
 		end
 	end
 
+	-- Solo se genera savia en los arboles seleccionados del unico bosque de lobos
 	if opciones.conSavia then
 		m:SetAttribute("TieneSavia", true)
+		m:SetAttribute("TipoRecurso", "Savia")
 		for i = 1, 4 do
 			local a = (i / 4) * 2 * PI + rnd(-0.25, 0.25)
 			local rx = x + cos(a) * (radioCopa * 0.52)
@@ -1132,7 +1230,7 @@ local function construirArbusto(padre, x, z, escala)
 end
 
 -- ============================================================================
--- 7. ZONA DE TELA (PradoOeste)
+-- 7. ZONA DE TELA Y ARANAS (PradoOeste) - Unico lugar con telas de arana
 -- ============================================================================
 local function construirZonaTela(raiz)
 	local f = carpeta(raiz, "ZonaTela")
@@ -1196,7 +1294,7 @@ local function construirZonaTela(raiz)
 end
 
 -- ============================================================================
--- 8. ZONA DE CUARZO (PradoEste)
+-- 8. ZONA DE CUARZO Y GOLEMS (PradoEste) - Sin arboles ni savia
 -- ============================================================================
 local function construirZonaCuarzo(raiz)
 	local f = carpeta(raiz, "ZonaCuarzo")
@@ -1222,7 +1320,9 @@ local function construirZonaCuarzo(raiz)
 		if libre(r.x, r.z, 4.0) then
 			local m = Instance.new("Model")
 			m.Name = r.conCuarzo and ("VetaCuarzo_" .. i) or ("Roca_" .. i)
-			if r.conCuarzo then m:SetAttribute("TipoRecurso", "Cuarzo") end
+			if r.conCuarzo then
+				m:SetAttribute("TipoRecurso", "Cuarzo")
+			end
 			m.Parent = fFormaciones
 
 			local s = r.escala
@@ -1267,51 +1367,7 @@ local function construirZonaCuarzo(raiz)
 end
 
 -- ============================================================================
--- 9. ZONA DE SAVIA (PradoEste Sur)
--- ============================================================================
-local function construirZonaSavia(raiz)
-	local f = carpeta(raiz, "ZonaSavia")
-	local fArboles = carpeta(f, "Arboles")
-	local fEnemigos = carpeta(f, "Enemigos")
-
-	local arbolesSavia = {
-		{ x = 44,  z = -28, escala = 1.10, conSavia = true  },
-		{ x = 68,  z = -24, escala = 0.95, conSavia = false },
-		{ x = 96,  z = -30, escala = 1.15, conSavia = true  },
-		{ x = 108, z = -52, escala = 1.00, conSavia = false },
-		{ x = 42,  z = -58, escala = 1.05, conSavia = false },
-		{ x = 74,  z = -54, escala = 1.20, conSavia = true  },
-		{ x = 94,  z = -66, escala = 0.95, conSavia = false },
-		{ x = 46,  z = -84, escala = 1.10, conSavia = true  },
-		{ x = 72,  z = -86, escala = 1.00, conSavia = false },
-		{ x = 102, z = -84, escala = 1.15, conSavia = true  },
-		{ x = 58,  z = -42, escala = 0.92, conSavia = false },
-	}
-	for i, a in ipairs(arbolesSavia) do
-		if libre(a.x, a.z, 4.0) then
-			construirArbol(fArboles, a.x, a.z, "roble", a.escala, {
-				nombre = a.conSavia and ("ArbolSavia_" .. i) or ("Arbol_" .. i),
-				conSavia = a.conSavia,
-				colHojas = a.conSavia and rgb(86, 128, 44) or nil,
-			})
-		end
-	end
-
-	local guardianes = {
-		{ x = 58, z = -66, yaw = rad(20) },
-		{ x = 84, z = -40, yaw = rad(-80) },
-		{ x = 86, z = -76, yaw = rad(150) },
-		{ x = 62, z = -76, yaw = rad(-45) },
-	}
-	for _, g in ipairs(guardianes) do
-		if libre(g.x, g.z, 2.6) then
-			crearGuardianSavia(fEnemigos, g.x, g.z, g.yaw)
-		end
-	end
-end
-
--- ============================================================================
--- 10. ZONA DE BOSQUE (PradoEste Norte)
+-- 9. UNICO BOSQUE DE LOBOS CON SAVIA SELECCIONADA (PradoEste Norte)
 -- ============================================================================
 local function construirZonaBosque(raiz)
 	local f = carpeta(raiz, "ZonaBosque")
@@ -1320,18 +1376,36 @@ local function construirZonaBosque(raiz)
 	local fEnemigos = carpeta(f, "Enemigos")
 
 	local arbolesBosque = {
-		{ 40, 24, "pino", 1.15 }, { 54, 22, "roble", 1.05 }, { 70, 24, "pino", 1.20 },
-		{ 88, 22, "roble", 1.00 }, { 106, 26, "pino", 1.10 }, { 42, 42, "roble", 1.15 },
-		{ 58, 38, "pino", 1.00 }, { 76, 40, "roble", 1.20 }, { 94, 38, "pino", 1.15 },
-		{ 110, 44, "roble", 1.05 }, { 40, 60, "pino", 1.10 }, { 54, 56, "roble", 0.95 },
-		{ 72, 58, "pino", 1.25 }, { 90, 56, "roble", 1.10 }, { 108, 62, "pino", 1.05 },
-		{ 42, 78, "roble", 1.05 }, { 58, 76, "pino", 1.15 }, { 74, 78, "roble", 1.10 },
-		{ 92, 74, "pino", 1.05 }, { 108, 82, "roble", 1.15 }, { 50, 90, "pino", 1.00 },
-		{ 84, 90, "roble", 1.05 },
+		{ x = 40,  z = 24, estilo = "pino",  escala = 1.15, conSavia = false },
+		{ x = 54,  z = 22, estilo = "roble", escala = 1.12, conSavia = true  },
+		{ x = 70,  z = 24, estilo = "pino",  escala = 1.20, conSavia = false },
+		{ x = 88,  z = 22, estilo = "roble", escala = 1.08, conSavia = true  },
+		{ x = 106, z = 26, estilo = "pino",  escala = 1.10, conSavia = false },
+		{ x = 42,  z = 42, estilo = "roble", escala = 1.15, conSavia = false },
+		{ x = 58,  z = 38, estilo = "pino",  escala = 1.00, conSavia = false },
+		{ x = 76,  z = 40, estilo = "roble", escala = 1.20, conSavia = true  },
+		{ x = 94,  z = 38, estilo = "pino",  escala = 1.15, conSavia = false },
+		{ x = 110, z = 44, estilo = "roble", escala = 1.05, conSavia = false },
+		{ x = 40,  z = 60, estilo = "pino",  escala = 1.10, conSavia = false },
+		{ x = 54,  z = 56, estilo = "roble", escala = 1.10, conSavia = true  },
+		{ x = 72,  z = 58, estilo = "pino",  escala = 1.25, conSavia = false },
+		{ x = 90,  z = 56, estilo = "roble", escala = 1.10, conSavia = false },
+		{ x = 108, z = 62, estilo = "pino",  escala = 1.05, conSavia = false },
+		{ x = 42,  z = 78, estilo = "roble", escala = 1.05, conSavia = false },
+		{ x = 58,  z = 76, estilo = "pino",  escala = 1.15, conSavia = false },
+		{ x = 74,  z = 78, estilo = "roble", escala = 1.15, conSavia = true  },
+		{ x = 92,  z = 74, estilo = "pino",  escala = 1.05, conSavia = false },
+		{ x = 108, z = 82, estilo = "roble", escala = 1.15, conSavia = false },
+		{ x = 50,  z = 90, estilo = "pino",  escala = 1.00, conSavia = false },
+		{ x = 84,  z = 90, estilo = "roble", escala = 1.08, conSavia = true  },
 	}
 	for i, a in ipairs(arbolesBosque) do
-		if libre(a[1], a[2], 3.5) then
-			construirArbol(fArboles, a[1], a[2], a[3], a[4], { nombre = "ArbolBosque_" .. i })
+		if libre(a.x, a.z, 3.5) then
+			construirArbol(fArboles, a.x, a.z, a.estilo, a.escala, {
+				nombre = a.conSavia and ("ArbolSavia_" .. i) or ("ArbolBosque_" .. i),
+				conSavia = a.conSavia,
+				colHojas = a.conSavia and rgb(86, 128, 44) or nil,
+			})
 		end
 	end
 
@@ -1360,7 +1434,7 @@ local function construirZonaBosque(raiz)
 end
 
 -- ============================================================================
--- 11. VEGETACION
+-- 10. VEGETACION
 -- ============================================================================
 local function construirVegetacion(raiz)
 	local f = carpeta(raiz, "Vegetacion")
@@ -1427,12 +1501,12 @@ raiz.Parent = Workspace
 construirTerreno(raiz)
 construirRio(raiz)
 construirPlaza(raiz)
+construirHerreria(raiz)
 construirPuente(raiz)
 construirPuentesSecundarios(raiz)
 construirCaminos(raiz)
 construirZonaTela(raiz)
 construirZonaCuarzo(raiz)
-construirZonaSavia(raiz)
 construirZonaBosque(raiz)
 construirVegetacion(raiz)
-print("Mapa medieval v8 construido en Workspace.MapaMedieval")
+print("Mapa medieval v9 construido en Workspace.MapaMedieval")
