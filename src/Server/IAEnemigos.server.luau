@@ -136,6 +136,7 @@ type Entrada = {
 	pivote: Vector3?,
 	lado: number?,
 	indice: number?,
+	arma: boolean?, -- solo Bandido: este brazo sostiene el cuchillo
 }
 type Plan = { [BasePart]: Entrada }
 
@@ -315,6 +316,16 @@ local function ladoPorNombre(n: string): number?
 	return nil
 end
 
+-- Lado (+1 derecha / -1 izquierda) en el marco visual del modelo (marco ya incluye GiroFrontal).
+-- La geometria manda; el nombre solo desempata piezas casi centradas.
+local function ladoPieza(marco: CFrame, p: BasePart, nombre: string): number
+	local x = marco:PointToObjectSpace(p.Position).X
+	if math.abs(x) > 0.25 then
+		return if x > 0 then 1 else -1
+	end
+	return ladoPorNombre(nombre) or 1
+end
+
 local function esArma(parte: BasePart, modelo: Model): boolean
 	local actual: Instance? = parte
 	while actual and actual ~= modelo do
@@ -363,11 +374,9 @@ local function planBandido(
 			if esArma(p, modelo) then
 				table.insert(armas, p)
 			elseif not string.find(n, "armadura", 1, true) and contieneAlguno(n, CLAVES_BRAZO) then
-				local lado = ladoPorNombre(n) or ladoDe(marco, p.Position)
-				table.insert(brazos[lado], p)
+				table.insert(brazos[ladoPieza(marco, p, n)], p)
 			elseif contieneAlguno(n, CLAVES_PIERNA) then
-				local lado = ladoPorNombre(n) or ladoDe(marco, p.Position)
-				table.insert(piernas[lado], p)
+				table.insert(piernas[ladoPieza(marco, p, n)], p)
 			end
 		end
 	end
@@ -412,16 +421,26 @@ local function planBandido(
 		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, nucleo.Position) }
 	end
 
+	-- El arma va soldada al brazo principal mas cercano a ella (con cualquier orientacion del modelo)
+	local candidatos: { BasePart } = {}
+	for _, b in pairs(brazoPrincipal) do
+		table.insert(candidatos, b)
+	end
+	local centroArmas = Vector3.zero
 	for _, a in ipairs(armas) do
-		local destino = brazoPrincipal[1]
-		if not destino then
-			local candidatos = {}
-			for _, b in pairs(brazoPrincipal) do
-				table.insert(candidatos, b)
-			end
-			destino = masCercana(candidatos, a.Position)
-		end
-		plan[a] = { padre = destino or nucleo, motor = false }
+		centroArmas += a.Position
+	end
+	local brazoArma: BasePart? = nil
+	if #armas > 0 then
+		brazoArma = masCercana(candidatos, centroArmas / #armas)
+	else
+		brazoArma = brazoPrincipal[1] or candidatos[1]
+	end
+	if brazoArma and plan[brazoArma] then
+		plan[brazoArma].arma = true
+	end
+	for _, a in ipairs(armas) do
+		plan[a] = { padre = brazoArma or nucleo, motor = false }
 	end
 
 	return nucleo, cabeza
@@ -439,6 +458,7 @@ local function crearMotor(parte0: BasePart, parte1: BasePart, pivote: Vector3, r
 	m:SetAttribute("RolIA", rol)
 	m:SetAttribute("Lado", ent.lado or 1)
 	m:SetAttribute("Indice", ent.indice or 1)
+	m:SetAttribute("ConArma", ent.arma == true)
 	m:SetAttribute("C0Base", m.C0)
 	m.Parent = parte1
 end
@@ -454,6 +474,26 @@ end
 local function giroFrontal(modelo: Model): number
 	local g = modelo:GetAttribute("GiroFrontal")
 	return if type(g) == "number" then math.rad(g) else 0
+end
+
+-- Piezas que definen la cara del modelo (ojos, nariz, hocico...). Si estan detras del
+-- HumanoidRootPart (+Z) el modelo esta construido mirando al reves que el LookVector del HRP:
+-- GiroFrontal = 180 hace que la IA apunte la CARA (y no la espalda) hacia el jugador.
+local CLAVES_CARA = { "ojo", "nariz", "cara", "face", "hocico", "boca", "bandana", "mandibula" }
+
+local function detectarGiroFrontal(modelo: Model, raiz: BasePart): number
+	local suma = 0
+	local cuantas = 0
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= raiz and contieneAlguno(string.lower(d.Name), CLAVES_CARA) then
+			suma += raiz.CFrame:PointToObjectSpace(d.Position).Z
+			cuantas += 1
+		end
+	end
+	if cuantas > 0 and suma / cuantas > 0.25 then
+		return 180
+	end
+	return 0
 end
 
 local function calcularAlturaCadera(modelo: Model, raiz: BasePart): number
@@ -998,6 +1038,11 @@ local function prepararEnemigo(modelo: Model)
 		modelo.PrimaryPart = raiz
 	end
 	local cfg = ConfigEnemigos.obtener(tipo)
+
+	-- 0) Frente del modelo: atributo GiroFrontal explicito o deteccion por la cara (antes de montar el rig)
+	if type(modelo:GetAttribute("GiroFrontal")) ~= "number" then
+		modelo:SetAttribute("GiroFrontal", detectarGiroFrontal(modelo, raiz))
+	end
 
 	-- 1) Rig (una sola vez; los clones de reaparicion lo heredan si el prototipo ya estaba montado)
 	if modelo:GetAttribute("RigProcedural") ~= true then

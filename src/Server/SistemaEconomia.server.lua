@@ -31,6 +31,7 @@ local PedirPase = asegurarRemote("PedirPase")
 local ReclamarPase = asegurarRemote("ReclamarPase")
 local EstadoPase = asegurarRemote("EstadoPase")
 local Recolectar = asegurarRemote("Recolectar")
+local UsarPocion = asegurarRemote("UsarPocion")
 
 local COOLDOWN_RECURSO = 18
 local ALCANCE_RECOLECCION = 14
@@ -182,12 +183,88 @@ PedirHerreria.OnServerEvent:Connect(function(player: Player)
 end)
 
 --------------------------------------------------------------------------------
--- Tienda (objetos y mejoras con Oro)
+-- Pociones de Curacion
+-- Una sola logica de compra para el catalogo de la Tienda (MenuJuego) y el menu del Mercader
+-- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla Q o boton del HUD).
 --------------------------------------------------------------------------------
 
+local PRECIO_POCION = 35
+local MAX_POCIONES = 20 -- debe coincidir con EstadisticasJugador
+local FRACCION_CURACION = 0.5 -- 50% de la vida maxima...
+local CURACION_MINIMA = 60 -- ...con un minimo de +60 HP
+local COOLDOWN_POCION = 2
+
 local function precioPocion(): number
-	return 40
+	return PRECIO_POCION
 end
+
+local function curacionPocion(humanoid: Humanoid): number
+	return math.max(CURACION_MINIMA, math.floor(humanoid.MaxHealth * FRACCION_CURACION))
+end
+
+local function comprarPocion(player: Player): boolean
+	if valor(player, "Pociones") >= MAX_POCIONES then
+		Aviso:FireClient(player, string.format("Llevas el maximo de pociones (%d)", MAX_POCIONES))
+		return false
+	end
+	local costo = precioPocion()
+	if valorStat(player, "Oro") < costo then
+		Aviso:FireClient(player, "Oro insuficiente para la Pocion de Curacion")
+		return false
+	end
+	sumarStat(player, "Oro", -costo)
+	sumarPerfil(player, "Pociones", 1)
+	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa Q para usarla", costo))
+	return true
+end
+
+local cooldownPocion: { [Player]: number } = {}
+local ultimoAvisoPocion: { [Player]: number } = {}
+
+-- Los avisos de rechazo se limitan para que mantener Q pulsada no inunde el HUD
+local function avisoPocion(player: Player, texto: string)
+	local ahora = os.clock()
+	if ahora - (ultimoAvisoPocion[player] or 0) < 0.8 then
+		return
+	end
+	ultimoAvisoPocion[player] = ahora
+	Aviso:FireClient(player, texto)
+end
+
+-- Validacion estricta en servidor: vivo, con pociones, sin la vida al 100% y fuera de cooldown.
+-- El cliente no envia ningun dato: la cantidad curada y el descuento los decide solo el servidor.
+UsarPocion.OnServerEvent:Connect(function(player: Player)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return
+	end
+	if os.clock() - (cooldownPocion[player] or 0) < COOLDOWN_POCION then
+		avisoPocion(player, "Pocion en enfriamiento")
+		return
+	end
+	if valor(player, "Pociones") <= 0 then
+		avisoPocion(player, "No tienes pociones (comprala al Mercader)")
+		return
+	end
+	if hum.Health >= hum.MaxHealth then
+		avisoPocion(player, "Ya tienes la vida al maximo")
+		return
+	end
+
+	cooldownPocion[player] = os.clock()
+	sumarPerfil(player, "Pociones", -1)
+	local antes = hum.Health
+	hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
+	local curado = math.floor(hum.Health - antes + 0.5)
+	local restantes = valor(player, "Pociones")
+	Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", curado, restantes))
+	UsarPocion:FireClient(player, { curado = curado, restantes = restantes })
+end)
+
+--------------------------------------------------------------------------------
+-- Tienda (objetos y mejoras con Oro)
+--------------------------------------------------------------------------------
 
 local function precioEstamina(player: Player): number
 	return 60 + (valor(player, "Estamina") - 1) * 45
@@ -205,11 +282,11 @@ local function generarCatalogo(player: Player)
 	local oroActual = valorStat(player, "Oro")
 	local items = {
 		{
-			id = "PocionVida",
-			nombre = "Pocion de Vida",
-			detalle = "Restaura el 100% de tu salud al instante",
+			id = "Pocion",
+			nombre = "Pocion de Curacion",
+			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla Q)", CURACION_MINIMA, valor(player, "Pociones")),
 			costoOro = precioPocion(),
-			puede = oroActual >= precioPocion(),
+			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
 		},
 		{
 			id = "Fuerza",
@@ -257,20 +334,8 @@ Comprar.OnServerEvent:Connect(function(player: Player, itemId: any)
 
 	local oroActual = valorStat(player, "Oro")
 
-	if itemId == "PocionVida" then
-		local costo = precioPocion()
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente")
-			return
-		end
-		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health >= hum.MaxHealth then
-			Aviso:FireClient(player, "Ya tienes la vida al maximo")
-			return
-		end
-		sumarStat(player, "Oro", -costo)
-		hum.Health = hum.MaxHealth
-		Aviso:FireClient(player, string.format("Salud restaurada (-%d Oro)", costo))
+	if itemId == "Pocion" or itemId == "PocionVida" then
+		comprarPocion(player) -- misma compra que el menu del Mercader
 	elseif itemId == "Fuerza" then
 		local costo = precioFuerza(player)
 		if oroActual < costo then
@@ -636,11 +701,32 @@ local function enviarMenuNPC(player: Player, tipo: string)
 		})
 	elseif tipo == "Mercader" then
 		local cEst = precioEstamina(player)
+		local pociones = valor(player, "Pociones")
+		local cPocion = precioPocion()
+		local pocionesLlenas = pociones >= MAX_POCIONES
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Mercader",
 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
-			resumen = string.format("Oro: %d | Cuarzo: %d | Tela: %d | Estamina Nv.%d", oro, cuarzo, tela, nvEstamina),
+			resumen = string.format(
+				"Oro: %d | Pociones: %d | Cuarzo: %d | Tela: %d | Estamina Nv.%d",
+				oro,
+				pociones,
+				cuarzo,
+				tela,
+				nvEstamina
+			),
 			opciones = {
+				{
+					id = "Pocion",
+					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
+					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla Q.", CURACION_MINIMA),
+					iconoTexto = "POCION",
+					colorPreview = Color3.fromRGB(176, 52, 62),
+					costeTexto = tostring(cPocion) .. " Oro",
+					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
+					textoBoton = "COMPRAR",
+					habilitado = oro >= cPocion and not pocionesLlenas,
+				},
 				{
 					id = "VenderCuarzo",
 					nombre = "Vender Cuarzo (x1)",
@@ -727,7 +813,9 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 	if tipo == "Herrero" then
 		forjarEquipo(player, idAccion)
 	elseif tipo == "Mercader" then
-		if idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
+		if idAccion == "Pocion" then
+			comprarPocion(player) -- misma compra que el catalogo de la Tienda
+		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
 			sumarPerfil(player, "Cuarzo", -1)
 			sumarStat(player, "Oro", 45)
 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
@@ -782,4 +870,6 @@ conectarMenuPrompt("NPC_Cazador", "HablarCazador", "Cazador")
 Players.PlayerRemoving:Connect(function(player)
 	cooldownCompra[player] = nil
 	cooldownForja[player] = nil
+	cooldownPocion[player] = nil
+	ultimoAvisoPocion[player] = nil
 end)

@@ -1,0 +1,615 @@
+--!strict
+-- ModelosEquipo: modelos procedurales (solo piezas, sin assets externos) de la Espada y el Escudo.
+--
+--   * aplicarEspada(tool, nivel): (re)construye el aspecto de la Tool "Espada" alrededor de su Handle.
+--     El Handle es una pieza invisible que se conserva, asi que se puede reconstruir con la Tool equipada.
+--   * construirEscudo(nivel): devuelve un Model "EscudoDetallado" (PrimaryPart "Raiz", frente en -Z).
+--
+-- El nivel de la espada es Perfil.Afilado y el del escudo Perfil.NivelEscudo. El acabado cambia por
+-- niveles (1, 2-3, 4-6, 7+): metal, color, gemas, runas y brillo.
+
+local ModelosEquipo = {}
+
+local PI = math.pi
+local rad = math.rad
+local V3 = Vector3.new
+local CF = CFrame.new
+local ANG = CFrame.Angles
+local MAT = Enum.Material
+
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+local function oscurecer(c: Color3, f: number): Color3
+	return Color3.new(c.R * f, c.G * f, c.B * f)
+end
+
+--------------------------------------------------------------------------------
+-- Utilidades de construccion
+--------------------------------------------------------------------------------
+
+type Extra = {
+	forma: Enum.PartType?,
+	transparencia: number?,
+	reflejo: number?,
+	cuna: boolean?,
+}
+
+local function crear(
+	padre: Instance,
+	nombre: string,
+	tam: Vector3,
+	cf: CFrame,
+	mat: Enum.Material,
+	color: Color3,
+	extra: Extra?
+): BasePart
+	local p: BasePart
+	if extra and extra.cuna then
+		p = Instance.new("WedgePart")
+	else
+		local pieza = Instance.new("Part")
+		if extra and extra.forma then
+			pieza.Shape = extra.forma
+		end
+		p = pieza
+	end
+	p.Name = nombre
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Size = tam
+	p.CFrame = cf
+	p.Material = mat
+	p.Color = color
+	if extra then
+		if extra.transparencia then
+			p.Transparency = extra.transparencia
+		end
+		if extra.reflejo then
+			p.Reflectance = extra.reflejo
+		end
+	end
+	p.Parent = padre
+	return p
+end
+
+local function soldar(raiz: BasePart, pieza: BasePart)
+	local w = Instance.new("WeldConstraint")
+	w.Name = "Soldadura"
+	w.Part0 = raiz
+	w.Part1 = pieza
+	w.Parent = pieza
+end
+
+--------------------------------------------------------------------------------
+-- ESPADA
+--------------------------------------------------------------------------------
+
+export type AcabadoEspada = {
+	tier: number,
+	matHoja: Enum.Material,
+	colHoja: Color3,
+	reflejoHoja: number,
+	colFilo: Color3,
+	matFilo: Enum.Material,
+	matGuarda: Enum.Material,
+	colGuarda: Color3,
+	reflejoGuarda: number,
+	colGema: Color3?,
+	matGema: Enum.Material,
+	colAcanaladura: Color3,
+	matAcanaladura: Enum.Material,
+	brillo: Color3?,
+	runas: boolean,
+}
+
+function ModelosEquipo.acabadoEspada(nivel: number): AcabadoEspada
+	local n = math.max(1, math.floor(nivel))
+	if n >= 7 then
+		return {
+			tier = 4,
+			matHoja = MAT.Metal,
+			colHoja = rgb(176, 214, 255),
+			reflejoHoja = 0.5,
+			colFilo = rgb(240, 250, 255),
+			matFilo = MAT.Foil,
+			matGuarda = MAT.Foil,
+			colGuarda = rgb(244, 200, 88),
+			reflejoGuarda = 0.35,
+			colGema = rgb(90, 220, 255),
+			matGema = MAT.Neon,
+			colAcanaladura = rgb(110, 205, 255),
+			matAcanaladura = MAT.Neon,
+			brillo = rgb(120, 205, 255),
+			runas = true,
+		}
+	elseif n >= 4 then
+		return {
+			tier = 3,
+			matHoja = MAT.Metal,
+			colHoja = rgb(216, 226, 240),
+			reflejoHoja = 0.42,
+			colFilo = rgb(246, 250, 255),
+			matFilo = MAT.Foil,
+			matGuarda = MAT.Foil,
+			colGuarda = rgb(226, 180, 72),
+			reflejoGuarda = 0.3,
+			colGema = rgb(214, 44, 62),
+			matGema = MAT.Neon,
+			colAcanaladura = rgb(120, 170, 235),
+			matAcanaladura = MAT.Neon,
+			brillo = nil,
+			runas = false,
+		}
+	elseif n >= 2 then
+		return {
+			tier = 2,
+			matHoja = MAT.Metal,
+			colHoja = rgb(188, 198, 212),
+			reflejoHoja = 0.3,
+			colFilo = rgb(234, 240, 248),
+			matFilo = MAT.Foil,
+			matGuarda = MAT.Metal,
+			colGuarda = rgb(198, 152, 72),
+			reflejoGuarda = 0.22,
+			colGema = rgb(72, 128, 232),
+			matGema = MAT.Glass,
+			colAcanaladura = rgb(104, 112, 126),
+			matAcanaladura = MAT.Metal,
+			brillo = nil,
+			runas = false,
+		}
+	end
+	return {
+		tier = 1,
+		matHoja = MAT.Metal,
+		colHoja = rgb(150, 154, 160),
+		reflejoHoja = 0.14,
+		colFilo = rgb(206, 210, 216),
+		matFilo = MAT.Metal,
+		matGuarda = MAT.CorrodedMetal,
+		colGuarda = rgb(150, 106, 56),
+		reflejoGuarda = 0,
+		colGema = nil,
+		matGema = MAT.Glass,
+		colAcanaladura = rgb(78, 82, 90),
+		matAcanaladura = MAT.Metal,
+		brillo = nil,
+		runas = false,
+	}
+end
+
+-- Cilindro con eje a lo largo de Y (Handle). El largo va primero porque el eje del cilindro es X.
+local function cilindroY(
+	padre: Instance,
+	nombre: string,
+	largo: number,
+	radio: number,
+	centro: Vector3,
+	mat: Enum.Material,
+	color: Color3,
+	reflejo: number?
+): BasePart
+	return crear(
+		padre,
+		nombre,
+		V3(largo, radio * 2, radio * 2),
+		CF(centro) * ANG(0, 0, PI / 2),
+		mat,
+		color,
+		{ forma = Enum.PartType.Cylinder, reflejo = reflejo }
+	)
+end
+
+-- Reconstruye el aspecto de la Tool alrededor de su Handle. Se puede llamar con la Tool equipada.
+function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
+	local n = math.max(1, math.floor(nivel))
+	local a = ModelosEquipo.acabadoEspada(n)
+
+	-- Handle: pieza invisible que conserva el agarre (el engine crea RightGrip sobre ella)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.4, 1.2, 0.4)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.ToolTip = string.format("Espada Nv.%d", n)
+	herramienta:SetAttribute("NivelEspada", n)
+
+	-- Eliminar el aspecto previo (piezas sueltas antiguas del template y el Model anterior)
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo ~= handle and (hijo:IsA("BasePart") or (hijo:IsA("Model") and hijo.Name == "VisualEspada")) then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualEspada"
+	visual.Parent = herramienta
+
+	local base = handle.CFrame
+	local function pieza(
+		nombre: string,
+		tam: Vector3,
+		local_: CFrame,
+		mat: Enum.Material,
+		color: Color3,
+		extra: Extra?
+	): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?)
+		local p = cilindroY(visual, nombre, largo, radio, (base * CF(0, y, 0)).Position, mat, color, reflejo)
+		p.CFrame = base * CF(0, y, 0) * ANG(0, 0, PI / 2)
+		soldar(handle, p)
+		return p
+	end
+
+	local cuero = rgb(62, 40, 26)
+	local cueroClaro = rgb(92, 60, 36)
+
+	-- Empunadura envuelta en cuero con bandas y anillos metalicos
+	cil("EmpunaduraCuero", 1.0, 0.15, 0, MAT.Fabric, cuero)
+	for i, y in ipairs({ -0.38, -0.13, 0.13, 0.38 }) do
+		cil("BandaCuero" .. i, 0.1, 0.168, y, MAT.Leather, if i % 2 == 0 then cuero else cueroClaro)
+	end
+	cil("AnilloMetalSuperior", 0.07, 0.2, 0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
+	cil("AnilloMetalInferior", 0.07, 0.2, -0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
+
+	-- Pomo redondeado
+	pieza("Pomo", V3(0.5, 0.5, 0.5), CF(0, -0.78, 0), a.matGuarda, a.colGuarda, {
+		forma = Enum.PartType.Ball,
+		reflejo = a.reflejoGuarda,
+	})
+	cil("PomoTapa", 0.1, 0.1, -1.04, a.matGuarda, oscurecer(a.colGuarda, 0.8), a.reflejoGuarda)
+	if a.colGema then
+		pieza("PomoGema", V3(0.16, 0.16, 0.16), CF(0, -1.12, 0), a.matGema, a.colGema, { forma = Enum.PartType.Ball })
+	end
+
+	-- Guarda cruzada ornamentada (se extiende a lo ancho de la hoja, eje X)
+	local yG = 0.66
+	pieza("GuardaCentro", V3(0.5, 0.26, 0.36), CF(0, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza("GuardaBrazo", V3(0.62, 0.17, 0.26), CF(lado * 0.5, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
+		pieza(
+			"GuardaCurva",
+			V3(0.38, 0.15, 0.24),
+			CF(lado * 0.92, yG + 0.07, 0) * ANG(0, 0, lado * rad(26)),
+			a.matGuarda,
+			a.colGuarda,
+			{ reflejo = a.reflejoGuarda }
+		)
+		pieza("GuardaRemate", V3(0.2, 0.2, 0.2), CF(lado * 1.1, yG + 0.18, 0), a.matGuarda, oscurecer(a.colGuarda, 0.9), {
+			forma = Enum.PartType.Ball,
+			reflejo = a.reflejoGuarda,
+		})
+		pieza("GuardaPlaca", V3(0.3, 0.1, 0.4), CF(lado * 0.3, yG - 0.17, 0), a.matGuarda, oscurecer(a.colGuarda, 0.85), nil)
+	end
+	if a.colGema then
+		for _, z in ipairs({ -0.19, 0.19 }) do
+			pieza("GuardaGema", V3(0.22, 0.22, 0.1), CF(0, yG, z), a.matGema, a.colGema, {
+				forma = Enum.PartType.Ball,
+				transparencia = if a.matGema == MAT.Glass then 0.12 else nil,
+			})
+		end
+	end
+
+	-- Hoja biselada: nucleo + biseles laterales mas finos + filo central + acanaladura + punta
+	local k = math.min(n, 10) - 1
+	local largo = 2.7 + 0.1 * k
+	local ancho = 0.5 + 0.02 * k
+	local yBase = 1.08
+	local yCentro = yBase + largo / 2
+	local grosor = 0.1
+	local anchoNucleo = ancho - 0.2
+
+	pieza("Ricasso", V3(0.34, 0.3, 0.2), CF(0, yBase - 0.02, 0), a.matGuarda, oscurecer(a.colGuarda, 0.92), { reflejo = a.reflejoGuarda })
+
+	local hoja = pieza("HojaNucleo", V3(anchoNucleo, largo, grosor), CF(0, yCentro, 0), a.matHoja, a.colHoja, {
+		reflejo = a.reflejoHoja,
+	})
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza("HojaBisel", V3(0.11, largo, 0.056), CF(lado * (anchoNucleo / 2 + 0.055), yCentro, 0), a.matFilo, a.colFilo, {
+			reflejo = math.min(0.6, a.reflejoHoja + 0.15),
+		})
+	end
+	pieza("FiloCentral", V3(0.07, largo * 0.98, 0.14), CF(0, yCentro, 0), a.matFilo, a.colFilo, {
+		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
+	})
+	local yFuller = yBase + largo * 0.4
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza(
+			"Acanaladura",
+			V3(0.045, largo * 0.72, 0.112),
+			CF(lado * 0.105, yFuller, 0),
+			a.matAcanaladura,
+			if a.matAcanaladura == MAT.Neon then a.colAcanaladura else oscurecer(a.colHoja, 0.52),
+			{ transparencia = if a.matAcanaladura == MAT.Neon then 0.25 else nil }
+		)
+	end
+
+	-- Punta: dos cunas (triangulo en el plano X-Y) que se juntan en el centro
+	local altoPunta = 0.66
+	local yPunta = yBase + largo
+	pieza("PuntaDer", V3(grosor, altoPunta, ancho / 2), CF(ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, -PI / 2, 0), a.matHoja, a.colHoja, {
+		cuna = true,
+		reflejo = a.reflejoHoja,
+	})
+	pieza("PuntaIzq", V3(grosor, altoPunta, ancho / 2), CF(-ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, PI / 2, 0), a.matHoja, a.colHoja, {
+		cuna = true,
+		reflejo = a.reflejoHoja,
+	})
+	pieza("PuntaFilo", V3(0.05, altoPunta * 0.85, 0.12), CF(0, yPunta + altoPunta * 0.38, 0), a.matFilo, a.colFilo, {
+		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
+	})
+
+	-- Runas luminosas (solo acabado maximo) y luz suave
+	if a.runas then
+		for i = 1, 4 do
+			pieza("Runa" .. i, V3(0.2, 0.07, 0.126), CF(0, yBase + 0.45 + (i - 1) * (largo * 0.18), 0), MAT.Neon, a.colAcanaladura, {
+				transparencia = 0.15,
+			})
+		end
+	end
+	if a.brillo then
+		local luz = Instance.new("PointLight")
+		luz.Name = "BrilloEspada"
+		luz.Color = a.brillo
+		luz.Brightness = 1.2
+		luz.Range = 7
+		luz.Shadows = false
+		luz.Parent = hoja
+	end
+end
+
+--------------------------------------------------------------------------------
+-- ESCUDO
+--------------------------------------------------------------------------------
+
+export type AcabadoEscudo = {
+	tier: number,
+	matBorde: Enum.Material,
+	colBorde: Color3,
+	reflejoBorde: number,
+	colRemache: Color3,
+	colMadera1: Color3,
+	colMadera2: Color3,
+	colEmblema: Color3,
+	matEmblema: Enum.Material,
+	bandas: boolean,
+	pua: boolean,
+}
+
+function ModelosEquipo.acabadoEscudo(nivel: number): AcabadoEscudo
+	local n = math.max(1, math.floor(nivel))
+	if n >= 7 then
+		return {
+			tier = 4,
+			matBorde = MAT.Foil,
+			colBorde = rgb(240, 196, 84),
+			reflejoBorde = 0.3,
+			colRemache = rgb(255, 232, 150),
+			colMadera1 = rgb(132, 92, 58),
+			colMadera2 = rgb(116, 78, 48),
+			colEmblema = rgb(120, 205, 255),
+			matEmblema = MAT.Neon,
+			bandas = true,
+			pua = true,
+		}
+	elseif n >= 4 then
+		return {
+			tier = 3,
+			matBorde = MAT.Metal,
+			colBorde = rgb(198, 206, 218),
+			reflejoBorde = 0.35,
+			colRemache = rgb(232, 186, 76),
+			colMadera1 = rgb(126, 88, 54),
+			colMadera2 = rgb(110, 74, 46),
+			colEmblema = rgb(228, 182, 72),
+			matEmblema = MAT.SmoothPlastic,
+			bandas = true,
+			pua = true,
+		}
+	elseif n >= 2 then
+		return {
+			tier = 2,
+			matBorde = MAT.DiamondPlate,
+			colBorde = rgb(150, 158, 170),
+			reflejoBorde = 0.12,
+			colRemache = rgb(190, 196, 206),
+			colMadera1 = rgb(112, 76, 46),
+			colMadera2 = rgb(98, 64, 40),
+			colEmblema = rgb(172, 38, 42),
+			matEmblema = MAT.SmoothPlastic,
+			bandas = false,
+			pua = false,
+		}
+	end
+	return {
+		tier = 1,
+		matBorde = MAT.Metal,
+		colBorde = rgb(84, 86, 92),
+		reflejoBorde = 0.05,
+		colRemache = rgb(122, 124, 130),
+		colMadera1 = rgb(104, 70, 42),
+		colMadera2 = rgb(88, 58, 36),
+		colEmblema = rgb(222, 208, 170),
+		matEmblema = MAT.SmoothPlastic,
+		bandas = false,
+		pua = false,
+	}
+end
+
+-- Contorno del escudo heraldico (plano X-Y). Frente hacia -Z.
+local CONTORNO: { Vector2 } = {
+	Vector2.new(-1.1, 1.4),
+	Vector2.new(1.1, 1.4),
+	Vector2.new(1.1, 0.2),
+	Vector2.new(0.85, -0.6),
+	Vector2.new(0, -1.65),
+	Vector2.new(-0.85, -0.6),
+	Vector2.new(-1.1, 0.2),
+}
+
+-- Altura del borde inferior del contorno para una coordenada |x|
+local function bordeInferior(ax: number): number
+	if ax >= 0.85 then
+		return -0.6 + (math.min(ax, 1.1) - 0.85) / 0.25 * 0.8
+	end
+	return -1.65 + ax / 0.85 * 1.05
+end
+
+function ModelosEquipo.construirEscudo(nivel: number, escala: number?): Model
+	local n = math.max(1, math.floor(nivel))
+	local s = escala or 0.85
+	local a = ModelosEquipo.acabadoEscudo(n)
+
+	local modelo = Instance.new("Model")
+	modelo.Name = "EscudoDetallado"
+	modelo:SetAttribute("NivelEscudo", n)
+
+	local raiz = crear(modelo, "Raiz", V3(0.3, 0.3, 0.3), CF(), MAT.SmoothPlastic, rgb(60, 60, 60), { transparencia = 1 })
+	modelo.PrimaryPart = raiz
+
+	-- pieza escalada y soldada a la raiz (pos y tam en unidades sin escalar; rot es solo rotacion)
+	local function add(
+		nombre: string,
+		tam: Vector3,
+		pos: Vector3,
+		rot: CFrame?,
+		mat: Enum.Material,
+		color: Color3,
+		extra: Extra?
+	): BasePart
+		local cf = CF(pos * s) * (rot or CFrame.identity)
+		local p = crear(modelo, nombre, tam * s, cf, mat, color, extra)
+		soldar(raiz, p)
+		return p
+	end
+
+	-- Tablones de madera reforzada (forma de escudo heraldico)
+	for i = 1, 7 do
+		local x = (i - 4) * 0.3
+		local yTop = 1.4
+		local yBot = bordeInferior(math.abs(x) + 0.14) + 0.04
+		local alto = yTop - yBot
+		add(
+			"Tablon" .. i,
+			V3(0.29, alto, 0.16),
+			V3(x, (yTop + yBot) / 2, 0),
+			nil,
+			MAT.WoodPlanks,
+			if i % 2 == 0 then a.colMadera1 else a.colMadera2
+		)
+	end
+
+	-- Listones traseros que unen los tablones
+	add("ListonTrasero1", V3(2.0, 0.2, 0.1), V3(0, 0.95, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
+	add("ListonTrasero2", V3(1.85, 0.2, 0.1), V3(0, -0.08, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
+
+	-- Bandas de refuerzo (acabados altos)
+	if a.bandas then
+		for i, y in ipairs({ 1.02, -0.38 }) do
+			add("BandaHierro" .. i, V3(if i == 1 then 2.0 else 1.7, 0.13, 0.2), V3(0, y, -0.01), nil, a.matBorde, a.colBorde, {
+				reflejo = a.reflejoBorde,
+			})
+		end
+	end
+
+	-- Borde perimetral remachado
+	for i = 1, #CONTORNO do
+		local p1 = CONTORNO[i]
+		local p2 = CONTORNO[(i % #CONTORNO) + 1]
+		local d = p2 - p1
+		local largo = d.Magnitude
+		local medio = (p1 + p2) / 2
+		local angulo = math.atan2(d.Y, d.X)
+		add(
+			"BordeMetal" .. i,
+			V3(largo + 0.13, 0.15, 0.24),
+			V3(medio.X, medio.Y, 0),
+			ANG(0, 0, angulo),
+			a.matBorde,
+			a.colBorde,
+			{ reflejo = a.reflejoBorde }
+		)
+		-- remaches en el vertice y en el centro de cada tramo
+		add("Remache", V3(0.13, 0.13, 0.13), V3(p1.X, p1.Y, -0.13), nil, MAT.Metal, a.colRemache, {
+			forma = Enum.PartType.Ball,
+			reflejo = 0.3,
+		})
+		add("Remache", V3(0.11, 0.11, 0.11), V3(medio.X, medio.Y, -0.13), nil, MAT.Metal, a.colRemache, {
+			forma = Enum.PartType.Ball,
+			reflejo = 0.3,
+		})
+	end
+
+	-- Cruz / emblema frontal en relieve
+	add("EmblemaVertical", V3(0.2, 2.35, 0.08), V3(0, 0.1, -0.12), nil, a.matEmblema, a.colEmblema)
+	add("EmblemaHorizontal", V3(1.55, 0.2, 0.08), V3(0, 0.62, -0.12), nil, a.matEmblema, a.colEmblema)
+	for _, p in ipairs({ V3(0, 1.28, 0), V3(0, -1.08, 0), V3(-0.78, 0.62, 0), V3(0.78, 0.62, 0) }) do
+		add("EmblemaRemate", V3(0.26, 0.26, 0.1), V3(p.X, p.Y, -0.12), ANG(0, 0, PI / 4), a.matEmblema, a.colEmblema)
+	end
+
+	-- Umbo central metalico (aro + cupula + punta)
+	add("UmboAro", V3(0.12, 0.92, 0.92), V3(0, 0.62, -0.17), ANG(0, PI / 2, 0), a.matBorde, a.colBorde, {
+		forma = Enum.PartType.Cylinder,
+		reflejo = a.reflejoBorde,
+	})
+	add("UmboCupula", V3(0.62, 0.62, 0.62), V3(0, 0.62, -0.3), nil, MAT.Metal, a.colRemache, {
+		forma = Enum.PartType.Ball,
+		reflejo = 0.4,
+	})
+	if a.pua then
+		add("UmboPua", V3(0.16, 0.16, 0.3), V3(0, 0.62, -0.58), nil, MAT.Metal, a.colRemache, {
+			forma = Enum.PartType.Ball,
+			reflejo = 0.4,
+		})
+	end
+
+	-- Correas traseras de cuero (brazo y mano)
+	add("CorreaBrazo", V3(1.1, 0.17, 0.14), V3(0, 0.55, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
+	add("CorreaBrazoBorde", V3(1.14, 0.06, 0.16), V3(0, 0.66, 0.22), nil, MAT.Leather, rgb(40, 26, 18))
+	add("HebillaCorrea", V3(0.14, 0.2, 0.18), V3(0.42, 0.55, 0.24), nil, MAT.Metal, a.colRemache, { reflejo = 0.25 })
+	add("CorreaMano", V3(0.17, 0.75, 0.14), V3(0, -0.12, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
+	add("AsaMano", V3(0.55, 0.14, 0.14), V3(0, -0.12, 0.36), nil, MAT.Wood, rgb(80, 54, 34), nil)
+	for _, lado in ipairs({ -1, 1 }) do
+		add("SoporteAsa", V3(0.1, 0.1, 0.2), V3(lado * 0.27, -0.12, 0.3), nil, MAT.Metal, a.colBorde)
+	end
+
+	-- Resplandor al bloquear (lo activa SistemaCombate con Bloqueando)
+	local resplandor = Instance.new("Highlight")
+	resplandor.Name = "Resplandor"
+	resplandor.FillColor = rgb(110, 205, 255)
+	resplandor.FillTransparency = 0.82
+	resplandor.OutlineColor = rgb(160, 225, 255)
+	resplandor.OutlineTransparency = 0.3
+	resplandor.DepthMode = Enum.HighlightDepthMode.Occluded
+	resplandor.Enabled = false
+	resplandor.Adornee = modelo
+	resplandor.Parent = modelo
+
+	return modelo
+end
+
+return ModelosEquipo

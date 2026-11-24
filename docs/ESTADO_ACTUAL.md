@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-11-24
+- Ultima actualizacion: 2026-11-25
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (19 archivos)
+## Arbol fuente (21 archivos; `ModelosEquipo` y `AnimacionJugador` son nuevos en Shared)
 
 ```
 src/
@@ -38,9 +38,11 @@ src/
   ServerStorage/
     HerramientasMapa/ConstruirMapaMedieval_Completo.lua
   Shared/
+    AnimacionJugador.luau
     AnimadorEnemigos.luau
     ConfigEnemigos.luau
     Hello.luau
+    ModelosEquipo.luau
 ```
 
 Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/ServerStorage/Shared`, `src/Equipamiento/Espada` y `src/Equipamiento/Escudo` se eliminaron. `src/Server/SistemaRebirth.server.lua` tambien se elimino: no estaba mapeado y su UI ya habia sido retirada. El escudo del servidor se integro en `SistemaCombate`, por lo que `SistemaEscudo.server.lua` dejo de existir.
@@ -49,7 +51,7 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 | Servicio | Instancias declaradas |
 |---|---|
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`) |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones` |
 | `ServerStorage` | `Espada` (Tool) > `ControlArma`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `MenuJuego` (10), `MenuNPCs` (12), `PanelAtributos` (8) — DisplayOrder entre parentesis |
@@ -62,7 +64,11 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 - **Combate y escudo**: `SistemaCombate` es la unica autoridad. Resuelve ataque con espada, bloqueo con escudo, drenaje/regeneracion de estamina y mitigacion por `Defensa` de `Perfil`. `ControlEscudo` solo envia `EscudoEstado` y muestra el HUD; no hay `_G` ni remotes duplicados.
 - **IA y animacion de enemigos**: `IAEnemigos` detecta Arana, Golem, Lobo y Bandido en `MapaMedieval` y `EnemigosMision` (por nombre o atributo `TipoEnemigo`), cambia las `WeldConstraint` de sus extremidades por `Motor6D` (una sola vez, atributo `RigProcedural`), desancla las piezas y los mueve con `Humanoid:MoveTo` (aggro 35, desaggro 55, regreso al spawn). Los ataques se sincronizan con los atributos `EstadoIA` y `AtaqueSeq`; el dano se pide a `SistemaCombate` mediante `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` (escudo + Defensa). Con `IAControlada = true` el contraataque periodico antiguo de `SistemaCombate` queda inactivo. `AnimacionEnemigos` anima los `Motor6D` en cliente con `AnimadorEnemigos` (sin AnimationIds). `FeedbackDano` (remote `FeedbackDano`) muestra destello rojo de 0.4 s, sonido, sacudida de camara y retroceso con `LinearVelocity`.
 - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
-- **Constructor del mapa**: unica copia en `src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua`. Destruye `Workspace.MapaMedieval` y lo reconstruye: ejecutar solo de forma intencionada desde el Command Bar en modo Edit.
+- **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). `AnimacionJugador` (solo cliente) mezcla las contribuciones de `ControlArma` (tajos alternos en hombro/codo derecho y cintura, sincronizados con el cooldown de 0.45 s; el golpe se envia al servidor en el instante del tajo) y de `ControlEscudo` (brazo izquierdo al frente, escudo de reposo a guardia, retroceso con `bloqueo_exitoso`, escudo despedido con `guardia_rota`). Las animaciones son locales al cliente.
+- **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
+- **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
+- **Constructor del mapa (v11)**: unica copia en `src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua`. Destruye `Workspace.MapaMedieval` y lo reconstruye; ademas **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los `NPC_Herrero` (habia 3), `NPC_Mercader`, `NPC_Cazador`, `PuestoMercader`, `CampamentoCazador`, `ZonaDeCaza` y `EnemigosMision` antiguos, y recrea Herreria, Tienda del Mercader, Zona del Cazador, Zona de Bandidos (4 `Bandido` en `Workspace.EnemigosMision`), calaveras y los tres NPC. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
+  `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
 - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
 
 ## Verificacion de sincronizacion
@@ -72,6 +78,8 @@ Los 19 scripts mapeados se comparan byte-a-byte (hash Lua `h=(h*31+byte)%2147483
 Prueba de ejecucion en Studio (Play, servidor + cliente): 14 enemigos con tag `EnemigoIA`, 131 `Motor6D` creados, `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` disponible, remoto `FeedbackDano` en `ReplicatedStorage.Remotes`, `FeedbackDano` en `PlayerGui` y `AnimacionEnemigos` corriendo en `PlayerScripts`. Unico mensaje en consola fue el aviso ya conocido de `DataStoreService` al ejecutar dentro de Studio. Se detuvo la prueba y Studio guardo la version 94 del place; Argon sigue sirviendo en `localhost:8000`.
 
 Version 85 (registro previo): se eliminaron un ScreenGui `MenuNPCs` vacio duplicado y la carpeta obsoleta `Workspace.RecursosNodos` con 12 nodos viejos que ya no usa ningun sistema; los 6 `NodoSavia` dentro de los arboles del mapa si se conservan. `MenuNPCs.client.lua` y `ControlEscudo.client.lua` se guardaron con LF en disco porque Argon los crea con ese formato (`ignore_line_endings = true`).
+
+Sincronizacion del 2026-11-25: los scripts modificados (ModelosEquipo `18482|759331334`, AnimacionJugador `4445|255965695`, AnimadorEnemigos `13889|596615181`, ControlArma `5798|1469949204`, ControlEscudo `9088|702711503`, SistemaCombate `24678|661926712`, SistemaEconomia `28426|581237687`, EstadisticasJugador `11390|1147317546`, IAEnemigos `37878|2106232310`, HUDMisionNivel `23198|38535174`, ConstruirMapaMedieval_Completo `153632|2147219952`) coinciden byte a byte con Studio. Se elimino de `ServerScriptService` un segundo `IAEnemigos` obsoleto (34866 bytes) que corria en paralelo con el vigente. Prueba en Play: rig de los 4 Bandidos con `GiroFrontal=0` y `ConArma` en el brazo derecho, el Bandido mira al jugador (producto escalar 1.00) y ataca de frente; `UsarPocion` cura +60 HP, descuenta 1 y rechaza el segundo uso por cooldown. `ConfigEnemigos`, `AnimacionEnemigos` y `FeedbackDano` solo difieren de Studio en CRLF/LF (no se tocaron).
 
 ## Backups
 

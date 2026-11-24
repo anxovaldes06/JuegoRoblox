@@ -20,6 +20,7 @@ type Junta = {
 	rol: string,
 	lado: number,
 	indice: number,
+	arma: boolean, -- Bandido: este brazo sostiene el cuchillo (atributo ConArma del Motor6D)
 	actual: CFrame,
 }
 
@@ -191,28 +192,33 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 		end,
 	},
 	------------------------------------------------------------------
+	-- Bandido: el frente del rig (pivote) siempre es hacia delante, hacia el jugador. El torso solo
+	-- gira unos grados (nunca de espaldas) y el cuchillo va en el brazo con ConArma:
+	--   guardia: brazo adelantado (rx 1.0) con la hoja apuntando hacia delante y abajo
+	--   tajo (variante 0): el brazo sube por encima del hombro (rx 2.75) y cae en diagonal hacia delante
+	--   estocada (variante 1): el brazo se recoge (rx 0.45) y se lanza horizontal al frente (rx 1.5, z -0.75)
 	Bandido = {
 		Cuerpo = function(_j, c)
 			local w = c.peso
 			local y = abs(sin(c.fase)) * 0.1 * w + sin(c.tiempo * 1.5) * 0.02 * (1 - w)
-			local ry = sin(c.fase) * 0.1 * w
+			local ry = sin(c.fase) * 0.05 * w
 			local rx = -0.06 * w
 			local z = 0
-			if c.variante == 0 then -- tajo
-				ry += -0.35 * c.prep + 0.3 * c.golpe
-				rx += 0.05 * c.prep - 0.12 * c.golpe
-			else -- estocada
-				ry += -0.22 * c.prep + 0.12 * c.golpe
-				rx += -0.2 * c.golpe
-				z = 0.15 * c.prep - 0.35 * c.golpe
+			if c.variante == 0 then -- tajo: hombro del arma atras y luego al frente
+				ry += -0.2 * c.prep + 0.14 * c.golpe
+				rx += 0.04 * c.prep - 0.1 * c.golpe
+			else -- estocada: se carga atras y se lanza
+				ry += -0.1 * c.prep + 0.05 * c.golpe
+				rx += -0.12 * c.golpe
+				z = 0.12 * c.prep - 0.3 * c.golpe
 			end
-			return pose(0, y, z, rx, ry, 0)
+			return pose(0, y, z, rx, math.clamp(ry, -0.25, 0.25), 0)
 		end,
 		Cabeza = function(_j, c)
 			local w = c.peso
-			local giroTorso = if c.variante == 0 then (-0.35 * c.prep + 0.3 * c.golpe) else (-0.22 * c.prep + 0.12 * c.golpe)
-			local ry = -sin(c.fase) * 0.06 * w - giroTorso * 0.6
-			return ANG(sin(c.tiempo * 0.8) * 0.03 * (1 - w), ry, 0)
+			local giroTorso = if c.variante == 0 then (-0.2 * c.prep + 0.14 * c.golpe) else (-0.1 * c.prep + 0.05 * c.golpe)
+			local ry = -sin(c.fase) * 0.05 * w - giroTorso * 0.9 -- la cabeza sigue mirando al objetivo
+			return ANG(sin(c.tiempo * 0.8) * 0.03 * (1 - w) + 0.05 * c.alerta, ry, 0)
 		end,
 		Pierna = function(j, c)
 			local w = c.peso
@@ -223,26 +229,29 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 		end,
 		Brazo = function(j, c)
 			local w = c.peso
-			local ph = c.fase + (if j.lado > 0 then 0 else PI)
-			local rx = -sin(ph) * 0.65 * w
-			local rz = j.lado * 0.08
-			local z = 0
-			if j.lado > 0 then -- brazo del arma
+			if j.arma then
+				local rx = 1.0 - sin(c.fase) * 0.2 * w -- guardia con el cuchillo adelantado
+				local rz = j.lado * 0.1
+				local z = 0
 				if c.variante == 0 then
-					rx += 2.6 * c.prep + 0.7 * c.golpe
-					rz += 0.3 * c.prep - 0.25 * c.golpe
+					rx += 1.75 * c.prep - 0.7 * c.golpe
+					rz += j.lado * (0.3 * c.prep - 0.45 * c.golpe)
 				else
-					rx += 0.8 * c.prep + 1.55 * c.golpe
-					z = 0.35 * c.prep - 0.55 * c.golpe
+					rx += -0.55 * c.prep + 0.5 * c.golpe
+					rz += j.lado * (0.05 * c.prep - 0.2 * c.golpe)
+					z = 0.5 * c.prep - 0.75 * c.golpe
 				end
-			else
-				if c.variante == 0 then
-					rx += 0.45 * c.prep - 0.35 * c.golpe
-				else
-					rx += -0.4 * c.prep - 0.6 * c.golpe
-				end
+				return pose(0, 0, z, rx, 0, rz)
 			end
-			return pose(0, 0, z, rx, 0, rz)
+			local ph = c.fase + PI
+			local rx = -sin(ph) * 0.65 * w + 0.3 -- la otra mano adelantada, como cobertura
+			local rz = j.lado * 0.08
+			if c.variante == 0 then
+				rx += 0.45 * c.prep - 0.35 * c.golpe
+			else
+				rx += -0.4 * c.prep - 0.6 * c.golpe
+			end
+			return pose(0, 0, 0, rx, 0, rz)
 		end,
 	},
 }
@@ -267,12 +276,15 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 			if type(rol) == "string" and typeof(base) == "CFrame" and poses[rol] then
 				local lado = d:GetAttribute("Lado")
 				local indice = d:GetAttribute("Indice")
+				local conArma = d:GetAttribute("ConArma")
+				local ladoNum = if type(lado) == "number" then lado else 1
 				table.insert(juntas, {
 					motor = d,
 					base = base,
 					rol = rol,
-					lado = if type(lado) == "number" then lado else 1,
+					lado = ladoNum,
 					indice = if type(indice) == "number" then indice else 1,
+					arma = if type(conArma) == "boolean" then conArma else ladoNum > 0,
 					actual = IDENTIDAD,
 				})
 			end

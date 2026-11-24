@@ -14,9 +14,18 @@
       "AnimadorEnemigos": {
         "$path": "src/Shared/AnimadorEnemigos.luau"
       },
+      "ModelosEquipo": {
+        "$path": "src/Shared/ModelosEquipo.luau"
+      },
+      "AnimacionJugador": {
+        "$path": "src/Shared/AnimacionJugador.luau"
+      },
       "Remotes": {
         "$className": "Folder",
-        "$keepUnknowns": true
+        "$keepUnknowns": true,
+        "UsarPocion": {
+          "$className": "RemoteEvent"
+        }
       }
     },
     "ServerScriptService": {

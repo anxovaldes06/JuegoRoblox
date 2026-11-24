@@ -56,7 +56,10 @@ local PERFIL_POR_DEFECTO = {
 	MisionMercader = 5,
 	MisionCazador = 5,
 	PaseReclamado = 0,
+	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con Q)
 }
+
+local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)
 
 local function vidaMaxima(nivel: number, nivelVida: number): number
 	return 100 + (nivel - 1) * 15 + (nivelVida - 1) * 25
@@ -141,6 +144,10 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	end
 	if mc then
 		mc.Value = math.clamp(mc.Value, 5, 50)
+	end
+	local pociones = perfil:FindFirstChild("Pociones") :: IntValue?
+	if pociones then
+		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
 	end
 
 	player:SetAttribute("DatosCargados", true)

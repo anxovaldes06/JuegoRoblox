@@ -4,6 +4,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -29,6 +31,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ProgresoActualizado = Remotes:WaitForChild("ProgresoActualizado") :: RemoteEvent
 local SubirNivel = Remotes:WaitForChild("SubirNivel") :: RemoteEvent
 local Aviso = Remotes:WaitForChild("Aviso") :: RemoteEvent
+local UsarPocion = Remotes:WaitForChild("UsarPocion") :: RemoteEvent
 
 local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
 local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
@@ -46,7 +49,7 @@ local C_EST_2 = Color3.fromRGB(40, 176, 108)
 local C_TEXTO = Color3.fromRGB(240, 244, 255)
 local C_SUB = Color3.fromRGB(164, 176, 204)
 
-local function estiloPanel(frame: Frame, radio: number, colorBorde: Color3?)
+local function estiloPanel(frame: GuiObject, radio: number, colorBorde: Color3?)
 	frame.BackgroundColor3 = C_FONDO
 	frame.BackgroundTransparency = 0.12
 	frame.BorderSizePixel = 0
@@ -223,6 +226,87 @@ local lblMateriales = crearTexto(boxMat, "TELA 0  |  CUARZO 0  |  SAVIA 0", FUEN
 local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  Click Der: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 224), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
+-- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla Q)
+--------------------------------------------------------------------------------
+
+local C_POCION = Color3.fromRGB(226, 78, 92)
+
+local botonPocion = Instance.new("TextButton")
+botonPocion.Name = "BotonPocion"
+botonPocion.Text = ""
+botonPocion.AutoButtonColor = false
+botonPocion.Position = UDim2.fromOffset(18, 356) -- bajo el boton ATRIBUTOS (PanelAtributos, y=300)
+botonPocion.Size = UDim2.fromOffset(274, 56)
+botonPocion.ClipsDescendants = true
+botonPocion.Parent = gui
+estiloPanel(botonPocion, 14, C_POCION)
+
+-- Frasco dibujado con marcos: cuerpo con liquido, cuello y corcho
+local frasco = Instance.new("Frame")
+frasco.Name = "Frasco"
+frasco.BackgroundTransparency = 1
+frasco.Position = UDim2.fromOffset(12, 7)
+frasco.Size = UDim2.fromOffset(34, 42)
+frasco.Parent = botonPocion
+
+local cuerpoFrasco = Instance.new("Frame")
+cuerpoFrasco.Position = UDim2.fromOffset(2, 14)
+cuerpoFrasco.Size = UDim2.fromOffset(30, 28)
+cuerpoFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
+cuerpoFrasco.BackgroundTransparency = 0.35
+cuerpoFrasco.BorderSizePixel = 0
+cuerpoFrasco.Parent = frasco
+local ccf = Instance.new("UICorner")
+ccf.CornerRadius = UDim.new(0.45, 0)
+ccf.Parent = cuerpoFrasco
+
+local liquidoFrasco = Instance.new("Frame")
+liquidoFrasco.Name = "Liquido"
+liquidoFrasco.AnchorPoint = Vector2.new(0.5, 1)
+liquidoFrasco.Position = UDim2.new(0.5, 0, 1, -2)
+liquidoFrasco.Size = UDim2.new(1, -6, 0.7, 0)
+liquidoFrasco.BackgroundColor3 = C_POCION
+liquidoFrasco.BorderSizePixel = 0
+liquidoFrasco.Parent = cuerpoFrasco
+local clf = Instance.new("UICorner")
+clf.CornerRadius = UDim.new(0.45, 0)
+clf.Parent = liquidoFrasco
+
+local cuelloFrasco = Instance.new("Frame")
+cuelloFrasco.Position = UDim2.fromOffset(11, 5)
+cuelloFrasco.Size = UDim2.fromOffset(12, 11)
+cuelloFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
+cuelloFrasco.BackgroundTransparency = 0.35
+cuelloFrasco.BorderSizePixel = 0
+cuelloFrasco.Parent = frasco
+
+local corchoFrasco = Instance.new("Frame")
+corchoFrasco.Position = UDim2.fromOffset(10, 0)
+corchoFrasco.Size = UDim2.fromOffset(14, 7)
+corchoFrasco.BackgroundColor3 = Color3.fromRGB(150, 106, 66)
+corchoFrasco.BorderSizePixel = 0
+corchoFrasco.Parent = frasco
+local ccc = Instance.new("UICorner")
+ccc.CornerRadius = UDim.new(0, 3)
+ccc.Parent = corchoFrasco
+
+crearTexto(botonPocion, "POCIONES DE CURACION", FUENTE_MED, C_SUB, UDim2.new(1, -170, 0, 12), UDim2.fromOffset(58, 7))
+local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(70, 26), UDim2.fromOffset(58, 22))
+local lblPocionTecla = crearTexto(botonPocion, "[Q] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(104, 22), UDim2.new(1, -116, 0, 17), Enum.TextXAlignment.Right)
+
+-- Velo de enfriamiento: se encoge de izquierda a derecha durante el cooldown del servidor
+local velo = Instance.new("Frame")
+velo.Name = "VeloEnfriamiento"
+velo.AnchorPoint = Vector2.new(1, 0)
+velo.Position = UDim2.fromScale(1, 0)
+velo.Size = UDim2.fromScale(0, 1)
+velo.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+velo.BackgroundTransparency = 0.35
+velo.BorderSizePixel = 0
+velo.ZIndex = 5
+velo.Parent = botonPocion
+
+--------------------------------------------------------------------------------
 -- Panel Superior Central de Mision
 --------------------------------------------------------------------------------
 
@@ -287,6 +371,15 @@ local vDefensa = perfil:WaitForChild("Defensa") :: IntValue
 local vSavia = perfil:WaitForChild("Savia") :: IntValue
 local vCuarzo = perfil:WaitForChild("Cuarzo") :: IntValue
 local vTela = perfil:WaitForChild("Tela") :: IntValue
+local vPociones = perfil:WaitForChild("Pociones") :: IntValue
+
+local function actualizarPociones()
+	local n = vPociones.Value
+	lblPocionCant.Text = "x " .. tostring(n)
+	lblPocionCant.TextColor3 = if n > 0 then C_TEXTO else C_SUB
+	lblPocionTecla.TextColor3 = if n > 0 then C_POCION else C_SUB
+	liquidoFrasco.BackgroundColor3 = if n > 0 then C_POCION else Color3.fromRGB(96, 100, 112)
+end
 
 local function actualizarStats()
 	local nivel = vNivel.Value
@@ -366,6 +459,8 @@ end
 actualizarStats()
 actualizarEstamina()
 actualizarEstadoEscudo()
+actualizarPociones()
+vPociones.Changed:Connect(actualizarPociones)
 
 vNivel.Changed:Connect(actualizarStats)
 vOro.Changed:Connect(actualizarStats)
@@ -406,6 +501,110 @@ ProgresoActualizado.OnClientEvent:Connect(function(datos)
 end)
 
 Aviso.OnClientEvent:Connect(mostrarAviso)
+
+--------------------------------------------------------------------------------
+-- Pociones: uso (boton o tecla Q) y feedback visual/sonoro de curacion
+--------------------------------------------------------------------------------
+
+local ultimoIntentoPocion = 0
+
+-- El servidor valida todo (vivo, pociones, vida no llena, cooldown); aqui solo se pide el uso
+local function intentarUsarPocion()
+	local ahora = os.clock()
+	if ahora - ultimoIntentoPocion < 0.3 then
+		return
+	end
+	ultimoIntentoPocion = ahora
+	UsarPocion:FireServer()
+end
+
+botonPocion.Activated:Connect(intentarUsarPocion)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
+	if not procesado and input.KeyCode == Enum.KeyCode.Q then
+		intentarUsarPocion()
+	end
+end)
+
+local destelloCuracion = Instance.new("Frame")
+destelloCuracion.Name = "DestelloCuracion"
+destelloCuracion.Size = UDim2.fromScale(1, 1)
+destelloCuracion.BackgroundColor3 = Color3.fromRGB(90, 255, 150)
+destelloCuracion.BackgroundTransparency = 1
+destelloCuracion.BorderSizePixel = 0
+destelloCuracion.ZIndex = 0
+destelloCuracion.Active = false
+destelloCuracion.Parent = gui
+
+local function sonidoCuracion()
+	local s = Instance.new("Sound")
+	s.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+	s.Volume = 0.55
+	s.PlaybackSpeed = 1.35
+	s.Parent = gui
+	s:Play()
+	Debris:AddItem(s, 2)
+	task.delay(0.12, function()
+		local s2 = Instance.new("Sound")
+		s2.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+		s2.Volume = 0.5
+		s2.PlaybackSpeed = 1.9
+		s2.Parent = gui
+		s2:Play()
+		Debris:AddItem(s2, 2)
+	end)
+end
+
+local function particulasCuracion()
+	local char = player.Character
+	local raiz = char and char:FindFirstChild("HumanoidRootPart")
+	if not raiz or not raiz:IsA("BasePart") then
+		return
+	end
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "CuracionLocal"
+	e.Rate = 0
+	e.Lifetime = NumberRange.new(0.8, 1.3)
+	e.Speed = NumberRange.new(3, 7)
+	e.SpreadAngle = Vector2.new(70, 70)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Acceleration = Vector3.new(0, 4, 0)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	e.Color = ColorSequence.new(Color3.fromRGB(150, 255, 190), Color3.fromRGB(70, 220, 130))
+	e.LightEmission = 0.8
+	e.Transparency = NumberSequence.new(0.1, 1)
+	e.Parent = raiz
+	e:Emit(26)
+	Debris:AddItem(e, 2)
+end
+
+UsarPocion.OnClientEvent:Connect(function(datos: any)
+	if type(datos) ~= "table" then
+		return
+	end
+	local curado = if type(datos.curado) == "number" then datos.curado else 0
+
+	-- Velo de enfriamiento del boton (2 s, igual que el servidor)
+	velo.Size = UDim2.fromScale(1, 1)
+	TweenService:Create(velo, TweenInfo.new(2, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
+
+	-- Destello verde en pantalla
+	destelloCuracion.BackgroundTransparency = 0.78
+	TweenService:Create(destelloCuracion, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
+
+	-- Texto flotante "+HP" junto a la barra de vida
+	local flotante = crearTexto(panelStats, string.format("+%d HP", curado), FUENTE_BOLD, Color3.fromRGB(110, 255, 160), UDim2.fromOffset(90, 18), UDim2.fromOffset(180, 100), Enum.TextXAlignment.Right)
+	flotante.TextStrokeTransparency = 0.35
+	TweenService:Create(flotante, TweenInfo.new(1.1, Enum.EasingStyle.Quad), {
+		Position = UDim2.fromOffset(180, 80),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	Debris:AddItem(flotante, 1.3)
+
+	sonidoCuracion()
+	particulasCuracion()
+end)
 
 SubirNivel.OnClientEvent:Connect(function(nivel: number, puntos: number?)
 	local extra = if type(puntos) == "number" and puntos > 0 then string.format(" (+%d Punto de Atributo)", puntos) else ""

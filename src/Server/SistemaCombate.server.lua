@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -115,12 +116,12 @@ local function sincronizar(player: Player, evento: string?)
 	player:SetAttribute("Bloqueando", e.bloqueando)
 	player:SetAttribute("EstaminaActual", math.floor(e.estamina))
 	player:SetAttribute("EstaminaMaxima", e.maxEstamina)
+	-- El escudo detallado conserva sus materiales; al bloquear solo se activa su resplandor.
 	local escudo = player.Character and player.Character:FindFirstChild("EscudoEquipado")
 	if escudo then
-		for _, parte in ipairs(escudo:GetDescendants()) do
-			if parte:IsA("BasePart") then
-				parte.Material = if e.bloqueando then Enum.Material.Neon else Enum.Material.Metal
-			end
+		local resplandor = escudo:FindFirstChild("Resplandor")
+		if resplandor and resplandor:IsA("Highlight") then
+			resplandor.Enabled = e.bloqueando
 		end
 	end
 	EscudoFeedback:FireClient(player, {
@@ -163,55 +164,88 @@ local function danoDe(player: Player, conEspada: boolean): number
 	return fuerza
 end
 
+-- Escudo heraldico detallado (ModelosEquipo) unido a la mano izquierda con un Motor6D "AgarreEscudo".
+-- El cliente (ControlEscudo) anima ese Motor6D y el brazo para la guardia; aqui solo se construye.
+-- Posicion de reposo: sobre el antebrazo, mirando hacia fuera y un poco al frente.
 local function equiparEscudoVisual(player: Player, character: Model)
 	local previo = character:FindFirstChild("EscudoEquipado")
 	if previo then
 		previo:Destroy()
 	end
 
-	local brazoIzq = (character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm") or character:FindFirstChild("LeftLowerArm")) :: BasePart?
-	if not brazoIzq then
+	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 10)
+	if not humanoid or not humanoid:IsA("Humanoid") then
+		return
+	end
+	local r15 = humanoid.RigType == Enum.HumanoidRigType.R15
+
+	-- Las extremidades pueden tardar unos instantes en existir al reaparecer
+	local mano: Instance? = nil
+	for _ = 1, 50 do
+		mano = character:FindFirstChild(if r15 then "LeftHand" else "Left Arm")
+		if mano or not character.Parent then
+			break
+		end
+		task.wait(0.1)
+	end
+	if not mano or not mano:IsA("BasePart") or not character.Parent then
 		return
 	end
 
 	local nivelEscudo = math.max(1, valorPerfil(player, "NivelEscudo"))
-	local m = Instance.new("Model")
-	m.Name = "EscudoEquipado"
+	local modelo = ModelosEquipo.construirEscudo(nivelEscudo)
+	modelo.Name = "EscudoEquipado"
+	local raiz = modelo.PrimaryPart
+	if not raiz then
+		modelo:Destroy()
+		return
+	end
 
-	local cuerpo = Instance.new("Part")
-	cuerpo.Name = "PlacaEscudo"
-	cuerpo.Size = Vector3.new(0.25, 2.5, 2.0)
-	cuerpo.Color = if nivelEscudo >= 4 then Color3.fromRGB(235, 190, 74) elseif nivelEscudo >= 2 then Color3.fromRGB(168, 184, 206) else Color3.fromRGB(122, 126, 134)
-	cuerpo.Material = Enum.Material.Metal
-	cuerpo.CanCollide = false
-	cuerpo.CanQuery = false
-	cuerpo.Massless = true
-	cuerpo.CFrame = brazoIzq.CFrame * CFrame.new(-0.55, 0, 0)
-	cuerpo.Parent = m
+	local reposo = if r15
+		then CFrame.new(-0.55, 0.85, 0) * CFrame.Angles(0, math.rad(55), 0)
+		else CFrame.new(-0.65, 0.1, 0) * CFrame.Angles(0, math.rad(55), 0)
+	modelo:PivotTo(mano.CFrame * reposo)
 
-	local centro = Instance.new("Part")
-	centro.Name = "UmboEscudo"
-	centro.Shape = Enum.PartType.Ball
-	centro.Size = Vector3.new(0.65, 0.65, 0.65)
-	centro.Color = Color3.fromRGB(220, 170, 60)
-	centro.Material = Enum.Material.Metal
-	centro.CanCollide = false
-	centro.CanQuery = false
-	centro.Massless = true
-	centro.CFrame = cuerpo.CFrame * CFrame.new(-0.12, 0, 0)
-	centro.Parent = m
+	local agarre = Instance.new("Motor6D")
+	agarre.Name = "AgarreEscudo"
+	agarre.Part0 = mano
+	agarre.Part1 = raiz
+	agarre.C0 = reposo
+	agarre.C1 = CFrame.identity
+	agarre:SetAttribute("C0Reposo", reposo)
+	agarre.Parent = raiz
 
-	local weld1 = Instance.new("WeldConstraint")
-	weld1.Part0 = brazoIzq
-	weld1.Part1 = cuerpo
-	weld1.Parent = cuerpo
+	-- Otra llamada pudo crear un escudo mientras esperabamos: nos quedamos solo con el ultimo
+	local duplicado = character:FindFirstChild("EscudoEquipado")
+	if duplicado then
+		duplicado:Destroy()
+	end
+	modelo.Parent = character
+end
 
-	local weld2 = Instance.new("WeldConstraint")
-	weld2.Part0 = cuerpo
-	weld2.Part1 = centro
-	weld2.Parent = centro
+local function nivelEspada(player: Player): number
+	return math.max(1, valorPerfil(player, "Afilado"))
+end
 
-	m.Parent = character
+-- Reconstruye el aspecto de la Espada (Mochila y Personaje) cuando sube el nivel de Afilado.
+local function actualizarVisualEspada(player: Player)
+	if not plantillaEspada then
+		return
+	end
+	local nivel = nivelEspada(player)
+	local nombreEspada = plantillaEspada.Name
+	local function revisar(contenedor: Instance?)
+		if not contenedor then
+			return
+		end
+		for _, t in ipairs(contenedor:GetChildren()) do
+			if t:IsA("Tool") and t.Name == nombreEspada then
+				ModelosEquipo.aplicarEspada(t, nivel)
+			end
+		end
+	end
+	revisar(player:FindFirstChildOfClass("Backpack"))
+	revisar(player.Character)
 end
 
 local function darArma(player: Player, character: Model)
@@ -228,6 +262,7 @@ local function darArma(player: Player, character: Model)
 		end
 	end
 	local arma = plantillaEspada:Clone()
+	ModelosEquipo.aplicarEspada(arma, nivelEspada(player))
 	arma.Parent = mochila
 	task.defer(function()
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -699,6 +734,13 @@ local function alEntrar(player: Player)
 			if player.Character then
 				equiparEscudoVisual(player, player.Character)
 			end
+		end)
+	end
+
+	local afilado = perfil and perfil:FindFirstChild("Afilado")
+	if afilado and afilado:IsA("IntValue") then
+		afilado.Changed:Connect(function()
+			actualizarVisualEspada(player)
 		end)
 	end
 
