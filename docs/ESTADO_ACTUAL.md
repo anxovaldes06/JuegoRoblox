@@ -1,4 +1,4 @@
-# ESTADO ACTUAL — MI JUEGO (pre-sincronización Argon)
+# ESTADO ACTUAL — MI JUEGO (sincronización Argon completada)
 
 - Place: `MI JUEGO`
 - placeId: `129075104324994`
@@ -77,8 +77,45 @@ carpeta literal llamada `$children`. Los hijos se declaran como claves normales 
 `ServerStorage` queda declarado con `$keepUnknowns: true`; al no tener hijos, `argon sourcemap` no lo
 emite, con lo que queda simplemente fuera de la gestión de Argon (protegido por omisión).
 
-## Verificación pendiente
+## Fase 2 aplicada (2026-11-24)
 
-1. Pegar el bloque de audit en la barra de comandos de Studio y guardar la salida aquí.
-2. Exportar los 5 scripts a `_staging\studio_export\` y los 3 modelos a `exports\studio\`.
-3. Volver a ejecutar `argon sourcemap` tras la Fase 2 y comparar.
+`default.project.json` ahora mapea, con `$keepUnknowns: true` en los servicios y **sin `Workspace`**:
+
+- `ReplicatedStorage.Hello` y `ReplicatedStorage.Remotes` (`Folder`, 17 eventos conservados).
+- `ServerScriptService`: `Main`, `SistemaRebirth`, `EstadisticasJugador`, `SistemaMisiones`,
+  `SistemaCombate`, `SistemaEconomia`.
+- `StarterPlayer.StarterPlayerScripts.Main`.
+- `StarterGui`: `PanelRebirth`, `HUDMisionNivel`, `MenuJuego` (`ResetOnSpawn=false`, `DisplayOrder` 10/5/5).
+- `ServerStorage.Espada` (`Tool`, `$keepUnknowns`, 5 Parts + `ControlArma`).
+
+`sourcemap.json` regenerado con `argon sourcemap` (redirigido a archivo; el comando solo imprime
+por stdout). `tools\ConstruirMapaMedieval_Completo.lua` sigue fuera de todo `$path` y nunca se ejecutó.
+
+### Conexión del plugin
+
+- `argon serve --host 127.0.0.1 --port 8000` activo.
+- Plugin Argon v2.0.23 conectado a `localhost:8000`, proyecto `MI JUEGO`, estado `Synced`.
+- El error `Failed to connect!` desapareció tras dejar el servidor escuchando en el puerto 8000
+  (el plugin reconecta automáticamente; no hizo falta pulsar `Connect` manualmente).
+
+### Duplicados resueltos
+
+- Se eliminaron los duplicados exactos previos: `SistemaRebirth` y `PanelRebirth`.
+- Al aceptar el diff Fase 2, Argon recreó 8 nodos porque tenía un snapshot anterior; se conservó
+  la copia correcta de cada par (la que coincide byte-a-byte con disco, o la que conserva los
+  17 RemoteEvents / las 5 Parts de `Espada`) y se eliminó la otra.
+- Inventario final: `ServerScriptService` 6, `StarterGui` 3, `Remotes` 17, `Espada` 6 hijos,
+  `MapaMedieval` 18.953 descendientes, `StarterPlayerScripts` 1. **Sin duplicados.**
+
+### Verificación VS Code ↔ Studio
+
+Los 12 scripts mapeados tienen el mismo hash byte-a-byte en Studio y en disco (hash Lua
+`h=(h*31+byte)%2147483647`). Se normalizaron `Main.server.luau`, `Main.client.luau` y
+`Hello.luau` de CRLF a LF para que coincidieran exactamente. Ningún archivo mapeado contiene CR.
+
+Copia de seguridad temporal previa al accept: `C:\Users\anxov\AppData\Local\Temp\opencode\presync_20261124\`.
+
+### Pendiente
+
+- Backup `.rbxl` fresco fuera de `C:\Proyectos` (requiere *Save to File* desde Studio).
+- Commit de Git de la Fase 2.

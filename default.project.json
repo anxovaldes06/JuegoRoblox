@@ -1,5 +1,5 @@
 {
-  "name": "Proyectos",
+  "name": "MI JUEGO",
   "tree": {
     "$className": "DataModel",
 
@@ -8,6 +8,10 @@
       "$keepUnknowns": true,
       "Hello": {
         "$path": "src/Shared/Hello.luau"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "$keepUnknowns": true
       }
     },
 
@@ -19,6 +23,18 @@
       },
       "SistemaRebirth": {
         "$path": "src/Server/SistemaRebirth.server.lua"
+      },
+      "EstadisticasJugador": {
+        "$path": "src/Server/EstadisticasJugador.server.lua"
+      },
+      "SistemaMisiones": {
+        "$path": "src/Server/SistemaMisiones.server.lua"
+      },
+      "SistemaCombate": {
+        "$path": "src/Server/SistemaCombate.server.lua"
+      },
+      "SistemaEconomia": {
+        "$path": "src/Server/SistemaEconomia.server.lua"
       }
     },
 
@@ -46,12 +62,39 @@
         "PanelRebirth": {
           "$path": "src/Gui/PanelRebirth/PanelRebirth.client.lua"
         }
+      },
+      "HUDMisionNivel": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "ResetOnSpawn": false,
+          "DisplayOrder": 5
+        },
+        "HUDMisionNivel": {
+          "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
+        }
+      },
+      "MenuJuego": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "ResetOnSpawn": false,
+          "DisplayOrder": 5
+        },
+        "MenuJuego": {
+          "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
+        }
       }
     },
 
     "ServerStorage": {
       "$className": "ServerStorage",
-      "$keepUnknowns": true
+      "$keepUnknowns": true,
+      "Espada": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "ControlArma": {
+          "$path": "src/Server/Espada/ControlArma.client.lua"
+        }
+      }
     }
   }
 }
