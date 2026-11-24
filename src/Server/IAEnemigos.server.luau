@@ -1,0 +1,1176 @@
+--!strict
+-- IAEnemigos: rig procedural, fisica, persecucion y ataque de Arana, Golem, Lobo y Bandido.
+--
+-- Reparto de responsabilidades (sin duplicar SistemaCombate):
+--   * SistemaCombate sigue siendo la autoridad de vida, recompensas, reaparicion, escudo y Defensa.
+--     Este script le pide el dano con ServerStorage.EventosCombate.DanarJugadorPorEnemigo.
+--   * Este script mueve a los enemigos (Humanoid:MoveTo), decide cuando atacan, sincroniza el
+--     estado (atributos EstadoIA y AtaqueSeq) y envia FeedbackDano al jugador golpeado.
+--   * El cliente (AnimacionEnemigos) anima los Motor6D y (FeedbackDano) muestra la pantalla roja,
+--     la sacudida de camara y aplica el retroceso sobre su propio personaje.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+
+local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local function asegurarRemote(nombre: string): RemoteEvent
+	local existente = Remotes:FindFirstChild(nombre)
+	if existente and existente:IsA("RemoteEvent") then
+		return existente
+	end
+	local nuevo = Instance.new("RemoteEvent")
+	nuevo.Name = nombre
+	nuevo.Parent = Remotes
+	return nuevo
+end
+
+local FeedbackDano = asegurarRemote("FeedbackDano")
+
+local RADIO_AGGRO = ConfigEnemigos.RADIO_AGGRO
+local RADIO_DESAGGRO = ConfigEnemigos.RADIO_DESAGGRO
+local CORREA_SPAWN = ConfigEnemigos.CORREA_SPAWN
+local TICK_IA = ConfigEnemigos.TICK_IA
+local TOLERANCIA_IMPACTO = ConfigEnemigos.TOLERANCIA_IMPACTO
+local ALTURA_MAXIMA_ATAQUE = ConfigEnemigos.ALTURA_MAXIMA_ATAQUE
+
+local ALTURA_CADERA_MINIMA = 0.15
+local DISTANCIA_LLEGADA_SPAWN = 2.5
+local INTERVALO_ATASCO = 1.5
+
+--------------------------------------------------------------------------------
+-- Utilidades geometricas
+--------------------------------------------------------------------------------
+
+local function plano(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- Los dos extremos de una pieza a lo largo de su eje mas largo.
+local function extremos(parte: BasePart): (Vector3, Vector3)
+	local s = parte.Size
+	local cf = parte.CFrame
+	if s.X >= s.Y and s.X >= s.Z then
+		return cf * Vector3.new(s.X / 2, 0, 0), cf * Vector3.new(-s.X / 2, 0, 0)
+	elseif s.Y >= s.Z then
+		return cf * Vector3.new(0, s.Y / 2, 0), cf * Vector3.new(0, -s.Y / 2, 0)
+	end
+	return cf * Vector3.new(0, 0, s.Z / 2), cf * Vector3.new(0, 0, -s.Z / 2)
+end
+
+local function extremoHacia(parte: BasePart, objetivo: Vector3): Vector3
+	local a, b = extremos(parte)
+	return if (a - objetivo).Magnitude <= (b - objetivo).Magnitude then a else b
+end
+
+local function extremoLejano(parte: BasePart, desde: Vector3): Vector3
+	local a, b = extremos(parte)
+	return if (a - desde).Magnitude > (b - desde).Magnitude then a else b
+end
+
+local function superior(parte: BasePart): Vector3
+	return extremoHacia(parte, parte.Position + Vector3.new(0, 1000, 0))
+end
+
+-- Punto de la superficie (aprox. caja) en direccion a "objetivo".
+local function puntoHacia(parte: BasePart, objetivo: Vector3): Vector3
+	local d = objetivo - parte.Position
+	if d.Magnitude < 1e-3 then
+		return parte.Position
+	end
+	d = d.Unit
+	local cf = parte.CFrame
+	local s = parte.Size
+	local ext = 0.5
+		* (math.abs(cf.RightVector:Dot(d)) * s.X + math.abs(cf.UpVector:Dot(d)) * s.Y + math.abs(cf.LookVector:Dot(d)) * s.Z)
+	return parte.Position + d * ext
+end
+
+local function fondoY(parte: BasePart): number
+	local cf = parte.CFrame
+	local s = parte.Size
+	return cf.Position.Y
+		- 0.5 * (math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z)
+end
+
+local function ladoDe(marco: CFrame, pos: Vector3): number
+	return if marco:PointToObjectSpace(pos).X >= 0 then 1 else -1
+end
+
+local function contieneAlguno(texto: string, claves: { string }): boolean
+	for _, c in ipairs(claves) do
+		if string.find(texto, c, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function masCercana(lista: { BasePart }, pos: Vector3): BasePart?
+	local mejor: BasePart? = nil
+	local mejorD = math.huge
+	for _, p in ipairs(lista) do
+		local d = (p.Position - pos).Magnitude
+		if d < mejorD then
+			mejorD = d
+			mejor = p
+		end
+	end
+	return mejor
+end
+
+--------------------------------------------------------------------------------
+-- Construccion del rig: WeldConstraint -> Motor6D en las extremidades
+--------------------------------------------------------------------------------
+
+type Entrada = {
+	padre: BasePart,
+	motor: boolean,
+	rol: string?,
+	pivote: Vector3?,
+	lado: number?,
+	indice: number?,
+}
+type Plan = { [BasePart]: Entrada }
+
+local function buscarParte(partes: { BasePart }, nombres: { string }): BasePart?
+	for _, n in ipairs(nombres) do
+		for _, p in ipairs(partes) do
+			if p.Name == n then
+				return p
+			end
+		end
+	end
+	for _, n in ipairs(nombres) do
+		local nl = string.lower(n)
+		for _, p in ipairs(partes) do
+			if string.lower(p.Name) == nl then
+				return p
+			end
+		end
+	end
+	return nil
+end
+
+local function filtrar(partes: { BasePart }, nombre: string): { BasePart }
+	local r = {}
+	local nl = string.lower(nombre)
+	for _, p in ipairs(partes) do
+		if string.lower(p.Name) == nl then
+			table.insert(r, p)
+		end
+	end
+	return r
+end
+
+-- ARANA: Torax (Cuerpo) -> Femur -> Tibia. Abdomen, Head y Ojos van soldados al Torax.
+local function planArana(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local torax = buscarParte(partes, { "Torax", "Torso", "Cuerpo" })
+	local nucleo = torax or raiz
+	if torax then
+		plan[torax] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torax.Position }
+	end
+
+	type InfoFemur = { pivote: Vector3, lejano: Vector3, lado: number, z: number, indice: number }
+	local info: { [BasePart]: InfoFemur } = {}
+	local porLado: { [number]: { BasePart } } = { [-1] = {}, [1] = {} }
+	for _, f in ipairs(filtrar(partes, "Femur")) do
+		local piv = extremoHacia(f, nucleo.Position)
+		local lejano = extremoLejano(f, piv)
+		local lado = ladoDe(marco, lejano)
+		info[f] = { pivote = piv, lejano = lejano, lado = lado, z = marco:PointToObjectSpace(piv).Z, indice = 1 }
+		table.insert(porLado[lado], f)
+	end
+	for _, lista in pairs(porLado) do
+		table.sort(lista, function(a, b)
+			return info[a].z < info[b].z -- Z negativo = delante
+		end)
+		for i, f in ipairs(lista) do
+			info[f].indice = i
+			plan[f] = {
+				padre = nucleo,
+				motor = true,
+				rol = "Femur",
+				pivote = info[f].pivote,
+				lado = info[f].lado,
+				indice = i,
+			}
+		end
+	end
+
+	for _, t in ipairs(filtrar(partes, "Tibia")) do
+		local mejor: BasePart? = nil
+		local mejorD = math.huge
+		for f, inf in pairs(info) do
+			local d = (extremoHacia(t, inf.lejano) - inf.lejano).Magnitude
+			if d < mejorD then
+				mejorD = d
+				mejor = f
+			end
+		end
+		if mejor then
+			local inf = info[mejor]
+			plan[t] = {
+				padre = mejor,
+				motor = true,
+				rol = "Tibia",
+				pivote = extremoHacia(t, inf.lejano),
+				lado = inf.lado,
+				indice = inf.indice,
+			}
+		end
+	end
+	return nucleo
+end
+
+-- GOLEM: Torso (Cuerpo) con Head, Nucleo, Cristales, Hombros y Brazos. Piernas al HRP, Pies a las Piernas.
+local function planGolem(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local torso = buscarParte(partes, { "Torso", "Cuerpo" })
+	local nucleo = torso or raiz
+	if torso then
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+	end
+	local piernas = filtrar(partes, "Pierna")
+	for _, p in ipairs(piernas) do
+		plan[p] = { padre = raiz, motor = true, rol = "Pierna", pivote = superior(p), lado = ladoDe(marco, p.Position) }
+	end
+	for _, pie in ipairs(filtrar(partes, "Pie")) do
+		local pierna = masCercana(piernas, pie.Position)
+		if pierna then
+			plan[pie] = { padre = pierna, motor = false }
+		end
+	end
+	for _, b in ipairs(filtrar(partes, "Brazo")) do
+		plan[b] = { padre = nucleo, motor = true, rol = "Brazo", pivote = superior(b), lado = ladoDe(marco, b.Position) }
+	end
+	return nucleo
+end
+
+-- LOBO: Torso (Cuerpo) -> Head -> Hocico, Cola y 4 Patas. Orejas y Ojos a la cabeza.
+local function planLobo(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local torso = buscarParte(partes, { "Torso", "Cuerpo" })
+	local nucleo = torso or raiz
+	if torso then
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+	end
+	local cuello = buscarParte(partes, { "Cuello" })
+	if cuello then
+		plan[cuello] = { padre = nucleo, motor = false }
+	end
+	local cabeza = buscarParte(partes, { "Head", "Cabeza" })
+	if cabeza then
+		local ref = if cuello then cuello.Position else nucleo.Position
+		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, ref) }
+		for _, p in ipairs(partes) do
+			local n = string.lower(p.Name)
+			if n == "oreja" or n == "ojo" then
+				plan[p] = { padre = cabeza, motor = false }
+			end
+		end
+	end
+	local hocico = buscarParte(partes, { "Hocico", "Boca", "Mandibula" })
+	if hocico then
+		local padre = cabeza or nucleo
+		plan[hocico] = { padre = padre, motor = true, rol = "Hocico", pivote = puntoHacia(hocico, padre.Position) }
+	end
+	local cola = buscarParte(partes, { "Cola" })
+	if cola then
+		plan[cola] = { padre = nucleo, motor = true, rol = "Cola", pivote = extremoHacia(cola, nucleo.Position) }
+	end
+	for _, pata in ipairs(filtrar(partes, "Pata")) do
+		local z = marco:PointToObjectSpace(pata.Position).Z
+		plan[pata] = {
+			padre = nucleo,
+			motor = true,
+			rol = "Pata",
+			pivote = superior(pata),
+			lado = ladoDe(marco, pata.Position),
+			indice = if z < 0 then 1 else 2,
+		}
+	end
+	return nucleo
+end
+
+-- BANDIDO: deteccion flexible por nombre (Torso/Cabeza/Brazo*/Pierna*/arma), R6 incluido.
+local CLAVES_ARMA = {
+	"espada", "arma", "daga", "hoja", "filo", "mango", "guarda", "cuchillo", "hacha", "sword",
+	"blade", "weapon", "lanza", "maza", "garrote", "pomo", "sable", "katana", "cimitarra",
+}
+local CLAVES_BRAZO = { "brazo", "arm", "mano", "hand", "codo", "guante", "glove", "manga", "brazal" }
+local CLAVES_PIERNA = { "pierna", "leg", "pie", "foot", "bota", "rodilla", "espinilla", "muslo" }
+
+local function ladoPorNombre(n: string): number?
+	if string.find(n, "izq", 1, true) or string.find(n, "left", 1, true) then
+		return -1
+	end
+	if string.find(n, "derech", 1, true) or string.find(n, "right", 1, true) or string.match(n, "der%d*$") then
+		return 1
+	end
+	return nil
+end
+
+local function esArma(parte: BasePart, modelo: Model): boolean
+	local actual: Instance? = parte
+	while actual and actual ~= modelo do
+		local n = string.lower(actual.Name)
+		if not string.find(n, "armadura", 1, true) and contieneAlguno(n, CLAVES_ARMA) then
+			return true
+		end
+		actual = actual.Parent
+	end
+	return false
+end
+
+local function planBandido(
+	raiz: BasePart,
+	marco: CFrame,
+	partes: { BasePart },
+	plan: Plan,
+	modelo: Model
+): (BasePart, BasePart?)
+	local torso: BasePart? = nil
+	for _, nombre in ipairs({ "torso", "uppertorso", "pecho", "cuerpo", "tronco" }) do
+		for _, p in ipairs(partes) do
+			if string.lower(p.Name) == nombre then
+				torso = p
+				break
+			end
+		end
+		if torso then
+			break
+		end
+	end
+	local nucleo: BasePart = torso or raiz
+	if torso then
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+	end
+
+	local cabeza = buscarParte(partes, { "Cabeza", "Head" })
+
+	local brazos: { [number]: { BasePart } } = { [-1] = {}, [1] = {} }
+	local piernas: { [number]: { BasePart } } = { [-1] = {}, [1] = {} }
+	local armas: { BasePart } = {}
+
+	for _, p in ipairs(partes) do
+		if p ~= torso and p ~= cabeza then
+			local n = string.lower(p.Name)
+			if esArma(p, modelo) then
+				table.insert(armas, p)
+			elseif not string.find(n, "armadura", 1, true) and contieneAlguno(n, CLAVES_BRAZO) then
+				local lado = ladoPorNombre(n) or ladoDe(marco, p.Position)
+				table.insert(brazos[lado], p)
+			elseif contieneAlguno(n, CLAVES_PIERNA) then
+				local lado = ladoPorNombre(n) or ladoDe(marco, p.Position)
+				table.insert(piernas[lado], p)
+			end
+		end
+	end
+
+	local brazoPrincipal: { [number]: BasePart } = {}
+	for lado, lista in pairs(brazos) do
+		local mejor: BasePart? = nil
+		for _, p in ipairs(lista) do
+			if not mejor or superior(p).Y > superior(mejor).Y then
+				mejor = p
+			end
+		end
+		if mejor then
+			brazoPrincipal[lado] = mejor
+			plan[mejor] = { padre = nucleo, motor = true, rol = "Brazo", pivote = superior(mejor), lado = lado }
+			for _, p in ipairs(lista) do
+				if p ~= mejor then
+					plan[p] = { padre = mejor, motor = false }
+				end
+			end
+		end
+	end
+
+	for lado, lista in pairs(piernas) do
+		local mejor: BasePart? = nil
+		for _, p in ipairs(lista) do
+			if not mejor or superior(p).Y > superior(mejor).Y then
+				mejor = p
+			end
+		end
+		if mejor then
+			plan[mejor] = { padre = raiz, motor = true, rol = "Pierna", pivote = superior(mejor), lado = lado }
+			for _, p in ipairs(lista) do
+				if p ~= mejor then
+					plan[p] = { padre = mejor, motor = false }
+				end
+			end
+		end
+	end
+
+	if cabeza then
+		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, nucleo.Position) }
+	end
+
+	for _, a in ipairs(armas) do
+		local destino = brazoPrincipal[1]
+		if not destino then
+			local candidatos = {}
+			for _, b in pairs(brazoPrincipal) do
+				table.insert(candidatos, b)
+			end
+			destino = masCercana(candidatos, a.Position)
+		end
+		plan[a] = { padre = destino or nucleo, motor = false }
+	end
+
+	return nucleo, cabeza
+end
+
+local function crearMotor(parte0: BasePart, parte1: BasePart, pivote: Vector3, rotacion: CFrame, ent: Entrada)
+	local cfPivote = CFrame.new(pivote) * rotacion
+	local rol = ent.rol or "Extra"
+	local m = Instance.new("Motor6D")
+	m.Name = "IA_" .. rol
+	m.Part0 = parte0
+	m.Part1 = parte1
+	m.C0 = parte0.CFrame:ToObjectSpace(cfPivote)
+	m.C1 = parte1.CFrame:ToObjectSpace(cfPivote)
+	m:SetAttribute("RolIA", rol)
+	m:SetAttribute("Lado", ent.lado or 1)
+	m:SetAttribute("Indice", ent.indice or 1)
+	m:SetAttribute("C0Base", m.C0)
+	m.Parent = parte1
+end
+
+local function crearSoldadura(parte0: BasePart, parte1: BasePart)
+	local w = Instance.new("WeldConstraint")
+	w.Name = "SoldaduraIA"
+	w.Part0 = parte0
+	w.Part1 = parte1
+	w.Parent = parte1
+end
+
+local function giroFrontal(modelo: Model): number
+	local g = modelo:GetAttribute("GiroFrontal")
+	return if type(g) == "number" then math.rad(g) else 0
+end
+
+local function calcularAlturaCadera(modelo: Model, raiz: BasePart): number
+	local minimo = fondoY(raiz)
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") then
+			minimo = math.min(minimo, fondoY(d))
+		end
+	end
+	local fondoRaiz = raiz.Position.Y - raiz.Size.Y / 2
+	return math.max(ALTURA_CADERA_MINIMA, fondoRaiz - minimo)
+end
+
+-- Se ejecuta una sola vez por modelo (en pose de reposo, aun Anchored).
+-- No cede el hilo: SistemaCombate nunca ve un modelo a medio montar.
+local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
+	local marco = raiz.CFrame * CFrame.Angles(0, giroFrontal(modelo), 0)
+
+	local partes: { BasePart } = {}
+	local conjunto: { [BasePart]: boolean } = { [raiz] = true }
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= raiz then
+			table.insert(partes, d)
+			conjunto[d] = true
+		end
+	end
+
+	local plan: Plan = {}
+	local nucleo: BasePart = raiz
+	local cabezaBandido: BasePart? = nil
+	if tipo == "Arana" then
+		nucleo = planArana(raiz, marco, partes, plan)
+	elseif tipo == "Golem" then
+		nucleo = planGolem(raiz, marco, partes, plan)
+	elseif tipo == "Lobo" then
+		nucleo = planLobo(raiz, marco, partes, plan)
+	else
+		nucleo, cabezaBandido = planBandido(raiz, marco, partes, plan, modelo)
+	end
+
+	-- Altura de cadera con la pose original (antes de tocar uniones)
+	modelo:SetAttribute("AlturaCaderaIA", calcularAlturaCadera(modelo, raiz))
+
+	-- Eliminar uniones internas antiguas (WeldConstraint/Weld/Motor6D entre piezas del modelo)
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("JointInstance") then
+			local p0, p1 = d.Part0, d.Part1
+			if p0 and p1 and conjunto[p0] and conjunto[p1] then
+				d:Destroy()
+			end
+		elseif d:IsA("WeldConstraint") then
+			local p0, p1 = d.Part0, d.Part1
+			if p0 and p1 and conjunto[p0] and conjunto[p1] then
+				d:Destroy()
+			end
+		end
+	end
+
+	local rotacion = marco.Rotation
+	for _, p in ipairs(partes) do
+		local ent = plan[p]
+		if ent and ent.motor and ent.pivote then
+			crearMotor(ent.padre, p, ent.pivote, rotacion, ent)
+		elseif ent then
+			crearSoldadura(ent.padre, p)
+		elseif p ~= nucleo then
+			local padre = nucleo
+			if cabezaBandido then
+				local tam = math.max(cabezaBandido.Size.X, cabezaBandido.Size.Y, cabezaBandido.Size.Z)
+				if (p.Position - cabezaBandido.Position).Magnitude <= tam * 0.9 then
+					padre = cabezaBandido -- sombreros, capuchas, mascaras
+				end
+			end
+			crearSoldadura(padre, p)
+		end
+	end
+
+	modelo:SetAttribute("RigProcedural", true)
+end
+
+--------------------------------------------------------------------------------
+-- Estado de cada enemigo
+--------------------------------------------------------------------------------
+
+type Enemigo = {
+	modelo: Model,
+	humanoid: Humanoid,
+	raiz: BasePart,
+	tipo: string,
+	cfg: ConfigEnemigos.ConfigTipo,
+	giro: number,
+	spawnPos: Vector3,
+	spawnRot: CFrame,
+	estado: string,
+	objetivo: Player?,
+	proximoAtaque: number,
+	finAtaque: number,
+	seq: number,
+	alinear: AlignOrientation,
+	ultimaPosAtasco: Vector3,
+	ultimoControlAtasco: number,
+	atascos: number,
+	conexiones: { RBXScriptConnection },
+}
+
+local enemigos: { [Model]: Enemigo } = {}
+
+local function fijarEstado(e: Enemigo, estado: string)
+	if e.estado ~= estado then
+		e.estado = estado
+		e.modelo:SetAttribute("EstadoIA", estado)
+	end
+end
+
+local function rotacionHacia(e: Enemigo, direccion: Vector3): CFrame?
+	local d = plano(direccion)
+	if d.Magnitude < 0.05 then
+		return nil
+	end
+	return CFrame.lookAt(Vector3.zero, d.Unit) * CFrame.Angles(0, -e.giro, 0)
+end
+
+local function mirar(e: Enemigo, direccion: Vector3)
+	local rot = rotacionHacia(e, direccion)
+	if rot then
+		e.alinear.CFrame = rot
+	end
+end
+
+local function frente(e: Enemigo): Vector3
+	local f = plano((e.raiz.CFrame * CFrame.Angles(0, e.giro, 0)).LookVector)
+	return if f.Magnitude > 0.01 then f.Unit else Vector3.new(0, 0, -1)
+end
+
+local function mirandoA(e: Enemigo, direccion: Vector3, umbral: number): boolean
+	local d = plano(direccion)
+	if d.Magnitude < 0.05 then
+		return true
+	end
+	return frente(e):Dot(d.Unit) >= umbral
+end
+
+local function detener(e: Enemigo)
+	e.humanoid:MoveTo(e.raiz.Position)
+	e.humanoid:Move(Vector3.zero)
+end
+
+local function raizValida(player: Player?): BasePart?
+	if not player or not player.Parent then
+		return nil
+	end
+	local char = player.Character
+	if not char or not char.Parent then
+		return nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return nil
+	end
+	if char:FindFirstChildOfClass("ForceField") then
+		return nil -- proteccion de reaparicion
+	end
+	local r = char:FindFirstChild("HumanoidRootPart")
+	if r and r:IsA("BasePart") then
+		return r
+	end
+	return nil
+end
+
+local function buscarJugador(pos: Vector3, radio: number): Player?
+	local mejor: Player? = nil
+	local mejorD = radio
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local r = raizValida(plr)
+		if r then
+			local delta = r.Position - pos
+			local d = plano(delta).Magnitude
+			if d <= mejorD and math.abs(delta.Y) <= 20 then
+				mejorD = d
+				mejor = plr
+			end
+		end
+	end
+	return mejor
+end
+
+--------------------------------------------------------------------------------
+-- Dano: SistemaCombate es la autoridad (escudo + Defensa)
+--------------------------------------------------------------------------------
+
+local bindableDano: BindableFunction? = nil
+local avisoSinBindable = false
+
+local function obtenerBindable(): BindableFunction?
+	if bindableDano and bindableDano.Parent then
+		return bindableDano
+	end
+	local carpeta = ServerStorage:FindFirstChild("EventosCombate")
+	local b = carpeta and carpeta:FindFirstChild("DanarJugadorPorEnemigo")
+	if b and b:IsA("BindableFunction") then
+		bindableDano = b
+		return b
+	end
+	return nil
+end
+
+local function valorPerfil(player: Player, nombre: string): number
+	local perfil = player:FindFirstChild("Perfil")
+	local v = perfil and perfil:FindFirstChild(nombre)
+	return if v and v:IsA("IntValue") then v.Value else 0
+end
+
+-- Solo si SistemaCombate no esta disponible (misma formula que alli).
+local function danoRespaldo(player: Player, e: Enemigo): (number?, boolean, boolean)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return nil, false, false
+	end
+	local dano = e.cfg.danoRespaldo
+	if player:GetAttribute("Bloqueando") == true then
+		local final = math.floor(dano * 0.25)
+		if final > 0 then
+			hum:TakeDamage(final)
+		end
+		return final, true, false
+	end
+	local defensa = math.max(1, valorPerfil(player, "Defensa"))
+	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
+	local final = math.max(1, math.floor(dano * (1 - mitigacion)))
+	hum:TakeDamage(final)
+	return final, false, false
+end
+
+local function aplicarDano(player: Player, e: Enemigo): (number?, boolean, boolean)
+	local b = obtenerBindable()
+	if b then
+		local ok, dano, bloqueado, roto = pcall(function()
+			return b:Invoke(player, e.modelo)
+		end)
+		if not ok then
+			warn("[IAEnemigos] error al pedir dano a SistemaCombate: " .. tostring(dano))
+			return nil, false, false
+		end
+		return (if type(dano) == "number" then dano else nil), bloqueado == true, roto == true
+	end
+	if not avisoSinBindable then
+		avisoSinBindable = true
+		warn("[IAEnemigos] No se encontro ServerStorage.EventosCombate.DanarJugadorPorEnemigo; se usa dano de respaldo")
+	end
+	return danoRespaldo(player, e)
+end
+
+local function enviarFeedback(player: Player, e: Enemigo, delta: Vector3, dano: number, bloqueado: boolean, roto: boolean)
+	local dir = plano(delta)
+	if dir.Magnitude < 0.05 then
+		dir = frente(e)
+	else
+		dir = dir.Unit
+	end
+	local factor = 1
+	if roto then
+		factor = 1.15
+	elseif bloqueado then
+		factor = 0.4
+	end
+	FeedbackDano:FireClient(player, {
+		dano = dano,
+		bloqueado = bloqueado,
+		guardiaRota = roto,
+		direccion = dir,
+		fuerza = e.cfg.knockback * factor,
+		vertical = e.cfg.knockbackVertical * factor,
+		sacudida = e.cfg.sacudida * (if bloqueado and not roto then 0.6 else 1),
+		origen = e.raiz.Position,
+		tipo = e.tipo,
+	})
+end
+
+--------------------------------------------------------------------------------
+-- Ataque
+--------------------------------------------------------------------------------
+
+local function sigueVivo(e: Enemigo): boolean
+	return enemigos[e.modelo] == e
+		and e.modelo.Parent ~= nil
+		and e.humanoid.Health > 0
+		and e.modelo:GetAttribute("Muerto") ~= true
+end
+
+local function resolverImpacto(e: Enemigo, objetivo: Player)
+	if not sigueVivo(e) then
+		return
+	end
+	local r = raizValida(objetivo)
+	if not r then
+		return
+	end
+	local delta = r.Position - e.raiz.Position
+	local dist = plano(delta).Magnitude
+	if dist > e.cfg.alcance + TOLERANCIA_IMPACTO or math.abs(delta.Y) > ALTURA_MAXIMA_ATAQUE then
+		return -- el jugador esquivo
+	end
+	if dist > 1.5 and not mirandoA(e, delta, 0.1) then
+		return
+	end
+	local dano, bloqueado, roto = aplicarDano(objetivo, e)
+	if dano == nil then
+		return
+	end
+	enviarFeedback(objetivo, e, delta, dano, bloqueado, roto)
+end
+
+local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
+	local cfg = e.cfg
+	fijarEstado(e, "Atacar")
+	e.finAtaque = ahora + cfg.duracionAtaque
+	e.proximoAtaque = ahora + cfg.cooldown
+	e.seq += 1
+	e.modelo:SetAttribute("AtaqueSeq", e.seq)
+	detener(e)
+
+	-- Embestida fisica real (Arana, Lobo con salto, Bandido) justo antes del impacto
+	if cfg.embestida > 0 and cfg.duracionEmbestida > 0 then
+		local inicio = math.max(0, cfg.impacto - cfg.duracionEmbestida)
+		task.delay(inicio, function()
+			if not sigueVivo(e) or e.estado ~= "Atacar" then
+				return
+			end
+			local r = raizValida(objetivo)
+			local dir = if r then plano(r.Position - e.raiz.Position) else frente(e)
+			if dir.Magnitude < 0.05 then
+				return
+			end
+			dir = dir.Unit
+			e.humanoid.WalkSpeed = cfg.embestida
+			e.humanoid:MoveTo(e.raiz.Position + dir * (cfg.embestida * cfg.duracionEmbestida * 1.2))
+			if cfg.salto then
+				e.humanoid.Jump = true
+			end
+			task.delay(cfg.duracionEmbestida, function()
+				if e.humanoid.Parent then
+					e.humanoid.WalkSpeed = cfg.velocidad
+					if sigueVivo(e) then
+						detener(e)
+					end
+				end
+			end)
+		end)
+	end
+
+	task.delay(cfg.impacto, function()
+		resolverImpacto(e, objetivo)
+	end)
+end
+
+--------------------------------------------------------------------------------
+-- Bucle de IA
+--------------------------------------------------------------------------------
+
+local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3)
+	if ahora - e.ultimoControlAtasco < INTERVALO_ATASCO then
+		return
+	end
+	local movido = plano(pos - e.ultimaPosAtasco).Magnitude
+	e.ultimoControlAtasco = ahora
+	e.ultimaPosAtasco = pos
+	if movido < 1 then
+		e.atascos += 1
+		if e.tipo ~= "Golem" then
+			e.humanoid.Jump = true
+		end
+		if e.estado == "Regresar" and e.atascos >= 4 then
+			e.modelo:PivotTo(CFrame.new(e.spawnPos) * e.spawnRot)
+			e.atascos = 0
+		end
+	else
+		e.atascos = 0
+	end
+end
+
+local function actualizarEnemigo(e: Enemigo, ahora: number)
+	local cfg = e.cfg
+	local hum = e.humanoid
+	local pos = e.raiz.Position
+
+	if e.estado == "Atacar" then
+		if ahora < e.finAtaque then
+			local r = raizValida(e.objetivo)
+			if r then
+				mirar(e, r.Position - pos)
+			end
+			return
+		end
+		fijarEstado(e, "Perseguir")
+	end
+
+	local distSpawn = plano(pos - e.spawnPos).Magnitude
+
+	-- Validar objetivo actual
+	local objetivo = e.objetivo
+	if objetivo then
+		local r = raizValida(objetivo)
+		if not r or plano(r.Position - pos).Magnitude > RADIO_DESAGGRO or distSpawn > CORREA_SPAWN then
+			objetivo = nil
+		end
+	end
+	-- Buscar uno nuevo (mientras regresa solo si aun esta cerca de casa)
+	if not objetivo and (e.estado ~= "Regresar" or distSpawn < CORREA_SPAWN * 0.5) then
+		objetivo = buscarJugador(pos, cfg.aggro or RADIO_AGGRO)
+	end
+	e.objetivo = objetivo
+
+	if objetivo then
+		local r = raizValida(objetivo) :: BasePart
+		local delta = r.Position - pos
+		local dist = plano(delta).Magnitude
+		mirar(e, delta)
+		if dist <= cfg.alcance and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
+			detener(e)
+			fijarEstado(e, "Perseguir")
+			if ahora >= e.proximoAtaque and mirandoA(e, delta, 0.5) then
+				iniciarAtaque(e, objetivo, ahora)
+			end
+		else
+			hum.WalkSpeed = cfg.velocidad
+			local destino = r.Position
+			if dist > 0.1 then
+				destino = r.Position - plano(delta).Unit * (cfg.alcance * 0.5)
+			end
+			hum:MoveTo(destino)
+			fijarEstado(e, "Perseguir")
+			comprobarAtasco(e, ahora, pos)
+		end
+		return
+	end
+
+	-- Sin objetivo: volver al punto de aparicion
+	if distSpawn > DISTANCIA_LLEGADA_SPAWN then
+		if e.estado ~= "Regresar" then
+			e.atascos = 0
+			e.ultimoControlAtasco = ahora
+			e.ultimaPosAtasco = pos
+		end
+		fijarEstado(e, "Regresar")
+		hum.WalkSpeed = cfg.velocidad
+		hum:MoveTo(e.spawnPos)
+		mirar(e, e.spawnPos - pos)
+		comprobarAtasco(e, ahora, pos)
+	else
+		if e.estado ~= "Idle" then
+			detener(e)
+			if ConfigEnemigos.CURAR_AL_REGRESAR and hum.Health > 0 then
+				hum.Health = hum.MaxHealth
+			end
+			fijarEstado(e, "Idle")
+		end
+		e.alinear.CFrame = e.spawnRot
+	end
+end
+
+--------------------------------------------------------------------------------
+-- Registro de enemigos
+--------------------------------------------------------------------------------
+
+local function retirar(modelo: Model)
+	local e = enemigos[modelo]
+	if not e then
+		return
+	end
+	enemigos[modelo] = nil
+	for _, c in ipairs(e.conexiones) do
+		c:Disconnect()
+	end
+end
+
+local function configurarHumanoid(hum: Humanoid, cfg: ConfigEnemigos.ConfigTipo, alturaCadera: number)
+	hum.BreakJointsOnDeath = false
+	hum.RequiresNeck = false
+	hum.RigType = Enum.HumanoidRigType.R15
+	hum.HipHeight = alturaCadera
+	hum.AutoRotate = false
+	hum.WalkSpeed = cfg.velocidad
+	hum.UseJumpPower = true
+	hum.JumpPower = if cfg.salto then cfg.potenciaSalto else 30
+	for _, estado in ipairs({
+		Enum.HumanoidStateType.FallingDown,
+		Enum.HumanoidStateType.Ragdoll,
+		Enum.HumanoidStateType.Seated,
+		Enum.HumanoidStateType.Climbing,
+		Enum.HumanoidStateType.PlatformStanding,
+	}) do
+		hum:SetStateEnabled(estado, false)
+	end
+end
+
+local function prepararAlineacion(raiz: BasePart, rot: CFrame): AlignOrientation
+	local att = raiz:FindFirstChild("AtIAOrientacion")
+	if not att or not att:IsA("Attachment") then
+		att = Instance.new("Attachment")
+		att.Name = "AtIAOrientacion"
+		att.Parent = raiz
+	end
+	local align = raiz:FindFirstChild("AlinearIA")
+	if not align or not align:IsA("AlignOrientation") then
+		align = Instance.new("AlignOrientation")
+		align.Name = "AlinearIA"
+		align.Parent = raiz
+	end
+	local a = align :: AlignOrientation
+	a.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	a.Attachment0 = att :: Attachment
+	a.RigidityEnabled = false
+	a.Responsiveness = 18
+	a.MaxTorque = 1e8
+	a.MaxAngularVelocity = math.huge
+	a.CFrame = rot
+	a.Enabled = true
+	return a
+end
+
+local function prepararEnemigo(modelo: Model)
+	if enemigos[modelo] or not modelo.Parent then
+		return
+	end
+	if Players:GetPlayerFromCharacter(modelo) then
+		return
+	end
+	local tipo = ConfigEnemigos.tipoDeModelo(modelo)
+	if not tipo then
+		return
+	end
+	local hum = modelo:FindFirstChildOfClass("Humanoid")
+	local raizInst = modelo.PrimaryPart or modelo:FindFirstChild("HumanoidRootPart")
+	if not hum or not raizInst or not raizInst:IsA("BasePart") then
+		return
+	end
+	local raiz = raizInst :: BasePart
+	if hum.Health <= 0 or modelo:GetAttribute("Muerto") == true then
+		return
+	end
+	if not modelo.PrimaryPart then
+		modelo.PrimaryPart = raiz
+	end
+	local cfg = ConfigEnemigos.obtener(tipo)
+
+	-- 1) Rig (una sola vez; los clones de reaparicion lo heredan si el prototipo ya estaba montado)
+	if modelo:GetAttribute("RigProcedural") ~= true then
+		construirRig(modelo, raiz, tipo)
+	end
+	local cadera = modelo:GetAttribute("AlturaCaderaIA")
+	local alturaCadera = if type(cadera) == "number" then cadera else calcularAlturaCadera(modelo, raiz)
+
+	-- 2) Fisica: solo el HRP colisiona; las extremidades no pesan ni chocan
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= raiz then
+			d.CanCollide = false
+			d.Massless = true
+		end
+	end
+	raiz.CanCollide = true
+	raiz.Massless = false
+
+	configurarHumanoid(hum, cfg, alturaCadera)
+	pcall(function()
+		modelo.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	end)
+
+	local giro = giroFrontal(modelo)
+	local yaw = plano((raiz.CFrame * CFrame.Angles(0, giro, 0)).LookVector)
+	local spawnRot = if yaw.Magnitude > 0.01
+		then CFrame.lookAt(Vector3.zero, yaw.Unit) * CFrame.Angles(0, -giro, 0)
+		else raiz.CFrame.Rotation
+	local alinear = prepararAlineacion(raiz, spawnRot)
+
+	modelo:SetAttribute("TipoEnemigo", tipo)
+	modelo:SetAttribute("IAControlada", true)
+	modelo:SetAttribute("EstadoIA", "Idle")
+	local seqPrevio = modelo:GetAttribute("AtaqueSeq")
+	local seq = if type(seqPrevio) == "number" then seqPrevio else 0
+	modelo:SetAttribute("AtaqueSeq", seq)
+	CollectionService:AddTag(modelo, ConfigEnemigos.ETIQUETA)
+
+	local ahora = os.clock()
+	local e: Enemigo = {
+		modelo = modelo,
+		humanoid = hum,
+		raiz = raiz,
+		tipo = tipo,
+		cfg = cfg,
+		giro = giro,
+		spawnPos = raiz.Position,
+		spawnRot = spawnRot,
+		estado = "Idle",
+		objetivo = nil,
+		proximoAtaque = ahora + 1,
+		finAtaque = 0,
+		seq = seq,
+		alinear = alinear,
+		ultimaPosAtasco = raiz.Position,
+		ultimoControlAtasco = ahora,
+		atascos = 0,
+		conexiones = {},
+	}
+	enemigos[modelo] = e
+
+	-- 3) Soltar el modelo (todas las piezas ya estan unidas al HRP)
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+		end
+	end
+	task.defer(function()
+		if raiz.Parent and not raiz.Anchored then
+			pcall(function()
+				raiz:SetNetworkOwner(nil) -- el servidor simula a los enemigos
+			end)
+		end
+	end)
+
+	-- 4) Eventos
+	table.insert(
+		e.conexiones,
+		hum.Died:Connect(function()
+			if raiz.Parent then
+				raiz.AssemblyLinearVelocity = Vector3.zero
+				raiz.Anchored = true -- SistemaCombate oculta el cuerpo; que no caiga del mapa
+			end
+			alinear.Enabled = false
+			modelo:SetAttribute("EstadoIA", "Muerto")
+			retirar(modelo)
+		end)
+	)
+	table.insert(
+		e.conexiones,
+		modelo:GetAttributeChangedSignal("UltimoAtacante"):Connect(function()
+			local id = modelo:GetAttribute("UltimoAtacante")
+			local atacante = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+			local r = raizValida(atacante)
+			if atacante and r and plano(r.Position - raiz.Position).Magnitude <= RADIO_DESAGGRO then
+				e.objetivo = atacante
+				if e.estado == "Idle" or e.estado == "Regresar" then
+					fijarEstado(e, "Perseguir")
+				end
+			end
+		end)
+	)
+	table.insert(
+		e.conexiones,
+		modelo.AncestryChanged:Connect(function(_, padre)
+			if not padre then
+				retirar(modelo)
+			end
+		end)
+	)
+end
+
+--------------------------------------------------------------------------------
+-- Escaneo (mismas carpetas que SistemaCombate) y reapariciones
+--------------------------------------------------------------------------------
+
+local function candidato(inst: Instance)
+	if inst:IsA("Model") and ConfigEnemigos.tipoDeModelo(inst) and inst:FindFirstChildOfClass("Humanoid") then
+		task.defer(prepararEnemigo, inst)
+	end
+end
+
+local carpetasVigiladas: { [Instance]: boolean } = {}
+
+local function vigilar(contenedor: Instance)
+	if carpetasVigiladas[contenedor] then
+		return
+	end
+	carpetasVigiladas[contenedor] = true
+	for _, d in ipairs(contenedor:GetDescendants()) do
+		candidato(d)
+	end
+	contenedor.DescendantAdded:Connect(candidato)
+end
+
+for _, nombre in ipairs({ "MapaMedieval", "EnemigosMision" }) do
+	local c = Workspace:FindFirstChild(nombre)
+	if c then
+		vigilar(c)
+	end
+end
+
+Workspace.ChildAdded:Connect(function(child)
+	if child.Name == "MapaMedieval" or child.Name == "EnemigosMision" then
+		task.wait(0.2)
+		vigilar(child)
+	end
+end)
+
+local acumulado = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	acumulado += dt
+	if acumulado < TICK_IA then
+		return
+	end
+	acumulado = 0
+	local ahora = os.clock()
+	for modelo, e in pairs(enemigos) do
+		if not modelo.Parent or not e.raiz.Parent or e.humanoid.Health <= 0 or modelo:GetAttribute("Muerto") == true then
+			retirar(modelo)
+		else
+			local ok, err = pcall(actualizarEnemigo, e, ahora)
+			if not ok then
+				warn("[IAEnemigos] " .. modelo.Name .. ": " .. tostring(err))
+			end
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	for _, e in pairs(enemigos) do
+		if e.objetivo == player then
+			e.objetivo = nil
+		end
+	end
+end)

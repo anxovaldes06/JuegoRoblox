@@ -8,6 +8,12 @@
       "Hello": {
         "$path": "src/Shared/Hello.luau"
       },
+      "ConfigEnemigos": {
+        "$path": "src/Shared/ConfigEnemigos.luau"
+      },
+      "AnimadorEnemigos": {
+        "$path": "src/Shared/AnimadorEnemigos.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true
@@ -18,6 +24,9 @@
       "$keepUnknowns": true,
       "EstadisticasJugador": {
         "$path": "src/Server/EstadisticasJugador.server.lua"
+      },
+      "IAEnemigos": {
+        "$path": "src/Server/IAEnemigos.server.luau"
       },
       "Main": {
         "$path": "src/Server/Main.server.luau"
@@ -53,6 +62,17 @@
     "StarterGui": {
       "$className": "StarterGui",
       "$keepUnknowns": true,
+      "FeedbackDano": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 20,
+          "ResetOnSpawn": false,
+          "IgnoreGuiInset": true
+        },
+        "FeedbackDano": {
+          "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
+        }
+      },
       "HUDMisionNivel": {
         "$className": "ScreenGui",
         "$properties": {
@@ -105,6 +125,9 @@
         },
         "ControlEscudo": {
           "$path": "src/Equipamiento/ControlEscudo.client.lua"
+        },
+        "AnimacionEnemigos": {
+          "$path": "src/Client/AnimacionEnemigos.client.luau"
         }
       }
     }

@@ -132,10 +132,10 @@ local function sincronizar(player: Player, evento: string?)
 	})
 end
 
-local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number, boolean)
+local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number, boolean, boolean)
 	local e = obtenerEstado(player)
 	if not e.bloqueando then
-		return danoBruto, false
+		return danoBruto, false, false
 	end
 
 	local nivelEscudo = math.max(1, valorPerfil(player, "NivelEscudo"))
@@ -143,14 +143,16 @@ local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number,
 	local costeImpacto = math.max(8, COSTE_IMPACTO_BASE - (nivelEscudo - 1))
 	e.estamina = math.max(0, e.estamina - costeImpacto)
 
+	local guardiaRota = false
 	if e.estamina <= 0 then
 		e.bloqueando = false
 		e.cooldownHasta = os.clock() + COOLDOWN_ROTURA
+		guardiaRota = true
 		sincronizar(player, "guardia_rota")
 	else
 		sincronizar(player, "bloqueo_exitoso")
 	end
-	return math.floor(danoBruto * (1 - reduccion)), true
+	return math.floor(danoBruto * (1 - reduccion)), true, guardiaRota
 end
 
 local function danoDe(player: Player, conEspada: boolean): number
@@ -306,14 +308,15 @@ local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp:
 end
 
 -- Dano recibido: primero Escudo, despues Defensa de Perfil.
-local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string)
+-- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
+local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
-		return
+		return nil, false, false
 	end
 
-	local danoReducido, bloqueo = aplicarDanoConEscudo(player, danoBruto)
+	local danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
 	if bloqueo then
 		if danoReducido > 0 then
 			hum:TakeDamage(danoReducido)
@@ -321,13 +324,29 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 		else
 			Aviso:FireClient(player, string.format("Golpe de %s anulado por el Escudo", nombreEnemigo))
 		end
-		return
+		return danoReducido, true, guardiaRota
 	end
 
 	local defensa = math.max(1, valorPerfil(player, "Defensa"))
 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
 	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
 	hum:TakeDamage(danoFinal)
+	return danoFinal, false, false
+end
+
+-- Puente server-only para IAEnemigos: el dano de los ataques de la IA pasa por aqui,
+-- asi el Escudo, la Estamina y la Defensa siguen teniendo una unica autoridad.
+local EventosCombate = ServerStorage:FindFirstChild("EventosCombate")
+if not EventosCombate then
+	EventosCombate = Instance.new("Folder")
+	EventosCombate.Name = "EventosCombate"
+	EventosCombate.Parent = ServerStorage
+end
+local DanarJugadorPorEnemigo = EventosCombate:FindFirstChild("DanarJugadorPorEnemigo")
+if not DanarJugadorPorEnemigo or not DanarJugadorPorEnemigo:IsA("BindableFunction") then
+	DanarJugadorPorEnemigo = Instance.new("BindableFunction")
+	DanarJugadorPorEnemigo.Name = "DanarJugadorPorEnemigo"
+	DanarJugadorPorEnemigo.Parent = EventosCombate
 end
 
 local registrarEnemigo: (modelo: Model, carpetaPadre: Instance) -> ()
@@ -376,6 +395,28 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 	actualizarBarraVidaEnemigo(modelo, humanoid)
 end
 
+(DanarJugadorPorEnemigo :: BindableFunction).OnInvoke = function(player: any, modelo: any): (number?, boolean, boolean)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return nil, false, false
+	end
+	if typeof(modelo) ~= "Instance" or not modelo:IsA("Model") then
+		return nil, false, false
+	end
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+		return nil, false, false
+	end
+	local humEnemigo = modelo:FindFirstChildOfClass("Humanoid")
+	if not humEnemigo or humEnemigo.Health <= 0 then
+		return nil, false, false
+	end
+	local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
+	local multiplicador = modelo:GetAttribute("MultiplicadorDano")
+	if type(multiplicador) == "number" and multiplicador > 0 then
+		danoBase = math.floor(danoBase * multiplicador)
+	end
+	return danarJugador(player, danoBase, modelo.Name)
+end
+
 registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 	if enemigosActivos[modelo] then
 		return
@@ -414,13 +455,18 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 		actualizarBarraVidaEnemigo(modelo, humanoid)
 	end)
 
-	-- Contraataque periodico cuando un jugador esta en combate cercano
+	-- Contraataque periodico cuando un jugador esta en combate cercano.
+	-- Si IAEnemigos controla este enemigo (atributo IAControlada), el ataque lo gestiona la IA
+	-- y este bucle no hace nada, para no golpear dos veces.
 	task.spawn(function()
 		local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
 		while modelo.Parent and enemigosActivos[modelo] and not modelo:GetAttribute("Muerto") and humanoid.Health > 0 do
 			task.wait(1.8)
 			if not modelo.Parent or modelo:GetAttribute("Muerto") or humanoid.Health <= 0 then
 				break
+			end
+			if modelo:GetAttribute("IAControlada") == true then
+				continue
 			end
 			local masCercano: Player? = nil
 			local mejorDist = 9.5

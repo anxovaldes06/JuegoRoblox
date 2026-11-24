@@ -12,22 +12,25 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (13 archivos)
+## Arbol fuente (18 archivos)
 
 ```
 src/
   Client/
+    AnimacionEnemigos.client.luau
     Main.client.luau
   Equipamiento/
     ControlArma.client.lua
     ControlEscudo.client.lua
   Gui/
+    FeedbackDano/FeedbackDano.client.lua
     HUDMisionNivel/HUDMisionNivel.client.lua
     MenuJuego/MenuJuego.client.lua
     MenuNPCs/MenuNPCs.client.lua
     PanelAtributos/PanelAtributos.client.lua
   Server/
     EstadisticasJugador.server.lua
+    IAEnemigos.server.luau
     Main.server.luau
     SistemaCombate.server.lua
     SistemaEconomia.server.lua
@@ -35,6 +38,8 @@ src/
   ServerStorage/
     HerramientasMapa/ConstruirMapaMedieval_Completo.lua
   Shared/
+    AnimadorEnemigos.luau
+    ConfigEnemigos.luau
     Hello.luau
 ```
 
@@ -44,17 +49,18 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 | Servicio | Instancias declaradas |
 |---|---|
-| `ReplicatedStorage` | `Hello` (ModuleScript), `Remotes` (Folder, `$keepUnknowns`) |
-| `ServerScriptService` | `EstadisticasJugador`, `Main`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones` |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones` |
 | `ServerStorage` | `Espada` (Tool) > `ControlArma`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo` |
-| `StarterGui` | `HUDMisionNivel` (5), `MenuJuego` (10), `MenuNPCs` (12), `PanelAtributos` (8) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo` |
+| `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `MenuJuego` (10), `MenuNPCs` (12), `PanelAtributos` (8) — DisplayOrder entre parentesis |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos` |
 
 `ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
 ## Sistemas
 
 - **Combate y escudo**: `SistemaCombate` es la unica autoridad. Resuelve ataque con espada, bloqueo con escudo, drenaje/regeneracion de estamina y mitigacion por `Defensa` de `Perfil`. `ControlEscudo` solo envia `EscudoEstado` y muestra el HUD; no hay `_G` ni remotes duplicados.
+- **IA y animacion de enemigos**: `IAEnemigos` detecta Arana, Golem, Lobo y Bandido en `MapaMedieval` y `EnemigosMision` (por nombre o atributo `TipoEnemigo`), cambia las `WeldConstraint` de sus extremidades por `Motor6D` (una sola vez, atributo `RigProcedural`), desancla las piezas y los mueve con `Humanoid:MoveTo` (aggro 35, desaggro 55, regreso al spawn). Los ataques se sincronizan con los atributos `EstadoIA` y `AtaqueSeq`; el dano se pide a `SistemaCombate` mediante `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` (escudo + Defensa). Con `IAControlada = true` el contraataque periodico antiguo de `SistemaCombate` queda inactivo. `AnimacionEnemigos` anima los `Motor6D` en cliente con `AnimadorEnemigos` (sin AnimationIds). `FeedbackDano` (remote `FeedbackDano`) muestra destello rojo de 0.4 s, sonido, sacudida de camara y retroceso con `LinearVelocity`.
 - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
 - **Constructor del mapa**: unica copia en `src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua`. Destruye `Workspace.MapaMedieval` y lo reconstruye: ejecutar solo de forma intencionada desde el Command Bar en modo Edit.
 - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
