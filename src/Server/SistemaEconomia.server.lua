@@ -606,13 +606,15 @@ local function configurarZonasRecoleccion(mapa: Instance)
 		end
 	end
 
-	-- 2. ZonaCuarzo: SOLO vetas con cuarzo
-	local zonaCuarzo = mapa:FindFirstChild("ZonaCuarzo")
-	if zonaCuarzo then
-		for _, desc in ipairs(zonaCuarzo:GetDescendants()) do
-			if desc:IsA("Model") then
-				if desc:GetAttribute("TipoRecurso") == "Cuarzo" or string.find(desc.Name, "VetaCuarzo", 1, true) then
-					registrarNodoRecurso(desc, "Cuarzo")
+	-- 2. Cuarzo: vetas de la zona fusionada Golems + Cuarzo (mapa v13) o de la ZonaCuarzo antigua
+	for _, nombreZona in ipairs({ "ZonaGolems", "ZonaCuarzo" }) do
+		local zonaCuarzo = mapa:FindFirstChild(nombreZona)
+		if zonaCuarzo then
+			for _, desc in ipairs(zonaCuarzo:GetDescendants()) do
+				if desc:IsA("Model") then
+					if desc:GetAttribute("TipoRecurso") == "Cuarzo" or string.find(desc.Name, "VetaCuarzo", 1, true) then
+						registrarNodoRecurso(desc, "Cuarzo")
+					end
 				end
 			end
 		end

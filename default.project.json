@@ -68,6 +68,12 @@
         "$keepUnknowns": true,
         "ConstruirMapaMedieval_Completo": {
           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
+        },
+        "MapaParte1_BaseYCiudad": {
+          "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
+        },
+        "MapaParte2_ZonasYVegetacion": {
+          "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
         }
       }
     },
@@ -147,6 +153,9 @@
         },
         "ReaccionesCombate": {
           "$path": "src/Client/ReaccionesCombate.client.luau"
+        },
+        "AmbienteRio": {
+          "$path": "src/Client/AmbienteRio.client.luau"
         }
       }
     }
