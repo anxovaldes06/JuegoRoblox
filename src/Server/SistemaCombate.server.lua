@@ -436,6 +436,19 @@ local function actualizarVisualEspada(player: Player)
 	actualizarEspadaEnfundada(player) -- la copia de la cintura tambien cambia de aspecto
 end
 
+local function tieneEspada(player: Player): boolean
+	if not plantillaEspada then
+		return true
+	end
+	for _, cont in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
+		local t = cont and cont:FindFirstChild(plantillaEspada.Name)
+		if t and t:IsA("Tool") then
+			return true
+		end
+	end
+	return false
+end
+
 local function darArma(player: Player, character: Model)
 	if not plantillaEspada then
 		return
@@ -456,8 +469,32 @@ local function darArma(player: Player, character: Model)
 	arma.Parent = mochila
 	task.defer(function()
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if humanoid and arma.Parent == mochila then
+		if humanoid and arma.Parent == mochila and player.Character == character then
 			humanoid:EquipTool(arma)
+		end
+	end)
+end
+
+-- En un servidor real la apariencia del avatar carga de forma asincrona y Roblox sustituye la Backpack
+-- justo despues de CharacterAdded: una Tool dada en ese instante acaba en la Backpack vieja y se pierde
+-- (en Play en solitario no pasa porque la apariencia carga al momento). Por eso, durante los primeros
+-- segundos de cada aparicion, se comprueba cada medio segundo que la espada exista y si no se vuelve a dar.
+local VIGILANCIA_ESPADA = 12 -- segundos
+local function asegurarEspada(player: Player, character: Model)
+	task.spawn(function()
+		local fin = os.clock() + VIGILANCIA_ESPADA
+		while os.clock() < fin do
+			if player.Character ~= character or not character.Parent or not player.Parent then
+				return
+			end
+			local hum = character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health <= 0 then
+				return
+			end
+			if hum and not tieneEspada(player) then
+				darArma(player, character)
+			end
+			task.wait(0.5)
 		end
 	end)
 end
@@ -912,14 +949,36 @@ AlternarEscudo.OnServerEvent:Connect(function(player: Player, quiereEnMano: any)
 	task.spawn(equiparEscudoVisual, player, character)
 end)
 
--- Animacion de tajo: se valida y se publica para el resto de clientes.
+-- Voltereta procedural: el cliente la anima al instante y avisa; aqui se valida (vivo y enfriamiento)
+-- y se publica en el atributo AnimVoltereta = Vector2(seq, tipo 1..4) para los demas clientes.
+local ENFRIAMIENTO_VOLTERETA = 1.5
+local TIPOS_VOLTERETA = 4
+local volteretas: { [Player]: { seq: number, t: number } } = {}
+
+local function publicarVoltereta(player: Player, tipo: number)
+	local v = volteretas[player] or { seq = 0, t = 0 }
+	volteretas[player] = v
+	local ahora = os.clock()
+	if ahora - v.t < ENFRIAMIENTO_VOLTERETA - 0.25 then
+		return -- margen por latencia
+	end
+	v.t = ahora
+	v.seq += 1
+	player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
+end
+
+-- Animaciones de combate (tajo y voltereta): se validan y se publican para el resto de clientes.
 AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any)
-	if accion ~= "Tajo" or type(variante) ~= "number" or variante ~= variante then
+	if (accion ~= "Tajo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not character or not hum or hum.Health <= 0 then
+		return
+	end
+	if accion == "Voltereta" then
+		publicarVoltereta(player, variante)
 		return
 	end
 	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
@@ -1024,8 +1083,8 @@ local function alEntrar(player: Player)
 	-- Espada enfundada: se revisa cada vez que una Tool entra o sale del personaje o de la Backpack
 	-- (al equipar/desequipar la Tool pasa de un contenedor a otro; se evalua al final del frame).
 	local revisionPendiente = false
-	local function revisarFunda(hijo: Instance)
-		if not hijo:IsA("Tool") or revisionPendiente then
+	local function programarRevision()
+		if revisionPendiente then
 			return
 		end
 		revisionPendiente = true
@@ -1034,18 +1093,29 @@ local function alEntrar(player: Player)
 			actualizarEspadaEnfundada(player)
 		end)
 	end
-	local function vigilarMochila()
-		local mochila = player:WaitForChild("Backpack", 10)
-		if mochila then
+	local function revisarFunda(hijo: Instance)
+		if hijo:IsA("Tool") then
+			programarRevision()
+		end
+	end
+	-- La Backpack se recrea en cada aparicion (y a veces justo despues de CharacterAdded): se vigila
+	-- cualquier Backpack nueva que reciba el jugador.
+	local function vigilarMochila(mochila: Instance)
+		if mochila:IsA("Backpack") then
 			mochila.ChildAdded:Connect(revisarFunda)
 			mochila.ChildRemoved:Connect(revisarFunda)
+			programarRevision() -- reevaluar la funda con la Backpack nueva
 		end
+	end
+	player.ChildAdded:Connect(vigilarMochila)
+	local mochilaActual = player:FindFirstChildOfClass("Backpack")
+	if mochilaActual then
+		vigilarMochila(mochilaActual)
 	end
 
 	local function prepararPersonaje(character: Model)
 		character.ChildAdded:Connect(revisarFunda)
 		character.ChildRemoved:Connect(revisarFunda)
-		task.spawn(vigilarMochila) -- la Backpack se recrea en cada reaparicion
 		local hum = character:WaitForChild("Humanoid", 10)
 		if hum and hum:IsA("Humanoid") then
 			hum.Died:Connect(function()
@@ -1056,6 +1126,7 @@ local function alEntrar(player: Player)
 			end)
 		end
 		darArma(player, character)
+		asegurarEspada(player, character)
 		equiparEscudoVisual(player, character)
 	end
 
@@ -1084,4 +1155,5 @@ Players.PlayerRemoving:Connect(function(player)
 	golpeReciente[player] = nil
 	estadosEscudo[player] = nil
 	ultimoAlternarEscudo[player] = nil
+	volteretas[player] = nil
 end)

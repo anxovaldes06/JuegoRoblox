@@ -20,6 +20,13 @@ PROBLEMAS QUE CORRIGE (medidos en Studio el 2026-11-25)
      fachada (-Z) se alinea con el frente de la parcela y el ZOCALO se apoya en el terreno: su base
      queda ENTERRAR studs por debajo del punto mas alto del suelo bajo el (rayos en una rejilla), asi
      no hay huecos entre la casa y el terreno. Sobresale por detras, no hacia la calle.
+  5. Paredes que parpadeaban: Object159 es una copia interior de Object155 (cajas casi identicas,
+     superficies superpuestas -> z-fighting). Object159 queda invisible y hace de colision (envolvente);
+     Object155 (la que se ve, con colision de caja que tapaba el porche) deja de colisionar.
+  6. Suelo del lateral: tras escalarla, la casa sobresale de su parcela sobre terreno de HIERBA y la
+     hierba decorativa atravesaba el zocalo y la base de las paredes (igual que pasaba en la plaza).
+     Bajo la casa (+ MARGEN_TERRENO) el terreno pasa a MATERIAL_BAJO_CASA con ReplaceMaterial, que cambia
+     el material sin tocar la altura.
 ]]
 
 -------------------------------------------------------------------------------
@@ -31,6 +38,13 @@ local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
 local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
 local QUITAR_LAMINA_SUELO = true -- borrar las laminas de suelo propias del modelo (ver punto 2)
 local ENTERRAR = 0.35 -- studs que el zocalo se hunde en el terreno para que no se vean huecos
+-- Ajustes por pieza del modelo (punto 5)
+local AJUSTES_PIEZAS = {
+	Object159 = { Transparency = 1, CastShadow = false, CanCollide = true }, -- copia interior: solo colision
+	Object155 = { CanCollide = false }, -- la que se ve; su colision era una caja enorme
+}
+local MATERIAL_BAJO_CASA = Enum.Material.Ground -- sin hierba decorativa (punto 6)
+local MARGEN_TERRENO = 2 -- studs alrededor de la casa que tambien se repintan
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -204,6 +218,29 @@ if solar and solar:IsA("BasePart") then
 		deltaXZ.X, deltaY, deltaXZ.Z, PARCELA, cotaSuelo - ENTERRAR, cotaSuelo, ENTERRAR
 	))
 end
+
+-- 5. Piezas duplicadas (z-fighting en las paredes)
+local ajustadas = 0
+for nombre, props in pairs(AJUSTES_PIEZAS) do
+	local p = casa:FindFirstChild(nombre, true)
+	if p and p:IsA("BasePart") then
+		for k, v in pairs(props) do
+			(p :: any)[k] = v
+		end
+		ajustadas += 1
+	end
+end
+
+-- 6. Terreno bajo la casa sin hierba decorativa (solo cambia el material, no la altura)
+local mnT, mxT = cajaMundo(casa)
+local region = Region3.new(
+	Vector3.new(mnT.X - MARGEN_TERRENO, mnT.Y - 12, mnT.Z - MARGEN_TERRENO),
+	Vector3.new(mxT.X + MARGEN_TERRENO, mnT.Y + 8, mxT.Z + MARGEN_TERRENO)
+):ExpandToGrid(4)
+for _, hierba in ipairs({ Enum.Material.Grass, Enum.Material.LeafyGrass }) do
+	workspace.Terrain:ReplaceMaterial(region, 4, hierba, MATERIAL_BAJO_CASA)
+end
+print(string.format("[ColocarCasaAlquimista] %d piezas ajustadas (duplicados); terreno bajo la casa -> %s", ajustadas, MATERIAL_BAJO_CASA.Name))
 
 if grabacion then
 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)

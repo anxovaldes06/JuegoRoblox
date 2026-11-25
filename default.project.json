@@ -23,6 +23,9 @@
       "AnimacionCombate": {
         "$path": "src/Shared/AnimacionCombate.luau"
       },
+      "AnimacionesExtra": {
+        "$path": "src/Shared/AnimacionesExtra.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -80,6 +83,9 @@
         "ControlArma": {
           "$path": "src/Equipamiento/ControlArma.client.lua"
         }
+      },
+      "ModeloAlquimista": {
+        "$path": "src/ServerStorage/ModeloAlquimista.luau"
       },
       "PipaDeFumar": {
         "$className": "Tool",

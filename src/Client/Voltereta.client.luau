@@ -6,9 +6,10 @@
 -- modo que cada animacion direccional cuadra con el desplazamiento. El impulso es un LinearVelocity
 -- en modo Plano (solo X/Z: la gravedad sigue actuando) que arranca rapido y se frena suavemente.
 --
--- Animaciones: rellena ANIMACIONES con tus AnimationId ("rbxassetid://..."). Las que queden vacias usan
--- una voltereta procedural que solo ve el jugador local; las animaciones reales (Animator) se replican
--- solas al resto de jugadores, igual que el movimiento del personaje.
+-- Animaciones: rellena ANIMACIONES con tus AnimationId ("rbxassetid://..."); el Animator las replica
+-- solo. Las que queden vacias usan la voltereta procedural de AnimacionesExtra: este cliente la
+-- reproduce al instante y avisa al servidor (remote AnimacionCombate "Voltereta"), que publica el
+-- atributo AnimVoltereta para que los demas clientes la vean (AnimacionJugadores).
 
 local ANIMACIONES: { [string]: string } = {
 	Adelante = "", -- <-- AnimationId voltereta hacia delante
@@ -30,9 +31,9 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
-local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
+local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+local AnimacionCombateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AnimacionCombate") :: RemoteEvent
 
-local FUENTE = "voltereta"
 local ACCION = "Voltereta"
 
 local listaEn = 0
@@ -93,35 +94,6 @@ local function pistaPara(hum: Humanoid, tipo: string): AnimationTrack?
 	return pista
 end
 
--- Voltereta procedural (sin AnimationId): giro completo de la raiz con el cuerpo encogido.
-local function poseProcedural(char: Model, tipo: string, u: number)
-	local e = 1 - (1 - u) * (1 - u) -- arranca rapido y frena
-	local w = math.sin(math.pi * u) -- encogido: 0 -> 1 -> 0
-	local giro = 2 * math.pi * e
-	local rot: CFrame
-	if tipo == "Adelante" then
-		rot = CFrame.Angles(-giro, 0, 0)
-	elseif tipo == "Atras" then
-		rot = CFrame.Angles(giro, 0, 0)
-	elseif tipo == "Izquierda" then
-		rot = CFrame.Angles(0, 0, giro)
-	else
-		rot = CFrame.Angles(0, 0, -giro)
-	end
-	AnimacionJugador.establecer(char, FUENTE, "Raiz", CFrame.new(0, -1.7 * w, 0) * rot)
-	AnimacionJugador.establecer(char, FUENTE, "Cuello", CFrame.Angles(-0.5 * w, 0, 0))
-	AnimacionJugador.establecer(char, FUENTE, "Cintura", CFrame.Angles(-0.35 * w, 0, 0))
-	for _, lado in ipairs({ "Der", "Izq" }) do
-		AnimacionJugador.establecer(char, FUENTE, "Cadera" .. lado, CFrame.Angles(1.5 * w, 0, 0))
-		AnimacionJugador.establecer(char, FUENTE, "Rodilla" .. lado, CFrame.Angles(-1.9 * w, 0, 0))
-		AnimacionJugador.establecer(char, FUENTE, "Hombro" .. lado, CFrame.Angles(0.9 * w, 0, 0))
-		AnimacionJugador.establecer(char, FUENTE, "Codo" .. lado, CFrame.Angles(1.2 * w, 0, 0))
-		for _, j in ipairs({ "Cadera", "Rodilla", "Hombro", "Codo" }) do
-			AnimacionJugador.anularAnimador(char, FUENTE, j .. lado, w)
-		end
-	end
-end
-
 local function rodar()
 	if rodando or os.clock() < listaEn then
 		return
@@ -174,7 +146,11 @@ local function rodar()
 
 	local pista = pistaPara(hum, tipo)
 	if pista then
-		pista:Play(0.05, 1, VELOCIDAD_ANIMACION)
+		pista:Play(0.05, 1, VELOCIDAD_ANIMACION) -- el Animator la replica solo
+	else
+		-- Procedural: al instante aqui y, via servidor (atributo AnimVoltereta), en los demas clientes
+		AnimacionesExtra.voltereta(char, tipo)
+		AnimacionCombateRemote:FireServer("Voltereta", table.find(AnimacionesExtra.TIPOS_VOLTERETA, tipo) or 1)
 	end
 
 	local inicio = os.clock()
@@ -185,7 +161,6 @@ local function rodar()
 		if creado then
 			creado:Destroy()
 		end
-		AnimacionJugador.limpiarFuente(char, FUENTE)
 		if hum.Parent then
 			hum.AutoRotate = autoRotar
 		end
@@ -200,9 +175,6 @@ local function rodar()
 		-- frenado suave (ease-out)
 		local v = VELOCIDAD_INICIAL + (VELOCIDAD_FINAL - VELOCIDAD_INICIAL) * (1 - (1 - u) * (1 - u))
 		impulso.PlaneVelocity = Vector2.new(direccion.X, direccion.Z) * v
-		if not pista then
-			poseProcedural(char, tipo, u)
-		end
 	end)
 end
 
