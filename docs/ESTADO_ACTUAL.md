@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (28 archivos)
+## Arbol fuente (35 archivos)
 
 ```
 src/
@@ -22,26 +22,33 @@ src/
     AnimacionJugadores.client.luau
     Main.client.luau
     ReaccionesCombate.client.luau
+    Voltereta.client.luau                 (Fase 3)
   Equipamiento/
     ControlArma.client.lua
     ControlEscudo.client.lua
+    UsoPipa.client.luau                   (Fase 3, dentro de la Tool PipaDeFumar)
   Gui/
     FeedbackDano/FeedbackDano.client.lua
+    Hotbar/Hotbar.client.luau             (Fase 3)
     HUDMisionNivel/HUDMisionNivel.client.lua
     MenuJuego/MenuJuego.client.lua
     MenuNPCs/MenuNPCs.client.lua
     PanelAtributos/PanelAtributos.client.lua
+    TiendaAlquimista/TiendaAlquimista.client.luau  (Fase 3)
   Server/
     EstadisticasJugador.server.lua
     IAEnemigos.server.luau
     Main.server.luau
+    SistemaAlquimista.server.luau         (Fase 3)
     SistemaCombate.server.lua
     SistemaEconomia.server.lua
     SistemaMisiones.server.lua
     TablonClasificacion.server.luau
   ServerStorage/
     HerramientasMapa/
+      ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
       ConstruirMapaMedieval_Completo.lua   (lanzador)
+      EscalarEntorno.lua                   (Fase 3, Command Bar)
       MapaParte1_BaseYCiudad.lua
       MapaParte2_ZonasYVegetacion.lua
   Shared/
@@ -59,11 +66,11 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 | Servicio | Instancias declaradas |
 |---|---|
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion` |
-| `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `MenuJuego` (10), `MenuNPCs` (12), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio` |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista` |
+| `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta` |
 
 `ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -92,6 +99,10 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
   - *Zonas*: Lobos y savia (NO, -500, -500), Golems + Cuarzo fusionados (NE, 520, -520), Goblins (SO, -525, 525), Bandidos (SE, 525, 525) y Aranas (E, 562, 30), unidas por caminos de tierra. Golems: 3 golems junto a "nidos" de roca con vetas y cristales de cuarzo integrados (`VetaCuarzo_N`, `TipoRecurso = "Cuarzo"`), geoda central, arco de roca y pilares; `SistemaEconomia` busca el cuarzo en `ZonaGolems` y en la antigua `ZonaCuarzo`. Goblins: campamento nuevo con empalizada de troncos afilados, torres de vigia, puerta con craneo, barricadas de pinchos, 5 chozas de paja (la del jefe con cuernos), caldero con guiso burbujeante, totem, secadero, botin, jaula, antorchas y setas. Los 10 arboles del antiguo puesto del Cazador se reparten entre Goblins y Bandidos.
   - `AmbienteRio` (cliente) anima los peces y los chorros de la cascada; no se anima nada a mas de 160 / 320 studs.
   - Piezas: 24.548 (antes 54.472, de ellas 41.331 de vegetacion).
+- **Hotbar y enfundado (Fase 3, 2026-11-25)**: `Hotbar` sustituye a la Backpack de Roblox (`SetCoreGuiEnabled(Backpack, false)` con reintentos). 3 ranuras (teclas 1/2/3, clic o cruceta del mando) con vista 3D (`ViewportFrame`) de cada objeto: [1] Tool `Espada`, [2] escudo, [3] Tool `PipaDeFumar`; las Tools se asignan por el atributo `Ranura` (o por nombre). La ranura 3 esta oculta (y la tecla 3 no hace nada) hasta que la pipa esta en la Backpack o en el personaje; la barra se recentra con las ranuras visibles. El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 envia `AlternarEscudo` y `SistemaCombate` publica `EscudoEnMano` en el Player (true por defecto); con el escudo en la espalda F no lo alza (servidor y cliente) y `ControlEscudo` muestra "A LA ESPALDA [2]". Enfundado con `Motor6D` de nombre propio: `EspadaEnfundada` (copia sin scripts de `Handle` + `VisualEspada`, `ModelosEquipo.crearEspadaEnfundada`) en `LowerTorso.WaistBackAttachment` mientras la Tool esta en la Backpack; `EscudoEnfundado` en `UpperTorso.BodyBackAttachment`. Se recalcula con `ChildAdded/ChildRemoved` del personaje y de la Backpack. La espada entregada tiene `CanBeDropped = false`. Indicador "Q RODAR" con el enfriamiento de la voltereta a la derecha de la barra. El HUD del escudo sube a y = -142 para no tapar la barra.
+- **Voltereta (Fase 3)**: `Voltereta` (cliente) en Q / boton B del mando con `ContextActionService`, cooldown 1.5 s, solo en el suelo. Direccion: `Humanoid.MoveDirection` frente a los ejes horizontales de la camara (Adelante/Atras/Izquierda/Derecha; quieto = Adelante); el personaje mira a la camara durante la voltereta (`AutoRotate` desactivado) para que cada animacion direccional cuadre. Impulso `LinearVelocity` en modo `Plane` (X/Z, la gravedad sigue actuando) de 44 a 12 studs/s en 0.5 s (medido: 10.7 studs). `ANIMACIONES` (4 AnimationId vacios) al principio del script; sin Id se usa una voltereta procedural (giro de `Root` + cuerpo encogido) que solo ve el jugador local. La pocion paso de Q a **R** (HUD y textos de `SistemaEconomia`).
+- **Alquimista y Pipa (Fase 3)**: `Workspace.CasaAlquimista` (modelo importado a escala 0.06, 25 MeshPart) tenia todas las piezas **sin anclar** y sin PrimaryPart; `ColocarCasaAlquimista` (Command Bar, Ctrl+Z) las ancla, pone `PrimaryPart = Plane366` (lamina del suelo, girada: por eso la caja se calcula en ejes del mundo), quita la colision a la decoracion (plantas, hiedra, alfombra, tuberia) y la apoya en `Parcela_29` (y = 0.15, centrada en X, fachada en z = -113; atributos `Libre = false`, `Uso = Alquimista`). La casa no tiene interior (volumen cerrado), asi que el NPC esta delante de la puerta, en la Part invisible `CasaAlquimista.PuntoAlquimista` (-301, 0.15, -109.5). `SistemaAlquimista` crea `NPC_Alquimista` en runtime (`CreateHumanoidModelFromDescription`, tunica morada, sombrero y barba de piezas, HRP anclado, cartel) con el prompt `HablarAlquimista` (E). Tienda: `AbrirTiendaAlquimista` (servidor -> cliente) y `ComprarAlquimista` (cliente -> servidor: datos cargados, a <= 18 studs del NPC, sin pipa y Oro >= 100; descuenta 100 de `leaderstats.Oro`, `Perfil.TienePipa = 1` en el DataStore y clona la Tool a la Backpack con `Ranura = 3`; se vuelve a entregar al reaparecer). `UsoPipa` (LocalScript en la Tool): `Tool.Activated` -> AnimationTrack `ANIMACION_FUMAR_ID` (vacio = brazo procedural a la boca, angulos buscados midiendo `Boquilla` respecto a la cabeza) + `UsarPipa`; el servidor valida que este equipada y el enfriamiento (4.5 s) y enciende 4 s los `ParticleEmitter` `Humo` (Attachment `Boquilla`) y `HumoCazoleta` y la brasa. Modelo de la pipa por codigo en `ModelosEquipo.aplicarPipa`.
+- **EscalarEntorno (Fase 3)**: herramienta de Command Bar que aplica `Model:ScaleTo(escala * 1.6)` a los Model de una carpeta (recorre Folders, no entra en submodelos), vuelve a apoyar cada modelo en su cota (`MANTENER_EN_SUELO`), salta NPC/enemigos y lo ya escalado (atributo `EscaladoEntorno`) y graba en `ChangeHistoryService`. `ESCALAR_POSICIONES` (false por defecto) separa tambien los modelos desde el centro; no se recomienda con el mapa v13 porque el Terrain no se escala. **No se ha aplicado al mapa**: solo se probo con copias temporales (farola y arbol x1.60 con la base intacta, segunda ejecucion sin efecto, subcarpetas y posiciones x1.60).
 - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
 
 ## Verificacion de sincronizacion
@@ -109,6 +120,8 @@ Sincronizacion Fase 1 (2026-11-25): Argon no estaba en ejecucion, asi que los sc
 Sincronizacion Fase 2 (2026-11-25): mismo metodo (servidor HTTP local temporal + `execute_luau`). Coinciden byte a byte: `ModelosEquipo` `20078|1922494164`, `AnimacionJugador` `6224|1728693674`, `AnimacionCombate` `19950|1339875558`, `AnimadorEnemigos` `16967|632251604`, `ReaccionesCombate` `11960|683271583` (nuevo), `AmbienteRio` `5167|604286915` (nuevo), `SistemaCombate` `29950|1723063325`, `IAEnemigos` `39774|905472261`, `SistemaEconomia` `29162|817450029`, `ConstruirMapaMedieval_Completo` `1313|20986494`, `MapaParte1_BaseYCiudad` `140924|1101921533` (nuevo), `MapaParte2_ZonasYVegetacion` `73637|600044217` (nuevo). Mapa v13 reconstruido en Edit (7-8 s, 24.548 piezas). Prueba en Play: el jugador aparece en la plaza, 20 enemigos con tag `EnemigoIA` (3 golems, 4 goblins, 5 lobos, 4 aranas, 4 bandidos), nodos de recoleccion Tela 14 / Cuarzo 9 / Savia 6, prompts de los 3 NPC, peces y chorros de la cascada animados en el cliente; espadazo a un Bandido con numero de dano, destello y tajo luminoso; golpe bloqueado con el Bandido aturdido 1.1 s y estrellas. Consola sin errores (solo los avisos de DataStore en Studio). Studio guardo la version 123. La version 117 es el ultimo guardado con el mapa v12 (restaurable desde el historial de versiones). En `ServerStorage.MapaAnterior_Backup` se conservan los NPC y `EnemigosMision` del mapa v12 (sufijo `_1795618308_N`); las copias generadas por las reconstrucciones de prueba de v13 se borraron.
 
 Correcciones del 2026-11-25 (tarde): coinciden byte a byte `AnimacionCombate` `21387|153987611`, `AnimacionJugador` `8927|91067305`, `TablonClasificacion` `13117|1203709245` (nuevo), `MapaParte1_BaseYCiudad` `143832|451908036` y `MapaParte2_ZonasYVegetacion` `74213|1225945830`. Mapa reconstruido: el terreno mide y = 0.00 en plaza, calles, puestos, Goblins y Bandidos. Prueba en Play: en guardia la mano queda en (-0.07, 0.32, -1.55) respecto al torso y el asa del escudo a 0.00 studs de la palma; los tajos giran el torso unos 30 grados como maximo; el tablon muestra al jugador conectado y se actualiza al subir de nivel. Studio guardo la version 130.
+
+Sincronizacion Fase 3 (2026-11-25): Studio no puede leer `localhost` (lista blanca de HTTP del asistente), asi que el runtime del agente lee los archivos de un servidor HTTP local temporal y los envia embebidos a `execute_luau` (`ScriptEditorService:UpdateSourceAsync`). Antes se compilo cada script con `loadstring` en Studio. Coinciden byte a byte: `ModelosEquipo` `27305|437045847`, `AnimacionJugador` `9042|807902953`, `SistemaCombate` `37871|1464817128`, `EstadisticasJugador` `11494|1364459848`, `SistemaEconomia` `29162|922052682`, `SistemaAlquimista` `16634|1072258954` (nuevo), `UsoPipa` `4272|596187536` (nuevo), `ControlEscudo` `9888|23305008`, `Voltereta` `8230|1542745333` (nuevo), `Hotbar` `13182|1876503218` (nuevo), `TiendaAlquimista` `9331|351891480` (nuevo), `HUDMisionNivel` `22499|1488516706`, `EscalarEntorno` `6397|43746846` (nuevo), `ColocarCasaAlquimista` `6135|702915898` (nuevo). Prueba en Play: Backpack de Roblox desactivada y Hotbar con 3 vistas; tecla 1 -> `EspadaEnfundada` soldada a `LowerTorso` (0 scripts); tecla 2 -> `EscudoEnfundado` en `UpperTorso` y F rechazado (Bloqueando false, estamina 110); tecla 2 de nuevo -> F alza el escudo (estamina 110 -> 98); E junto al NPC abre la tienda; compra: Oro 100 -> 0, `TienePipa = 1`, `PipaDeFumar` con `Ranura = 3`; rechazadas sin oro, con id falso y lejos del NPC; la tienda se cierra al alejarse; tecla 3 + clic -> humo y brasa en el servidor, apagados a los 4 s, boquilla a (0.22, -0.23, -0.91) de la cabeza; Q quieto -> 10.7 studs hacia delante (31 -> 14 studs/s), segunda Q a los 0.25 s ignorada; D + Q -> todo el desplazamiento a la derecha de la camara y giro completo del torso; al reaparecer vuelven la pipa (Backpack), la espada (equipada) y el escudo. Consola sin errores (solo avisos de DataStore en Studio). Studio guardo la version 146. Despues se oculto la ranura 3 hasta comprar la pipa: en Play la barra tiene 2 ranuras centradas (158 px), la tecla 3 no equipa nada, y tras la compra aparece la tercera (242 px). Studio guardo la version 147.
 
 ## Backups
 
