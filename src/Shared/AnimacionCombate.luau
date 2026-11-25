@@ -95,6 +95,16 @@ local VARIANTES: { { Pose } } = {
 	},
 }
 
+-- Atenuacion del giro de cintura y cadera de los tajos
+local GIRO_CINTURA = 0.55
+local GIRO_CADERA = 0.4
+
+-- Guardia del escudo (R15): angulos del hombro y del codo izquierdos con la guardia completa
+local POSE_GUARDIA = { elevacion = 0.45, barrido = -0.75, codo = 0.85 }
+-- Posicion del asa (AsaMano) respecto a la raiz del escudo: ModelosEquipo la pone en (0, -0.12, 0.36)
+-- sin escalar y construirEscudo usa escala 0.85
+local ASA_ESCUDO = Vector3.new(0, -0.12, 0.36) * 0.85
+
 -- Fases (fraccion de DURACION_TAJO)
 local FIN_PREPARACION = 0.28
 local FIN_TAJO = 0.52
@@ -436,15 +446,17 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
 	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
 	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
-	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, p.yaw * f, 0))
-	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -p.yaw * 0.4, 0))
+	-- El giro de cintura y cadera se atenua: con ambos al completo el personaje quedaba de espaldas
+	local yaw = p.yaw * GIRO_CINTURA
+	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, yaw * f, 0))
+	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -yaw * 0.6, 0))
 	if rig.r15 then
 		-- Raiz: baja con la flexion, avanza con la zancada, gira la cadera y se inclina al frente
 		AnimacionJugador.establecer(
 			char,
 			"espada",
 			"Raiz",
-			CFrame.new(0, -0.22 * p.flex, -0.42 * p.paso) * CFrame.Angles(-0.07 * p.paso, p.giro, 0)
+			CFrame.new(0, -0.22 * p.flex, -0.42 * p.paso) * CFrame.Angles(-0.07 * p.paso, p.giro * GIRO_CADERA, 0)
 		)
 	end
 	aplicarPiernas(char, "espada", p.flex, p.paso, rig.r15)
@@ -479,11 +491,25 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	local char = e.personaje
 
 	if activo then
-		-- Brazo izquierdo: sube al frente y cruza hacia el centro del pecho
-		local elevacion = 1.2 * g - 0.5 * r
-		local barrido = -0.8 * g
+		-- Brazo izquierdo en guardia: brazo algo adelantado y antebrazo cruzado delante del pecho.
+		-- Pose medida con la cinematica del rig R15: deja la mano en (-0.25, 0.05, -1.6) respecto al
+		-- torso, justo donde va el escudo. El golpe empuja el brazo hacia el cuerpo.
+		local elevacion, barrido, codo
+		if rig.r15 then
+			elevacion = POSE_GUARDIA.elevacion * g - 0.3 * r
+			barrido = POSE_GUARDIA.barrido * g
+			codo = POSE_GUARDIA.codo * g + 0.25 * r
+		else
+			elevacion = 1.25 * g - 0.4 * r -- R6: sin codo, el brazo entero sube al frente
+			barrido = -0.75 * g
+			codo = 0
+		end
 		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
-		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(0.95 * g - 0.2 * r, 0, 0))
+		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(codo, 0, 0))
+		-- en guardia el brazo del escudo no sigue el balanceo de andar/reposo del Animator
+		local anular = math.clamp(g, 0, 1)
+		AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", anular)
+		AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", anular)
 		local factor = if rig.r15 then 1 else 0.6
 		AnimacionJugador.establecer(char, "escudo", "Cintura", CFrame.Angles((0.07 * g - 0.16 * r) * factor, 0.16 * g * factor, 0))
 		-- Cabeza ligeramente agachada tras el escudo
@@ -500,7 +526,8 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		e.escudoActivo = false
 	end
 
-	-- Posicion del propio escudo: mezcla entre reposo en el brazo y guardia delante del torso
+	-- Posicion del propio escudo: SIEMPRE sujeto a la mano. En reposo cuelga del antebrazo
+	-- (C0Reposo); en guardia su asa queda en la mano y la cara mira al frente del torso.
 	local modelo, raiz, joint = piezasEscudo(char)
 	if modelo ~= e.modeloEscudo then
 		e.modeloEscudo = modelo
@@ -521,12 +548,11 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	end
 
 	local mundoReposo = mano.CFrame * reposo
-	local mundoGuardia = torso.CFrame
-		* CFrame.new(-0.3, 0.15, -1.55)
-		* CFrame.Angles(math.rad(6), 0, 0)
-		* CFrame.new(0, 0, 0.55 * r)
-		* CFrame.Angles(-0.14 * r, 0.1 * r, 0)
-	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp(g, 0, 1.05)))
+	local mundoGuardia = CFrame.new(mano.Position)
+		* torso.CFrame.Rotation
+		* CFrame.Angles(math.rad(8) - 0.16 * r, math.rad(-6) + 0.1 * r, 0)
+		* CFrame.new(-ASA_ESCUDO) -- el asa (AsaMano) queda justo en la palma
+	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp(g, 0, 1)))
 end
 
 if RunService:IsClient() then

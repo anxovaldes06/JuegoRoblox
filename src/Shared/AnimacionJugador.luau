@@ -2,29 +2,35 @@
 -- AnimacionJugador (solo cliente): mezcla animaciones procedurales sobre las juntas de un personaje.
 --
 -- Cada fuente ("espada", "escudo") aporta una rotacion por junta, expresada en los ejes de Part0
--- (X derecha, Y arriba, -Z delante). El modulo las multiplica en un orden fijo y escribe
--- desplazamiento = pivote * rotacion * rotacion base. Asi AnimacionCombate puede mover juntas
--- compartidas (por ejemplo la cintura) desde la espada y el escudo sin pisarse.
+-- (X derecha, Y arriba, -Z delante). El modulo las multiplica en un orden fijo, de modo que
+-- AnimacionCombate puede mover juntas compartidas (por ejemplo la cintura) desde la espada y el
+-- escudo sin pisarse. Las contribuciones pueden llevar traslacion (p. ej. Raiz: agacharse).
 --
 -- Tipos de junta soportados:
---   * Motor6D (R6 y R15 clasico): se modifica Motor6D.C0.
+--   * Motor6D (R6 y R15 clasico): se escribe Motor6D.C0 = pivote * rotacion * rotacion base.
 --   * AnimationConstraint (nuevo sistema de articulaciones de avatar R15, el que usa este place):
---     se modifica Attachment0.CFrame, que cumple el mismo papel que C0
---     (Part1 = Part0 * Attachment0.CFrame * Transform * Attachment1.CFrame:Inverse()).
--- En ambos casos el Animator sigue escribiendo Transform, asi que caminar/saltar se combinan con esto.
+--     cambiar Attachment0.CFrame casi no mueve la extremidad (medido en Studio), asi que la rotacion
+--     se aplica sobre Transform en RunService.PreSimulation, justo despues de que el Animator escriba
+--     la animacion del frame: Transform = extra * TransformDelAnimator, con
+--     extra = Attachment0^-1 * (pivote * rotacion * rotacion base). Si el Animator no reescribe la
+--     junta en un frame se reutiliza su ultimo valor, para que la rotacion no se acumule.
 --
 -- Ids de junta: HombroDer, HombroIzq, CodoDer, CodoIzq, MunecaDer, Cintura (Waist en R15, RootJoint en R6),
 -- Cuello, Raiz (solo R15: Root), CaderaDer/Izq, RodillaDer/Izq y TobilloDer/Izq (rodillas y tobillos solo R15).
--- Las contribuciones pueden llevar traslacion (por ejemplo Raiz: agacharse o adelantar el cuerpo).
 
 local RunService = game:GetService("RunService")
 
 export type Junta = {
 	junta: Instance, -- Motor6D o AnimationConstraint
-	escribir: (CFrame) -> (),
-	base: CFrame,
+	esRestriccion: boolean, -- AnimationConstraint
+	base: CFrame, -- C0 (Motor6D) o Attachment0.CFrame (AnimationConstraint) en reposo
 	contrib: { [string]: CFrame },
 	activa: boolean,
+	extra: CFrame, -- solo AnimationConstraint: rotacion a aplicar sobre Transform
+	anular: { [string]: number }, -- por fuente: 0..1 cuanto se anula la animacion del Animator
+	pesoAnular: number,
+	ultimoEscrito: CFrame?,
+	ultimoAnimador: CFrame,
 }
 
 export type Rig = {
@@ -40,22 +46,23 @@ local AnimacionJugador = {}
 local ORDEN_FUENTES = { "escudo", "espada" }
 local rigs: { [Model]: Rig } = {}
 
--- Busca la junta por nombre (Motor6D o AnimationConstraint) y prepara como escribir su desplazamiento.
 local function crearJunta(personaje: Model, nombre: string): Junta?
 	local inst = personaje:FindFirstChild(nombre, true)
 	if not inst then
 		return nil
 	end
 	if inst:IsA("Motor6D") then
-		local motor = inst
 		return {
-			junta = motor,
-			escribir = function(cf: CFrame)
-				motor.C0 = cf
-			end,
-			base = motor.C0,
+			junta = inst,
+			esRestriccion = false,
+			base = inst.C0,
 			contrib = {},
 			activa = false,
+			extra = CFrame.identity,
+			anular = {},
+			pesoAnular = 0,
+			ultimoEscrito = nil,
+			ultimoAnimador = CFrame.identity,
 		}
 	elseif inst:IsA("AnimationConstraint") then
 		local adjunto = inst.Attachment0
@@ -64,12 +71,15 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 		end
 		return {
 			junta = inst,
-			escribir = function(cf: CFrame)
-				adjunto.CFrame = cf
-			end,
+			esRestriccion = true,
 			base = adjunto.CFrame,
 			contrib = {},
 			activa = false,
+			extra = CFrame.identity,
+			anular = {},
+			pesoAnular = 0,
+			ultimoEscrito = nil,
+			ultimoAnimador = inst.Transform,
 		}
 	end
 	return nil
@@ -146,7 +156,20 @@ function AnimacionJugador.establecer(personaje: Model, fuente: string, junta: st
 	end
 end
 
--- Quita todas las contribuciones de una fuente.
+-- Anula (0..1) la animacion del Animator en una junta mientras la fuente la controla
+-- (solo AnimationConstraint; p. ej. el brazo del escudo en guardia no debe balancearse al andar).
+function AnimacionJugador.anularAnimador(personaje: Model, fuente: string, junta: string, peso: number?)
+	local rig = AnimacionJugador.obtener(personaje)
+	if not rig then
+		return
+	end
+	local j = rig.juntas[junta]
+	if j then
+		j.anular[fuente] = if peso and peso > 0 then math.clamp(peso, 0, 1) else nil
+	end
+end
+
+-- Quita todas las contribuciones (y anulaciones) de una fuente.
 function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 	local rig = rigs[personaje]
 	if not rig then
@@ -154,6 +177,7 @@ function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 	end
 	for _, j in pairs(rig.juntas) do
 		j.contrib[fuente] = nil
+		j.anular[fuente] = nil
 	end
 end
 
@@ -161,29 +185,71 @@ local function pivotear(base: CFrame, rotacion: CFrame): CFrame
 	return CFrame.new(base.Position) * rotacion * base.Rotation
 end
 
+-- Rotacion combinada de todas las fuentes (nil si ninguna aporta nada)
+local function combinar(j: Junta): CFrame?
+	local hay = false
+	local rot = CFrame.identity
+	for _, fuente in ipairs(ORDEN_FUENTES) do
+		local c = j.contrib[fuente]
+		if c then
+			hay = true
+			rot = rot * c
+		end
+	end
+	return if hay then rot else nil
+end
+
 if RunService:IsClient() then
+	-- Motor6D: C0 en RenderStepped. AnimationConstraint: se calcula aqui la rotacion extra.
 	RunService.RenderStepped:Connect(function()
 		for personaje, rig in pairs(rigs) do
 			if not personaje.Parent then
 				rigs[personaje] = nil
 			else
 				for _, j in pairs(rig.juntas) do
-					if j.junta.Parent then
-						local hayContribucion = false
-						local rot = CFrame.identity
-						for _, fuente in ipairs(ORDEN_FUENTES) do
-							local c = j.contrib[fuente]
-							if c then
-								hayContribucion = true
-								rot = rot * c
-							end
+					local rot = combinar(j)
+					if j.esRestriccion then
+						j.extra = if rot then j.base:Inverse() * pivotear(j.base, rot) else CFrame.identity
+						local peso = 0
+						for _, p in pairs(j.anular) do
+							peso = math.max(peso, p)
 						end
-						if hayContribucion then
-							j.escribir(pivotear(j.base, rot))
+						j.pesoAnular = peso
+						j.activa = rot ~= nil or peso > 0 or j.activa
+					elseif j.junta.Parent then
+						local motor = j.junta :: Motor6D
+						if rot then
+							motor.C0 = pivotear(j.base, rot)
 							j.activa = true
 						elseif j.activa then
-							j.escribir(j.base)
+							motor.C0 = j.base
 							j.activa = false
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	-- AnimationConstraint: Transform = extra * (lo que escribio el Animator en este frame)
+	RunService.PreSimulation:Connect(function()
+		for personaje, rig in pairs(rigs) do
+			if personaje.Parent then
+				for _, j in pairs(rig.juntas) do
+					if j.esRestriccion and j.activa and j.junta.Parent then
+						local restriccion = j.junta :: AnimationConstraint
+						local actual = restriccion.Transform
+						-- si el Animator no la reescribio, 'actual' es lo que pusimos nosotros el frame anterior
+						local delAnimador = if j.ultimoEscrito and actual == j.ultimoEscrito then j.ultimoAnimador else actual
+						local base = if j.pesoAnular > 0 then delAnimador:Lerp(CFrame.identity, j.pesoAnular) else delAnimador
+						local nuevo = j.extra * base
+						restriccion.Transform = nuevo
+						j.ultimoAnimador = delAnimador
+						j.ultimoEscrito = nuevo
+						if j.extra == CFrame.identity and j.pesoAnular <= 0 then
+							-- sin contribuciones: se devuelve la junta al Animator y se deja de tocar
+							j.activa = false
+							j.ultimoEscrito = nil
 						end
 					end
 				end
