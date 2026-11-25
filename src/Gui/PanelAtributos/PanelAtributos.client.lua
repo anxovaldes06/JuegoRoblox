@@ -11,6 +11,10 @@ if gui:GetAttribute("Construido") then
 	return
 end
 gui:SetAttribute("Construido", true)
+-- El ScreenGui se creaba con ZIndexBehavior.Global (valor por defecto de Instance.new) y los textos de
+-- cada fila (ZIndex 1) quedaban DEBAJO de la tarjeta (ZIndex 26): el nombre del atributo no se veia.
+-- Con Sibling los hijos se dibujan siempre sobre su padre; ademas cada texto lleva su ZIndex explicito.
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local GastarPuntoAtributo = Remotes:WaitForChild("GastarPuntoAtributo") :: RemoteEvent
@@ -40,6 +44,7 @@ local function borde(inst: Instance, color: Color3, grosor: number)
 	s.Parent = inst
 end
 
+-- El texto se dibuja siempre un nivel por encima de su contenedor.
 local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Color3, size: UDim2, pos: UDim2, align: Enum.TextXAlignment?): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
@@ -50,6 +55,7 @@ local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Co
 	l.Size = size
 	l.Position = pos
 	l.TextXAlignment = align or Enum.TextXAlignment.Left
+	l.ZIndex = if parent:IsA("GuiObject") then parent.ZIndex + 1 else 1
 	l.Parent = parent
 	return l
 end
