@@ -1174,23 +1174,11 @@ local function parcheFlores(padre, x, z, cantidad, tipoBase)
 	end
 end
 
+-- Farola y jardinera: modelos compartidos con RenovarFarolasYSetos (ServerStorage.HerramientasMapa.ModelosPlaza)
+local ModelosPlaza = require(game:GetService("ServerStorage").HerramientasMapa.ModelosPlaza)
+
 local function farola(padre, x, z, y0)
-	y0 = y0 or 0
-	local m = Instance.new("Model")
-	m.Name = "Farola"
-	m.Parent = padre
-	cilindro(m, "Base", V3(x, y0 + 0.35, z), 0.55, 0.9, MAT.Cobblestone, COL.RocaOscura)
-	cilindro(m, "Poste", V3(x, y0 + 3.1, z), 0.2, 5.6, MAT.Metal, COL.Hierro)
-	parte(m, "Plato", V3(1.5, 0.15, 1.5), V3(x, y0 + 5.95, z), MAT.Metal, COL.Hierro)
-	for _, dx in ipairs({ -0.45, 0.45 }) do
-		for _, dz in ipairs({ -0.45, 0.45 }) do
-			parte(m, "BarraLinterna", V3(0.12, 1.3, 0.12), V3(x + dx, y0 + 6.65, z + dz), MAT.Metal, COL.Hierro)
-		end
-	end
-	local nucleo = parte(m, "Cristal", V3(0.8, 1.1, 0.8), V3(x, y0 + 6.65, z), MAT.Neon, COL.LuzCalida, { Transparency = 0.15 })
-	parte(m, "Tapa", V3(1.4, 0.18, 1.4), V3(x, y0 + 7.35, z), MAT.Metal, COL.Hierro)
-	esfera(m, "Remate", V3(x, y0 + 7.65, z), 0.4, MAT.Metal, COL.Hierro)
-	luz(nucleo, COL.LuzCalida, 1.5, 22)
+	return ModelosPlaza.farola(padre, CF(x, y0 or 0, z))
 end
 
 local function banco(padre, B)
@@ -2013,14 +2001,7 @@ local function construirPlaza(raiz)
 	for _, g in ipairs({ 45, 135, 225, 315 }) do
 		local a = rad(g)
 		local jx, jz = cx + cos(a) * (R - 7), cz + sin(a) * (R - 7)
-		anillo(jard, "MuroJardinera", V3(jx, 0.45, jz), 2.6, 10, 0.9, 0.6, MAT.Cobblestone, COL.RocaClara)
-		cilindro(jard, "TierraJardinera", V3(jx, 0.7, jz), 2.4, 0.2, MAT.Ground, COL.Tierra)
-		esfera(jard, "Seto", V3(jx, 1.6, jz), 3.2, MAT.Grass, varia(HOJAS[1], 10))
-		for k = 1, 5 do
-			local b = k * 2 * PI / 5
-			esfera(jard, "FlorJardinera", V3(jx + cos(b) * 1.9, 1.05, jz + sin(b) * 1.9), 0.55, MAT.SmoothPlastic,
-				TIPOS_FLOR[((k + g) % #TIPOS_FLOR) + 1].color, { CanCollide = false })
-		end
+		ModelosPlaza.jardinera(jard, CF(jx, 0, jz), g)
 	end
 
 	local fu = carpeta(f, "Fuente")

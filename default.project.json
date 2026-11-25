@@ -116,6 +116,12 @@
         },
         "ColocarCasaAlquimista": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+        },
+        "ModelosPlaza": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+        },
+        "RenovarFarolasYSetos": {
+          "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
         }
       }
     },
