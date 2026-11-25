@@ -665,7 +665,8 @@ local function enviarMenuNPC(player: Player, tipo: string)
 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
 	local nvEstamina = math.max(1, valor(player, "Estamina"))
 	local cuarzo = valor(player, "Cuarzo")
-	local tela = valor(player, "Tela")
+	local tela   = valor(player, "Tela")
+	local savia  = valor(player, "Savia")
 
 	if tipo == "Herrero" then
 		local cEsp = precioEspada(player)
@@ -708,11 +709,12 @@ local function enviarMenuNPC(player: Player, tipo: string)
 			tipo = "Mercader",
 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
 			resumen = string.format(
-				"Oro: %d | Pociones: %d | Cuarzo: %d | Tela: %d | Estamina Nv.%d",
+				"Oro: %d | Pociones: %d | Cuarzo: %d | Tela: %d | Savia: %d | Est.Nv.%d",
 				oro,
 				pociones,
 				cuarzo,
 				tela,
+				savia,
 				nvEstamina
 			),
 			opciones = {
@@ -748,6 +750,17 @@ local function enviarMenuNPC(player: Player, tipo: string)
 					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
 					textoBoton = "VENDER",
 					habilitado = tela >= 1,
+				},
+				{
+					id = "VenderSavia",
+					nombre = "Vender Savia (x1)",
+					descripcion = "Entrega 1 Savia por 30 Oro.",
+					iconoTexto = "SAVIA",
+					colorPreview = Color3.fromRGB(90, 186, 120),
+					costeTexto = "1 Savia",
+					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
+					textoBoton = "VENDER",
+					habilitado = savia >= 1,
 				},
 				{
 					id = "Estamina",
@@ -823,6 +836,10 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 			sumarPerfil(player, "Tela", -1)
 			sumarStat(player, "Oro", 35)
 			Aviso:FireClient(player, "Tela vendida: +35 Oro")
+		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
+			sumarPerfil(player, "Savia", -1)
+			sumarStat(player, "Oro", 30)
+			Aviso:FireClient(player, "Savia vendida: +30 Oro")
 		elseif idAccion == "Estamina" then
 			local c = precioEstamina(player)
 			if valorStat(player, "Oro") >= c then

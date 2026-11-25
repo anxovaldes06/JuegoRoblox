@@ -208,22 +208,8 @@ local gradEst = Instance.new("UIGradient")
 gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
--- Fila de Recursos recolectados
-local boxMat = Instance.new("Frame")
-boxMat.Position = UDim2.fromOffset(0, 176)
-boxMat.Size = UDim2.new(1, 0, 0, 40)
-boxMat.BackgroundColor3 = C_TARJETA
-boxMat.BorderSizePixel = 0
-boxMat.Parent = panelStats
-local cm = Instance.new("UICorner")
-cm.CornerRadius = UDim.new(0, 9)
-cm.Parent = boxMat
-
-crearTexto(boxMat, "RECURSOS", FUENTE_MED, C_SUB, UDim2.new(1, -12, 0, 13), UDim2.fromOffset(8, 3))
-local lblMateriales = crearTexto(boxMat, "TELA 0  |  CUARZO 0  |  SAVIA 0", FUENTE_BOLD, Color3.fromRGB(190, 232, 206), UDim2.new(1, -12, 0, 18), UDim2.fromOffset(8, 18))
-
 -- Indicador de controles de combate
-local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  Click Der: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 224), Enum.TextXAlignment.Center)
+local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  Click Der: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
 -- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla Q)
@@ -390,8 +376,6 @@ local function actualizarStats()
 	lblOro.Text = tostring(vOro.Value)
 	lblFuerza.Text = tostring(vFuerza.Value)
 	lblDefensa.Text = tostring(vDefensa.Value)
-	lblMateriales.Text = string.format("TELA %d  |  CUARZO %d  |  SAVIA %d", vTela.Value, vCuarzo.Value, vSavia.Value)
-
 	local frac = if metaXP > 0 then math.clamp(vXP.Value / metaXP, 0, 1) else 0
 	TweenService:Create(fillXP, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(frac, 1) }):Play()
 end

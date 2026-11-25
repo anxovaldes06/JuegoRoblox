@@ -1,5 +1,5 @@
 --[[==========================================================================
-  MAPA MEDIEVAL COMPLETO v11 (ASCII limpio - ejecutar en Command Bar en modo Edit)
+  MAPA MEDIEVAL COMPLETO v12 (ASCII limpio - ejecutar en Command Bar en modo Edit)
   Crea Workspace.MapaMedieval. Todas las piezas Anchored = true.
   v11: Herreria detallada, Tienda del Mercader, Zona del Cazador, Zona de
   Bandidos (con Workspace.EnemigosMision), calaveras ambientales y NPC con
@@ -126,11 +126,11 @@ local TIPOS_FLOR = {
 local PLAZA = { x = -90, z = 0 }
 
 local SEGMENTOS_CAMINO = {
-	{ ax = -396, az = 0, bx = -116.5, bz = 0, ancho = 11 },
+	{ ax = -580, az = 0, bx = -116.5, bz = 0, ancho = 11 },
 	{ ax = -63.5, az = 0, bx = -26, bz = 0, ancho = 11 },
-	{ ax = 26, az = 0, bx = 396, bz = 0, ancho = 11 },
-	{ ax = -90, az = 26.5, bx = -90, bz = 396, ancho = 11 },
-	{ ax = -90, az = -26.5, bx = -90, bz = -396, ancho = 11 },
+	{ ax = 26, az = 0, bx = 580, bz = 0, ancho = 11 },
+	{ ax = -90, az = 26.5, bx = -90, bz = 580, ancho = 11 },
+	{ ax = -90, az = -26.5, bx = -90, bz = -580, ancho = 11 },
 	{ ax = -280, az = 110, bx = -20, bz = 110, ancho = 8 },
 	{ ax = -280, az = -110, bx = -20, bz = -110, ancho = 8 },
 	{ ax = -170, az = -240, bx = -170, bz = 240, ancho = 8 },
@@ -166,7 +166,7 @@ end
 
 local function libre(x, z, m)
 	m = m or 0
-	if math.abs(x) > 296 or math.abs(z) > 296 then return false end
+	if math.abs(x) > 460 or math.abs(z) > 460 then return false end
 	if math.abs(x) < 20 + m then return false end
 	if math.abs(x) < 29 + m and math.abs(z) < 10 + m then return false end
 	if math.abs(x) < 29 + m and math.abs(math.abs(z) - 110) < 10 + m then return false end
@@ -1134,8 +1134,8 @@ end
 local function construirTerreno(raiz)
 	local f = carpeta(raiz, "Terreno")
 
-	parte(f, "PradoOeste", V3(386, 4, 800), V3(-207, -2, 0), MAT.Grass, COL.Hierba)
-	parte(f, "PradoEste", V3(386, 4, 800), V3(207, -2, 0), MAT.Grass, COL.Hierba)
+	parte(f, "PradoOeste", V3(566, 4, 1164), V3(-297, -2, 0), MAT.Grass, COL.Hierba)
+	parte(f, "PradoEste", V3(566, 4, 1164), V3(297, -2, 0), MAT.Grass, COL.Hierba)
 
 	pcall(function()
 		Workspace.Terrain:Clear()
@@ -1144,8 +1144,8 @@ local function construirTerreno(raiz)
 
 	local lim = carpeta(f, "LimitesInvisibles")
 	for i, d in ipairs({
-		{ V3(808, 300, 4), V3(0, 150, 402) }, { V3(808, 300, 4), V3(0, 150, -402) },
-		{ V3(4, 300, 808), V3(402, 150, 0) }, { V3(4, 300, 808), V3(-402, 150, 0) },
+		{ V3(1164, 300, 4), V3(0, 150, 582) }, { V3(1164, 300, 4), V3(0, 150, -582) },
+		{ V3(4, 300, 1164), V3(582, 150, 0) }, { V3(4, 300, 1164), V3(-582, 150, 0) },
 	}) do
 		parte(lim, "Limite" .. i, d[1], d[2], MAT.SmoothPlastic, Color3.new(1, 1, 1),
 			{ Transparency = 1, CastShadow = false })
@@ -1234,25 +1234,39 @@ local function construirTerreno(raiz)
 	end
 
 	for _, s in ipairs({ 1, -1 }) do
-		parte(f, "Garganta" .. s, V3(110, 36, 14), V3(0, 16, s * 391), MAT.Slate, COL.RocaOscura)
-		parte(f, "GargantaCima" .. s, V3(100, 22, 12), V3(0, 45, s * 391), MAT.Rock, COL.Roca)
+		parte(f, "Garganta" .. s, V3(110, 36, 14), V3(0, 16, s * 575), MAT.Slate, COL.RocaOscura)
+		parte(f, "GargantaCima" .. s, V3(100, 22, 12), V3(0, 45, s * 575), MAT.Rock, COL.Roca)
+	end
+
+	-- Anillo exterior de montanas (~530 studs del centro)
+	for k = 0, 20 do
+		local x = -520 + k * 52 + rnd(-8, 8)
+		if math.abs(x) > 52 and math.abs(x + 90) > 82 then
+			montana(x, 530 + rnd(-6, 6), rnd(90, 130), rnd(68, 110), rnd(0, PI))
+			montana(x, -530 + rnd(-6, 6), rnd(90, 130), rnd(68, 110), rnd(0, PI))
+		end
+	end
+	for k = 0, 16 do
+		local z = -490 + k * 62 + rnd(-8, 8)
+		montana(-530 + rnd(-6, 6), z, rnd(90, 130), rnd(68, 110), rnd(0, PI))
+		montana(530 + rnd(-6, 6), z, rnd(90, 130), rnd(68, 110), rnd(0, PI))
 	end
 end
 
 local function construirRio(raiz)
 	local f = carpeta(raiz, "Rio")
-	parte(f, "LechoArena", V3(27.9, 1, 800), V3(0, -3.5, 0), MAT.Sand, COL.Arena)
-	parte(f, "Agua", V3(27.8, 2.35, 800), V3(0, -1.775, 0), MAT.Glass, COL.Agua,
+	parte(f, "LechoArena", V3(27.9, 1, 1164), V3(0, -3.5, 0), MAT.Sand, COL.Arena)
+	parte(f, "Agua", V3(27.8, 2.35, 1164), V3(0, -1.775, 0), MAT.Glass, COL.Agua,
 		{ Transparency = 0.35, CanCollide = false, CastShadow = false })
 	for i = 1, 45 do
 		local d = rnd(1.2, 3.6)
 		parte(f, "RocaLecho" .. i, V3(d, d * rnd(0.6, 1), d * rnd(0.8, 1.2)),
-			CF(rnd(-12.5, 12.5), -3 + d * 0.25, rnd(-390, 390)) * CFrame.Angles(rnd(-0.3, 0.3), rnd(0, PI), rnd(-0.3, 0.3)),
+			CF(rnd(-12.5, 12.5), -3 + d * 0.25, rnd(-575, 575)) * CFrame.Angles(rnd(-0.3, 0.3), rnd(0, PI), rnd(-0.3, 0.3)),
 			MAT.Rock, varia(COL.Roca, 14))
 	end
 	for i = 1, 40 do
 		local d = rnd(1, 2.6)
-		local z = rnd(-390, 390)
+		local z = rnd(-575, 575)
 		if math.abs(z) > 12 then
 			local s = (i % 2 == 0) and 1 or -1
 			parte(f, "RocaOrilla" .. i, V3(d, d * 0.8, d * 1.1),
@@ -2589,6 +2603,44 @@ local function crearBandido(padre, x, z, yaw)
 	return m
 end
 
+-- ============================================================================
+-- 6c. GOBLIN (rig compatible con IAEnemigos)
+-- ============================================================================
+local function crearGoblin(padre, x, z, yaw)
+	local m, hrp, base = crearBaseEnemigo(padre, "Goblin", "Goblin", x, z, yaw, V3(1.6, 1.4, 0.9), 2.0, 25, 3.0)
+	m:SetAttribute("TipoEnemigo", "Goblin")
+
+	local piel   = rgb(102, 148, 76)
+	local oscuro = rgb( 72, 108, 56)
+	local NC = { CanCollide = false }
+
+	local function Q(n, tam, cf, mat, col, ex)
+		local p = parte(m, n, tam, base * cf, mat, col, ex)
+		soldar(hrp, p)
+		return p
+	end
+
+	Q("Torso",     V3(1.1, 1.0, 0.8),   CF(0,     0.15,  0),    MAT.SmoothPlastic, piel)
+	Q("Head",      V3(0.95, 0.80, 0.90), CF(0,     1.05, -0.05), MAT.SmoothPlastic, piel)
+	Q("OjoI",      V3(0.20, 0.15, 0.08), CF(-0.22, 1.15, -0.50), MAT.Neon, rgb(230, 190, 40), NC)
+	Q("OjoD",      V3(0.20, 0.15, 0.08), CF( 0.22, 1.15, -0.50), MAT.Neon, rgb(230, 190, 40), NC)
+	Q("OrejaI", V3(0.08, 0.50, 0.38),
+		CF(-0.52, 1.42, -0.08) * CFrame.Angles(0, rad(-10), rad(-32)), MAT.SmoothPlastic, oscuro, NC)
+	Q("OrejaD", V3(0.08, 0.50, 0.38),
+		CF( 0.52, 1.42, -0.08) * CFrame.Angles(0,  rad(10),  rad(32)), MAT.SmoothPlastic, oscuro, NC)
+	for _, sx in ipairs({ -0.38, 0.38 }) do
+		Q("Pierna", V3(0.40, 0.85, 0.40), CF(sx, -0.68, 0), MAT.SmoothPlastic, oscuro)
+	end
+	Q("BrazoI",    V3(0.36, 0.80, 0.36), CF(-0.73, 0.22, 0), MAT.SmoothPlastic, piel)
+	Q("BrazoD",    V3(0.36, 0.80, 0.36), CF( 0.73, 0.22, 0), MAT.SmoothPlastic, piel)
+	Q("ClavaMango", V3(0.18, 1.0, 0.18),
+		CF(0.76, -0.05, -0.46) * CFrame.Angles(rad(28), 0, rad(-8)), MAT.WoodPlanks, COL.MaderaOscura, NC)
+	Q("ClavaNudo", V3(0.48, 0.38, 0.48),
+		CF(0.76, 0.46, -0.76) * CFrame.Angles(rad(28), 0, 0), MAT.Wood, varia(COL.Madera, 15),
+		mezcla(NC, { Shape = Enum.PartType.Ball }))
+	return m
+end
+
 local function construirArbol(padre, x, z, estilo, escala, opciones)
 	opciones = opciones or {}
 	local s = escala or 1
@@ -3176,6 +3228,109 @@ local function construirZonaBandidos(raiz)
 end
 
 -- ============================================================================
+-- 9d. BOSQUE ALREDEDOR DEL CAMPAMENTO DEL CAZADOR
+-- ============================================================================
+local function construirBosqueCazador(raiz)
+	local zonaCaz = raiz:FindFirstChild("ZonaCazador")
+	local fArboles = carpeta(zonaCaz or raiz, "ArbolesCircundantes")
+	for _, ar in ipairs({
+		{ x = -68, z = 36, estilo = "roble", escala = 1.1  },
+		{ x = -74, z = 24, estilo = "pino",  escala = 1.0  },
+		{ x = -70, z = 46, estilo = "pino",  escala = 1.2  },
+		{ x = -58, z = 50, estilo = "roble", escala = 1.05 },
+		{ x = -44, z = 46, estilo = "pino",  escala = 0.95 },
+		{ x = -40, z = 36, estilo = "roble", escala = 1.1  },
+		{ x = -38, z = 14, estilo = "pino",  escala = 1.0  },
+		{ x = -50, z = 54, estilo = "roble", escala = 1.15 },
+		{ x = -76, z = 14, estilo = "pino",  escala = 1.05 },
+		{ x = -78, z = 36, estilo = "roble", escala = 1.1  },
+	}) do
+		if libre(ar.x, ar.z, 3.5) then
+			construirArbol(fArboles, ar.x, ar.z, ar.estilo, ar.escala, {})
+		end
+	end
+end
+
+-- ============================================================================
+-- 11. ZONA DE GOBLINS (-220, -160) - campamento esquina SO
+-- ============================================================================
+local function construirZonaGoblins(raiz)
+	local f = carpeta(raiz, "ZonaGoblins")
+	local cx, cz = -220, -160
+	ocupar(cx, cz, 28)
+	local Ab = CF(cx, 0, cz)
+	local fArboles = carpeta(f, "Arboles")
+	local fEnemigos = carpeta(f, "Enemigos")
+
+	-- Suelo apisonado
+	parte(f, "SueloCampamento", V3(50, 0.3, 50), V3(cx, -0.15, cz), MAT.Ground, varia(COL.Tierra, 8))
+
+	-- Hoguera central con humo
+	hogueraD(f, Ab, 0, 0, 1.2, 5, 5, true)
+
+	-- Empalizada tosca: postes en arco, abertura mirando hacia el origen
+	local RP = 20
+	local n = floor(2 * PI * RP / 1.4)
+	local gateAng = math.atan2(0 - cz, 0 - cx)
+	for i = 0, n - 1 do
+		local a = (i / n) * 2 * PI
+		local d = math.abs((a - gateAng + PI) % (2 * PI) - PI)
+		if d > 0.5 then
+			local ex = cos(a) * RP
+			local ez = sin(a) * RP
+			local h = rnd(2.8, 4.2)
+			parte(f, "Estaca", V3(0.4, h, 0.35),
+				Ab * CF(ex, h / 2, ez) * CFrame.Angles(rnd(-0.06, 0.06), -a, rnd(-0.05, 0.05)),
+				MAT.WoodPlanks, varia(COL.MaderaOscura, 10))
+		end
+	end
+
+	-- 3 tiendas toscas de tela
+	for i, td in ipairs({
+		{ ox = 10, oz = -6,  yaw = rad(30) },
+		{ ox = -8, oz = -8,  yaw = rad(-25) },
+		{ ox =  4, oz = 10,  yaw = rad(165) },
+	}) do
+		local tCF = Ab * CF(td.ox, 0, td.oz) * CFrame.Angles(0, td.yaw, 0)
+		local T = atajos(f, tCF)
+		local L = 4.0
+		local col1 = varia(rgb(78, 90, 60), 15)
+		T.p("PosteA_" .. i, V3(0.3, 2.8, 0.3), CF(-L / 2, 1.4, 0), MAT.Wood, COL.MaderaOscura)
+		T.p("PosteB_" .. i, V3(0.3, 2.8, 0.3), CF( L / 2, 1.4, 0), MAT.Wood, COL.MaderaOscura)
+		T.p("Lona_" .. i, V3(L + 0.4, 0.08, 3.0), CF(0, 2.9, 0), MAT.Fabric, col1, { CanCollide = false })
+		T.r("Cumbrera_" .. i, V3(-L / 2, 2.8, 0), V3(L / 2, 2.8, 0), 0.08, MAT.Wood, COL.MaderaOscura)
+	end
+
+	-- Arboles para ocultar el campamento
+	for _, ar in ipairs({
+		{ ox = -24, oz = -14, estilo = "pino",  escala = 1.1  },
+		{ ox = -24, oz =  10, estilo = "roble", escala = 1.05 },
+		{ ox = -16, oz =  24, estilo = "pino",  escala = 1.2  },
+		{ ox =  10, oz =  24, estilo = "roble", escala = 0.95 },
+		{ ox =  24, oz =  12, estilo = "pino",  escala = 1.1  },
+		{ ox =  24, oz = -14, estilo = "roble", escala = 1.0  },
+		{ ox = -18, oz = -26, estilo = "pino",  escala = 1.0  },
+		{ ox =  12, oz = -26, estilo = "roble", escala = 1.1  },
+	}) do
+		local wx, wz = cx + ar.ox, cz + ar.oz
+		if libre(wx, wz, 3.5) then
+			construirArbol(fArboles, wx, wz, ar.estilo, ar.escala, {})
+		end
+	end
+
+	-- 4 Goblins en posiciones variadas
+	for _, g in ipairs({
+		{ ox = -6, oz =  6,  yaw = rad(45) },
+		{ ox =  8, oz =  4,  yaw = rad(-120) },
+		{ ox =  0, oz = -10, yaw = rad(170) },
+		{ ox = -10, oz = -4, yaw = rad(80) },
+	}) do
+		local wpos = (Ab * CF(g.ox, 0, g.oz)).Position
+		crearGoblin(fEnemigos, wpos.X, wpos.Z, g.yaw)
+	end
+end
+
+-- ============================================================================
 -- 9c. CALAVERAS AMBIENTALES EN ZONAS PELIGROSAS
 -- ============================================================================
 local function construirCalaveras(raiz)
@@ -3208,8 +3363,8 @@ local function construirVegetacion(raiz)
 
 	-- Barrido uniforme sobre PradoOeste y PradoEste para rellenar huecos sin pisar zonas ocupadas
 	local regionesPrado = {
-		{ xMin = -288, xMax = -24, zMin = -288, zMax = 288 },
-		{ xMin = 24,   xMax = 288, zMin = -288, zMax = 288 },
+		{ xMin = -460, xMax = -24, zMin = -460, zMax = 460 },
+		{ xMin = 24,   xMax = 460, zMin = -460, zMax = 460 },
 	}
 	for _, reg in ipairs(regionesPrado) do
 		for gx = reg.xMin, reg.xMax, 14 do
@@ -3227,7 +3382,7 @@ local function construirVegetacion(raiz)
 	end
 
 	for _ = 1, 4200 do
-		local x, z = rnd(-290, 290), rnd(-290, 290)
+		local x, z = rnd(-450, 450), rnd(-450, 450)
 		if libre(x, z, 1.6) then
 			hierbaBaja(f, x, z)
 		end
@@ -3279,7 +3434,9 @@ construirZonaTela(raiz)
 construirZonaGolems(raiz)
 construirZonaCuarzo(raiz)
 construirZonaBosque(raiz)
+seccion("BosqueCazador", construirBosqueCazador)
+seccion("ZonaGoblins", construirZonaGoblins)
 seccion("Calaveras", construirCalaveras)
 construirVegetacion(raiz)
-print("Mapa medieval v11 construido en Workspace.MapaMedieval")
+print("Mapa medieval v12 construido en Workspace.MapaMedieval")
 return true

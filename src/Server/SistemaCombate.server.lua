@@ -43,9 +43,10 @@ local COSTE_MINIMO_BLOQUEO = 10
 
 local RECOMPENSAS_ENEMIGO: { [string]: { xp: number, oro: number, danoBase: number } } = {
 	Bandido = { xp = 40, oro = 35, danoBase = 14 },
-	Arana = { xp = 45, oro = 30, danoBase = 12 },
-	Lobo = { xp = 55, oro = 40, danoBase = 16 },
-	Golem = { xp = 120, oro = 90, danoBase = 28 },
+	Arana   = { xp = 45, oro = 30, danoBase = 12 },
+	Lobo    = { xp = 55, oro = 40, danoBase = 16 },
+	Golem   = { xp = 120, oro = 90, danoBase = 28 },
+	Goblin  = { xp = 50, oro = 38, danoBase = 13 },
 }
 
 local plantillaEspada = ServerStorage:FindFirstChild("Espada")

@@ -33,7 +33,7 @@ ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
 ConfigEnemigos.CURAR_AL_REGRESAR = true
 ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
 
-ConfigEnemigos.ORDEN = { "Arana", "Golem", "Lobo", "Bandido" }
+ConfigEnemigos.ORDEN = { "Arana", "Golem", "Lobo", "Bandido", "Goblin" }
 
 local TIPOS: { [string]: ConfigTipo } = {
 	Arana = {
@@ -99,6 +99,23 @@ local TIPOS: { [string]: ConfigTipo } = {
 		sacudida = 0.45,
 		radianesPorStud = 0.75,
 		danoRespaldo = 14,
+	},
+	Goblin = {
+		velocidad = 13,
+		alcance = 5,
+		cooldown = 1.5,
+		duracionAtaque = 0.8,
+		impacto = 0.40,
+		embestida = 18,
+		duracionEmbestida = 0.18,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 28,
+		knockbackVertical = 10,
+		sacudida = 0.4,
+		radianesPorStud = 0.8,
+		danoRespaldo = 13,
+		aggro = 30,
 	},
 }
 ConfigEnemigos.TIPOS = TIPOS

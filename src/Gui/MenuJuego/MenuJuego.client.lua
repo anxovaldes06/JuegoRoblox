@@ -149,10 +149,11 @@ barraTabs.Size = UDim2.new(1, -36, 0, 36)
 barraTabs.ZIndex = 31
 barraTabs.Parent = ventana
 
-local tabTienda = crearBoton(barraTabs, "TIENDA", UDim2.new(0, 0, 0, 0), UDim2.new(0.235, 0, 1, 0), C_ORO, Color3.fromRGB(28, 20, 8))
-local tabHerreria = crearBoton(barraTabs, "HERRERIA", UDim2.new(0.255, 0, 0, 0), UDim2.new(0.235, 0, 1, 0), C_TARJETA, C_TEXTO)
-local tabPase = crearBoton(barraTabs, "PASE", UDim2.new(0.51, 0, 0, 0), UDim2.new(0.235, 0, 1, 0), C_TARJETA, C_TEXTO)
-local tabAjustes = crearBoton(barraTabs, "AJUSTES", UDim2.new(0.765, 0, 0, 0), UDim2.new(0.235, 0, 1, 0), C_TARJETA, C_TEXTO)
+local tabTienda     = crearBoton(barraTabs, "TIENDA",    UDim2.new(0,     0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_ORO,     Color3.fromRGB(28, 20, 8))
+local tabHerreria   = crearBoton(barraTabs, "HERRERIA",  UDim2.new(0.202, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
+local tabPase       = crearBoton(barraTabs, "PASE",      UDim2.new(0.404, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
+local tabAjustes    = crearBoton(barraTabs, "AJUSTES",   UDim2.new(0.606, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
+local tabInventario = crearBoton(barraTabs, "RECURSOS",  UDim2.new(0.808, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
 
 local contenedor = Instance.new("Frame")
 contenedor.BackgroundTransparency = 1
@@ -171,10 +172,11 @@ local function crearPagina(): Frame
 	return f
 end
 
-local pagTienda = crearPagina()
-local pagHerreria = crearPagina()
-local pagPase = crearPagina()
-local pagAjustes = crearPagina()
+local pagTienda     = crearPagina()
+local pagHerreria   = crearPagina()
+local pagPase       = crearPagina()
+local pagAjustes    = crearPagina()
+local pagInventario = crearPagina()
 
 --------------------------------------------------------------------------------
 -- 1. PAGINA DE TIENDA
@@ -571,14 +573,67 @@ btnVeg.Activated:Connect(function()
 end)
 
 --------------------------------------------------------------------------------
+-- 5. PAGINA DE RECURSOS (INVENTARIO)
+--------------------------------------------------------------------------------
+
+local function cardRecurso(nombre: string, colorStrip: Color3, posY: number): TextLabel
+	local row = Instance.new("Frame")
+	row.BackgroundColor3 = C_TARJETA
+	row.BorderSizePixel = 0
+	row.Position = UDim2.fromOffset(0, posY)
+	row.Size = UDim2.new(1, 0, 0, 50)
+	row.ZIndex = 32
+	row.Parent = pagInventario
+	redondear(row, 10)
+	borde(row, C_BORDE, 1.5)
+	local strip = Instance.new("Frame")
+	strip.BackgroundColor3 = colorStrip
+	strip.BorderSizePixel = 0
+	strip.Position = UDim2.fromOffset(0, 0)
+	strip.Size = UDim2.fromOffset(6, 50)
+	strip.ZIndex = 33
+	strip.Parent = row
+	redondear(strip, 3)
+	crearTexto(row, nombre, FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 24), UDim2.fromOffset(18, 14))
+	local lbl = crearTexto(row, "0", FUENTE_BOLD, C_ORO, UDim2.new(0.28, -16, 0, 28), UDim2.new(0.7, 0, 0, 11))
+	lbl.TextXAlignment = Enum.TextXAlignment.Right
+	lbl.ZIndex = 33
+	return lbl
+end
+
+crearTexto(pagInventario, "MATERIALES DE RECOLECCION", FUENTE_BOLD, C_TEXTO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
+crearTexto(pagInventario, "Recolecta recursos en el mundo y vendelos al Mercader.", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 24))
+
+local lblInvTela   = cardRecurso("TELA DE ARAÑA",  Color3.fromRGB(130, 160, 220), 48)
+local lblInvSavia  = cardRecurso("SAVIA DE ARBOL", Color3.fromRGB( 90, 200, 130), 108)
+local lblInvCuarzo = cardRecurso("CUARZO",          Color3.fromRGB(180, 130, 220), 168)
+
+local perfilInv  = player:WaitForChild("Perfil") :: Folder
+local vInvTela   = perfilInv:WaitForChild("Tela")   :: IntValue
+local vInvSavia  = perfilInv:WaitForChild("Savia")  :: IntValue
+local vInvCuarzo = perfilInv:WaitForChild("Cuarzo") :: IntValue
+
+local function actualizarInventario()
+	lblInvTela.Text   = tostring(vInvTela.Value)
+	lblInvSavia.Text  = tostring(vInvSavia.Value)
+	lblInvCuarzo.Text = tostring(vInvCuarzo.Value)
+end
+
+vInvTela.Changed:Connect(actualizarInventario)
+vInvSavia.Changed:Connect(actualizarInventario)
+vInvCuarzo.Changed:Connect(actualizarInventario)
+task.delay(0.5, actualizarInventario)
+
+--------------------------------------------------------------------------------
 -- Navegacion entre Pestanas y Controles
 --------------------------------------------------------------------------------
 
 local function seleccionarTab(nombre: string)
-	pagTienda.Visible = nombre == "Tienda"
-	pagHerreria.Visible = nombre == "Herreria"
-	pagPase.Visible = nombre == "Pase"
-	pagAjustes.Visible = nombre == "Ajustes"
+	pagTienda.Visible     = nombre == "Tienda"
+	pagHerreria.Visible   = nombre == "Herreria"
+	pagPase.Visible       = nombre == "Pase"
+	pagAjustes.Visible    = nombre == "Ajustes"
+	pagInventario.Visible = nombre == "Inventario"
 
 	tabTienda.BackgroundColor3 = if nombre == "Tienda" then C_ORO else C_TARJETA
 	tabTienda.TextColor3 = if nombre == "Tienda" then Color3.fromRGB(28, 20, 8) else C_TEXTO
@@ -592,6 +647,9 @@ local function seleccionarTab(nombre: string)
 	tabAjustes.BackgroundColor3 = if nombre == "Ajustes" then C_VERDE else C_TARJETA
 	tabAjustes.TextColor3 = if nombre == "Ajustes" then Color3.fromRGB(16, 28, 18) else C_TEXTO
 
+	tabInventario.BackgroundColor3 = if nombre == "Inventario" then C_AZUL else C_TARJETA
+	tabInventario.TextColor3 = if nombre == "Inventario" then Color3.fromRGB(16, 24, 38) else C_TEXTO
+
 	if nombre == "Tienda" then
 		lblTitulo.Text = "TIENDA DEL REINO"
 		PedirCatalogo:FireServer()
@@ -601,6 +659,9 @@ local function seleccionarTab(nombre: string)
 	elseif nombre == "Pase" then
 		lblTitulo.Text = "PASE DE BATALLA"
 		PedirPase:FireServer()
+	elseif nombre == "Inventario" then
+		lblTitulo.Text = "RECURSOS"
+		actualizarInventario()
 	else
 		lblTitulo.Text = "AJUSTES DEL JUEGO"
 	end
@@ -634,6 +695,9 @@ tabPase.Activated:Connect(function()
 end)
 tabAjustes.Activated:Connect(function()
 	seleccionarTab("Ajustes")
+end)
+tabInventario.Activated:Connect(function()
+	seleccionarTab("Inventario")
 end)
 
 UserInputService.InputBegan:Connect(function(input, procesado)
