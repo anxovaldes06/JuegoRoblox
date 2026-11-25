@@ -29,5 +29,3 @@ Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar
 ## Documentacion
 
 - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
-- `docs/GEMINI_HANDOFF_HUD_Y_SISTEMAS.md` — handoff historico (no copiar su JSON ni su codigo).
-- `docs/README_Rebirth.md` — documento historico del sistema Rebirth retirado de la UI.
