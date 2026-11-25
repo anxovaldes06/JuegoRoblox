@@ -144,6 +144,9 @@
         },
         "AnimacionJugadores": {
           "$path": "src/Client/AnimacionJugadores.client.luau"
+        },
+        "ReaccionesCombate": {
+          "$path": "src/Client/ReaccionesCombate.client.luau"
         }
       }
     }

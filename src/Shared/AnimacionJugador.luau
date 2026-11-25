@@ -13,7 +13,9 @@
 --     (Part1 = Part0 * Attachment0.CFrame * Transform * Attachment1.CFrame:Inverse()).
 -- En ambos casos el Animator sigue escribiendo Transform, asi que caminar/saltar se combinan con esto.
 --
--- Ids de junta: HombroDer, HombroIzq, CodoDer, CodoIzq, Cintura (Waist en R15, RootJoint en R6), Cuello.
+-- Ids de junta: HombroDer, HombroIzq, CodoDer, CodoIzq, MunecaDer, Cintura (Waist en R15, RootJoint en R6),
+-- Cuello, Raiz (solo R15: Root), CaderaDer/Izq, RodillaDer/Izq y TobilloDer/Izq (rodillas y tobillos solo R15).
+-- Las contribuciones pueden llevar traslacion (por ejemplo Raiz: agacharse o adelantar el cuerpo).
 
 local RunService = game:GetService("RunService")
 
@@ -97,13 +99,23 @@ function AnimacionJugador.obtener(personaje: Model): Rig?
 		registrar(personaje, juntas, "HombroIzq", "LeftShoulder")
 		registrar(personaje, juntas, "CodoDer", "RightElbow")
 		registrar(personaje, juntas, "CodoIzq", "LeftElbow")
+		registrar(personaje, juntas, "MunecaDer", "RightWrist")
 		registrar(personaje, juntas, "Cintura", "Waist")
 		registrar(personaje, juntas, "Cuello", "Neck")
+		registrar(personaje, juntas, "Raiz", "Root") -- LowerTorso respecto al HumanoidRootPart
+		registrar(personaje, juntas, "CaderaDer", "RightHip")
+		registrar(personaje, juntas, "CaderaIzq", "LeftHip")
+		registrar(personaje, juntas, "RodillaDer", "RightKnee")
+		registrar(personaje, juntas, "RodillaIzq", "LeftKnee")
+		registrar(personaje, juntas, "TobilloDer", "RightAnkle")
+		registrar(personaje, juntas, "TobilloIzq", "LeftAnkle")
 	else
 		registrar(personaje, juntas, "HombroDer", "Right Shoulder")
 		registrar(personaje, juntas, "HombroIzq", "Left Shoulder")
 		registrar(personaje, juntas, "Cintura", "RootJoint")
 		registrar(personaje, juntas, "Cuello", "Neck")
+		registrar(personaje, juntas, "CaderaDer", "Right Hip")
+		registrar(personaje, juntas, "CaderaIzq", "Left Hip")
 	end
 	if next(juntas) == nil then
 		return nil

@@ -1,18 +1,24 @@
 --!strict
 -- AnimacionCombate (solo cliente): animaciones procedurales de Espada y Escudo para CUALQUIER personaje.
 --
--- Los cambios de Motor6D.C0 hechos en un cliente no se replican, asi que cada cliente anima a todos los
+-- Los cambios de juntas hechos en un cliente no se replican, asi que cada cliente anima a todos los
 -- personajes visibles:
 --   * el jugador local se anima al instante desde ControlArma / ControlEscudo (sin esperar al servidor);
 --   * los demas jugadores se animan desde AnimacionJugadores, que escucha los atributos que publica
 --     SistemaCombate en el Player: AnimTajo (Vector2 seq, variante), Bloqueando (bool) y AnimBloqueo (seq).
 --
--- Las rotaciones se escriben a traves de AnimacionJugador (fuentes "espada" y "escudo"), que las mezcla
--- en un orden fijo sobre los Motor6D. El escudo detallado (EscudoEquipado) se mueve con su Motor6D
--- "AgarreEscudo" entre la posicion de reposo (atributo C0Reposo) y la guardia delante del torso.
+-- Las rotaciones (y traslaciones de la Raiz) se escriben a traves de AnimacionJugador (fuentes "espada"
+-- y "escudo"). El escudo detallado (EscudoEquipado) se mueve con su Motor6D "AgarreEscudo" entre la
+-- posicion de reposo (atributo C0Reposo) y la guardia delante del torso.
+--
+-- Los tajos usan todo el cuerpo: hombro, codo y muneca derechos, contrapeso del brazo izquierdo, giro
+-- de cintura y de cadera (Raiz), paso adelante y flexion de piernas. Durante el corte se enciende la
+-- estela del filo (Trail "EstelaEspada" que crea ModelosEquipo).
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
 
@@ -20,7 +26,7 @@ local AnimacionCombate = {}
 
 AnimacionCombate.DURACION_TAJO = 0.44 -- menor que el cooldown del servidor (0.45)
 AnimacionCombate.FRACCION_IMPACTO = 0.46 -- instante del tajo en el que el cliente avisa al servidor
-AnimacionCombate.NUM_VARIANTES = 3
+AnimacionCombate.NUM_VARIANTES = 4
 
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
@@ -29,35 +35,63 @@ local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal S
 -- Poses de la espada
 --------------------------------------------------------------------------------
 
--- th: elevacion del hombro derecho (+ sube al frente), ph: barrido horizontal (+ hacia la izquierda),
--- ze: giro del brazo, co: flexion del codo, yaw/pit: giro e inclinacion de la cintura, cab: cabeza.
-type Pose = { th: number, ph: number, ze: number, co: number, yaw: number, pit: number, cab: number }
+-- Brazo derecho: th elevacion del hombro (+ sube al frente), ph barrido horizontal (+ hacia la izquierda),
+--   ze giro del brazo, co flexion del codo, mu flexion de la muneca (+ inclina la hoja al frente).
+-- Cuerpo: yaw/pit giro e inclinacion de la cintura, cab cabeza, izq brazo izquierdo (contrapeso),
+--   flex flexion de piernas (0..1, baja el cuerpo), paso zancada (+ adelanta el cuerpo y la pierna
+--   derecha), giro rotacion de cadera (Raiz).
+type Pose = {
+	th: number,
+	ph: number,
+	ze: number,
+	co: number,
+	mu: number,
+	yaw: number,
+	pit: number,
+	cab: number,
+	izq: number,
+	flex: number,
+	paso: number,
+	giro: number,
+}
 
-local function pose(th: number, ph: number, ze: number, co: number, yaw: number, pit: number, cab: number?): Pose
-	return { th = th, ph = ph, ze = ze, co = co, yaw = yaw, pit = pit, cab = cab or 0 }
+local CAMPOS = { "th", "ph", "ze", "co", "mu", "yaw", "pit", "cab", "izq", "flex", "paso", "giro" }
+
+local function pose(valores: { [string]: number }): Pose
+	local p: any = {}
+	for _, k in ipairs(CAMPOS) do
+		p[k] = valores[k] or 0
+	end
+	return p :: Pose
 end
 
-local REPOSO = pose(0, 0, 0, 0, 0, 0, 0)
+local REPOSO = pose({})
 
 -- Cada variante: reposo -> preparacion -> tajo -> remate (y vuelta a reposo)
 local VARIANTES: { { Pose } } = {
-	{ -- 1. Tajo diagonal: de arriba-derecha a abajo-izquierda
+	{ -- 1. Tajo diagonal: espada atras por encima del hombro derecho, cae hacia abajo-izquierda
 		REPOSO,
-		pose(1.05, -0.55, 0, 0.55, -0.38, -0.05, 0.05),
-		pose(-0.7, 0.8, 0.1, -0.35, 0.42, 0.12, -0.08),
-		pose(-0.85, 0.95, 0.12, -0.4, 0.5, 0.15, -0.1),
+		pose({ th = 1.6, ph = -0.85, ze = -0.3, co = 1.0, mu = 0.45, yaw = -0.6, pit = -0.12, cab = 0.1, izq = 0.35, flex = 0.35, giro = -0.25 }),
+		pose({ th = -0.7, ph = 1.0, ze = 0.2, co = -0.25, mu = -0.5, yaw = 0.65, pit = 0.2, cab = -0.12, izq = -0.4, flex = 0.85, paso = 0.9, giro = 0.3 }),
+		pose({ th = -0.9, ph = 1.15, ze = 0.22, co = -0.3, mu = -0.55, yaw = 0.72, pit = 0.24, cab = -0.14, izq = -0.45, flex = 0.95, paso = 1.0, giro = 0.34 }),
 	},
-	{ -- 2. Reves horizontal: de izquierda a derecha
+	{ -- 2. Reves horizontal: carga sobre el lado izquierdo y barre hacia la derecha
 		REPOSO,
-		pose(0.35, 0.95, 0, 0.4, 0.45, 0, 0),
-		pose(0.05, -0.95, 0, -0.1, -0.5, 0.06, -0.04),
-		pose(0, -1.1, 0, -0.15, -0.58, 0.08, -0.05),
+		pose({ th = 0.45, ph = 1.3, ze = 0.45, co = 0.8, mu = 0.35, yaw = 0.65, cab = 0, izq = -0.3, flex = 0.45, paso = 0.15, giro = 0.32 }),
+		pose({ th = 0.15, ph = -1.2, ze = -0.25, co = -0.1, mu = -0.35, yaw = -0.65, pit = 0.08, cab = -0.05, izq = 0.45, flex = 0.75, paso = 0.7, giro = -0.34 }),
+		pose({ th = 0.05, ph = -1.4, ze = -0.3, co = -0.15, mu = -0.4, yaw = -0.75, pit = 0.1, cab = -0.06, izq = 0.5, flex = 0.8, paso = 0.8, giro = -0.4 }),
 	},
-	{ -- 3. Golpe vertical descendente: espada por encima de la cabeza y caida al frente
+	{ -- 3. Golpe vertical: espada por encima de la cabeza, se agacha y descarga al frente
 		REPOSO,
-		pose(1.3, 0.05, 0, 0.75, 0.05, -0.14, 0.1),
-		pose(-0.7, 0.12, 0, -0.3, 0.04, 0.24, -0.14),
-		pose(-0.88, 0.16, 0, -0.36, 0.05, 0.28, -0.16),
+		pose({ th = 1.5, ph = 0.05, co = 1.0, mu = 0.6, yaw = 0.05, pit = -0.22, cab = 0.14, izq = 0.55, flex = 0.2 }),
+		pose({ th = -0.85, ph = 0.12, co = -0.3, mu = -0.6, yaw = 0.05, pit = 0.34, cab = -0.18, izq = -0.25, flex = 1.0, paso = 0.6, giro = 0.05 }),
+		pose({ th = -1.0, ph = 0.15, co = -0.35, mu = -0.65, yaw = 0.06, pit = 0.38, cab = -0.2, izq = -0.3, flex = 1.1, paso = 0.7, giro = 0.06 }),
+	},
+	{ -- 4. Estocada: recoge la espada junto a la cadera y la lanza recta al frente con una zancada
+		REPOSO,
+		pose({ th = -0.25, ph = -0.45, co = 1.15, mu = 1.3, yaw = -0.55, pit = -0.05, izq = 0.4, flex = 0.4, paso = -0.25, giro = -0.3 }),
+		pose({ th = 0.15, ph = 0.18, co = -0.35, mu = 1.45, yaw = 0.25, pit = 0.18, cab = -0.05, izq = -0.5, flex = 0.9, paso = 1.3, giro = 0.12 }),
+		pose({ th = 0.2, ph = 0.2, co = -0.4, mu = 1.5, yaw = 0.28, pit = 0.2, cab = -0.06, izq = -0.55, flex = 1.0, paso = 1.4, giro = 0.14 }),
 	},
 }
 
@@ -82,15 +116,12 @@ local function entrada(t: number): number
 end
 
 local function mezclar(a: Pose, b: Pose, t: number): Pose
-	return {
-		th = a.th + (b.th - a.th) * t,
-		ph = a.ph + (b.ph - a.ph) * t,
-		ze = a.ze + (b.ze - a.ze) * t,
-		co = a.co + (b.co - a.co) * t,
-		yaw = a.yaw + (b.yaw - a.yaw) * t,
-		pit = a.pit + (b.pit - a.pit) * t,
-		cab = a.cab + (b.cab - a.cab) * t,
-	}
+	local r: any = {}
+	for _, k in ipairs(CAMPOS) do
+		local va = (a :: any)[k]
+		r[k] = va + ((b :: any)[k] - va) * t
+	end
+	return r :: Pose
 end
 
 local function poseEn(variante: { Pose }, u: number): Pose
@@ -113,8 +144,10 @@ type Estado = {
 	-- espada
 	tajoInicio: number?,
 	tajoVariante: number,
+	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
 	sonidoPendiente: boolean,
 	espadaActiva: boolean,
+	estela: Trail?,
 	-- escudo
 	guardiaObjetivo: boolean,
 	mantenerHasta: number, -- tras un bloqueo la guardia se sostiene un instante para que se vea el retroceso
@@ -138,8 +171,10 @@ local function obtenerEstado(personaje: Model): Estado
 		personaje = personaje,
 		tajoInicio = nil,
 		tajoVariante = 1,
+		congelado = nil,
 		sonidoPendiente = false,
 		espadaActiva = false,
+		estela = nil,
 		guardiaObjetivo = false,
 		mantenerHasta = 0,
 		guardia = 0,
@@ -213,6 +248,56 @@ local function obtenerChispas(e: Estado, raiz: BasePart): ParticleEmitter
 	return nuevo
 end
 
+-- Busca (y recuerda) la estela de la espada que lleva el personaje en la mano.
+local function estelaDe(e: Estado): Trail?
+	local actual = e.estela
+	if actual and actual:IsDescendantOf(e.personaje) then
+		return actual
+	end
+	e.estela = nil
+	local tool = e.personaje:FindFirstChildOfClass("Tool")
+	local t = tool and tool:FindFirstChild("EstelaEspada", true)
+	if t and t:IsA("Trail") then
+		e.estela = t
+		return t
+	end
+	return nil
+end
+
+local function fijarEstela(e: Estado, activa: boolean)
+	local t = estelaDe(e)
+	if t and t.Enabled ~= activa then
+		t.Enabled = activa
+	end
+end
+
+-- Onda de choque local delante del escudo (cada cliente crea la suya; no se replica).
+local function ondaDeChoque(raizEscudo: BasePart)
+	local onda = Instance.new("Part")
+	onda.Name = "OndaBloqueo"
+	onda.Shape = Enum.PartType.Cylinder
+	onda.Anchored = true
+	onda.CanCollide = false
+	onda.CanQuery = false
+	onda.CanTouch = false
+	onda.CastShadow = false
+	onda.Material = Enum.Material.Neon
+	onda.Color = Color3.fromRGB(255, 230, 160)
+	onda.Transparency = 0.25
+	onda.Size = Vector3.new(0.08, 0.8, 0.8)
+	-- El eje del cilindro (X) apunta hacia delante del escudo (-Z de su raiz)
+	onda.CFrame = raizEscudo.CFrame * CFrame.new(0, 0, -0.4) * CFrame.Angles(0, math.pi / 2, 0)
+	onda.Parent = Workspace.CurrentCamera or Workspace
+	local tween = TweenService:Create(onda, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.04, 5, 5),
+		Transparency = 1,
+	})
+	tween:Play()
+	tween.Completed:Once(function()
+		onda:Destroy()
+	end)
+end
+
 --------------------------------------------------------------------------------
 -- API publica
 --------------------------------------------------------------------------------
@@ -222,7 +307,22 @@ function AnimacionCombate.tajo(personaje: Model, variante: number, conSonido: bo
 	local e = obtenerEstado(personaje)
 	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
 	e.tajoInicio = os.clock()
+	e.congelado = nil
 	e.sonidoPendiente = conSonido ~= false
+end
+
+-- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
+function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?)
+	local e = obtenerEstado(personaje)
+	if variante and u then
+		e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
+		e.tajoInicio = os.clock()
+		e.congelado = math.clamp(u, 0, 0.999)
+		e.sonidoPendiente = false
+	else
+		e.congelado = nil
+		e.tajoInicio = nil
+	end
 end
 
 -- Corta el tajo en curso (p. ej. al guardar la espada) sin tocar el escudo.
@@ -230,12 +330,12 @@ function AnimacionCombate.detenerTajo(personaje: Model)
 	local e = estados[personaje]
 	if e then
 		e.tajoInicio = nil
+		e.congelado = nil
 		e.sonidoPendiente = false
-	end
-	AnimacionJugador.limpiarFuente(personaje, "espada")
-	if e then
+		fijarEstela(e, false)
 		e.espadaActiva = false
 	end
+	AnimacionJugador.limpiarFuente(personaje, "espada")
 end
 
 -- Sube (true) o baja (false) la guardia del escudo.
@@ -247,20 +347,25 @@ function AnimacionCombate.guardia(personaje: Model, activa: boolean)
 	e.guardiaObjetivo = activa
 end
 
--- Golpe absorbido por el escudo: retroceso con muelle, chispas y sonido metalico.
+-- Golpe absorbido por el escudo: retroceso del brazo y del cuerpo, chispas, onda de choque y sonido.
 function AnimacionCombate.bloqueo(personaje: Model)
 	local e = obtenerEstado(personaje)
-	e.velRetroceso = 9
-	e.mantenerHasta = os.clock() + 0.32
+	e.velRetroceso = 11
+	e.mantenerHasta = os.clock() + 0.34
 	local _, raiz = piezasEscudo(personaje)
 	if raiz then
-		obtenerChispas(e, raiz):Emit(14)
+		obtenerChispas(e, raiz):Emit(18)
+		ondaDeChoque(raiz)
 	end
 	reproducirSonido(personaje, SONIDO_BLOQUEO, 0.7, 1.15)
 end
 
 -- Devuelve el personaje a la pose de reposo y olvida su estado.
 function AnimacionCombate.limpiar(personaje: Model)
+	local e = estados[personaje]
+	if e then
+		fijarEstela(e, false)
+	end
 	estados[personaje] = nil
 	AnimacionJugador.limpiarFuente(personaje, "espada")
 	AnimacionJugador.limpiarFuente(personaje, "escudo")
@@ -286,19 +391,35 @@ end
 -- Paso por fotograma
 --------------------------------------------------------------------------------
 
+-- Piernas: flex dobla ambas rodillas (y baja la Raiz lo mismo para que los pies no se hundan);
+-- paso adelanta la pierna derecha y retrasa la izquierda.
+local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: number, r15: boolean)
+	local a = 0.47 * flex
+	AnimacionJugador.establecer(char, fuente, "CaderaDer", CFrame.Angles(a + 0.42 * paso, 0, 0))
+	AnimacionJugador.establecer(char, fuente, "CaderaIzq", CFrame.Angles(a - 0.34 * math.max(0, paso), 0, 0))
+	if r15 then
+		AnimacionJugador.establecer(char, fuente, "RodillaDer", CFrame.Angles(-2 * a - 0.25 * math.max(0, paso), 0, 0))
+		AnimacionJugador.establecer(char, fuente, "RodillaIzq", CFrame.Angles(-2 * a - 0.2 * math.max(0, paso), 0, 0))
+		AnimacionJugador.establecer(char, fuente, "TobilloDer", CFrame.Angles(a - 0.1 * paso, 0, 0))
+		AnimacionJugador.establecer(char, fuente, "TobilloIzq", CFrame.Angles(a + 0.3 * math.max(0, paso), 0, 0))
+	end
+end
+
 local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local inicio = e.tajoInicio
 	if not inicio then
 		if e.espadaActiva then
 			AnimacionJugador.limpiarFuente(e.personaje, "espada")
+			fijarEstela(e, false)
 			e.espadaActiva = false
 		end
 		return
 	end
-	local u = (os.clock() - inicio) / AnimacionCombate.DURACION_TAJO
+	local u = e.congelado or (os.clock() - inicio) / AnimacionCombate.DURACION_TAJO
 	if u >= 1 then
 		e.tajoInicio = nil
 		AnimacionJugador.limpiarFuente(e.personaje, "espada")
+		fijarEstela(e, false)
 		e.espadaActiva = false
 		return
 	end
@@ -306,14 +427,27 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		e.sonidoPendiente = false
 		reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
 	end
+	fijarEstela(e, e.congelado == nil and u >= FIN_PREPARACION - 0.04 and u <= FIN_REMATE + 0.06)
 
 	local p = poseEn(VARIANTES[e.tajoVariante], u)
-	local giro = if rig.r15 then 1 else 0.6
 	local char = e.personaje
+	local f = if rig.r15 then 1 else 0.6
 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * giro, p.yaw * giro, 0))
-	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -p.yaw * 0.35, 0))
+	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
+	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, p.yaw * f, 0))
+	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -p.yaw * 0.4, 0))
+	if rig.r15 then
+		-- Raiz: baja con la flexion, avanza con la zancada, gira la cadera y se inclina al frente
+		AnimacionJugador.establecer(
+			char,
+			"espada",
+			"Raiz",
+			CFrame.new(0, -0.22 * p.flex, -0.42 * p.paso) * CFrame.Angles(-0.07 * p.paso, p.giro, 0)
+		)
+	end
+	aplicarPiernas(char, "espada", p.flex, p.paso, rig.r15)
 	e.espadaActiva = true
 end
 
@@ -351,9 +485,15 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
 		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(0.95 * g - 0.2 * r, 0, 0))
 		local factor = if rig.r15 then 1 else 0.6
-		AnimacionJugador.establecer(char, "escudo", "Cintura", CFrame.Angles((0.07 * g - 0.12 * r) * factor, 0.16 * g * factor, 0))
+		AnimacionJugador.establecer(char, "escudo", "Cintura", CFrame.Angles((0.07 * g - 0.16 * r) * factor, 0.16 * g * factor, 0))
 		-- Cabeza ligeramente agachada tras el escudo
-		AnimacionJugador.establecer(char, "escudo", "Cuello", CFrame.Angles(-0.1 * g + 0.08 * r, 0, 0))
+		AnimacionJugador.establecer(char, "escudo", "Cuello", CFrame.Angles(-0.1 * g + 0.1 * r, 0, 0))
+		-- Postura de guardia: rodillas algo flexionadas; el golpe empuja el cuerpo hacia atras
+		local flex = 0.35 * g + 0.25 * math.abs(r)
+		if rig.r15 then
+			AnimacionJugador.establecer(char, "escudo", "Raiz", CFrame.new(0, -0.22 * flex, 0.35 * r) * CFrame.Angles(0.06 * r, 0, 0))
+		end
+		aplicarPiernas(char, "escudo", flex, 0, rig.r15)
 		e.escudoActivo = true
 	elseif e.escudoActivo then
 		AnimacionJugador.limpiarFuente(char, "escudo")

@@ -32,13 +32,21 @@ local Aviso = asegurarRemote("Aviso")
 -- Cliente -> servidor: "Tajo" al iniciar la animacion de ataque. El servidor la valida y la publica
 -- en el atributo AnimTajo del Player para que los demas clientes la reproduzcan (AnimacionJugadores).
 local AnimacionCombateRemote = asegurarRemote("AnimacionCombate")
+-- Servidor -> todos los clientes: reacciones visuales de los enemigos (ReaccionesCombate).
+--   { tipo = "golpe", modelo, direccion, punto, dano, letal, atacante }   al recibir un espadazo
+--   { tipo = "bloqueado", ... }                                        lo envia IAEnemigos al bloquear
+local ReaccionCombate = asegurarRemote("ReaccionCombate")
+
+-- Reaccion fisica al espadazo: empujon y micro-aturdimiento (lo respeta IAEnemigos via AturdidoHasta).
+local EMPUJE_GOLPE = 16
+local ATURDIDO_GOLPE = 0.22
 
 local ENFRIAMIENTO_ATAQUE = 0.45
 local ALCANCE_MAXIMO = 15
 local COSTE_ESTAMINA_ESPADA = 6
 local BONO_AFILADO = 4
 local ESPERA_REAPARICION = 12
-local VARIANTES_TAJO = 3
+local VARIANTES_TAJO = 4
 
 -- Escudo: bloquea el 100% del dano de UN golpe por uso.
 -- La estamina solo cambia por acciones de combate (alzar el escudo y atacar); nunca por tiempo
@@ -425,6 +433,37 @@ end
 
 local registrarEnemigo: (modelo: Model, carpetaPadre: Instance) -> ()
 
+local function esPesado(modelo: Model): boolean
+	local tipo = modelo:GetAttribute("TipoEnemigo")
+	return tipo == "Golem" or string.find(modelo.Name, "Golem", 1, true) ~= nil
+end
+
+-- Reaccion generica de cualquier enemigo a un espadazo: aviso visual a todos los clientes
+-- (destello, particulas, numero de dano, sacudida del cuerpo), empujon y micro-aturdimiento.
+local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number, letal: boolean)
+	local delta = raizEnemigo.Position - raizJugador.Position
+	local plano = Vector3.new(delta.X, 0, delta.Z)
+	local dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
+	local alto = math.max(1, raizEnemigo.Size.Y)
+	ReaccionCombate:FireAllClients({
+		tipo = "golpe",
+		modelo = modelo,
+		direccion = dir,
+		punto = raizEnemigo.Position - dir * math.min(1.5, raizEnemigo.Size.Magnitude * 0.3) + Vector3.new(0, alto * 0.25, 0),
+		dano = dano,
+		letal = letal,
+		atacante = player.UserId,
+	})
+	if letal or esPesado(modelo) then
+		return
+	end
+	modelo:SetAttribute("AturdidoHasta", os.clock() + ATURDIDO_GOLPE)
+	if not raizEnemigo.Anchored then
+		local v = raizEnemigo.AssemblyLinearVelocity
+		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * EMPUJE_GOLPE, math.max(v.Y, 4), dir.Z * EMPUJE_GOLPE)
+	end
+end
+
 local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boolean)
 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
 		return
@@ -472,6 +511,7 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
+	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0)
 end
 
 (DanarJugadorPorEnemigo :: BindableFunction).OnInvoke = function(player: any, modelo: any): (number?, boolean, boolean)

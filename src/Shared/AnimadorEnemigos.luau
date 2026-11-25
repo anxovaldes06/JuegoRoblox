@@ -50,6 +50,11 @@ export type Estado = {
 	ataqueInicio: number?,
 	variante: number,
 	ctx: Contexto,
+	-- Reaccion generica a golpes (cualquier tipo): muelle + direccion del empujon en ejes del rig
+	reaccion: number,
+	velReaccion: number,
+	dirReaccion: Vector3,
+	aturdidoHasta: number,
 }
 
 type FuncionPose = (j: Junta, c: Contexto) -> CFrame
@@ -256,7 +261,13 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 	},
 }
 
+-- El Goblin se monta con el mismo plan que el Bandido en IAEnemigos (Cuerpo, Brazo, Pierna, Cabeza)
+POSES.Goblin = POSES.Bandido
+
 local AnimadorEnemigos = {}
+
+-- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
+local porModelo: { [Model]: Estado } = setmetatable({}, { __mode = "k" }) :: any
 
 function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 	local raiz = modelo.PrimaryPart or modelo:FindFirstChild("HumanoidRootPart")
@@ -311,8 +322,61 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		ataqueInicio = nil,
 		variante = 0,
 		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0 },
+		reaccion = 0,
+		velReaccion = 0,
+		dirReaccion = Vector3.zero,
+		aturdidoHasta = 0,
 	}
+	porModelo[modelo] = estado
 	return estado
+end
+
+-- Reaccion generica a un golpe recibido (vale para cualquier tipo de enemigo).
+--   direccion: hacia donde empuja el golpe (mundo), fuerza ~1 para un espadazo,
+--   aturdido: segundos de tambaleo (golpe bloqueado por el escudo del jugador).
+function AnimadorEnemigos.reaccionar(modelo: Model, direccion: Vector3, fuerza: number, aturdido: number?)
+	local e = porModelo[modelo]
+	if not e or not e.raiz.Parent then
+		return
+	end
+	local giro = modelo:GetAttribute("GiroFrontal")
+	local marco = e.raiz.CFrame * ANG(0, if type(giro) == "number" then math.rad(giro) else 0, 0)
+	local local_ = marco:VectorToObjectSpace(direccion)
+	local plano = Vector3.new(local_.X, 0, local_.Z)
+	e.dirReaccion = if plano.Magnitude > 0.01 then plano.Unit else Vector3.new(0, 0, 1)
+	e.velReaccion += 9 * fuerza
+	if aturdido and aturdido > 0 then
+		e.aturdidoHasta = math.max(e.aturdidoHasta, e.tiempo + aturdido)
+	end
+end
+
+-- Desplazamiento extra por la reaccion para el cuerpo y la cabeza (identidad si no hay reaccion).
+local function desplazamientoReaccion(e: Estado, rol: string): CFrame
+	local r = e.reaccion
+	local d = e.dirReaccion
+	local restante = e.aturdidoHasta - e.tiempo
+	local aturdido = if restante > 0 then math.min(1, restante / 0.3) else 0
+	if math.abs(r) < 0.001 and aturdido <= 0 then
+		return IDENTIDAD
+	end
+	local t = e.tiempo
+	if rol == "Cuerpo" then
+		-- el golpe empuja el cuerpo en su direccion y lo inclina hacia atras/lado; aturdido se tambalea
+		local cf = pose(d.X * 0.3 * r, 0.06 * r, d.Z * 0.4 * r, d.Z * 0.32 * r, 0, -d.X * 0.3 * r)
+		if aturdido > 0 then
+			cf = cf * ANG(0.05 * aturdido, sin(t * 7) * 0.14 * aturdido, sin(t * 4.5) * 0.1 * aturdido)
+		end
+		return cf
+	elseif rol == "Cabeza" then
+		local cf = ANG(d.Z * 0.45 * r, 0, -d.X * 0.35 * r)
+		if aturdido > 0 then
+			cf = cf * ANG(-0.22 * aturdido, sin(t * 5) * 0.35 * aturdido, sin(t * 3.7) * 0.12 * aturdido)
+		end
+		return cf
+	elseif rol == "Brazo" and aturdido > 0 then
+		return ANG(-0.35 * aturdido, 0, -0.25 * aturdido * (if sin(t * 3) > 0 then 1 else 0.6))
+	end
+	return IDENTIDAD
 end
 
 function AnimadorEnemigos.actualizar(e: Estado, dt: number)
@@ -372,13 +436,22 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	c.variante = e.variante
 	c.alerta = e.alerta
 
+	-- Muelle de la reaccion a golpes (rapido, con un pequeno rebote)
+	local acel = -170 * e.reaccion - 15 * e.velReaccion
+	e.velReaccion += acel * dt
+	e.reaccion += e.velReaccion * dt
+	if math.abs(e.reaccion) < 0.001 and math.abs(e.velReaccion) < 0.01 then
+		e.reaccion = 0
+		e.velReaccion = 0
+	end
+
 	local poses = POSES[e.tipo]
 	local alpha = 1 - math.exp(-(if enAtaque then 26 else 12) * dt)
 	for _, j in ipairs(e.juntas) do
 		local fn = poses[j.rol]
 		if fn and j.motor.Parent then
 			j.actual = j.actual:Lerp(fn(j, c), alpha)
-			j.motor.C0 = j.base * j.actual
+			j.motor.C0 = j.base * j.actual * desplazamientoReaccion(e, j.rol)
 		end
 	end
 end

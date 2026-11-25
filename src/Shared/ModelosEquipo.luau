@@ -17,6 +17,9 @@ local CF = CFrame.new
 local ANG = CFrame.Angles
 local MAT = Enum.Material
 
+-- Escala global de la espada (1 = diseno original de ~5.5 studs, demasiado grande para el personaje)
+local ESCALA_ESPADA = 0.68
+
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
@@ -223,7 +226,7 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 		nuevo.Parent = herramienta
 		handle = nuevo
 	end
-	handle.Size = V3(0.4, 1.2, 0.4)
+	handle.Size = V3(0.3, 0.85, 0.3)
 	handle.Transparency = 1
 	handle.CanCollide = false
 	handle.CanQuery = false
@@ -245,7 +248,13 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 	visual.Name = "VisualEspada"
 	visual.Parent = herramienta
 
+	-- Todo el modelo se disena a tamano "grande" y se reduce con ESCALA_ESPADA (posiciones y tamanos),
+	-- asi la espada queda proporcionada al personaje sin tocar cada medida.
+	local s = ESCALA_ESPADA
 	local base = handle.CFrame
+	local function escalar(cf: CFrame): CFrame
+		return CF(cf.Position * s) * cf.Rotation
+	end
 	local function pieza(
 		nombre: string,
 		tam: Vector3,
@@ -254,13 +263,13 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 		color: Color3,
 		extra: Extra?
 	): BasePart
-		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		local p = crear(visual, nombre, tam * s, base * escalar(local_), mat, color, extra)
 		soldar(handle, p)
 		return p
 	end
 	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?)
-		local p = cilindroY(visual, nombre, largo, radio, (base * CF(0, y, 0)).Position, mat, color, reflejo)
-		p.CFrame = base * CF(0, y, 0) * ANG(0, 0, PI / 2)
+		local p = cilindroY(visual, nombre, largo * s, radio * s, (base * CF(0, y * s, 0)).Position, mat, color, reflejo)
+		p.CFrame = base * CF(0, y * s, 0) * ANG(0, 0, PI / 2)
 		soldar(handle, p)
 		return p
 	end
@@ -380,6 +389,35 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 		luz.Shadows = false
 		luz.Parent = hoja
 	end
+
+	-- Estela del filo: apagada por defecto; AnimacionCombate la enciende solo durante el tajo.
+	local inicioEstela = Instance.new("Attachment")
+	inicioEstela.Name = "EstelaInicio"
+	inicioEstela.Position = V3(0, (yBase + 0.25 - yCentro) * s, 0)
+	inicioEstela.Parent = hoja
+	local finEstela = Instance.new("Attachment")
+	finEstela.Name = "EstelaFin"
+	finEstela.Position = V3(0, (yPunta + altoPunta * 0.8 - yCentro) * s, 0)
+	finEstela.Parent = hoja
+	local colorEstela = a.brillo or a.colFilo
+	local estela = Instance.new("Trail")
+	estela.Name = "EstelaEspada"
+	estela.Attachment0 = inicioEstela
+	estela.Attachment1 = finEstela
+	estela.Enabled = false
+	estela.FaceCamera = false
+	estela.Lifetime = 0.16
+	estela.MinLength = 0.05
+	estela.LightEmission = if a.brillo then 0.8 else 0.35
+	estela.LightInfluence = if a.brillo then 0.2 else 0.6
+	estela.Color = ColorSequence.new(colorEstela, oscurecer(colorEstela, 0.75))
+	estela.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.6, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	estela.WidthScale = NumberSequence.new(1, 0.3)
+	estela.Parent = hoja
 end
 
 --------------------------------------------------------------------------------

@@ -32,6 +32,13 @@ local function asegurarRemote(nombre: string): RemoteEvent
 end
 
 local FeedbackDano = asegurarRemote("FeedbackDano")
+local ReaccionCombate = asegurarRemote("ReaccionCombate") -- reacciones visuales (ReaccionesCombate)
+
+-- Al bloquear su golpe el enemigo sale rebotado y queda aturdido (ventana de contraataque).
+local ATURDIDO_BLOQUEO = 1.1
+local ATURDIDO_BLOQUEO_PESADO = 0.7
+local REBOTE_BLOQUEO = 22
+local REBOTE_BLOQUEO_PESADO = 6
 
 local RADIO_AGGRO = ConfigEnemigos.RADIO_AGGRO
 local RADIO_DESAGGRO = ConfigEnemigos.RADIO_DESAGGRO
@@ -779,6 +786,30 @@ local function sigueVivo(e: Enemigo): boolean
 		and e.modelo:GetAttribute("Muerto") ~= true
 end
 
+-- El escudo del jugador detuvo el golpe: el enemigo rebota hacia atras, queda aturdido y tarda mas
+-- en volver a atacar. Todos los clientes reproducen la reaccion (ReaccionesCombate).
+local function aturdirPorBloqueo(e: Enemigo, raizJugador: BasePart, delta: Vector3)
+	local pesado = e.tipo == "Golem"
+	local duracion = if pesado then ATURDIDO_BLOQUEO_PESADO else ATURDIDO_BLOQUEO
+	local ahora = os.clock()
+	e.modelo:SetAttribute("AturdidoHasta", ahora + duracion)
+	e.proximoAtaque = math.max(e.proximoAtaque, ahora + duracion + 0.4)
+
+	local atras = plano(-delta)
+	atras = if atras.Magnitude > 0.05 then atras.Unit else -frente(e)
+	if not e.raiz.Anchored then
+		local rebote = if pesado then REBOTE_BLOQUEO_PESADO else REBOTE_BLOQUEO
+		e.raiz.AssemblyLinearVelocity = Vector3.new(atras.X * rebote, if pesado then 0 else 7, atras.Z * rebote)
+	end
+	ReaccionCombate:FireAllClients({
+		tipo = "bloqueado",
+		modelo = e.modelo,
+		direccion = atras,
+		punto = raizJugador.Position - atras * 1.6 + Vector3.new(0, 0.8, 0),
+		duracion = duracion,
+	})
+end
+
 local function resolverImpacto(e: Enemigo, objetivo: Player)
 	if not sigueVivo(e) then
 		return
@@ -800,6 +831,9 @@ local function resolverImpacto(e: Enemigo, objetivo: Player)
 		return
 	end
 	enviarFeedback(objetivo, e, delta, dano, bloqueado, roto)
+	if bloqueado then
+		aturdirPorBloqueo(e, r, delta)
+	end
 end
 
 local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
@@ -874,6 +908,17 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 	local cfg = e.cfg
 	local hum = e.humanoid
 	local pos = e.raiz.Position
+
+	-- Aturdido (espadazo o golpe bloqueado): ni se mueve ni empieza ataques nuevos.
+	-- Un ataque ya iniciado sigue su curso (su impacto esta programado).
+	local aturdidoHasta = e.modelo:GetAttribute("AturdidoHasta")
+	if type(aturdidoHasta) == "number" and ahora < aturdidoHasta then
+		if e.estado ~= "Atacar" or ahora >= e.finAtaque then
+			hum:Move(Vector3.zero) -- cancela el MoveTo sin frenar el empujon fisico
+			fijarEstado(e, "Aturdido")
+		end
+		return
+	end
 
 	if e.estado == "Atacar" then
 		if ahora < e.finAtaque then
