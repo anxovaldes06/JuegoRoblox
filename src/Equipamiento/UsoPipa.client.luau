@@ -50,21 +50,62 @@ local function detener()
 	detenerProcedural()
 end
 
--- Brazo derecho a la boca con una calada a mitad y vuelta al reposo (u = 0..1 de la duracion).
--- Angulos buscados en Studio midiendo el Attachment "Boquilla" respecto a la cabeza (R15): la boquilla
--- queda en la boca y la cazoleta cuelga por delante del pecho.
+-- Animacion procedural por fotogramas clave (t en segundos sobre una duracion de 4 s):
+--   subir la pipa a la boca -> calada (pecho y cabeza se elevan) -> apartarla y soltar el humo con la
+--   cabeza alzada -> segunda calada -> bajarla.
+-- Pose "Boca": angulos buscados en Studio midiendo el Attachment "Boquilla" respecto a la cabeza (R15):
+-- la boquilla queda en la boca y la cazoleta cuelga por delante del pecho.
+type Pose = { w: number, giro: number, alza: number, codo: number, muneca: number, cuello: number, pecho: number }
+
+local REPOSO: Pose = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cuello = 0, pecho = 0 }
+local BOCA: Pose = { w = 1, giro = 1.2, alza = 0.55, codo = 1.5, muneca = -1.8, cuello = 0.04, pecho = 0 }
+-- cuello/pecho positivos = cabeza y pecho hacia arriba (rotacion en X de la junta)
+local CALADA: Pose = { w = 1, giro = 1.2, alza = 0.6, codo = 1.5, muneca = -1.8, cuello = 0.16, pecho = 0.07 }
+local APARTADA: Pose = { w = 1, giro = 0.85, alza = 0.3, codo = 1.25, muneca = -1.3, cuello = 0.3, pecho = 0.03 }
+
+-- { tiempo (fraccion de la duracion), pose }
+local FOTOGRAMAS: { { any } } = {
+	{ 0.0, REPOSO },
+	{ 0.12, BOCA },
+	{ 0.33, CALADA },
+	{ 0.42, APARTADA },
+	{ 0.58, APARTADA },
+	{ 0.66, BOCA },
+	{ 0.8, CALADA },
+	{ 0.88, BOCA },
+	{ 1.0, REPOSO },
+}
+
+local function mezclar(a: Pose, b: Pose, k: number): Pose
+	local r = {} :: any
+	for clave, v in pairs(a) do
+		r[clave] = v + ((b :: any)[clave] - v) * k
+	end
+	return r
+end
+
+local function poseEn(u: number): Pose
+	for i = 1, #FOTOGRAMAS - 1 do
+		local t0, p0 = FOTOGRAMAS[i][1], FOTOGRAMAS[i][2]
+		local t1, p1 = FOTOGRAMAS[i + 1][1], FOTOGRAMAS[i + 1][2]
+		if u <= t1 then
+			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
+			k = k * k * (3 - 2 * k) -- suavizado (ease in-out)
+			return mezclar(p0, p1, k)
+		end
+	end
+	return REPOSO
+end
+
 local function poseProcedural(char: Model, u: number)
-	local subir = math.clamp(u / 0.15, 0, 1)
-	local bajar = math.clamp((1 - u) / 0.15, 0, 1)
-	local w = math.min(subir, bajar)
-	w = w * w * (3 - 2 * w) -- suavizado
-	local calada = math.sin(math.clamp((u - 0.2) / 0.5, 0, 1) * math.pi) * 0.06
-	AnimacionJugador.establecer(char, FUENTE, "HombroDer", CFrame.Angles(0, 1.2 * w, 0) * CFrame.Angles((0.55 + calada) * w, 0, 0))
-	AnimacionJugador.establecer(char, FUENTE, "CodoDer", CFrame.Angles(1.5 * w, 0, 0))
-	AnimacionJugador.establecer(char, FUENTE, "MunecaDer", CFrame.Angles(-1.8 * w, 0, 0))
-	AnimacionJugador.establecer(char, FUENTE, "Cuello", CFrame.Angles(0.08 * w, 0, 0))
+	local p = poseEn(u)
+	AnimacionJugador.establecer(char, FUENTE, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+	AnimacionJugador.establecer(char, FUENTE, "CodoDer", CFrame.Angles(p.codo, 0, 0))
+	AnimacionJugador.establecer(char, FUENTE, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
+	AnimacionJugador.establecer(char, FUENTE, "Cuello", CFrame.Angles(p.cuello, 0, 0))
+	AnimacionJugador.establecer(char, FUENTE, "Cintura", CFrame.Angles(p.pecho, 0, 0))
 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
-		AnimacionJugador.anularAnimador(char, FUENTE, j, w)
+		AnimacionJugador.anularAnimador(char, FUENTE, j, p.w)
 	end
 end
 

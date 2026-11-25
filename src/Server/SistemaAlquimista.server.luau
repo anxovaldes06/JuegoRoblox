@@ -47,6 +47,9 @@ local RANURA_PIPA = 3
 local ALCANCE_TIENDA = 18 -- studs del NPC para poder comprar (el prompt se activa a 10)
 local DURACION_HUMO = 4 -- segundos de humo por calada
 local ENFRIAMIENTO_PIPA = DURACION_HUMO + 0.5
+-- { inicio de la calada, retraso de la bocanada } en fracciones de DURACION_HUMO; coinciden con los
+-- fotogramas CALADA y APARTADA/BOCA de UsoPipa (calada 0.12-0.33 -> bocanada 0.42; 0.66-0.8 -> 0.88)
+local MOMENTOS_BOCANADA = { { 0.12, 0.3 }, { 0.66, 0.22 } }
 
 -- Posicion por defecto del NPC respecto al pivote de la casa (delante de la puerta, cara -Z).
 local OFFSET_NPC = Vector3.new(-8.3, 0, -19)
@@ -133,52 +136,198 @@ end
 
 local npc: Model? = nil
 
+-- Paleta steampunk
+local C_CUERO = Color3.fromRGB(92, 58, 36) -- abrigo, mangas y guantes (BodyColors)
+local C_CUERO_OSCURO = Color3.fromRGB(56, 36, 24)
+local C_PANTALON = Color3.fromRGB(46, 42, 44)
+local C_CHALECO = Color3.fromRGB(110, 32, 38)
+local C_LATON = Color3.fromRGB(198, 152, 70)
+local C_COBRE = Color3.fromRGB(172, 98, 58)
+local C_HIERRO = Color3.fromRGB(52, 50, 54)
+local C_CHISTERA = Color3.fromRGB(38, 30, 28)
+local C_CANAS = Color3.fromRGB(214, 210, 204)
+local C_PIEL = Color3.fromRGB(222, 184, 150)
+
+type ExtraPieza = { transparencia: number?, reflejo: number? }
+
+-- Pieza decorativa soldada a una parte del cuerpo (offset en los ejes de esa parte: X derecha,
+-- Y arriba, -Z delante). Los cilindros tienen su eje en X: usa EJE_Y / EJE_Z para girarlos.
+local EJE_Y = CFrame.Angles(0, 0, math.pi / 2)
+local EJE_Z = CFrame.Angles(0, math.pi / 2, 0)
+
+local function pieza(modelo: Model, parte: BasePart, nombre: string, forma: Enum.PartType, tam: Vector3, off: CFrame, color: Color3, mat: Enum.Material, extra: ExtraPieza?): BasePart
+	local p = Instance.new("Part")
+	p.Name = nombre
+	p.Shape = forma
+	p.Size = tam
+	p.Color = color
+	p.Material = mat
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	p.CastShadow = false
+	if extra then
+		p.Transparency = extra.transparencia or 0
+		p.Reflectance = extra.reflejo or 0
+	end
+	p.CFrame = parte.CFrame * off
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = parte
+	w.Part1 = p
+	w.Parent = p
+	p.Parent = modelo
+	return p
+end
+
+-- Engranaje plano (aro + dientes + eje) mirando a -Z de la parte, centrado en 'centro'
+local function engranaje(modelo: Model, parte: BasePart, nombre: string, centro: Vector3, radio: number, color: Color3)
+	local base = CFrame.new(centro)
+	pieza(modelo, parte, nombre, Enum.PartType.Cylinder, Vector3.new(0.06, radio * 2, radio * 2), base * EJE_Z, color, Enum.Material.Metal, { reflejo = 0.15 })
+	pieza(modelo, parte, nombre .. "Eje", Enum.PartType.Cylinder, Vector3.new(0.09, radio * 0.7, radio * 0.7), base * EJE_Z, C_HIERRO, Enum.Material.Metal)
+	for i = 0, 7 do
+		local a = i * math.pi / 4
+		local d = CFrame.Angles(0, 0, a) * CFrame.new(0, radio + 0.035, 0)
+		pieza(modelo, parte, nombre .. "Diente", Enum.PartType.Block, Vector3.new(radio * 0.42, 0.09, 0.06), base * d, color, Enum.Material.Metal)
+	end
+end
+
+local function vapor(padre: Attachment)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Vapor"
+	e.Rate = 5
+	e.Lifetime = NumberRange.new(1.2, 2)
+	e.Speed = NumberRange.new(1.5, 2.5)
+	e.SpreadAngle = Vector2.new(12, 12)
+	e.Acceleration = Vector3.new(0.4, 1, 0)
+	e.Drag = 1
+	e.Rotation = NumberRange.new(0, 360)
+	e.RotSpeed = NumberRange.new(-30, 30)
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(240, 240, 245))
+	e.LightInfluence = 0.5
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1.1) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+	e.Parent = padre
+end
+
 local function vestirAlquimista(modelo: Model)
-	local cabeza = modelo:FindFirstChild("Head")
-	if not cabeza or not cabeza:IsA("BasePart") then
+	local function parte(n: string): BasePart?
+		local p = modelo:FindFirstChild(n)
+		return if p and p:IsA("BasePart") then p else nil
+	end
+	local cabeza, torso, cadera = parte("Head"), parte("UpperTorso"), parte("LowerTorso")
+	local antebrazoIzq, manoDer = parte("LeftLowerArm"), parte("RightHand")
+	if not cabeza or not torso or not cadera then
 		return
 	end
-	local function pieza(nombre: string, forma: Enum.PartType, tam: Vector3, off: CFrame, color: Color3, mat: Enum.Material)
-		local p = Instance.new("Part")
-		p.Name = nombre
-		p.Shape = forma
-		p.Size = tam
-		p.Color = color
-		p.Material = mat
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.Massless = true
-		p.CFrame = cabeza.CFrame * off
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = cabeza
-		w.Part1 = p
-		w.Parent = p
-		p.Parent = modelo
+	local H, T, L = cabeza.Size, torso.Size, cadera.Size
+	local cara = -H.Z / 2
+
+	-- CABEZA: chistera con gafas de laton, monoculo, bigote y barba corta
+	local yAla = H.Y / 2 + 0.02
+	pieza(modelo, cabeza, "ChisteraAla", Enum.PartType.Cylinder, Vector3.new(0.08, 1.75, 1.75), CFrame.new(0, yAla, 0) * EJE_Y, C_CHISTERA, Enum.Material.Fabric)
+	pieza(modelo, cabeza, "ChisteraCopa", Enum.PartType.Cylinder, Vector3.new(1.15, 1.1, 1.1), CFrame.new(0, yAla + 0.6, 0) * EJE_Y, C_CHISTERA, Enum.Material.Fabric)
+	pieza(modelo, cabeza, "ChisteraBanda", Enum.PartType.Cylinder, Vector3.new(0.22, 1.13, 1.13), CFrame.new(0, yAla + 0.17, 0) * EJE_Y, C_COBRE, Enum.Material.Leather)
+	pieza(modelo, cabeza, "ChisteraHebilla", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.05), CFrame.new(0.38, yAla + 0.17, -0.45) * CFrame.Angles(0, math.rad(-40), 0), C_LATON, Enum.Material.Metal, { reflejo = 0.2 })
+	engranaje(modelo, cabeza, "ChisteraEngranaje", Vector3.new(-0.33, yAla + 0.62, -0.57), 0.17, C_LATON)
+	for _, lado in ipairs({ -1, 1 }) do
+		local pos = CFrame.new(lado * 0.23, yAla + 0.34, -0.6)
+		pieza(modelo, cabeza, "GafaAro", Enum.PartType.Cylinder, Vector3.new(0.2, 0.42, 0.42), pos * EJE_Z, C_LATON, Enum.Material.Metal, { reflejo = 0.25 })
+		pieza(modelo, cabeza, "GafaLente", Enum.PartType.Cylinder, Vector3.new(0.05, 0.3, 0.3), pos * CFrame.new(0, 0, -0.09) * EJE_Z, Color3.fromRGB(255, 170, 60), Enum.Material.Neon, { transparencia = 0.35 })
 	end
-	local morado = Color3.fromRGB(74, 44, 110)
-	local oro = Color3.fromRGB(214, 172, 74)
-	-- Sombrero de ala ancha y copa conica (cilindros apilados)
-	pieza("SombreroAla", Enum.PartType.Cylinder, Vector3.new(0.12, 2.3, 2.3), CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.pi / 2), morado, Enum.Material.Fabric)
-	pieza("SombreroBanda", Enum.PartType.Cylinder, Vector3.new(0.18, 1.25, 1.25), CFrame.new(0, 0.66, 0) * CFrame.Angles(0, 0, math.pi / 2), oro, Enum.Material.Fabric)
-	for i = 1, 5 do
-		local d = 1.15 - i * 0.2
-		pieza("SombreroCopa" .. i, Enum.PartType.Cylinder, Vector3.new(0.3, d, d), CFrame.new(0.03 * i, 0.68 + i * 0.27, 0.04 * i) * CFrame.Angles(0, 0, math.pi / 2), morado, Enum.Material.Fabric)
+	-- monoculo en el ojo derecho con cadenita
+	pieza(modelo, cabeza, "MonoculoAro", Enum.PartType.Cylinder, Vector3.new(0.05, 0.34, 0.34), CFrame.new(0.22, 0.13, cara - 0.03) * EJE_Z, C_LATON, Enum.Material.Metal, { reflejo = 0.3 })
+	pieza(modelo, cabeza, "MonoculoLente", Enum.PartType.Cylinder, Vector3.new(0.02, 0.27, 0.27), CFrame.new(0.22, 0.13, cara - 0.05) * EJE_Z, Color3.fromRGB(200, 230, 255), Enum.Material.Glass, { transparencia = 0.5 })
+	pieza(modelo, cabeza, "MonoculoCadena", Enum.PartType.Block, Vector3.new(0.03, 0.55, 0.03), CFrame.new(0.36, -0.15, cara - 0.02) * CFrame.Angles(0, 0, math.rad(12)), C_LATON, Enum.Material.Metal)
+	-- bigote de manillar y barba corta
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza(modelo, cabeza, "Bigote", Enum.PartType.Block, Vector3.new(0.36, 0.11, 0.1), CFrame.new(lado * 0.17, -0.13, cara - 0.04) * CFrame.Angles(0, 0, lado * math.rad(-14)), C_CANAS, Enum.Material.Fabric)
+		pieza(modelo, cabeza, "BigotePunta", Enum.PartType.Ball, Vector3.new(0.11, 0.11, 0.11), CFrame.new(lado * 0.36, -0.06, cara - 0.04), C_CANAS, Enum.Material.Fabric)
 	end
-	-- Barba blanca
-	pieza("Barba", Enum.PartType.Block, Vector3.new(0.75, 0.9, 0.25), CFrame.new(0, -0.55, -0.48), Color3.fromRGB(232, 232, 228), Enum.Material.Fabric)
+	pieza(modelo, cabeza, "Barba", Enum.PartType.Block, Vector3.new(0.62, 0.3, 0.16), CFrame.new(0, -0.42, cara + 0.02), C_CANAS, Enum.Material.Fabric)
+
+	-- TORSO: chaleco burdeos, solapas, botones y engranaje de laton, hombrera de cobre y correas
+	local frente = -T.Z / 2
+	pieza(modelo, torso, "Chaleco", Enum.PartType.Block, Vector3.new(T.X * 0.5, T.Y * 0.92, 0.05), CFrame.new(0, -0.02, frente - 0.02), C_CHALECO, Enum.Material.Fabric)
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza(modelo, torso, "Solapa", Enum.PartType.Block, Vector3.new(0.26, T.Y * 0.85, 0.06), CFrame.new(lado * T.X * 0.3, 0.02, frente - 0.04) * CFrame.Angles(0, 0, lado * math.rad(-7)), C_CUERO_OSCURO, Enum.Material.Leather)
+		pieza(modelo, torso, "Correa", Enum.PartType.Block, Vector3.new(0.18, 0.06, T.Z + 0.12), CFrame.new(lado * 0.45, T.Y / 2 + 0.02, 0), C_CUERO_OSCURO, Enum.Material.Leather)
+	end
+	for i, y in ipairs({ 0.45, 0.15, -0.15, -0.45 }) do
+		pieza(modelo, torso, "Boton" .. i, Enum.PartType.Ball, Vector3.new(0.12, 0.12, 0.12), CFrame.new(0.13, y * T.Y / 1.6, frente - 0.06), C_LATON, Enum.Material.Metal, { reflejo = 0.3 })
+	end
+	pieza(modelo, torso, "Cadenita", Enum.PartType.Block, Vector3.new(0.42, 0.03, 0.03), CFrame.new(-0.05, -0.2, frente - 0.06) * CFrame.Angles(0, 0, math.rad(-18)), C_LATON, Enum.Material.Metal)
+	engranaje(modelo, torso, "EngranajePecho", Vector3.new(-T.X * 0.3, T.Y * 0.22, frente - 0.1), 0.2, C_LATON)
+	pieza(modelo, torso, "Hombrera", Enum.PartType.Ball, Vector3.new(1.0, 0.55, 1.05), CFrame.new(T.X / 2 + 0.12, T.Y / 2 - 0.08, 0), C_COBRE, Enum.Material.Metal, { reflejo = 0.15 })
+	for i = -1, 1 do
+		pieza(modelo, torso, "Remache", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), CFrame.new(T.X / 2 + 0.12 + i * 0.25, T.Y / 2 + 0.17, -0.2), C_LATON, Enum.Material.Metal)
+	end
+
+	-- MOCHILA: dos tanques, manometro, tuberia de cobre y chimenea con vapor
+	local espalda = T.Z / 2
+	pieza(modelo, torso, "TanquePrincipal", Enum.PartType.Cylinder, Vector3.new(1.4, 0.78, 0.78), CFrame.new(-0.36, 0.05, espalda + 0.42) * EJE_Y, C_COBRE, Enum.Material.Metal, { reflejo = 0.12 })
+	pieza(modelo, torso, "TanqueAro1", Enum.PartType.Cylinder, Vector3.new(0.08, 0.84, 0.84), CFrame.new(-0.36, 0.45, espalda + 0.42) * EJE_Y, C_LATON, Enum.Material.Metal)
+	pieza(modelo, torso, "TanqueAro2", Enum.PartType.Cylinder, Vector3.new(0.08, 0.84, 0.84), CFrame.new(-0.36, -0.35, espalda + 0.42) * EJE_Y, C_LATON, Enum.Material.Metal)
+	pieza(modelo, torso, "TanqueSecundario", Enum.PartType.Cylinder, Vector3.new(1.0, 0.52, 0.52), CFrame.new(0.42, -0.12, espalda + 0.33) * EJE_Y, C_LATON, Enum.Material.Metal, { reflejo = 0.2 })
+	pieza(modelo, torso, "Manometro", Enum.PartType.Cylinder, Vector3.new(0.1, 0.36, 0.36), CFrame.new(0.42, 0.5, espalda + 0.33) * EJE_Y, C_LATON, Enum.Material.Metal)
+	pieza(modelo, torso, "ManometroCristal", Enum.PartType.Cylinder, Vector3.new(0.02, 0.28, 0.28), CFrame.new(0.42, 0.56, espalda + 0.33) * EJE_Y, Color3.fromRGB(245, 240, 220), Enum.Material.Glass, { transparencia = 0.2 })
+	pieza(modelo, torso, "Tuberia", Enum.PartType.Cylinder, Vector3.new(1.1, 0.12, 0.12), CFrame.new(0.05, 0.62, espalda + 0.3) * CFrame.Angles(0, 0, math.rad(-35)), C_COBRE, Enum.Material.Metal)
+	local chimenea = pieza(modelo, torso, "Chimenea", Enum.PartType.Cylinder, Vector3.new(0.75, 0.24, 0.24), CFrame.new(-0.36, 1.1, espalda + 0.42) * EJE_Y, C_HIERRO, Enum.Material.Metal)
+	pieza(modelo, torso, "ChimeneaBoca", Enum.PartType.Cylinder, Vector3.new(0.1, 0.34, 0.34), CFrame.new(-0.36, 1.46, espalda + 0.42) * EJE_Y, C_LATON, Enum.Material.Metal)
+	local salida = Instance.new("Attachment")
+	salida.Name = "SalidaVapor"
+	salida.Position = Vector3.new(0.4, 0, 0) -- extremo superior (el eje del cilindro es X)
+	salida.Orientation = Vector3.new(0, 0, -90) -- su +Y apunta al +X de la chimenea (hacia arriba)
+	salida.Parent = chimenea
+	vapor(salida)
+
+	-- CADERA: cinturon con hebilla, viales brillantes y faldones del abrigo
+	pieza(modelo, cadera, "Cinturon", Enum.PartType.Block, Vector3.new(L.X + 0.06, 0.22, L.Z + 0.06), CFrame.new(0, 0.05, 0), C_CUERO_OSCURO, Enum.Material.Leather)
+	pieza(modelo, cadera, "Hebilla", Enum.PartType.Block, Vector3.new(0.32, 0.24, 0.05), CFrame.new(0, 0.05, -L.Z / 2 - 0.05), C_LATON, Enum.Material.Metal, { reflejo = 0.3 })
+	local colores = { Color3.fromRGB(90, 255, 140), Color3.fromRGB(80, 190, 255), Color3.fromRGB(210, 110, 255) }
+	for i, x in ipairs({ -0.75, -0.48, 0.62 }) do
+		local base = CFrame.new(x, -0.12, -L.Z / 2 - 0.1)
+		pieza(modelo, cadera, "Vial" .. i, Enum.PartType.Cylinder, Vector3.new(0.34, 0.16, 0.16), base * EJE_Y, colores[i], Enum.Material.Neon, { transparencia = 0.15 })
+		pieza(modelo, cadera, "VialTapon" .. i, Enum.PartType.Cylinder, Vector3.new(0.07, 0.19, 0.19), base * CFrame.new(0, 0.2, 0) * EJE_Y, C_LATON, Enum.Material.Metal)
+	end
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza(modelo, cadera, "Faldon", Enum.PartType.Block, Vector3.new(L.X / 2 - 0.05, 1.9, 0.08), CFrame.new(lado * (L.X / 4 + 0.02), -1.0, L.Z / 2 + 0.08) * CFrame.Angles(math.rad(6), 0, 0), C_CUERO, Enum.Material.Leather)
+		pieza(modelo, cadera, "FaldonLateral", Enum.PartType.Block, Vector3.new(0.08, 1.7, L.Z * 0.8), CFrame.new(lado * (L.X / 2 + 0.06), -0.9, 0.05) * CFrame.Angles(0, 0, lado * math.rad(4)), C_CUERO, Enum.Material.Leather)
+	end
+
+	-- BRAZOS: guantelete mecanico en el antebrazo izquierdo y matraz brillante en la mano derecha
+	if antebrazoIzq then
+		local S = antebrazoIzq.Size
+		pieza(modelo, antebrazoIzq, "Guantelete", Enum.PartType.Block, Vector3.new(S.X + 0.1, S.Y * 0.75, S.Z + 0.1), CFrame.new(0, -0.05, 0), C_LATON, Enum.Material.Metal, { reflejo = 0.15 })
+		pieza(modelo, antebrazoIzq, "GuanteleteTubo", Enum.PartType.Cylinder, Vector3.new(S.Y * 0.6, 0.13, 0.13), CFrame.new(-S.X / 2 - 0.08, -0.05, 0) * EJE_Y, Color3.fromRGB(80, 230, 255), Enum.Material.Neon, { transparencia = 0.1 })
+		local base = CFrame.new(0, -0.05, -S.Z / 2 - 0.06)
+		pieza(modelo, antebrazoIzq, "GuanteleteEngranaje", Enum.PartType.Cylinder, Vector3.new(0.06, 0.34, 0.34), base * EJE_Z, C_COBRE, Enum.Material.Metal)
+	end
+	if manoDer then
+		local base = CFrame.new(0, -manoDer.Size.Y / 2 - 0.22, -0.05)
+		local matraz = pieza(modelo, manoDer, "Matraz", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), base, Color3.fromRGB(190, 240, 255), Enum.Material.Glass, { transparencia = 0.45 })
+		pieza(modelo, manoDer, "MatrazLiquido", Enum.PartType.Ball, Vector3.new(0.38, 0.38, 0.38), base * CFrame.new(0, -0.04, 0), Color3.fromRGB(90, 255, 140), Enum.Material.Neon, { transparencia = 0.2 })
+		pieza(modelo, manoDer, "MatrazCuello", Enum.PartType.Cylinder, Vector3.new(0.26, 0.14, 0.14), base * CFrame.new(0, 0.3, 0) * EJE_Y, Color3.fromRGB(190, 240, 255), Enum.Material.Glass, { transparencia = 0.45 })
+		local luz = Instance.new("PointLight")
+		luz.Color = Color3.fromRGB(90, 255, 140)
+		luz.Brightness = 0.8
+		luz.Range = 5
+		luz.Shadows = false
+		luz.Parent = matraz
+	end
 end
 
 local function crearNPC(): Model?
 	local desc = Instance.new("HumanoidDescription")
-	local piel = Color3.fromRGB(222, 184, 150)
-	local tunica = Color3.fromRGB(74, 44, 110)
-	desc.HeadColor = piel
-	desc.LeftArmColor = tunica
-	desc.RightArmColor = tunica
-	desc.TorsoColor = tunica
-	desc.LeftLegColor = Color3.fromRGB(52, 30, 80)
-	desc.RightLegColor = Color3.fromRGB(52, 30, 80)
+	desc.HeadColor = C_PIEL
+	desc.LeftArmColor = C_CUERO -- mangas del abrigo y guantes de cuero
+	desc.RightArmColor = C_CUERO
+	desc.TorsoColor = C_CUERO
+	desc.LeftLegColor = C_PANTALON -- pantalon y botas oscuras
+	desc.RightLegColor = C_PANTALON
 	local ok, modelo = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	end)
@@ -187,6 +336,12 @@ local function crearNPC(): Model?
 		return nil
 	end
 	modelo.Name = NOMBRE_NPC
+	-- Fuera los accesorios por defecto (el pelo tapaba la chistera)
+	for _, hijo in ipairs(modelo:GetChildren()) do
+		if hijo:IsA("Accessory") or hijo:IsA("Hat") then
+			hijo:Destroy()
+		end
+	end
 	vestirAlquimista(modelo)
 	return modelo
 end
@@ -195,7 +350,15 @@ end
 local function puntoNPC(casa: Model): CFrame
 	local marcador = casa:FindFirstChild("PuntoAlquimista", true)
 	if marcador and marcador:IsA("BasePart") then
-		return marcador.CFrame * CFrame.new(0, -marcador.Size.Y / 2, 0) -- cara inferior = suelo
+		-- Posicion y orientacion del marcador; la altura se busca con un rayo (si la casa se recoloca o
+		-- se apoya en el terreno, el NPC sigue de pie sobre lo que haya debajo: terreno o escalon).
+		local cf = marcador.CFrame
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { marcador }
+		local r = Workspace:Raycast(cf.Position + Vector3.new(0, 3, 0), Vector3.new(0, -12, 0), params)
+		local suelo = if r then r.Position.Y else cf.Position.Y - marcador.Size.Y / 2
+		return cf.Rotation + Vector3.new(cf.Position.X, suelo, cf.Position.Z)
 	end
 	-- Sin marcador: offset en ejes del mundo desde el pivote (la PrimaryPart de la casa es una lamina
 	-- girada, asi que su orientacion no sirve). La puerta da a -Z (la calle).
@@ -408,6 +571,35 @@ UsarPipa.OnServerEvent:Connect(function(player: Player)
 	local token = (pipa:GetAttribute("Calada") or 0) + 1
 	pipa:SetAttribute("Calada", token)
 	fijarHumo(pipa, true)
+	-- Bocanadas sincronizadas con la animacion de UsoPipa: la brasa se aviva en cada calada y al
+	-- apartar la pipa sale una bocanada del extremo (la cazoleta).
+	local handle = pipa:FindFirstChild("Handle")
+	local emisor = handle and handle:FindFirstChild("Humo", true)
+	local visual = pipa:FindFirstChild("VisualPipa")
+	local brasa = visual and visual:FindFirstChild("Brasa")
+	local luz = brasa and brasa:FindFirstChild("LuzBrasa")
+	for _, momento in ipairs(MOMENTOS_BOCANADA) do
+		task.delay(momento[1] * DURACION_HUMO, function()
+			if pipa:GetAttribute("Calada") ~= token or not pipa.Parent then
+				return
+			end
+			if luz and luz:IsA("PointLight") then
+				luz.Brightness = 3 -- calada: la brasa se aviva
+				task.delay(0.6, function()
+					if pipa:GetAttribute("Calada") == token then
+						luz.Brightness = 1.6
+					end
+				end)
+			end
+			if emisor and emisor:IsA("ParticleEmitter") then
+				task.delay(momento[2] * DURACION_HUMO, function()
+					if pipa:GetAttribute("Calada") == token then
+						emisor:Emit(10) -- bocanada
+					end
+				end)
+			end
+		end)
+	end
 	task.delay(DURACION_HUMO, function()
 		if pipa.Parent and pipa:GetAttribute("Calada") == token then
 			fijarHumo(pipa, false)

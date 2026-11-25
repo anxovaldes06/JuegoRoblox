@@ -8,15 +8,18 @@ Se puede deshacer con Ctrl+Z.
 PROBLEMAS QUE CORRIGE (medidos en Studio el 2026-11-25)
   1. Anchored: las 25 MeshPart estaban SIN anclar -> al dar Play la casa se desmorona, vuelca o
      empuja al jugador. Se anclan todas.
-  2. PrimaryPart: no tenia. Se usa la lamina del suelo (la pieza mas baja y de mayor planta), asi
-     el pivote queda a ras de suelo y PivotTo/ScaleTo la apoyan correctamente.
+  2. Lamina del suelo: el modelo traia su propio "suelo" (Plane366, una lamina de 0.03 studs con
+     toda la planta) que flotaba 1.4 studs sobre el terreno y la hierba la atravesaba (parche oscuro).
+     Con QUITAR_LAMINA_SUELO se borran las laminas finisimas y enormes. La PrimaryPart pasa a ser el
+     zocalo de piedra (la pieza de mayor planta que llega al suelo) y el pivote queda en su base.
   3. CanCollide: la decoracion pequena (plantas, hiedra, alfombra, faroles, tuberias finas) chocaba
      con el jugador y le hacia tropezar en la entrada. Se desactiva CanCollide en piezas con alguna
      dimension < UMBRAL_DECORACION o con nombres de decoracion; CanTouch se desactiva en todas.
      Los muros conservan la colision (la casa no tiene interior: la fachada es un volumen cerrado).
-  4. Posicion: se centra en X sobre la parcela, su fachada (-Z) se alinea con el frente de la
-     parcela y la base se apoya en el suelo (raycast). La casa (36 x 34 studs) es mas grande que la
-     parcela (30 x 24): sobresale por detras, no hacia la calle.
+  4. Posicion: se centra en X sobre la parcela (apartandose de los solares vecinos si no cabe), su
+     fachada (-Z) se alinea con el frente de la parcela y el ZOCALO se apoya en el terreno: su base
+     queda ENTERRAR studs por debajo del punto mas alto del suelo bajo el (rayos en una rejilla), asi
+     no hay huecos entre la casa y el terreno. Sobresale por detras, no hacia la calle.
 ]]
 
 -------------------------------------------------------------------------------
@@ -26,6 +29,8 @@ local UMBRAL_DECORACION = 0.5 -- studs: piezas mas finas que esto (y de menos de
 local TAM_DECORACION = 3 -- studs: objetos cuyo lado mayor es menor que esto (plantas, faroles) no colisionan
 local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
 local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
+local QUITAR_LAMINA_SUELO = true -- borrar las laminas de suelo propias del modelo (ver punto 2)
+local ENTERRAR = 0.35 -- studs que el zocalo se hunde en el terreno para que no se vean huecos
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -53,12 +58,43 @@ local function esDecoracion(p: BasePart): boolean
 	return false
 end
 
--- 1-3. Anclar, PrimaryPart y colisiones
-local suelo: BasePart? = nil
-local mejor = -math.huge
-local anclados, sinColision = 0, 0
+-- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y varias
+-- piezas de este modelo estan giradas: sus ejes Y/Z no son los del mundo).
+local function cajaParte(d: BasePart): (Vector3, Vector3)
+	local cf, s = d.CFrame, d.Size / 2
+	local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+	local ext = Vector3.new(
+		math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
+		math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
+		math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
+	)
+	return cf.Position - ext, cf.Position + ext
+end
+
+local function cajaMundo(raiz: Instance): (Vector3, Vector3)
+	local mn = Vector3.new(math.huge, math.huge, math.huge)
+	local mx = -mn
+	for _, d in ipairs(raiz:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
+			local a, b = cajaParte(d)
+			mn = mn:Min(a)
+			mx = mx:Max(b)
+		end
+	end
+	return mn, mx
+end
+
+-- 1-3. Anclar, quitar la lamina del suelo, colisiones y PrimaryPart
+local anclados, sinColision, laminas = 0, 0, 0
 for _, d in ipairs(casa:GetDescendants()) do
-	if d:IsA("BasePart") then
+	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
+		local a, b = cajaParte(d)
+		local t = b - a
+		if QUITAR_LAMINA_SUELO and t.Y < 0.15 and t.X * t.Z > 400 then
+			d:Destroy() -- lamina de suelo del modelo (flota y la atraviesa la hierba)
+			laminas += 1
+			continue
+		end
 		if not d.Anchored then
 			anclados += 1
 		end
@@ -70,44 +106,29 @@ for _, d in ipairs(casa:GetDescendants()) do
 			end
 			d.CanCollide = false
 		end
-		-- candidata a "suelo": muy plana y con mucha planta
-		local planta = d.Size.X * d.Size.Z
-		local puntuacion = planta - d.Size.Y * 200
-		if d.Size.Y < 0.5 and puntuacion > mejor then
-			mejor = puntuacion
-			suelo = d
-		end
-	end
-end
--- La lamina del suelo no debe hacer de "escalon" invisible
-if suelo then
-	suelo.CanCollide = false
-	casa.PrimaryPart = suelo
-	local interior = casa:FindFirstChildOfClass("Model")
-	if interior and suelo:IsDescendantOf(interior) then
-		interior.PrimaryPart = suelo
 	end
 end
 
--- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y la
--- lamina del suelo de este modelo esta girada: sus ejes Y/Z no son los del mundo).
-local function cajaMundo(raiz: Instance): (Vector3, Vector3)
-	local mn = Vector3.new(math.huge, math.huge, math.huge)
-	local mx = -mn
-	for _, d in ipairs(raiz:GetDescendants()) do
-		if d:IsA("BasePart") then
-			local cf, s = d.CFrame, d.Size / 2
-			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
-			local ext = Vector3.new(
-				math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
-				math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
-				math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
-			)
-			mn = mn:Min(cf.Position - ext)
-			mx = mx:Max(cf.Position + ext)
+-- Zocalo: la pieza de mayor planta cuya base esta a menos de 1.5 studs de la base de la casa
+local mnCasa = cajaMundo(casa)
+local zocalo: BasePart? = nil
+local mejorPlanta = 0
+for _, d in ipairs(casa:GetDescendants()) do
+	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" and d.CanCollide then
+		local a, b = cajaParte(d)
+		local planta = (b.X - a.X) * (b.Z - a.Z)
+		if a.Y - mnCasa.Y < 1.5 and planta > mejorPlanta then
+			mejorPlanta = planta
+			zocalo = d
 		end
 	end
-	return mn, mx
+end
+if zocalo then
+	casa.PrimaryPart = zocalo
+	local interior = casa:FindFirstChildOfClass("Model")
+	if interior and zocalo:IsDescendantOf(interior) then
+		interior.PrimaryPart = zocalo
+	end
 end
 
 -- 4. Posicion sobre la parcela
@@ -122,11 +143,6 @@ if solar and solar:IsA("BasePart") then
 	local centro = (mn + mx) / 2
 	-- Frente de la parcela: su -Z local (la calle)
 	local frenteParcela = solar.Position + solar.CFrame.LookVector * (solar.Size.Z / 2)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { casa }
-	local r = workspace:Raycast(Vector3.new(solar.Position.X, solar.Position.Y + 50, solar.Position.Z), Vector3.new(0, -100, 0), params)
-	local cotaSuelo = if r then r.Position.Y else solar.Position.Y + solar.Size.Y / 2
 	local destinoX = solar.Position.X
 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
 	-- Si la casa es mas ancha que la parcela (p. ej. tras EscalarEntorno), se aparta en X de los
@@ -148,13 +164,45 @@ if solar and solar:IsA("BasePart") then
 			end
 		end
 	end
-	local destinoY = cotaSuelo + tam.Y / 2
-	local delta = Vector3.new(destinoX, destinoY, destinoZ) - centro
-	casa:PivotTo(casa:GetPivot() + delta)
+	-- Primero en planta (X/Z); despues se apoya el zocalo en el terreno
+	local deltaXZ = Vector3.new(destinoX - centro.X, 0, destinoZ - centro.Z)
+	casa:PivotTo(casa:GetPivot() + deltaXZ)
+
+	local base = zocalo or casa.PrimaryPart
+	local a, b
+	if base then
+		a, b = cajaParte(base)
+	else
+		a, b = cajaMundo(casa)
+	end
+	-- Punto mas alto del TERRENO bajo el zocalo (rejilla de 5 x 5 rayos). Solo el Terrain: el mojon o
+	-- los bordillos de la parcela no deben levantar la casa (quedan ocultos dentro del zocalo).
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	local cotaSuelo = -math.huge
+	for i = 0, 4 do
+		for j = 0, 4 do
+			local x = a.X + (b.X - a.X) * (0.05 + 0.9 * i / 4)
+			local z = a.Z + (b.Z - a.Z) * (0.05 + 0.9 * j / 4)
+			local r = workspace:Raycast(Vector3.new(x, b.Y + 60, z), Vector3.new(0, -200, 0), params)
+			if r then
+				cotaSuelo = math.max(cotaSuelo, r.Position.Y)
+			end
+		end
+	end
+	if cotaSuelo == -math.huge then
+		cotaSuelo = solar.Position.Y + solar.Size.Y / 2
+	end
+	local deltaY = (cotaSuelo - ENTERRAR) - a.Y
+	casa:PivotTo(casa:GetPivot() + Vector3.new(0, deltaY, 0))
 	movido = true
 	parcela:SetAttribute("Libre", false)
 	parcela:SetAttribute("Uso", "Alquimista")
-	print(string.format("[ColocarCasaAlquimista] Movida %.2f studs sobre %s (suelo y = %.2f)", delta.Magnitude, PARCELA, cotaSuelo))
+	print(string.format(
+		"[ColocarCasaAlquimista] Movida (%.2f, %.2f, %.2f) sobre %s; base del zocalo en y = %.2f (suelo %.2f - %.2f)",
+		deltaXZ.X, deltaY, deltaXZ.Z, PARCELA, cotaSuelo - ENTERRAR, cotaSuelo, ENTERRAR
+	))
 end
 
 if grabacion then
@@ -162,9 +210,10 @@ if grabacion then
 end
 
 print(string.format(
-	"[ColocarCasaAlquimista] %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
+	"[ColocarCasaAlquimista] %d laminas de suelo quitadas, %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
+	laminas,
 	anclados,
 	sinColision,
-	if suelo then suelo.Name else "ninguna",
+	if casa.PrimaryPart then casa.PrimaryPart.Name else "ninguna",
 	if movido then "colocada sobre la parcela" else "sin mover"
 ))

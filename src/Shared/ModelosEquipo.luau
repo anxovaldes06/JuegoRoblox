@@ -710,8 +710,9 @@ end
 --------------------------------------------------------------------------------
 -- Ejes del modelo (relativos al Handle): la boquilla mira a +Y (hacia la boca), la cazoleta queda
 -- en -Y con la abertura hacia -Z. Tool.Grip coloca el Handle en la mano (ver SistemaAlquimista).
--- Humo: ParticleEmitter "Humo" en el Attachment "Boquilla" (punta por la que se fuma) y "HumoCazoleta"
--- en la abertura de la cazoleta. Ambos empiezan apagados; los enciende el servidor al usarla.
+-- Humo: un unico ParticleEmitter "Humo" en el Attachment "Cazoleta" (el extremo de la pipa). Empieza
+-- apagado; lo enciende el servidor al usarla y suelta bocanadas con Emit. "Boquilla" (la punta que va a
+-- la boca) es solo una referencia para colocar la animacion.
 
 local function emisorHumo(padre: Attachment, nombre: string, ritmo: number, tam: number): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
@@ -833,17 +834,21 @@ function ModelosEquipo.aplicarPipa(herramienta: Tool)
 	luz.Shadows = false
 	luz.Parent = brasa
 
+	-- Boquilla: solo como referencia (la punta que va a la boca); no echa humo
 	local boquilla = Instance.new("Attachment")
 	boquilla.Name = "Boquilla"
 	boquilla.Position = V3(0, 0.92, 0)
 	boquilla.Parent = handle
-	emisorHumo(boquilla, "Humo", 7, 0.55)
 
+	-- El humo sale solo del extremo de la pipa (la abertura de la cazoleta). El +Y del Attachment
+	-- apunta hacia fuera de la abertura (-Z del Handle), que es la direccion de emision.
 	local cazoleta = Instance.new("Attachment")
 	cazoleta.Name = "Cazoleta"
-	cazoleta.Position = V3(0, yCaz, zCaz - 0.24)
+	cazoleta.CFrame = CF(0, yCaz, zCaz - 0.24) * ANG(-PI / 2, 0, 0)
 	cazoleta.Parent = handle
-	emisorHumo(cazoleta, "HumoCazoleta", 4, 0.35)
+	local humo = emisorHumo(cazoleta, "Humo", 5, 0.4)
+	humo.SpreadAngle = Vector2.new(10, 10)
+	humo.Speed = NumberRange.new(0.5, 1.1)
 end
 
 return ModelosEquipo

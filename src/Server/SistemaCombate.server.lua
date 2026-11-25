@@ -232,8 +232,10 @@ local ultimoAlternarEscudo: { [Player]: number } = {}
 
 -- Offsets respecto a los Attachments del rig (R15) o al Torso (R6). Ejes del Part0: X derecha,
 -- Y arriba, -Z delante. La hoja de la espada va a lo largo de +Y de su Handle y el escudo mira a -Z.
-local FUNDA_ESPADA_R15 = CFrame.new(-0.78, 0.12, -0.05) * CFrame.Angles(math.rad(145), 0, math.rad(-12))
-local FUNDA_ESPADA_R6 = CFrame.new(-1.05, -0.75, 0.45) * CFrame.Angles(math.rad(145), 0, math.rad(-12))
+-- Espada en el costado izquierdo: empunadura a la altura de la cadera y hoja casi vertical, con la
+-- punta un poco hacia fuera (-X) y hacia atras (+Z) para no atravesar la pierna.
+local FUNDA_ESPADA_R15 = CFrame.new(-1.05, 0.35, -0.1) * CFrame.Angles(math.rad(148), 0, math.rad(12))
+local FUNDA_ESPADA_R6 = CFrame.new(-1.15, -0.4, -0.05) * CFrame.Angles(math.rad(148), 0, math.rad(12))
 local FUNDA_ESCUDO_R15 = CFrame.new(0, -0.05, 0.36) * CFrame.Angles(0, math.pi, math.rad(-6))
 local FUNDA_ESCUDO_R6 = CFrame.new(0, 0.1, 0.86) * CFrame.Angles(0, math.pi, math.rad(-6))
 
@@ -307,7 +309,7 @@ local function enfundarEscudo(player: Player, character: Model)
 	modelo.Parent = character
 end
 
--- Espada en la cintura (LowerTorso / WaistBackAttachment) mientras la Tool esta en la Backpack.
+-- Espada en el costado izquierdo (LowerTorso / WaistCenterAttachment) mientras la Tool esta en la Backpack.
 local function actualizarEspadaEnfundada(player: Player)
 	local character = player.Character
 	if not character or not plantillaEspada then
@@ -333,7 +335,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	if previa then
 		previa:Destroy()
 	end
-	local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistBackAttachment", FUNDA_ESPADA_R15, FUNDA_ESPADA_R6)
+	local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistCenterAttachment", FUNDA_ESPADA_R15, FUNDA_ESPADA_R6)
 	if not parte then
 		return
 	end
