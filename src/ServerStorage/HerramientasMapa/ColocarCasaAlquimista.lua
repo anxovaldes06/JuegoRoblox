@@ -26,7 +26,11 @@ PROBLEMAS QUE CORRIGE (medidos en Studio el 2026-11-25)
   6. Suelo del lateral: tras escalarla, la casa sobresale de su parcela sobre terreno de HIERBA y la
      hierba decorativa atravesaba el zocalo y la base de las paredes (igual que pasaba en la plaza).
      Bajo la casa (+ MARGEN_TERRENO) el terreno pasa a MATERIAL_BAJO_CASA con ReplaceMaterial, que cambia
-     el material sin tocar la altura.
+     el material sin tocar la altura. Debe ser HIERBA: con Ground el parche se veia negro. La hierba
+     decorativa no molesta porque el zocalo queda enterrado ENTERRAR studs.
+  7. Pared transparente al entrar: los MeshPart del modelo tienen DoubleSided = false, asi que desde
+     dentro las caras no se dibujan y la pared parece transparente (se ve el exterior / el cielo). Se
+     activa DoubleSided en todos los MeshPart.
 ]]
 
 -------------------------------------------------------------------------------
@@ -43,7 +47,7 @@ local AJUSTES_PIEZAS = {
 	Object159 = { Transparency = 1, CastShadow = false, CanCollide = true }, -- copia interior: solo colision
 	Object155 = { CanCollide = false }, -- la que se ve; su colision era una caja enorme
 }
-local MATERIAL_BAJO_CASA = Enum.Material.Ground -- sin hierba decorativa (punto 6)
+local MATERIAL_BAJO_CASA = Enum.Material.Grass -- hierba; Ground se veia negro
 local MARGEN_TERRENO = 2 -- studs alrededor de la casa que tambien se repintan
 -------------------------------------------------------------------------------
 
@@ -231,16 +235,26 @@ for nombre, props in pairs(AJUSTES_PIEZAS) do
 	end
 end
 
--- 6. Terreno bajo la casa sin hierba decorativa (solo cambia el material, no la altura)
+-- 6. Terreno bajo la casa sin hierba decorativa (solo cambia el material, no la altura).
+-- Se incluye Ground por si la casa se coloco antes con el material equivocado (parche negro).
 local mnT, mxT = cajaMundo(casa)
 local region = Region3.new(
 	Vector3.new(mnT.X - MARGEN_TERRENO, mnT.Y - 12, mnT.Z - MARGEN_TERRENO),
 	Vector3.new(mxT.X + MARGEN_TERRENO, mnT.Y + 8, mxT.Z + MARGEN_TERRENO)
 ):ExpandToGrid(4)
-for _, hierba in ipairs({ Enum.Material.Grass, Enum.Material.LeafyGrass }) do
-	workspace.Terrain:ReplaceMaterial(region, 4, hierba, MATERIAL_BAJO_CASA)
+for _, material in ipairs({ Enum.Material.Grass, Enum.Material.LeafyGrass, Enum.Material.Ground, Enum.Material.Mud }) do
+	workspace.Terrain:ReplaceMaterial(region, 4, material, MATERIAL_BAJO_CASA)
 end
-print(string.format("[ColocarCasaAlquimista] %d piezas ajustadas (duplicados); terreno bajo la casa -> %s", ajustadas, MATERIAL_BAJO_CASA.Name))
+
+-- 7. Caras interiores de las paredes (DoubleSided)
+local dobleCara = 0
+for _, d in ipairs(casa:GetDescendants()) do
+	if d:IsA("MeshPart") and not d.DoubleSided then
+		d.DoubleSided = true
+		dobleCara += 1
+	end
+end
+print(string.format("[ColocarCasaAlquimista] %d piezas ajustadas (duplicados); terreno bajo la casa -> %s; %d MeshPart a doble cara", ajustadas, MATERIAL_BAJO_CASA.Name, dobleCara))
 
 if grabacion then
 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)

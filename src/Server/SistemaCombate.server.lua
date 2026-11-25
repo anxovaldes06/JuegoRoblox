@@ -453,6 +453,19 @@ local function darArma(player: Player, character: Model)
 	if not plantillaEspada then
 		return
 	end
+	if tieneEspada(player) then
+		return -- ya la tiene (CharacterAppearanceLoaded y el vigilante pueden coincidir)
+	end
+	-- Dos llamadas en el mismo instante clonarian dos espadas: el atributo hace de cerrojo breve.
+	if character:GetAttribute("DandoEspada") then
+		return
+	end
+	character:SetAttribute("DandoEspada", true)
+	task.delay(0.2, function()
+		if character.Parent then
+			character:SetAttribute("DandoEspada", nil)
+		end
+	end)
 	local mochila = player:FindFirstChildOfClass("Backpack")
 	if not mochila then
 		return
@@ -479,22 +492,24 @@ end
 -- justo despues de CharacterAdded: una Tool dada en ese instante acaba en la Backpack vieja y se pierde
 -- (en Play en solitario no pasa porque la apariencia carga al momento). Por eso, durante los primeros
 -- segundos de cada aparicion, se comprueba cada medio segundo que la espada exista y si no se vuelve a dar.
-local VIGILANCIA_ESPADA = 12 -- segundos
+-- Con varios clientes la carga del avatar puede tardar mucho mas de unos segundos, asi que la
+-- vigilancia dura mientras el personaje siga vivo (comprobar cada segundo cuesta muy poco).
 local function asegurarEspada(player: Player, character: Model)
 	task.spawn(function()
-		local fin = os.clock() + VIGILANCIA_ESPADA
-		while os.clock() < fin do
-			if player.Character ~= character or not character.Parent or not player.Parent then
-				return
-			end
+		while player.Parent and player.Character == character and character.Parent do
 			local hum = character:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health <= 0 then
 				return
 			end
-			if hum and not tieneEspada(player) then
-				darArma(player, character)
+			if hum and character:FindFirstChild("HumanoidRootPart") and not tieneEspada(player) then
+				-- Si una sola llamada falla (p. ej. la Tool se clona mientras la Backpack se sustituye),
+				-- el vigilante debe seguir vivo: con varios clientes esto ocurre varias veces.
+				local ok, err = pcall(darArma, player, character)
+				if not ok then
+					warn("[Combate] No se pudo dar la espada a " .. player.Name .. ": " .. tostring(err))
+				end
 			end
-			task.wait(0.5)
+			task.wait(if os.clock() - (character:GetAttribute("Aparecio") or 0) < 15 then 0.25 else 1)
 		end
 	end)
 end
@@ -1125,6 +1140,7 @@ local function alEntrar(player: Player)
 				end
 			end)
 		end
+		character:SetAttribute("Aparecio", os.clock())
 		darArma(player, character)
 		asegurarEspada(player, character)
 		equiparEscudoVisual(player, character)
@@ -1140,6 +1156,13 @@ local function alEntrar(player: Player)
 		e.guardiaHasta = 0
 		sincronizar(player, "inicio")
 		prepararPersonaje(character)
+	end)
+	-- Con varios clientes la apariencia se carga despues de CharacterAdded y es cuando Roblox sustituye
+	-- la Backpack; esto avisa en el momento exacto para devolver la espada sin esperar al vigilante.
+	player.CharacterAppearanceLoaded:Connect(function(character)
+		if player.Character == character then
+			task.defer(darArma, player, character)
+		end
 	end)
 	if player.Character then
 		prepararPersonaje(player.Character)

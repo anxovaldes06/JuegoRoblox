@@ -18215,234 +18215,248 @@ This section contains the contents of the repository's files.
  26:   6. Suelo del lateral: tras escalarla, la casa sobresale de su parcela sobre terreno de HIERBA y la
  27:      hierba decorativa atravesaba el zocalo y la base de las paredes (igual que pasaba en la plaza).
  28:      Bajo la casa (+ MARGEN_TERRENO) el terreno pasa a MATERIAL_BAJO_CASA con ReplaceMaterial, que cambia
- 29:      el material sin tocar la altura.
- 30: ]]
- 31: 
- 32: -------------------------------------------------------------------------------
- 33: local NOMBRE_CASA = "CasaAlquimista"
- 34: local PARCELA = "Parcela_29" -- Workspace.MapaMedieval.Parcelas.<PARCELA>; nil = no mover
- 35: local UMBRAL_DECORACION = 0.5 -- studs: piezas mas finas que esto (y de menos de 12 de largo) no colisionan
- 36: local TAM_DECORACION = 3 -- studs: objetos cuyo lado mayor es menor que esto (plantas, faroles) no colisionan
- 37: local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
- 38: local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
- 39: local QUITAR_LAMINA_SUELO = true -- borrar las laminas de suelo propias del modelo (ver punto 2)
- 40: local ENTERRAR = 0.35 -- studs que el zocalo se hunde en el terreno para que no se vean huecos
- 41: -- Ajustes por pieza del modelo (punto 5)
- 42: local AJUSTES_PIEZAS = {
- 43: 	Object159 = { Transparency = 1, CastShadow = false, CanCollide = true }, -- copia interior: solo colision
- 44: 	Object155 = { CanCollide = false }, -- la que se ve; su colision era una caja enorme
- 45: }
- 46: local MATERIAL_BAJO_CASA = Enum.Material.Ground -- sin hierba decorativa (punto 6)
- 47: local MARGEN_TERRENO = 2 -- studs alrededor de la casa que tambien se repintan
- 48: -------------------------------------------------------------------------------
- 49: 
- 50: local ChangeHistoryService = game:GetService("ChangeHistoryService")
- 51: 
- 52: local casa = workspace:FindFirstChild(NOMBRE_CASA)
- 53: if not casa or not casa:IsA("Model") then
- 54: 	warn("[ColocarCasaAlquimista] No existe Workspace." .. NOMBRE_CASA)
- 55: 	return
- 56: end
- 57: 
- 58: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarCasaAlquimista")
- 59: 
- 60: local function esDecoracion(p: BasePart): boolean
- 61: 	local s = p.Size
- 62: 	local menor, mayor = math.min(s.X, s.Y, s.Z), math.max(s.X, s.Y, s.Z)
- 63: 	if mayor < TAM_DECORACION or (menor < UMBRAL_DECORACION and mayor < 12) then
- 64: 		return true
- 65: 	end
- 66: 	local n = string.lower(p.Name)
- 67: 	for _, patron in ipairs(NOMBRES_DECORACION) do
- 68: 		if string.find(n, patron, 1, true) then
- 69: 			return true
- 70: 		end
- 71: 	end
- 72: 	return false
- 73: end
- 74: 
- 75: -- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y varias
- 76: -- piezas de este modelo estan giradas: sus ejes Y/Z no son los del mundo).
- 77: local function cajaParte(d: BasePart): (Vector3, Vector3)
- 78: 	local cf, s = d.CFrame, d.Size / 2
- 79: 	local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
- 80: 	local ext = Vector3.new(
- 81: 		math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
- 82: 		math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
- 83: 		math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
- 84: 	)
- 85: 	return cf.Position - ext, cf.Position + ext
- 86: end
- 87: 
- 88: local function cajaMundo(raiz: Instance): (Vector3, Vector3)
- 89: 	local mn = Vector3.new(math.huge, math.huge, math.huge)
- 90: 	local mx = -mn
- 91: 	for _, d in ipairs(raiz:GetDescendants()) do
- 92: 		if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
- 93: 			local a, b = cajaParte(d)
- 94: 			mn = mn:Min(a)
- 95: 			mx = mx:Max(b)
- 96: 		end
- 97: 	end
- 98: 	return mn, mx
- 99: end
-100: 
-101: -- 1-3. Anclar, quitar la lamina del suelo, colisiones y PrimaryPart
-102: local anclados, sinColision, laminas = 0, 0, 0
-103: for _, d in ipairs(casa:GetDescendants()) do
-104: 	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
-105: 		local a, b = cajaParte(d)
-106: 		local t = b - a
-107: 		if QUITAR_LAMINA_SUELO and t.Y < 0.15 and t.X * t.Z > 400 then
-108: 			d:Destroy() -- lamina de suelo del modelo (flota y la atraviesa la hierba)
-109: 			laminas += 1
-110: 			continue
-111: 		end
-112: 		if not d.Anchored then
-113: 			anclados += 1
-114: 		end
-115: 		d.Anchored = true
-116: 		d.CanTouch = false
-117: 		if esDecoracion(d) then
-118: 			if d.CanCollide then
-119: 				sinColision += 1
-120: 			end
-121: 			d.CanCollide = false
-122: 		end
-123: 	end
-124: end
-125: 
-126: -- Zocalo: la pieza de mayor planta cuya base esta a menos de 1.5 studs de la base de la casa
-127: local mnCasa = cajaMundo(casa)
-128: local zocalo: BasePart? = nil
-129: local mejorPlanta = 0
-130: for _, d in ipairs(casa:GetDescendants()) do
-131: 	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" and d.CanCollide then
-132: 		local a, b = cajaParte(d)
-133: 		local planta = (b.X - a.X) * (b.Z - a.Z)
-134: 		if a.Y - mnCasa.Y < 1.5 and planta > mejorPlanta then
-135: 			mejorPlanta = planta
-136: 			zocalo = d
-137: 		end
-138: 	end
-139: end
-140: if zocalo then
-141: 	casa.PrimaryPart = zocalo
-142: 	local interior = casa:FindFirstChildOfClass("Model")
-143: 	if interior and zocalo:IsDescendantOf(interior) then
-144: 		interior.PrimaryPart = zocalo
-145: 	end
-146: end
-147: 
-148: -- 4. Posicion sobre la parcela
-149: local movido = false
-150: local mapa = workspace:FindFirstChild("MapaMedieval")
-151: local parcelas = mapa and mapa:FindFirstChild("Parcelas")
-152: local parcela = if PARCELA and parcelas then parcelas:FindFirstChild(PARCELA) else nil
-153: local solar = parcela and parcela:FindFirstChild("Suelo")
-154: if solar and solar:IsA("BasePart") then
-155: 	local mn, mx = cajaMundo(casa)
-156: 	local tam = mx - mn
-157: 	local centro = (mn + mx) / 2
-158: 	-- Frente de la parcela: su -Z local (la calle)
-159: 	local frenteParcela = solar.Position + solar.CFrame.LookVector * (solar.Size.Z / 2)
-160: 	local destinoX = solar.Position.X
-161: 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
-162: 	-- Si la casa es mas ancha que la parcela (p. ej. tras EscalarEntorno), se aparta en X de los
-163: 	-- solares vecinos para no invadirlos (con un margen de MARGEN_VECINOS studs).
-164: 	local zMin, zMax = destinoZ - tam.Z / 2, destinoZ + tam.Z / 2
-165: 	for _, otra in ipairs(parcelas:GetChildren()) do
-166: 		local s = otra ~= parcela and otra:FindFirstChild("Suelo")
-167: 		if s and s:IsA("BasePart") then
-168: 			local sx0, sx1 = s.Position.X - s.Size.X / 2, s.Position.X + s.Size.X / 2
-169: 			local sz0, sz1 = s.Position.Z - s.Size.Z / 2, s.Position.Z + s.Size.Z / 2
-170: 			local x0, x1 = destinoX - tam.X / 2, destinoX + tam.X / 2
-171: 			if sz1 > zMin and sz0 < zMax and sx1 > x0 - MARGEN_VECINOS and sx0 < x1 + MARGEN_VECINOS then
-172: 				if s.Position.X > solar.Position.X then
-173: 					destinoX -= (x1 + MARGEN_VECINOS) - sx0 -- vecino al este: mover al oeste
-174: 				else
-175: 					destinoX += (sx1 + MARGEN_VECINOS) - x0 -- vecino al oeste: mover al este
-176: 				end
-177: 				print("[ColocarCasaAlquimista] Apartada de " .. otra.Name)
-178: 			end
-179: 		end
-180: 	end
-181: 	-- Primero en planta (X/Z); despues se apoya el zocalo en el terreno
-182: 	local deltaXZ = Vector3.new(destinoX - centro.X, 0, destinoZ - centro.Z)
-183: 	casa:PivotTo(casa:GetPivot() + deltaXZ)
-184: 
-185: 	local base = zocalo or casa.PrimaryPart
-186: 	local a, b
-187: 	if base then
-188: 		a, b = cajaParte(base)
-189: 	else
-190: 		a, b = cajaMundo(casa)
-191: 	end
-192: 	-- Punto mas alto del TERRENO bajo el zocalo (rejilla de 5 x 5 rayos). Solo el Terrain: el mojon o
-193: 	-- los bordillos de la parcela no deben levantar la casa (quedan ocultos dentro del zocalo).
-194: 	local params = RaycastParams.new()
-195: 	params.FilterType = Enum.RaycastFilterType.Include
-196: 	params.FilterDescendantsInstances = { workspace.Terrain }
-197: 	local cotaSuelo = -math.huge
-198: 	for i = 0, 4 do
-199: 		for j = 0, 4 do
-200: 			local x = a.X + (b.X - a.X) * (0.05 + 0.9 * i / 4)
-201: 			local z = a.Z + (b.Z - a.Z) * (0.05 + 0.9 * j / 4)
-202: 			local r = workspace:Raycast(Vector3.new(x, b.Y + 60, z), Vector3.new(0, -200, 0), params)
-203: 			if r then
-204: 				cotaSuelo = math.max(cotaSuelo, r.Position.Y)
-205: 			end
-206: 		end
-207: 	end
-208: 	if cotaSuelo == -math.huge then
-209: 		cotaSuelo = solar.Position.Y + solar.Size.Y / 2
-210: 	end
-211: 	local deltaY = (cotaSuelo - ENTERRAR) - a.Y
-212: 	casa:PivotTo(casa:GetPivot() + Vector3.new(0, deltaY, 0))
-213: 	movido = true
-214: 	parcela:SetAttribute("Libre", false)
-215: 	parcela:SetAttribute("Uso", "Alquimista")
-216: 	print(string.format(
-217: 		"[ColocarCasaAlquimista] Movida (%.2f, %.2f, %.2f) sobre %s; base del zocalo en y = %.2f (suelo %.2f - %.2f)",
-218: 		deltaXZ.X, deltaY, deltaXZ.Z, PARCELA, cotaSuelo - ENTERRAR, cotaSuelo, ENTERRAR
-219: 	))
-220: end
-221: 
-222: -- 5. Piezas duplicadas (z-fighting en las paredes)
-223: local ajustadas = 0
-224: for nombre, props in pairs(AJUSTES_PIEZAS) do
-225: 	local p = casa:FindFirstChild(nombre, true)
-226: 	if p and p:IsA("BasePart") then
-227: 		for k, v in pairs(props) do
-228: 			(p :: any)[k] = v
-229: 		end
-230: 		ajustadas += 1
-231: 	end
-232: end
-233: 
-234: -- 6. Terreno bajo la casa sin hierba decorativa (solo cambia el material, no la altura)
-235: local mnT, mxT = cajaMundo(casa)
-236: local region = Region3.new(
-237: 	Vector3.new(mnT.X - MARGEN_TERRENO, mnT.Y - 12, mnT.Z - MARGEN_TERRENO),
-238: 	Vector3.new(mxT.X + MARGEN_TERRENO, mnT.Y + 8, mxT.Z + MARGEN_TERRENO)
-239: ):ExpandToGrid(4)
-240: for _, hierba in ipairs({ Enum.Material.Grass, Enum.Material.LeafyGrass }) do
-241: 	workspace.Terrain:ReplaceMaterial(region, 4, hierba, MATERIAL_BAJO_CASA)
-242: end
-243: print(string.format("[ColocarCasaAlquimista] %d piezas ajustadas (duplicados); terreno bajo la casa -> %s", ajustadas, MATERIAL_BAJO_CASA.Name))
-244: 
-245: if grabacion then
-246: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+ 29:      el material sin tocar la altura. Debe ser HIERBA: con Ground el parche se veia negro. La hierba
+ 30:      decorativa no molesta porque el zocalo queda enterrado ENTERRAR studs.
+ 31:   7. Pared transparente al entrar: los MeshPart del modelo tienen DoubleSided = false, asi que desde
+ 32:      dentro las caras no se dibujan y la pared parece transparente (se ve el exterior / el cielo). Se
+ 33:      activa DoubleSided en todos los MeshPart.
+ 34: ]]
+ 35: 
+ 36: -------------------------------------------------------------------------------
+ 37: local NOMBRE_CASA = "CasaAlquimista"
+ 38: local PARCELA = "Parcela_29" -- Workspace.MapaMedieval.Parcelas.<PARCELA>; nil = no mover
+ 39: local UMBRAL_DECORACION = 0.5 -- studs: piezas mas finas que esto (y de menos de 12 de largo) no colisionan
+ 40: local TAM_DECORACION = 3 -- studs: objetos cuyo lado mayor es menor que esto (plantas, faroles) no colisionan
+ 41: local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
+ 42: local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
+ 43: local QUITAR_LAMINA_SUELO = true -- borrar las laminas de suelo propias del modelo (ver punto 2)
+ 44: local ENTERRAR = 0.35 -- studs que el zocalo se hunde en el terreno para que no se vean huecos
+ 45: -- Ajustes por pieza del modelo (punto 5)
+ 46: local AJUSTES_PIEZAS = {
+ 47: 	Object159 = { Transparency = 1, CastShadow = false, CanCollide = true }, -- copia interior: solo colision
+ 48: 	Object155 = { CanCollide = false }, -- la que se ve; su colision era una caja enorme
+ 49: }
+ 50: local MATERIAL_BAJO_CASA = Enum.Material.Grass -- hierba; Ground se veia negro
+ 51: local MARGEN_TERRENO = 2 -- studs alrededor de la casa que tambien se repintan
+ 52: -------------------------------------------------------------------------------
+ 53: 
+ 54: local ChangeHistoryService = game:GetService("ChangeHistoryService")
+ 55: 
+ 56: local casa = workspace:FindFirstChild(NOMBRE_CASA)
+ 57: if not casa or not casa:IsA("Model") then
+ 58: 	warn("[ColocarCasaAlquimista] No existe Workspace." .. NOMBRE_CASA)
+ 59: 	return
+ 60: end
+ 61: 
+ 62: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarCasaAlquimista")
+ 63: 
+ 64: local function esDecoracion(p: BasePart): boolean
+ 65: 	local s = p.Size
+ 66: 	local menor, mayor = math.min(s.X, s.Y, s.Z), math.max(s.X, s.Y, s.Z)
+ 67: 	if mayor < TAM_DECORACION or (menor < UMBRAL_DECORACION and mayor < 12) then
+ 68: 		return true
+ 69: 	end
+ 70: 	local n = string.lower(p.Name)
+ 71: 	for _, patron in ipairs(NOMBRES_DECORACION) do
+ 72: 		if string.find(n, patron, 1, true) then
+ 73: 			return true
+ 74: 		end
+ 75: 	end
+ 76: 	return false
+ 77: end
+ 78: 
+ 79: -- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y varias
+ 80: -- piezas de este modelo estan giradas: sus ejes Y/Z no son los del mundo).
+ 81: local function cajaParte(d: BasePart): (Vector3, Vector3)
+ 82: 	local cf, s = d.CFrame, d.Size / 2
+ 83: 	local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+ 84: 	local ext = Vector3.new(
+ 85: 		math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
+ 86: 		math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
+ 87: 		math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
+ 88: 	)
+ 89: 	return cf.Position - ext, cf.Position + ext
+ 90: end
+ 91: 
+ 92: local function cajaMundo(raiz: Instance): (Vector3, Vector3)
+ 93: 	local mn = Vector3.new(math.huge, math.huge, math.huge)
+ 94: 	local mx = -mn
+ 95: 	for _, d in ipairs(raiz:GetDescendants()) do
+ 96: 		if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
+ 97: 			local a, b = cajaParte(d)
+ 98: 			mn = mn:Min(a)
+ 99: 			mx = mx:Max(b)
+100: 		end
+101: 	end
+102: 	return mn, mx
+103: end
+104: 
+105: -- 1-3. Anclar, quitar la lamina del suelo, colisiones y PrimaryPart
+106: local anclados, sinColision, laminas = 0, 0, 0
+107: for _, d in ipairs(casa:GetDescendants()) do
+108: 	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" then
+109: 		local a, b = cajaParte(d)
+110: 		local t = b - a
+111: 		if QUITAR_LAMINA_SUELO and t.Y < 0.15 and t.X * t.Z > 400 then
+112: 			d:Destroy() -- lamina de suelo del modelo (flota y la atraviesa la hierba)
+113: 			laminas += 1
+114: 			continue
+115: 		end
+116: 		if not d.Anchored then
+117: 			anclados += 1
+118: 		end
+119: 		d.Anchored = true
+120: 		d.CanTouch = false
+121: 		if esDecoracion(d) then
+122: 			if d.CanCollide then
+123: 				sinColision += 1
+124: 			end
+125: 			d.CanCollide = false
+126: 		end
+127: 	end
+128: end
+129: 
+130: -- Zocalo: la pieza de mayor planta cuya base esta a menos de 1.5 studs de la base de la casa
+131: local mnCasa = cajaMundo(casa)
+132: local zocalo: BasePart? = nil
+133: local mejorPlanta = 0
+134: for _, d in ipairs(casa:GetDescendants()) do
+135: 	if d:IsA("BasePart") and d.Name ~= "PuntoAlquimista" and d.CanCollide then
+136: 		local a, b = cajaParte(d)
+137: 		local planta = (b.X - a.X) * (b.Z - a.Z)
+138: 		if a.Y - mnCasa.Y < 1.5 and planta > mejorPlanta then
+139: 			mejorPlanta = planta
+140: 			zocalo = d
+141: 		end
+142: 	end
+143: end
+144: if zocalo then
+145: 	casa.PrimaryPart = zocalo
+146: 	local interior = casa:FindFirstChildOfClass("Model")
+147: 	if interior and zocalo:IsDescendantOf(interior) then
+148: 		interior.PrimaryPart = zocalo
+149: 	end
+150: end
+151: 
+152: -- 4. Posicion sobre la parcela
+153: local movido = false
+154: local mapa = workspace:FindFirstChild("MapaMedieval")
+155: local parcelas = mapa and mapa:FindFirstChild("Parcelas")
+156: local parcela = if PARCELA and parcelas then parcelas:FindFirstChild(PARCELA) else nil
+157: local solar = parcela and parcela:FindFirstChild("Suelo")
+158: if solar and solar:IsA("BasePart") then
+159: 	local mn, mx = cajaMundo(casa)
+160: 	local tam = mx - mn
+161: 	local centro = (mn + mx) / 2
+162: 	-- Frente de la parcela: su -Z local (la calle)
+163: 	local frenteParcela = solar.Position + solar.CFrame.LookVector * (solar.Size.Z / 2)
+164: 	local destinoX = solar.Position.X
+165: 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
+166: 	-- Si la casa es mas ancha que la parcela (p. ej. tras EscalarEntorno), se aparta en X de los
+167: 	-- solares vecinos para no invadirlos (con un margen de MARGEN_VECINOS studs).
+168: 	local zMin, zMax = destinoZ - tam.Z / 2, destinoZ + tam.Z / 2
+169: 	for _, otra in ipairs(parcelas:GetChildren()) do
+170: 		local s = otra ~= parcela and otra:FindFirstChild("Suelo")
+171: 		if s and s:IsA("BasePart") then
+172: 			local sx0, sx1 = s.Position.X - s.Size.X / 2, s.Position.X + s.Size.X / 2
+173: 			local sz0, sz1 = s.Position.Z - s.Size.Z / 2, s.Position.Z + s.Size.Z / 2
+174: 			local x0, x1 = destinoX - tam.X / 2, destinoX + tam.X / 2
+175: 			if sz1 > zMin and sz0 < zMax and sx1 > x0 - MARGEN_VECINOS and sx0 < x1 + MARGEN_VECINOS then
+176: 				if s.Position.X > solar.Position.X then
+177: 					destinoX -= (x1 + MARGEN_VECINOS) - sx0 -- vecino al este: mover al oeste
+178: 				else
+179: 					destinoX += (sx1 + MARGEN_VECINOS) - x0 -- vecino al oeste: mover al este
+180: 				end
+181: 				print("[ColocarCasaAlquimista] Apartada de " .. otra.Name)
+182: 			end
+183: 		end
+184: 	end
+185: 	-- Primero en planta (X/Z); despues se apoya el zocalo en el terreno
+186: 	local deltaXZ = Vector3.new(destinoX - centro.X, 0, destinoZ - centro.Z)
+187: 	casa:PivotTo(casa:GetPivot() + deltaXZ)
+188: 
+189: 	local base = zocalo or casa.PrimaryPart
+190: 	local a, b
+191: 	if base then
+192: 		a, b = cajaParte(base)
+193: 	else
+194: 		a, b = cajaMundo(casa)
+195: 	end
+196: 	-- Punto mas alto del TERRENO bajo el zocalo (rejilla de 5 x 5 rayos). Solo el Terrain: el mojon o
+197: 	-- los bordillos de la parcela no deben levantar la casa (quedan ocultos dentro del zocalo).
+198: 	local params = RaycastParams.new()
+199: 	params.FilterType = Enum.RaycastFilterType.Include
+200: 	params.FilterDescendantsInstances = { workspace.Terrain }
+201: 	local cotaSuelo = -math.huge
+202: 	for i = 0, 4 do
+203: 		for j = 0, 4 do
+204: 			local x = a.X + (b.X - a.X) * (0.05 + 0.9 * i / 4)
+205: 			local z = a.Z + (b.Z - a.Z) * (0.05 + 0.9 * j / 4)
+206: 			local r = workspace:Raycast(Vector3.new(x, b.Y + 60, z), Vector3.new(0, -200, 0), params)
+207: 			if r then
+208: 				cotaSuelo = math.max(cotaSuelo, r.Position.Y)
+209: 			end
+210: 		end
+211: 	end
+212: 	if cotaSuelo == -math.huge then
+213: 		cotaSuelo = solar.Position.Y + solar.Size.Y / 2
+214: 	end
+215: 	local deltaY = (cotaSuelo - ENTERRAR) - a.Y
+216: 	casa:PivotTo(casa:GetPivot() + Vector3.new(0, deltaY, 0))
+217: 	movido = true
+218: 	parcela:SetAttribute("Libre", false)
+219: 	parcela:SetAttribute("Uso", "Alquimista")
+220: 	print(string.format(
+221: 		"[ColocarCasaAlquimista] Movida (%.2f, %.2f, %.2f) sobre %s; base del zocalo en y = %.2f (suelo %.2f - %.2f)",
+222: 		deltaXZ.X, deltaY, deltaXZ.Z, PARCELA, cotaSuelo - ENTERRAR, cotaSuelo, ENTERRAR
+223: 	))
+224: end
+225: 
+226: -- 5. Piezas duplicadas (z-fighting en las paredes)
+227: local ajustadas = 0
+228: for nombre, props in pairs(AJUSTES_PIEZAS) do
+229: 	local p = casa:FindFirstChild(nombre, true)
+230: 	if p and p:IsA("BasePart") then
+231: 		for k, v in pairs(props) do
+232: 			(p :: any)[k] = v
+233: 		end
+234: 		ajustadas += 1
+235: 	end
+236: end
+237: 
+238: -- 6. Terreno bajo la casa sin hierba decorativa (solo cambia el material, no la altura).
+239: -- Se incluye Ground por si la casa se coloco antes con el material equivocado (parche negro).
+240: local mnT, mxT = cajaMundo(casa)
+241: local region = Region3.new(
+242: 	Vector3.new(mnT.X - MARGEN_TERRENO, mnT.Y - 12, mnT.Z - MARGEN_TERRENO),
+243: 	Vector3.new(mxT.X + MARGEN_TERRENO, mnT.Y + 8, mxT.Z + MARGEN_TERRENO)
+244: ):ExpandToGrid(4)
+245: for _, material in ipairs({ Enum.Material.Grass, Enum.Material.LeafyGrass, Enum.Material.Ground, Enum.Material.Mud }) do
+246: 	workspace.Terrain:ReplaceMaterial(region, 4, material, MATERIAL_BAJO_CASA)
 247: end
 248: 
-249: print(string.format(
-250: 	"[ColocarCasaAlquimista] %d laminas de suelo quitadas, %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
-251: 	laminas,
-252: 	anclados,
-253: 	sinColision,
-254: 	if casa.PrimaryPart then casa.PrimaryPart.Name else "ninguna",
-255: 	if movido then "colocada sobre la parcela" else "sin mover"
-256: ))
+249: -- 7. Caras interiores de las paredes (DoubleSided)
+250: local dobleCara = 0
+251: for _, d in ipairs(casa:GetDescendants()) do
+252: 	if d:IsA("MeshPart") and not d.DoubleSided then
+253: 		d.DoubleSided = true
+254: 		dobleCara += 1
+255: 	end
+256: end
+257: print(string.format("[ColocarCasaAlquimista] %d piezas ajustadas (duplicados); terreno bajo la casa -> %s; %d MeshPart a doble cara", ajustadas, MATERIAL_BAJO_CASA.Name, dobleCara))
+258: 
+259: if grabacion then
+260: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+261: end
+262: 
+263: print(string.format(
+264: 	"[ColocarCasaAlquimista] %d laminas de suelo quitadas, %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
+265: 	laminas,
+266: 	anclados,
+267: 	sinColision,
+268: 	if casa.PrimaryPart then casa.PrimaryPart.Name else "ninguna",
+269: 	if movido then "colocada sobre la parcela" else "sin mover"
+270: ))
 </file>
 
 <file path="src/Shared/ModelosEquipo.luau">
@@ -21953,710 +21967,733 @@ This section contains the contents of the repository's files.
  453: 	if not plantillaEspada then
  454: 		return
  455: 	end
- 456: 	local mochila = player:FindFirstChildOfClass("Backpack")
- 457: 	if not mochila then
- 458: 		return
- 459: 	end
- 460: 	for _, t in ipairs(mochila:GetChildren()) do
- 461: 		if t:IsA("Tool") and t.Name == plantillaEspada.Name then
- 462: 			t:Destroy()
- 463: 		end
- 464: 	end
- 465: 	local arma = plantillaEspada:Clone()
- 466: 	arma.CanBeDropped = false -- con la Hotbar propia no se debe poder tirar con Retroceso
- 467: 	arma:SetAttribute("Ranura", 1) -- ranura de la Hotbar
- 468: 	ModelosEquipo.aplicarEspada(arma, nivelEspada(player))
- 469: 	arma.Parent = mochila
- 470: 	task.defer(function()
- 471: 		local humanoid = character:FindFirstChildOfClass("Humanoid")
- 472: 		if humanoid and arma.Parent == mochila and player.Character == character then
- 473: 			humanoid:EquipTool(arma)
- 474: 		end
- 475: 	end)
- 476: end
- 477: 
- 478: -- En un servidor real la apariencia del avatar carga de forma asincrona y Roblox sustituye la Backpack
- 479: -- justo despues de CharacterAdded: una Tool dada en ese instante acaba en la Backpack vieja y se pierde
- 480: -- (en Play en solitario no pasa porque la apariencia carga al momento). Por eso, durante los primeros
- 481: -- segundos de cada aparicion, se comprueba cada medio segundo que la espada exista y si no se vuelve a dar.
- 482: local VIGILANCIA_ESPADA = 12 -- segundos
- 483: local function asegurarEspada(player: Player, character: Model)
- 484: 	task.spawn(function()
- 485: 		local fin = os.clock() + VIGILANCIA_ESPADA
- 486: 		while os.clock() < fin do
- 487: 			if player.Character ~= character or not character.Parent or not player.Parent then
- 488: 				return
- 489: 			end
- 490: 			local hum = character:FindFirstChildOfClass("Humanoid")
- 491: 			if hum and hum.Health <= 0 then
- 492: 				return
- 493: 			end
- 494: 			if hum and not tieneEspada(player) then
- 495: 				darArma(player, character)
- 496: 			end
- 497: 			task.wait(0.5)
- 498: 		end
- 499: 	end)
- 500: end
- 501: 
- 502: local function obtenerParteRaizEnemigo(modelo: Model): BasePart?
- 503: 	if modelo.PrimaryPart then
- 504: 		return modelo.PrimaryPart
- 505: 	end
- 506: 	local hrp = modelo:FindFirstChild("HumanoidRootPart")
- 507: 	if hrp and hrp:IsA("BasePart") then
- 508: 		return hrp
- 509: 	end
- 510: 	local torso = modelo:FindFirstChild("Torso")
- 511: 	if torso and torso:IsA("BasePart") then
- 512: 		return torso
- 513: 	end
- 514: 	return modelo:FindFirstChildWhichIsA("BasePart")
+ 456: 	if tieneEspada(player) then
+ 457: 		return -- ya la tiene (CharacterAppearanceLoaded y el vigilante pueden coincidir)
+ 458: 	end
+ 459: 	-- Dos llamadas en el mismo instante clonarian dos espadas: el atributo hace de cerrojo breve.
+ 460: 	if character:GetAttribute("DandoEspada") then
+ 461: 		return
+ 462: 	end
+ 463: 	character:SetAttribute("DandoEspada", true)
+ 464: 	task.delay(0.2, function()
+ 465: 		if character.Parent then
+ 466: 			character:SetAttribute("DandoEspada", nil)
+ 467: 		end
+ 468: 	end)
+ 469: 	local mochila = player:FindFirstChildOfClass("Backpack")
+ 470: 	if not mochila then
+ 471: 		return
+ 472: 	end
+ 473: 	for _, t in ipairs(mochila:GetChildren()) do
+ 474: 		if t:IsA("Tool") and t.Name == plantillaEspada.Name then
+ 475: 			t:Destroy()
+ 476: 		end
+ 477: 	end
+ 478: 	local arma = plantillaEspada:Clone()
+ 479: 	arma.CanBeDropped = false -- con la Hotbar propia no se debe poder tirar con Retroceso
+ 480: 	arma:SetAttribute("Ranura", 1) -- ranura de la Hotbar
+ 481: 	ModelosEquipo.aplicarEspada(arma, nivelEspada(player))
+ 482: 	arma.Parent = mochila
+ 483: 	task.defer(function()
+ 484: 		local humanoid = character:FindFirstChildOfClass("Humanoid")
+ 485: 		if humanoid and arma.Parent == mochila and player.Character == character then
+ 486: 			humanoid:EquipTool(arma)
+ 487: 		end
+ 488: 	end)
+ 489: end
+ 490: 
+ 491: -- En un servidor real la apariencia del avatar carga de forma asincrona y Roblox sustituye la Backpack
+ 492: -- justo despues de CharacterAdded: una Tool dada en ese instante acaba en la Backpack vieja y se pierde
+ 493: -- (en Play en solitario no pasa porque la apariencia carga al momento). Por eso, durante los primeros
+ 494: -- segundos de cada aparicion, se comprueba cada medio segundo que la espada exista y si no se vuelve a dar.
+ 495: -- Con varios clientes la carga del avatar puede tardar mucho mas de unos segundos, asi que la
+ 496: -- vigilancia dura mientras el personaje siga vivo (comprobar cada segundo cuesta muy poco).
+ 497: local function asegurarEspada(player: Player, character: Model)
+ 498: 	task.spawn(function()
+ 499: 		while player.Parent and player.Character == character and character.Parent do
+ 500: 			local hum = character:FindFirstChildOfClass("Humanoid")
+ 501: 			if hum and hum.Health <= 0 then
+ 502: 				return
+ 503: 			end
+ 504: 			if hum and character:FindFirstChild("HumanoidRootPart") and not tieneEspada(player) then
+ 505: 				-- Si una sola llamada falla (p. ej. la Tool se clona mientras la Backpack se sustituye),
+ 506: 				-- el vigilante debe seguir vivo: con varios clientes esto ocurre varias veces.
+ 507: 				local ok, err = pcall(darArma, player, character)
+ 508: 				if not ok then
+ 509: 					warn("[Combate] No se pudo dar la espada a " .. player.Name .. ": " .. tostring(err))
+ 510: 				end
+ 511: 			end
+ 512: 			task.wait(if os.clock() - (character:GetAttribute("Aparecio") or 0) < 15 then 0.25 else 1)
+ 513: 		end
+ 514: 	end)
  515: end
  516: 
- 517: local function actualizarBarraVidaEnemigo(modelo: Model, humanoid: Humanoid)
- 518: 	local fraccion = if humanoid.MaxHealth > 0 then math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1) else 0
- 519: 	for _, desc in ipairs(modelo:GetDescendants()) do
- 520: 		if desc:IsA("BillboardGui") then
- 521: 			local fondo = desc:FindFirstChild("Fondo")
- 522: 			local barraBg = (fondo and fondo:FindFirstChild("BarraFondo")) or desc:FindFirstChild("Marco")
- 523: 			local relleno = barraBg and barraBg:FindFirstChild("Relleno")
- 524: 			if relleno and relleno:IsA("Frame") then
- 525: 				relleno.Size = UDim2.fromScale(fraccion, 1)
- 526: 				if fraccion > 0.5 then
- 527: 					relleno.BackgroundColor3 = Color3.fromRGB(88, 212, 92)
- 528: 				elseif fraccion > 0.25 then
- 529: 					relleno.BackgroundColor3 = Color3.fromRGB(240, 185, 60)
- 530: 				else
- 531: 					relleno.BackgroundColor3 = Color3.fromRGB(226, 76, 76)
- 532: 				end
- 533: 			end
- 534: 			local textoVida = barraBg and barraBg:FindFirstChild("TextoVida")
- 535: 			if textoVida and textoVida:IsA("TextLabel") then
- 536: 				textoVida.Text = string.format("%d / %d", math.ceil(humanoid.Health), math.ceil(humanoid.MaxHealth))
- 537: 			end
- 538: 		end
- 539: 	end
- 540: end
- 541: 
- 542: local function ocultarEnemigo(modelo: Model)
- 543: 	for _, d in ipairs(modelo:GetDescendants()) do
- 544: 		if d:IsA("BasePart") then
- 545: 			d.Transparency = 1
- 546: 			d.CanCollide = false
- 547: 			d.CanTouch = false
- 548: 			d.CanQuery = false
- 549: 		elseif d:IsA("BillboardGui") or d:IsA("ProximityPrompt") then
- 550: 			d.Enabled = false
- 551: 		end
- 552: 	end
- 553: end
- 554: 
- 555: local function obtenerInfoEnemigo(nombreModelo: string): (number, number, number)
- 556: 	for clave, info in pairs(RECOMPENSAS_ENEMIGO) do
- 557: 		if string.find(nombreModelo, clave, 1, true) then
- 558: 			return info.xp, info.oro, info.danoBase
- 559: 		end
- 560: 	end
- 561: 	return 40, 35, 14
- 562: end
- 563: 
- 564: local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp: number, oro: number)
- 565: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
- 566: 	local bindable = internos and internos:FindFirstChild("OnEnemigoDerrotado")
- 567: 	if bindable and bindable:IsA("BindableEvent") then
- 568: 		bindable:Fire(player, nombreEnemigo, xp, oro)
- 569: 	end
- 570: end
- 571: 
- 572: -- Dano recibido: primero Escudo, despues Defensa de Perfil.
- 573: -- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
- 574: local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
- 575: 	local character = player.Character
- 576: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
- 577: 	if not hum or hum.Health <= 0 then
- 578: 		return nil, false, false
- 579: 	end
- 580: 
- 581: 	local danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
- 582: 	if bloqueo then
- 583: 		Aviso:FireClient(player, string.format("Golpe de %s bloqueado por el Escudo", nombreEnemigo))
- 584: 		return danoReducido, true, guardiaRota
- 585: 	end
+ 517: local function obtenerParteRaizEnemigo(modelo: Model): BasePart?
+ 518: 	if modelo.PrimaryPart then
+ 519: 		return modelo.PrimaryPart
+ 520: 	end
+ 521: 	local hrp = modelo:FindFirstChild("HumanoidRootPart")
+ 522: 	if hrp and hrp:IsA("BasePart") then
+ 523: 		return hrp
+ 524: 	end
+ 525: 	local torso = modelo:FindFirstChild("Torso")
+ 526: 	if torso and torso:IsA("BasePart") then
+ 527: 		return torso
+ 528: 	end
+ 529: 	return modelo:FindFirstChildWhichIsA("BasePart")
+ 530: end
+ 531: 
+ 532: local function actualizarBarraVidaEnemigo(modelo: Model, humanoid: Humanoid)
+ 533: 	local fraccion = if humanoid.MaxHealth > 0 then math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1) else 0
+ 534: 	for _, desc in ipairs(modelo:GetDescendants()) do
+ 535: 		if desc:IsA("BillboardGui") then
+ 536: 			local fondo = desc:FindFirstChild("Fondo")
+ 537: 			local barraBg = (fondo and fondo:FindFirstChild("BarraFondo")) or desc:FindFirstChild("Marco")
+ 538: 			local relleno = barraBg and barraBg:FindFirstChild("Relleno")
+ 539: 			if relleno and relleno:IsA("Frame") then
+ 540: 				relleno.Size = UDim2.fromScale(fraccion, 1)
+ 541: 				if fraccion > 0.5 then
+ 542: 					relleno.BackgroundColor3 = Color3.fromRGB(88, 212, 92)
+ 543: 				elseif fraccion > 0.25 then
+ 544: 					relleno.BackgroundColor3 = Color3.fromRGB(240, 185, 60)
+ 545: 				else
+ 546: 					relleno.BackgroundColor3 = Color3.fromRGB(226, 76, 76)
+ 547: 				end
+ 548: 			end
+ 549: 			local textoVida = barraBg and barraBg:FindFirstChild("TextoVida")
+ 550: 			if textoVida and textoVida:IsA("TextLabel") then
+ 551: 				textoVida.Text = string.format("%d / %d", math.ceil(humanoid.Health), math.ceil(humanoid.MaxHealth))
+ 552: 			end
+ 553: 		end
+ 554: 	end
+ 555: end
+ 556: 
+ 557: local function ocultarEnemigo(modelo: Model)
+ 558: 	for _, d in ipairs(modelo:GetDescendants()) do
+ 559: 		if d:IsA("BasePart") then
+ 560: 			d.Transparency = 1
+ 561: 			d.CanCollide = false
+ 562: 			d.CanTouch = false
+ 563: 			d.CanQuery = false
+ 564: 		elseif d:IsA("BillboardGui") or d:IsA("ProximityPrompt") then
+ 565: 			d.Enabled = false
+ 566: 		end
+ 567: 	end
+ 568: end
+ 569: 
+ 570: local function obtenerInfoEnemigo(nombreModelo: string): (number, number, number)
+ 571: 	for clave, info in pairs(RECOMPENSAS_ENEMIGO) do
+ 572: 		if string.find(nombreModelo, clave, 1, true) then
+ 573: 			return info.xp, info.oro, info.danoBase
+ 574: 		end
+ 575: 	end
+ 576: 	return 40, 35, 14
+ 577: end
+ 578: 
+ 579: local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp: number, oro: number)
+ 580: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
+ 581: 	local bindable = internos and internos:FindFirstChild("OnEnemigoDerrotado")
+ 582: 	if bindable and bindable:IsA("BindableEvent") then
+ 583: 		bindable:Fire(player, nombreEnemigo, xp, oro)
+ 584: 	end
+ 585: end
  586: 
- 587: 	local defensa = math.max(1, valorPerfil(player, "Defensa"))
- 588: 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
- 589: 	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
- 590: 	hum:TakeDamage(danoFinal)
- 591: 	return danoFinal, false, false
- 592: end
- 593: 
- 594: -- Puente server-only para IAEnemigos: el dano de los ataques de la IA pasa por aqui,
- 595: -- asi el Escudo, la Estamina y la Defensa siguen teniendo una unica autoridad.
- 596: local EventosCombate = ServerStorage:FindFirstChild("EventosCombate")
- 597: if not EventosCombate then
- 598: 	EventosCombate = Instance.new("Folder")
- 599: 	EventosCombate.Name = "EventosCombate"
- 600: 	EventosCombate.Parent = ServerStorage
- 601: end
- 602: local DanarJugadorPorEnemigo = EventosCombate:FindFirstChild("DanarJugadorPorEnemigo")
- 603: if not DanarJugadorPorEnemigo or not DanarJugadorPorEnemigo:IsA("BindableFunction") then
- 604: 	DanarJugadorPorEnemigo = Instance.new("BindableFunction")
- 605: 	DanarJugadorPorEnemigo.Name = "DanarJugadorPorEnemigo"
- 606: 	DanarJugadorPorEnemigo.Parent = EventosCombate
+ 587: -- Dano recibido: primero Escudo, despues Defensa de Perfil.
+ 588: -- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
+ 589: local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
+ 590: 	local character = player.Character
+ 591: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+ 592: 	if not hum or hum.Health <= 0 then
+ 593: 		return nil, false, false
+ 594: 	end
+ 595: 
+ 596: 	local danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
+ 597: 	if bloqueo then
+ 598: 		Aviso:FireClient(player, string.format("Golpe de %s bloqueado por el Escudo", nombreEnemigo))
+ 599: 		return danoReducido, true, guardiaRota
+ 600: 	end
+ 601: 
+ 602: 	local defensa = math.max(1, valorPerfil(player, "Defensa"))
+ 603: 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
+ 604: 	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
+ 605: 	hum:TakeDamage(danoFinal)
+ 606: 	return danoFinal, false, false
  607: end
  608: 
- 609: local registrarEnemigo: (modelo: Model, carpetaPadre: Instance) -> ()
- 610: 
- 611: local function esPesado(modelo: Model): boolean
- 612: 	local tipo = modelo:GetAttribute("TipoEnemigo")
- 613: 	return tipo == "Golem" or string.find(modelo.Name, "Golem", 1, true) ~= nil
- 614: end
- 615: 
- 616: -- Reaccion generica de cualquier enemigo a un espadazo: aviso visual a todos los clientes
- 617: -- (destello, particulas, numero de dano, sacudida del cuerpo), empujon y micro-aturdimiento.
- 618: local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number, letal: boolean)
- 619: 	local delta = raizEnemigo.Position - raizJugador.Position
- 620: 	local plano = Vector3.new(delta.X, 0, delta.Z)
- 621: 	local dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
- 622: 	local alto = math.max(1, raizEnemigo.Size.Y)
- 623: 	ReaccionCombate:FireAllClients({
- 624: 		tipo = "golpe",
- 625: 		modelo = modelo,
- 626: 		direccion = dir,
- 627: 		punto = raizEnemigo.Position - dir * math.min(1.5, raizEnemigo.Size.Magnitude * 0.3) + Vector3.new(0, alto * 0.25, 0),
- 628: 		dano = dano,
- 629: 		letal = letal,
- 630: 		atacante = player.UserId,
- 631: 	})
- 632: 	if letal or esPesado(modelo) then
- 633: 		return
- 634: 	end
- 635: 	modelo:SetAttribute("AturdidoHasta", os.clock() + ATURDIDO_GOLPE)
- 636: 	if not raizEnemigo.Anchored then
- 637: 		local v = raizEnemigo.AssemblyLinearVelocity
- 638: 		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * EMPUJE_GOLPE, math.max(v.Y, 4), dir.Z * EMPUJE_GOLPE)
- 639: 	end
- 640: end
- 641: 
- 642: local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boolean)
- 643: 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
- 644: 		return
- 645: 	end
- 646: 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
- 647: 	local raizEnemigo = obtenerParteRaizEnemigo(modelo)
- 648: 	if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
- 649: 		return
- 650: 	end
- 651: 
- 652: 	local character = player.Character
- 653: 	local humJugador = character and character:FindFirstChildOfClass("Humanoid")
- 654: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
- 655: 	if not humJugador or humJugador.Health <= 0 or not raizJugador then
- 656: 		return
- 657: 	end
- 658: 
- 659: 	if (raizJugador.Position - raizEnemigo.Position).Magnitude > ALCANCE_MAXIMO then
- 660: 		return
- 661: 	end
- 662: 
- 663: 	local ahora = os.clock()
- 664: 	if ahora - (golpeReciente[player] or 0) < ENFRIAMIENTO_ATAQUE then
- 665: 		return
- 666: 	end
- 667: 
- 668: 	local estado = obtenerEstado(player)
- 669: 	if estado.bloqueando then
- 670: 		return -- con el escudo alzado no se ataca
- 671: 	end
- 672: 
- 673: 	if conEspada then
- 674: 		local e = estado
- 675: 		if e.estamina < COSTE_ESTAMINA_ESPADA then
- 676: 			Aviso:FireClient(player, "Estamina insuficiente")
- 677: 			return
- 678: 		end
- 679: 		e.estamina -= COSTE_ESTAMINA_ESPADA
- 680: 		sincronizar(player, nil)
+ 609: -- Puente server-only para IAEnemigos: el dano de los ataques de la IA pasa por aqui,
+ 610: -- asi el Escudo, la Estamina y la Defensa siguen teniendo una unica autoridad.
+ 611: local EventosCombate = ServerStorage:FindFirstChild("EventosCombate")
+ 612: if not EventosCombate then
+ 613: 	EventosCombate = Instance.new("Folder")
+ 614: 	EventosCombate.Name = "EventosCombate"
+ 615: 	EventosCombate.Parent = ServerStorage
+ 616: end
+ 617: local DanarJugadorPorEnemigo = EventosCombate:FindFirstChild("DanarJugadorPorEnemigo")
+ 618: if not DanarJugadorPorEnemigo or not DanarJugadorPorEnemigo:IsA("BindableFunction") then
+ 619: 	DanarJugadorPorEnemigo = Instance.new("BindableFunction")
+ 620: 	DanarJugadorPorEnemigo.Name = "DanarJugadorPorEnemigo"
+ 621: 	DanarJugadorPorEnemigo.Parent = EventosCombate
+ 622: end
+ 623: 
+ 624: local registrarEnemigo: (modelo: Model, carpetaPadre: Instance) -> ()
+ 625: 
+ 626: local function esPesado(modelo: Model): boolean
+ 627: 	local tipo = modelo:GetAttribute("TipoEnemigo")
+ 628: 	return tipo == "Golem" or string.find(modelo.Name, "Golem", 1, true) ~= nil
+ 629: end
+ 630: 
+ 631: -- Reaccion generica de cualquier enemigo a un espadazo: aviso visual a todos los clientes
+ 632: -- (destello, particulas, numero de dano, sacudida del cuerpo), empujon y micro-aturdimiento.
+ 633: local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number, letal: boolean)
+ 634: 	local delta = raizEnemigo.Position - raizJugador.Position
+ 635: 	local plano = Vector3.new(delta.X, 0, delta.Z)
+ 636: 	local dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
+ 637: 	local alto = math.max(1, raizEnemigo.Size.Y)
+ 638: 	ReaccionCombate:FireAllClients({
+ 639: 		tipo = "golpe",
+ 640: 		modelo = modelo,
+ 641: 		direccion = dir,
+ 642: 		punto = raizEnemigo.Position - dir * math.min(1.5, raizEnemigo.Size.Magnitude * 0.3) + Vector3.new(0, alto * 0.25, 0),
+ 643: 		dano = dano,
+ 644: 		letal = letal,
+ 645: 		atacante = player.UserId,
+ 646: 	})
+ 647: 	if letal or esPesado(modelo) then
+ 648: 		return
+ 649: 	end
+ 650: 	modelo:SetAttribute("AturdidoHasta", os.clock() + ATURDIDO_GOLPE)
+ 651: 	if not raizEnemigo.Anchored then
+ 652: 		local v = raizEnemigo.AssemblyLinearVelocity
+ 653: 		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * EMPUJE_GOLPE, math.max(v.Y, 4), dir.Z * EMPUJE_GOLPE)
+ 654: 	end
+ 655: end
+ 656: 
+ 657: local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boolean)
+ 658: 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+ 659: 		return
+ 660: 	end
+ 661: 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
+ 662: 	local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+ 663: 	if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
+ 664: 		return
+ 665: 	end
+ 666: 
+ 667: 	local character = player.Character
+ 668: 	local humJugador = character and character:FindFirstChildOfClass("Humanoid")
+ 669: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+ 670: 	if not humJugador or humJugador.Health <= 0 or not raizJugador then
+ 671: 		return
+ 672: 	end
+ 673: 
+ 674: 	if (raizJugador.Position - raizEnemigo.Position).Magnitude > ALCANCE_MAXIMO then
+ 675: 		return
+ 676: 	end
+ 677: 
+ 678: 	local ahora = os.clock()
+ 679: 	if ahora - (golpeReciente[player] or 0) < ENFRIAMIENTO_ATAQUE then
+ 680: 		return
  681: 	end
  682: 
- 683: 	golpeReciente[player] = ahora
- 684: 
- 685: 	local dano = danoDe(player, conEspada)
- 686: 	modelo:SetAttribute("UltimoAtacante", player.UserId)
- 687: 	humanoid.Health = math.max(0, humanoid.Health - dano)
- 688: 	actualizarBarraVidaEnemigo(modelo, humanoid)
- 689: 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0)
- 690: end
- 691: 
- 692: (DanarJugadorPorEnemigo :: BindableFunction).OnInvoke = function(player: any, modelo: any): (number?, boolean, boolean)
- 693: 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
- 694: 		return nil, false, false
- 695: 	end
- 696: 	if typeof(modelo) ~= "Instance" or not modelo:IsA("Model") then
- 697: 		return nil, false, false
- 698: 	end
- 699: 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
- 700: 		return nil, false, false
- 701: 	end
- 702: 	local humEnemigo = modelo:FindFirstChildOfClass("Humanoid")
- 703: 	if not humEnemigo or humEnemigo.Health <= 0 then
- 704: 		return nil, false, false
- 705: 	end
- 706: 	local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
- 707: 	local multiplicador = modelo:GetAttribute("MultiplicadorDano")
- 708: 	if type(multiplicador) == "number" and multiplicador > 0 then
- 709: 		danoBase = math.floor(danoBase * multiplicador)
+ 683: 	local estado = obtenerEstado(player)
+ 684: 	if estado.bloqueando then
+ 685: 		return -- con el escudo alzado no se ataca
+ 686: 	end
+ 687: 
+ 688: 	if conEspada then
+ 689: 		local e = estado
+ 690: 		if e.estamina < COSTE_ESTAMINA_ESPADA then
+ 691: 			Aviso:FireClient(player, "Estamina insuficiente")
+ 692: 			return
+ 693: 		end
+ 694: 		e.estamina -= COSTE_ESTAMINA_ESPADA
+ 695: 		sincronizar(player, nil)
+ 696: 	end
+ 697: 
+ 698: 	golpeReciente[player] = ahora
+ 699: 
+ 700: 	local dano = danoDe(player, conEspada)
+ 701: 	modelo:SetAttribute("UltimoAtacante", player.UserId)
+ 702: 	humanoid.Health = math.max(0, humanoid.Health - dano)
+ 703: 	actualizarBarraVidaEnemigo(modelo, humanoid)
+ 704: 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0)
+ 705: end
+ 706: 
+ 707: (DanarJugadorPorEnemigo :: BindableFunction).OnInvoke = function(player: any, modelo: any): (number?, boolean, boolean)
+ 708: 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+ 709: 		return nil, false, false
  710: 	end
- 711: 	return danarJugador(player, danoBase, modelo.Name)
- 712: end
- 713: 
- 714: registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
- 715: 	if enemigosActivos[modelo] then
- 716: 		return
- 717: 	end
- 718: 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
- 719: 	local raiz = obtenerParteRaizEnemigo(modelo)
- 720: 	if not humanoid or not raiz then
- 721: 		return
- 722: 	end
- 723: 
- 724: 	-- Eliminar cualquier ProximityPrompt de los enemigos: NUNCA se atacan con E
- 725: 	for _, desc in ipairs(modelo:GetDescendants()) do
- 726: 		if desc:IsA("ProximityPrompt") then
- 727: 			desc:Destroy()
- 728: 		end
- 729: 	end
- 730: 
- 731: 	enemigosActivos[modelo] = true
- 732: 	modelo:SetAttribute("Muerto", false)
- 733: 
- 734: 	local protoId = modelo:GetAttribute("PrototipoId")
- 735: 	if type(protoId) ~= "string" then
- 736: 		contadorPrototipos += 1
- 737: 		protoId = modelo.Name .. "_" .. tostring(contadorPrototipos)
- 738: 		modelo:SetAttribute("PrototipoId", protoId)
- 739: 
- 740: 		local copia = modelo:Clone()
- 741: 		copia.Name = protoId
- 742: 		copia.Parent = prototipos
- 743: 	end
- 744: 
- 745: 	local pivotOriginal = modelo:GetPivot()
- 746: 
- 747: 	actualizarBarraVidaEnemigo(modelo, humanoid)
- 748: 	humanoid.HealthChanged:Connect(function()
- 749: 		actualizarBarraVidaEnemigo(modelo, humanoid)
- 750: 	end)
- 751: 
- 752: 	-- Contraataque periodico cuando un jugador esta en combate cercano.
- 753: 	-- Si IAEnemigos controla este enemigo (atributo IAControlada), el ataque lo gestiona la IA
- 754: 	-- y este bucle no hace nada, para no golpear dos veces.
- 755: 	task.spawn(function()
- 756: 		local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
- 757: 		while modelo.Parent and enemigosActivos[modelo] and not modelo:GetAttribute("Muerto") and humanoid.Health > 0 do
- 758: 			task.wait(1.8)
- 759: 			if not modelo.Parent or modelo:GetAttribute("Muerto") or humanoid.Health <= 0 then
- 760: 				break
- 761: 			end
- 762: 			if modelo:GetAttribute("IAControlada") == true then
- 763: 				continue
- 764: 			end
- 765: 			local masCercano: Player? = nil
- 766: 			local mejorDist = 9.5
- 767: 			for _, plr in ipairs(Players:GetPlayers()) do
- 768: 				local char = plr.Character
- 769: 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
- 770: 				local humP = char and char:FindFirstChildOfClass("Humanoid")
- 771: 				if hrp and humP and humP.Health > 0 then
- 772: 					local d = (hrp.Position - raiz.Position).Magnitude
- 773: 					if d <= mejorDist then
- 774: 						mejorDist = d
- 775: 						masCercano = plr
- 776: 					end
- 777: 				end
- 778: 			end
- 779: 			if masCercano then
- 780: 				danarJugador(masCercano, danoBase, modelo.Name)
- 781: 			end
- 782: 		end
- 783: 	end)
- 784: 
- 785: 	humanoid.Died:Connect(function()
- 786: 		if modelo:GetAttribute("Muerto") then
- 787: 			return
- 788: 		end
- 789: 		modelo:SetAttribute("Muerto", true)
- 790: 		enemigosActivos[modelo] = nil
- 791: 
- 792: 		local idAtacante = modelo:GetAttribute("UltimoAtacante")
- 793: 		local atacante = if type(idAtacante) == "number" then Players:GetPlayerByUserId(idAtacante) else nil
- 794: 		if atacante and atacante.Parent then
- 795: 			local xp, oro = obtenerInfoEnemigo(modelo.Name)
- 796: 			sumarStat(atacante, "XP", xp)
- 797: 			sumarStat(atacante, "Oro", oro)
- 798: 			notificarMisionDerrota(atacante, modelo.Name, xp, oro)
- 799: 		end
- 800: 
- 801: 		ocultarEnemigo(modelo)
- 802: 
- 803: 		task.delay(ESPERA_REAPARICION, function()
- 804: 			local proto = prototipos:FindFirstChild(protoId :: string)
- 805: 			if proto and proto:IsA("Model") and carpetaPadre.Parent then
- 806: 				local nuevo = proto:Clone()
- 807: 				nuevo.Name = modelo.Name
- 808: 				nuevo:SetAttribute("PrototipoId", protoId)
- 809: 				nuevo:PivotTo(pivotOriginal)
- 810: 				nuevo.Parent = carpetaPadre
- 811: 				modelo:Destroy()
- 812: 				registrarEnemigo(nuevo, carpetaPadre)
- 813: 			else
- 814: 				modelo:Destroy()
- 815: 			end
- 816: 		end)
- 817: 	end)
- 818: end
- 819: 
- 820: local function buscarEnemigoCercano(raizJugador: BasePart): Model?
- 821: 	local mirar = raizJugador.CFrame.LookVector
- 822: 	local planoMirar = Vector3.new(mirar.X, 0, mirar.Z)
- 823: 	if planoMirar.Magnitude < 0.01 then
- 824: 		return nil
- 825: 	end
- 826: 	planoMirar = planoMirar.Unit
- 827: 
- 828: 	local mejor: Model? = nil
- 829: 	local mejorDist = ALCANCE_MAXIMO
- 830: 
- 831: 	for modelo, activo in pairs(enemigosActivos) do
- 832: 		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") then
- 833: 			local hum = modelo:FindFirstChildOfClass("Humanoid")
- 834: 			local raizEnemigo = obtenerParteRaizEnemigo(modelo)
- 835: 			if hum and hum.Health > 0 and raizEnemigo then
- 836: 				local delta = raizEnemigo.Position - raizJugador.Position
- 837: 				local dist = delta.Magnitude
- 838: 				local plano = Vector3.new(delta.X, 0, delta.Z)
- 839: 				if dist <= ALCANCE_MAXIMO and plano.Magnitude > 0.01 then
- 840: 					if plano.Unit:Dot(planoMirar) > -0.15 and dist < mejorDist then
- 841: 						mejor = modelo
- 842: 						mejorDist = dist
- 843: 					end
- 844: 				end
- 845: 			end
- 846: 		end
- 847: 	end
- 848: 	return mejor
- 849: end
- 850: 
- 851: -- Ataque por Click Izquierdo (MouseButton1)
- 852: AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
- 853: 	local character = player.Character
- 854: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
- 855: 	if not raizJugador then
- 856: 		return
- 857: 	end
- 858: 
- 859: 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
- 860: 
- 861: 	if typeof(objetivoClick) == "Instance" then
- 862: 		local modelo = if objetivoClick:IsA("Model") then objetivoClick else objetivoClick:FindFirstAncestorOfClass("Model")
- 863: 		if modelo and enemigosActivos[modelo] then
- 864: 			aplicarGolpeEnemigo(player, modelo, conEspada)
- 865: 			return
- 866: 		end
- 867: 	end
- 868: 
- 869: 	local cercano = buscarEnemigoCercano(raizJugador)
- 870: 	if cercano then
- 871: 		aplicarGolpeEnemigo(player, cercano, conEspada)
+ 711: 	if typeof(modelo) ~= "Instance" or not modelo:IsA("Model") then
+ 712: 		return nil, false, false
+ 713: 	end
+ 714: 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+ 715: 		return nil, false, false
+ 716: 	end
+ 717: 	local humEnemigo = modelo:FindFirstChildOfClass("Humanoid")
+ 718: 	if not humEnemigo or humEnemigo.Health <= 0 then
+ 719: 		return nil, false, false
+ 720: 	end
+ 721: 	local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
+ 722: 	local multiplicador = modelo:GetAttribute("MultiplicadorDano")
+ 723: 	if type(multiplicador) == "number" and multiplicador > 0 then
+ 724: 		danoBase = math.floor(danoBase * multiplicador)
+ 725: 	end
+ 726: 	return danarJugador(player, danoBase, modelo.Name)
+ 727: end
+ 728: 
+ 729: registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
+ 730: 	if enemigosActivos[modelo] then
+ 731: 		return
+ 732: 	end
+ 733: 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
+ 734: 	local raiz = obtenerParteRaizEnemigo(modelo)
+ 735: 	if not humanoid or not raiz then
+ 736: 		return
+ 737: 	end
+ 738: 
+ 739: 	-- Eliminar cualquier ProximityPrompt de los enemigos: NUNCA se atacan con E
+ 740: 	for _, desc in ipairs(modelo:GetDescendants()) do
+ 741: 		if desc:IsA("ProximityPrompt") then
+ 742: 			desc:Destroy()
+ 743: 		end
+ 744: 	end
+ 745: 
+ 746: 	enemigosActivos[modelo] = true
+ 747: 	modelo:SetAttribute("Muerto", false)
+ 748: 
+ 749: 	local protoId = modelo:GetAttribute("PrototipoId")
+ 750: 	if type(protoId) ~= "string" then
+ 751: 		contadorPrototipos += 1
+ 752: 		protoId = modelo.Name .. "_" .. tostring(contadorPrototipos)
+ 753: 		modelo:SetAttribute("PrototipoId", protoId)
+ 754: 
+ 755: 		local copia = modelo:Clone()
+ 756: 		copia.Name = protoId
+ 757: 		copia.Parent = prototipos
+ 758: 	end
+ 759: 
+ 760: 	local pivotOriginal = modelo:GetPivot()
+ 761: 
+ 762: 	actualizarBarraVidaEnemigo(modelo, humanoid)
+ 763: 	humanoid.HealthChanged:Connect(function()
+ 764: 		actualizarBarraVidaEnemigo(modelo, humanoid)
+ 765: 	end)
+ 766: 
+ 767: 	-- Contraataque periodico cuando un jugador esta en combate cercano.
+ 768: 	-- Si IAEnemigos controla este enemigo (atributo IAControlada), el ataque lo gestiona la IA
+ 769: 	-- y este bucle no hace nada, para no golpear dos veces.
+ 770: 	task.spawn(function()
+ 771: 		local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
+ 772: 		while modelo.Parent and enemigosActivos[modelo] and not modelo:GetAttribute("Muerto") and humanoid.Health > 0 do
+ 773: 			task.wait(1.8)
+ 774: 			if not modelo.Parent or modelo:GetAttribute("Muerto") or humanoid.Health <= 0 then
+ 775: 				break
+ 776: 			end
+ 777: 			if modelo:GetAttribute("IAControlada") == true then
+ 778: 				continue
+ 779: 			end
+ 780: 			local masCercano: Player? = nil
+ 781: 			local mejorDist = 9.5
+ 782: 			for _, plr in ipairs(Players:GetPlayers()) do
+ 783: 				local char = plr.Character
+ 784: 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+ 785: 				local humP = char and char:FindFirstChildOfClass("Humanoid")
+ 786: 				if hrp and humP and humP.Health > 0 then
+ 787: 					local d = (hrp.Position - raiz.Position).Magnitude
+ 788: 					if d <= mejorDist then
+ 789: 						mejorDist = d
+ 790: 						masCercano = plr
+ 791: 					end
+ 792: 				end
+ 793: 			end
+ 794: 			if masCercano then
+ 795: 				danarJugador(masCercano, danoBase, modelo.Name)
+ 796: 			end
+ 797: 		end
+ 798: 	end)
+ 799: 
+ 800: 	humanoid.Died:Connect(function()
+ 801: 		if modelo:GetAttribute("Muerto") then
+ 802: 			return
+ 803: 		end
+ 804: 		modelo:SetAttribute("Muerto", true)
+ 805: 		enemigosActivos[modelo] = nil
+ 806: 
+ 807: 		local idAtacante = modelo:GetAttribute("UltimoAtacante")
+ 808: 		local atacante = if type(idAtacante) == "number" then Players:GetPlayerByUserId(idAtacante) else nil
+ 809: 		if atacante and atacante.Parent then
+ 810: 			local xp, oro = obtenerInfoEnemigo(modelo.Name)
+ 811: 			sumarStat(atacante, "XP", xp)
+ 812: 			sumarStat(atacante, "Oro", oro)
+ 813: 			notificarMisionDerrota(atacante, modelo.Name, xp, oro)
+ 814: 		end
+ 815: 
+ 816: 		ocultarEnemigo(modelo)
+ 817: 
+ 818: 		task.delay(ESPERA_REAPARICION, function()
+ 819: 			local proto = prototipos:FindFirstChild(protoId :: string)
+ 820: 			if proto and proto:IsA("Model") and carpetaPadre.Parent then
+ 821: 				local nuevo = proto:Clone()
+ 822: 				nuevo.Name = modelo.Name
+ 823: 				nuevo:SetAttribute("PrototipoId", protoId)
+ 824: 				nuevo:PivotTo(pivotOriginal)
+ 825: 				nuevo.Parent = carpetaPadre
+ 826: 				modelo:Destroy()
+ 827: 				registrarEnemigo(nuevo, carpetaPadre)
+ 828: 			else
+ 829: 				modelo:Destroy()
+ 830: 			end
+ 831: 		end)
+ 832: 	end)
+ 833: end
+ 834: 
+ 835: local function buscarEnemigoCercano(raizJugador: BasePart): Model?
+ 836: 	local mirar = raizJugador.CFrame.LookVector
+ 837: 	local planoMirar = Vector3.new(mirar.X, 0, mirar.Z)
+ 838: 	if planoMirar.Magnitude < 0.01 then
+ 839: 		return nil
+ 840: 	end
+ 841: 	planoMirar = planoMirar.Unit
+ 842: 
+ 843: 	local mejor: Model? = nil
+ 844: 	local mejorDist = ALCANCE_MAXIMO
+ 845: 
+ 846: 	for modelo, activo in pairs(enemigosActivos) do
+ 847: 		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") then
+ 848: 			local hum = modelo:FindFirstChildOfClass("Humanoid")
+ 849: 			local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+ 850: 			if hum and hum.Health > 0 and raizEnemigo then
+ 851: 				local delta = raizEnemigo.Position - raizJugador.Position
+ 852: 				local dist = delta.Magnitude
+ 853: 				local plano = Vector3.new(delta.X, 0, delta.Z)
+ 854: 				if dist <= ALCANCE_MAXIMO and plano.Magnitude > 0.01 then
+ 855: 					if plano.Unit:Dot(planoMirar) > -0.15 and dist < mejorDist then
+ 856: 						mejor = modelo
+ 857: 						mejorDist = dist
+ 858: 					end
+ 859: 				end
+ 860: 			end
+ 861: 		end
+ 862: 	end
+ 863: 	return mejor
+ 864: end
+ 865: 
+ 866: -- Ataque por Click Izquierdo (MouseButton1)
+ 867: AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
+ 868: 	local character = player.Character
+ 869: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+ 870: 	if not raizJugador then
+ 871: 		return
  872: 	end
- 873: end)
- 874: 
- 875: AtacarArma.OnServerEvent:Connect(function(player: Player)
- 876: 	local character = player.Character
- 877: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
- 878: 	if not raizJugador then
- 879: 		return
- 880: 	end
- 881: 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
- 882: 	local cercano = buscarEnemigoCercano(raizJugador)
- 883: 	if cercano then
- 884: 		aplicarGolpeEnemigo(player, cercano, conEspada)
- 885: 	end
- 886: end)
- 887: 
- 888: -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
- 889: -- Alzarlo cuesta estamina una vez; mientras esta alzado no se gasta nada mas.
- 890: EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
- 891: 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
- 892: 	if not hum or hum.Health <= 0 then
- 893: 		return
- 894: 	end
- 895: 	local e = obtenerEstado(player)
- 896: 	local ahora = os.clock()
- 897: 
- 898: 	if activar == true then
- 899: 		if e.bloqueando then
- 900: 			return
- 901: 		end
- 902: 		if not escudoEnMano(player) then
- 903: 			Aviso:FireClient(player, "El escudo esta en tu espalda: equipalo con la tecla 2")
- 904: 			sincronizar(player, "enfundado")
- 905: 			return
- 906: 		end
- 907: 		if ahora < e.cooldownHasta then
- 908: 			sincronizar(player, "cooldown")
- 909: 			return
- 910: 		end
- 911: 		local coste = costeActivacion(player)
- 912: 		if e.estamina < coste then
- 913: 			Aviso:FireClient(player, "Estamina insuficiente para alzar el Escudo")
- 914: 			sincronizar(player, "sin_estamina")
+ 873: 
+ 874: 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
+ 875: 
+ 876: 	if typeof(objetivoClick) == "Instance" then
+ 877: 		local modelo = if objetivoClick:IsA("Model") then objetivoClick else objetivoClick:FindFirstAncestorOfClass("Model")
+ 878: 		if modelo and enemigosActivos[modelo] then
+ 879: 			aplicarGolpeEnemigo(player, modelo, conEspada)
+ 880: 			return
+ 881: 		end
+ 882: 	end
+ 883: 
+ 884: 	local cercano = buscarEnemigoCercano(raizJugador)
+ 885: 	if cercano then
+ 886: 		aplicarGolpeEnemigo(player, cercano, conEspada)
+ 887: 	end
+ 888: end)
+ 889: 
+ 890: AtacarArma.OnServerEvent:Connect(function(player: Player)
+ 891: 	local character = player.Character
+ 892: 	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+ 893: 	if not raizJugador then
+ 894: 		return
+ 895: 	end
+ 896: 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
+ 897: 	local cercano = buscarEnemigoCercano(raizJugador)
+ 898: 	if cercano then
+ 899: 		aplicarGolpeEnemigo(player, cercano, conEspada)
+ 900: 	end
+ 901: end)
+ 902: 
+ 903: -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
+ 904: -- Alzarlo cuesta estamina una vez; mientras esta alzado no se gasta nada mas.
+ 905: EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
+ 906: 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+ 907: 	if not hum or hum.Health <= 0 then
+ 908: 		return
+ 909: 	end
+ 910: 	local e = obtenerEstado(player)
+ 911: 	local ahora = os.clock()
+ 912: 
+ 913: 	if activar == true then
+ 914: 		if e.bloqueando then
  915: 			return
  916: 		end
- 917: 		e.estamina -= coste
- 918: 		e.bloqueando = true
- 919: 		e.guardiaHasta = ahora + DURACION_MAX_GUARDIA
- 920: 		sincronizar(player, "activar")
- 921: 	elseif e.bloqueando then
- 922: 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
- 923: 	end
- 924: end)
- 925: 
- 926: -- Hotbar ranura 2: el escudo pasa de la mano a la espalda (o al reves). El servidor decide y publica
- 927: -- el resultado en el atributo EscudoEnMano; si estaba alzado se baja antes de enfundarlo.
- 928: AlternarEscudo.OnServerEvent:Connect(function(player: Player, quiereEnMano: any)
- 929: 	local character = player.Character
- 930: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
- 931: 	if not character or not hum or hum.Health <= 0 then
- 932: 		return
- 933: 	end
- 934: 	local ahora = os.clock()
- 935: 	if ahora - (ultimoAlternarEscudo[player] or 0) < ENFRIAMIENTO_ALTERNAR_ESCUDO then
- 936: 		return
- 937: 	end
- 938: 	ultimoAlternarEscudo[player] = ahora
- 939: 
- 940: 	local nuevo = if type(quiereEnMano) == "boolean" then quiereEnMano else not escudoEnMano(player)
- 941: 	if nuevo == escudoEnMano(player) then
- 942: 		return
- 943: 	end
- 944: 	local e = obtenerEstado(player)
- 945: 	if not nuevo and e.bloqueando then
- 946: 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
- 947: 	end
- 948: 	player:SetAttribute("EscudoEnMano", nuevo)
- 949: 	task.spawn(equiparEscudoVisual, player, character)
- 950: end)
- 951: 
- 952: -- Voltereta procedural: el cliente la anima al instante y avisa; aqui se valida (vivo y enfriamiento)
- 953: -- y se publica en el atributo AnimVoltereta = Vector2(seq, tipo 1..4) para los demas clientes.
- 954: local ENFRIAMIENTO_VOLTERETA = 1.5
- 955: local TIPOS_VOLTERETA = 4
- 956: local volteretas: { [Player]: { seq: number, t: number } } = {}
- 957: 
- 958: local function publicarVoltereta(player: Player, tipo: number)
- 959: 	local v = volteretas[player] or { seq = 0, t = 0 }
- 960: 	volteretas[player] = v
- 961: 	local ahora = os.clock()
- 962: 	if ahora - v.t < ENFRIAMIENTO_VOLTERETA - 0.25 then
- 963: 		return -- margen por latencia
- 964: 	end
- 965: 	v.t = ahora
- 966: 	v.seq += 1
- 967: 	player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
- 968: end
- 969: 
- 970: -- Animaciones de combate (tajo y voltereta): se validan y se publican para el resto de clientes.
- 971: AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any)
- 972: 	if (accion ~= "Tajo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
- 973: 		return
- 974: 	end
- 975: 	local character = player.Character
- 976: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
- 977: 	if not character or not hum or hum.Health <= 0 then
- 978: 		return
+ 917: 		if not escudoEnMano(player) then
+ 918: 			Aviso:FireClient(player, "El escudo esta en tu espalda: equipalo con la tecla 2")
+ 919: 			sincronizar(player, "enfundado")
+ 920: 			return
+ 921: 		end
+ 922: 		if ahora < e.cooldownHasta then
+ 923: 			sincronizar(player, "cooldown")
+ 924: 			return
+ 925: 		end
+ 926: 		local coste = costeActivacion(player)
+ 927: 		if e.estamina < coste then
+ 928: 			Aviso:FireClient(player, "Estamina insuficiente para alzar el Escudo")
+ 929: 			sincronizar(player, "sin_estamina")
+ 930: 			return
+ 931: 		end
+ 932: 		e.estamina -= coste
+ 933: 		e.bloqueando = true
+ 934: 		e.guardiaHasta = ahora + DURACION_MAX_GUARDIA
+ 935: 		sincronizar(player, "activar")
+ 936: 	elseif e.bloqueando then
+ 937: 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
+ 938: 	end
+ 939: end)
+ 940: 
+ 941: -- Hotbar ranura 2: el escudo pasa de la mano a la espalda (o al reves). El servidor decide y publica
+ 942: -- el resultado en el atributo EscudoEnMano; si estaba alzado se baja antes de enfundarlo.
+ 943: AlternarEscudo.OnServerEvent:Connect(function(player: Player, quiereEnMano: any)
+ 944: 	local character = player.Character
+ 945: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+ 946: 	if not character or not hum or hum.Health <= 0 then
+ 947: 		return
+ 948: 	end
+ 949: 	local ahora = os.clock()
+ 950: 	if ahora - (ultimoAlternarEscudo[player] or 0) < ENFRIAMIENTO_ALTERNAR_ESCUDO then
+ 951: 		return
+ 952: 	end
+ 953: 	ultimoAlternarEscudo[player] = ahora
+ 954: 
+ 955: 	local nuevo = if type(quiereEnMano) == "boolean" then quiereEnMano else not escudoEnMano(player)
+ 956: 	if nuevo == escudoEnMano(player) then
+ 957: 		return
+ 958: 	end
+ 959: 	local e = obtenerEstado(player)
+ 960: 	if not nuevo and e.bloqueando then
+ 961: 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
+ 962: 	end
+ 963: 	player:SetAttribute("EscudoEnMano", nuevo)
+ 964: 	task.spawn(equiparEscudoVisual, player, character)
+ 965: end)
+ 966: 
+ 967: -- Voltereta procedural: el cliente la anima al instante y avisa; aqui se valida (vivo y enfriamiento)
+ 968: -- y se publica en el atributo AnimVoltereta = Vector2(seq, tipo 1..4) para los demas clientes.
+ 969: local ENFRIAMIENTO_VOLTERETA = 1.5
+ 970: local TIPOS_VOLTERETA = 4
+ 971: local volteretas: { [Player]: { seq: number, t: number } } = {}
+ 972: 
+ 973: local function publicarVoltereta(player: Player, tipo: number)
+ 974: 	local v = volteretas[player] or { seq = 0, t = 0 }
+ 975: 	volteretas[player] = v
+ 976: 	local ahora = os.clock()
+ 977: 	if ahora - v.t < ENFRIAMIENTO_VOLTERETA - 0.25 then
+ 978: 		return -- margen por latencia
  979: 	end
- 980: 	if accion == "Voltereta" then
- 981: 		publicarVoltereta(player, variante)
- 982: 		return
- 983: 	end
- 984: 	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
- 985: 		return
- 986: 	end
- 987: 	local e = obtenerEstado(player)
- 988: 	local ahora = os.clock()
- 989: 	if e.bloqueando or ahora - e.ultimoTajo < ENFRIAMIENTO_ATAQUE - 0.08 then
- 990: 		return
- 991: 	end
- 992: 	e.ultimoTajo = ahora
- 993: 	e.seqTajo += 1
- 994: 	player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
- 995: end)
- 996: 
- 997: -- Escaneo de enemigos (Arana, Golem, Lobo y Bandidos)
- 998: local function esModeloEnemigo(inst: Instance): boolean
- 999: 	if not inst:IsA("Model") then
-1000: 		return false
+ 980: 	v.t = ahora
+ 981: 	v.seq += 1
+ 982: 	player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
+ 983: end
+ 984: 
+ 985: -- Animaciones de combate (tajo y voltereta): se validan y se publican para el resto de clientes.
+ 986: AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any)
+ 987: 	if (accion ~= "Tajo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
+ 988: 		return
+ 989: 	end
+ 990: 	local character = player.Character
+ 991: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+ 992: 	if not character or not hum or hum.Health <= 0 then
+ 993: 		return
+ 994: 	end
+ 995: 	if accion == "Voltereta" then
+ 996: 		publicarVoltereta(player, variante)
+ 997: 		return
+ 998: 	end
+ 999: 	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
+1000: 		return
 1001: 	end
-1002: 	if Players:GetPlayerFromCharacter(inst) then
-1003: 		return false
-1004: 	end
-1005: 	local hum = inst:FindFirstChildOfClass("Humanoid")
-1006: 	if not hum then
-1007: 		return false
-1008: 	end
-1009: 	if inst.Name == "NPC_Mercader" or inst.Name == "NPC_Cazador" or inst.Name == "NPC_Herrero" then
-1010: 		return false
-1011: 	end
-1012: 	return true
-1013: end
-1014: 
-1015: local function escanearCarpeta(contenedor: Instance)
-1016: 	for _, desc in ipairs(contenedor:GetDescendants()) do
-1017: 		if esModeloEnemigo(desc) and desc.Parent then
-1018: 			registrarEnemigo(desc :: Model, desc.Parent)
-1019: 		end
-1020: 	end
-1021: end
-1022: 
-1023: local enemigosMision = Workspace:FindFirstChild("EnemigosMision")
-1024: if enemigosMision then
-1025: 	escanearCarpeta(enemigosMision)
-1026: end
-1027: 
-1028: local mapaMedieval = Workspace:FindFirstChild("MapaMedieval")
-1029: if mapaMedieval then
-1030: 	escanearCarpeta(mapaMedieval)
-1031: end
-1032: 
-1033: Workspace.ChildAdded:Connect(function(child)
-1034: 	if child.Name == "MapaMedieval" or child.Name == "EnemigosMision" then
-1035: 		task.wait(0.2)
-1036: 		escanearCarpeta(child)
-1037: 	end
-1038: end)
-1039: 
-1040: -- Estamina: NO se drena con el tiempo (ni al sostener el escudo ni al mover la camara).
-1041: -- Solo se regenera mientras el escudo esta bajado; la guardia se baja sola al agotar su duracion.
-1042: RunService.Heartbeat:Connect(function(dt: number)
-1043: 	local ahora = os.clock()
-1044: 	for player, e in pairs(estadosEscudo) do
-1045: 		if player.Parent then
-1046: 			e.maxEstamina = maxEstamina(player)
-1047: 			if e.bloqueando then
-1048: 				if ahora >= e.guardiaHasta then
-1049: 					bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "guardia_agotada")
-1050: 				end
-1051: 			elseif e.estamina < e.maxEstamina then
-1052: 				local anterior = math.floor(e.estamina)
-1053: 				e.estamina = math.min(e.maxEstamina, e.estamina + REGEN_ESTAMINA_SEG * dt)
-1054: 				if math.floor(e.estamina) ~= anterior then
-1055: 					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
-1056: 				end
-1057: 			end
-1058: 		end
-1059: 	end
-1060: end)
-1061: 
-1062: local function alEntrar(player: Player)
-1063: 	local perfil = player:WaitForChild("Perfil", 10)
-1064: 	obtenerEstado(player)
-1065: 	sincronizar(player, "inicio")
-1066: 
-1067: 	local nivelEscudo = perfil and perfil:FindFirstChild("NivelEscudo")
-1068: 	if nivelEscudo and nivelEscudo:IsA("IntValue") then
-1069: 		nivelEscudo.Changed:Connect(function()
-1070: 			if player.Character then
-1071: 				equiparEscudoVisual(player, player.Character)
+1002: 	local e = obtenerEstado(player)
+1003: 	local ahora = os.clock()
+1004: 	if e.bloqueando or ahora - e.ultimoTajo < ENFRIAMIENTO_ATAQUE - 0.08 then
+1005: 		return
+1006: 	end
+1007: 	e.ultimoTajo = ahora
+1008: 	e.seqTajo += 1
+1009: 	player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
+1010: end)
+1011: 
+1012: -- Escaneo de enemigos (Arana, Golem, Lobo y Bandidos)
+1013: local function esModeloEnemigo(inst: Instance): boolean
+1014: 	if not inst:IsA("Model") then
+1015: 		return false
+1016: 	end
+1017: 	if Players:GetPlayerFromCharacter(inst) then
+1018: 		return false
+1019: 	end
+1020: 	local hum = inst:FindFirstChildOfClass("Humanoid")
+1021: 	if not hum then
+1022: 		return false
+1023: 	end
+1024: 	if inst.Name == "NPC_Mercader" or inst.Name == "NPC_Cazador" or inst.Name == "NPC_Herrero" then
+1025: 		return false
+1026: 	end
+1027: 	return true
+1028: end
+1029: 
+1030: local function escanearCarpeta(contenedor: Instance)
+1031: 	for _, desc in ipairs(contenedor:GetDescendants()) do
+1032: 		if esModeloEnemigo(desc) and desc.Parent then
+1033: 			registrarEnemigo(desc :: Model, desc.Parent)
+1034: 		end
+1035: 	end
+1036: end
+1037: 
+1038: local enemigosMision = Workspace:FindFirstChild("EnemigosMision")
+1039: if enemigosMision then
+1040: 	escanearCarpeta(enemigosMision)
+1041: end
+1042: 
+1043: local mapaMedieval = Workspace:FindFirstChild("MapaMedieval")
+1044: if mapaMedieval then
+1045: 	escanearCarpeta(mapaMedieval)
+1046: end
+1047: 
+1048: Workspace.ChildAdded:Connect(function(child)
+1049: 	if child.Name == "MapaMedieval" or child.Name == "EnemigosMision" then
+1050: 		task.wait(0.2)
+1051: 		escanearCarpeta(child)
+1052: 	end
+1053: end)
+1054: 
+1055: -- Estamina: NO se drena con el tiempo (ni al sostener el escudo ni al mover la camara).
+1056: -- Solo se regenera mientras el escudo esta bajado; la guardia se baja sola al agotar su duracion.
+1057: RunService.Heartbeat:Connect(function(dt: number)
+1058: 	local ahora = os.clock()
+1059: 	for player, e in pairs(estadosEscudo) do
+1060: 		if player.Parent then
+1061: 			e.maxEstamina = maxEstamina(player)
+1062: 			if e.bloqueando then
+1063: 				if ahora >= e.guardiaHasta then
+1064: 					bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "guardia_agotada")
+1065: 				end
+1066: 			elseif e.estamina < e.maxEstamina then
+1067: 				local anterior = math.floor(e.estamina)
+1068: 				e.estamina = math.min(e.maxEstamina, e.estamina + REGEN_ESTAMINA_SEG * dt)
+1069: 				if math.floor(e.estamina) ~= anterior then
+1070: 					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+1071: 				end
 1072: 			end
-1073: 		end)
+1073: 		end
 1074: 	end
-1075: 
-1076: 	local afilado = perfil and perfil:FindFirstChild("Afilado")
-1077: 	if afilado and afilado:IsA("IntValue") then
-1078: 		afilado.Changed:Connect(function()
-1079: 			actualizarVisualEspada(player)
-1080: 		end)
-1081: 	end
-1082: 
-1083: 	-- Espada enfundada: se revisa cada vez que una Tool entra o sale del personaje o de la Backpack
-1084: 	-- (al equipar/desequipar la Tool pasa de un contenedor a otro; se evalua al final del frame).
-1085: 	local revisionPendiente = false
-1086: 	local function programarRevision()
-1087: 		if revisionPendiente then
-1088: 			return
-1089: 		end
-1090: 		revisionPendiente = true
-1091: 		task.defer(function()
-1092: 			revisionPendiente = false
-1093: 			actualizarEspadaEnfundada(player)
-1094: 		end)
-1095: 	end
-1096: 	local function revisarFunda(hijo: Instance)
-1097: 		if hijo:IsA("Tool") then
-1098: 			programarRevision()
-1099: 		end
-1100: 	end
-1101: 	-- La Backpack se recrea en cada aparicion (y a veces justo despues de CharacterAdded): se vigila
-1102: 	-- cualquier Backpack nueva que reciba el jugador.
-1103: 	local function vigilarMochila(mochila: Instance)
-1104: 		if mochila:IsA("Backpack") then
-1105: 			mochila.ChildAdded:Connect(revisarFunda)
-1106: 			mochila.ChildRemoved:Connect(revisarFunda)
-1107: 			programarRevision() -- reevaluar la funda con la Backpack nueva
-1108: 		end
-1109: 	end
-1110: 	player.ChildAdded:Connect(vigilarMochila)
-1111: 	local mochilaActual = player:FindFirstChildOfClass("Backpack")
-1112: 	if mochilaActual then
-1113: 		vigilarMochila(mochilaActual)
-1114: 	end
-1115: 
-1116: 	local function prepararPersonaje(character: Model)
-1117: 		character.ChildAdded:Connect(revisarFunda)
-1118: 		character.ChildRemoved:Connect(revisarFunda)
-1119: 		local hum = character:WaitForChild("Humanoid", 10)
-1120: 		if hum and hum:IsA("Humanoid") then
-1121: 			hum.Died:Connect(function()
-1122: 				local funda = character:FindFirstChild("EspadaEnfundada")
-1123: 				if funda then
-1124: 					funda:Destroy()
-1125: 				end
-1126: 			end)
-1127: 		end
-1128: 		darArma(player, character)
-1129: 		asegurarEspada(player, character)
-1130: 		equiparEscudoVisual(player, character)
-1131: 	end
-1132: 
-1133: 	if player:GetAttribute("EscudoEnMano") == nil then
-1134: 		player:SetAttribute("EscudoEnMano", true)
-1135: 	end
-1136: 
-1137: 	player.CharacterAdded:Connect(function(character)
-1138: 		local e = obtenerEstado(player)
-1139: 		e.bloqueando = false
-1140: 		e.guardiaHasta = 0
-1141: 		sincronizar(player, "inicio")
-1142: 		prepararPersonaje(character)
-1143: 	end)
-1144: 	if player.Character then
-1145: 		prepararPersonaje(player.Character)
-1146: 	end
-1147: end
+1075: end)
+1076: 
+1077: local function alEntrar(player: Player)
+1078: 	local perfil = player:WaitForChild("Perfil", 10)
+1079: 	obtenerEstado(player)
+1080: 	sincronizar(player, "inicio")
+1081: 
+1082: 	local nivelEscudo = perfil and perfil:FindFirstChild("NivelEscudo")
+1083: 	if nivelEscudo and nivelEscudo:IsA("IntValue") then
+1084: 		nivelEscudo.Changed:Connect(function()
+1085: 			if player.Character then
+1086: 				equiparEscudoVisual(player, player.Character)
+1087: 			end
+1088: 		end)
+1089: 	end
+1090: 
+1091: 	local afilado = perfil and perfil:FindFirstChild("Afilado")
+1092: 	if afilado and afilado:IsA("IntValue") then
+1093: 		afilado.Changed:Connect(function()
+1094: 			actualizarVisualEspada(player)
+1095: 		end)
+1096: 	end
+1097: 
+1098: 	-- Espada enfundada: se revisa cada vez que una Tool entra o sale del personaje o de la Backpack
+1099: 	-- (al equipar/desequipar la Tool pasa de un contenedor a otro; se evalua al final del frame).
+1100: 	local revisionPendiente = false
+1101: 	local function programarRevision()
+1102: 		if revisionPendiente then
+1103: 			return
+1104: 		end
+1105: 		revisionPendiente = true
+1106: 		task.defer(function()
+1107: 			revisionPendiente = false
+1108: 			actualizarEspadaEnfundada(player)
+1109: 		end)
+1110: 	end
+1111: 	local function revisarFunda(hijo: Instance)
+1112: 		if hijo:IsA("Tool") then
+1113: 			programarRevision()
+1114: 		end
+1115: 	end
+1116: 	-- La Backpack se recrea en cada aparicion (y a veces justo despues de CharacterAdded): se vigila
+1117: 	-- cualquier Backpack nueva que reciba el jugador.
+1118: 	local function vigilarMochila(mochila: Instance)
+1119: 		if mochila:IsA("Backpack") then
+1120: 			mochila.ChildAdded:Connect(revisarFunda)
+1121: 			mochila.ChildRemoved:Connect(revisarFunda)
+1122: 			programarRevision() -- reevaluar la funda con la Backpack nueva
+1123: 		end
+1124: 	end
+1125: 	player.ChildAdded:Connect(vigilarMochila)
+1126: 	local mochilaActual = player:FindFirstChildOfClass("Backpack")
+1127: 	if mochilaActual then
+1128: 		vigilarMochila(mochilaActual)
+1129: 	end
+1130: 
+1131: 	local function prepararPersonaje(character: Model)
+1132: 		character.ChildAdded:Connect(revisarFunda)
+1133: 		character.ChildRemoved:Connect(revisarFunda)
+1134: 		local hum = character:WaitForChild("Humanoid", 10)
+1135: 		if hum and hum:IsA("Humanoid") then
+1136: 			hum.Died:Connect(function()
+1137: 				local funda = character:FindFirstChild("EspadaEnfundada")
+1138: 				if funda then
+1139: 					funda:Destroy()
+1140: 				end
+1141: 			end)
+1142: 		end
+1143: 		character:SetAttribute("Aparecio", os.clock())
+1144: 		darArma(player, character)
+1145: 		asegurarEspada(player, character)
+1146: 		equiparEscudoVisual(player, character)
+1147: 	end
 1148: 
-1149: Players.PlayerAdded:Connect(alEntrar)
-1150: for _, player in ipairs(Players:GetPlayers()) do
-1151: 	task.spawn(alEntrar, player)
-1152: end
-1153: 
-1154: Players.PlayerRemoving:Connect(function(player)
-1155: 	golpeReciente[player] = nil
-1156: 	estadosEscudo[player] = nil
-1157: 	ultimoAlternarEscudo[player] = nil
-1158: 	volteretas[player] = nil
-1159: end)
+1149: 	if player:GetAttribute("EscudoEnMano") == nil then
+1150: 		player:SetAttribute("EscudoEnMano", true)
+1151: 	end
+1152: 
+1153: 	player.CharacterAdded:Connect(function(character)
+1154: 		local e = obtenerEstado(player)
+1155: 		e.bloqueando = false
+1156: 		e.guardiaHasta = 0
+1157: 		sincronizar(player, "inicio")
+1158: 		prepararPersonaje(character)
+1159: 	end)
+1160: 	-- Con varios clientes la apariencia se carga despues de CharacterAdded y es cuando Roblox sustituye
+1161: 	-- la Backpack; esto avisa en el momento exacto para devolver la espada sin esperar al vigilante.
+1162: 	player.CharacterAppearanceLoaded:Connect(function(character)
+1163: 		if player.Character == character then
+1164: 			task.defer(darArma, player, character)
+1165: 		end
+1166: 	end)
+1167: 	if player.Character then
+1168: 		prepararPersonaje(player.Character)
+1169: 	end
+1170: end
+1171: 
+1172: Players.PlayerAdded:Connect(alEntrar)
+1173: for _, player in ipairs(Players:GetPlayers()) do
+1174: 	task.spawn(alEntrar, player)
+1175: end
+1176: 
+1177: Players.PlayerRemoving:Connect(function(player)
+1178: 	golpeReciente[player] = nil
+1179: 	estadosEscudo[player] = nil
+1180: 	ultimoAlternarEscudo[player] = nil
+1181: 	volteretas[player] = nil
+1182: end)
 </file>
 
 <file path="default.project.json">
@@ -23043,19 +23080,24 @@ This section contains the contents of the repository's files.
 142: - **Humo al alzar la cabeza**: la animacion de la pipa tiene dos exhalaciones con la cabeza alzada y la pipa apartada (`EXHALACIONES_PIPA` = 0.34-0.55 y 0.79-0.95 de 4 s). En esas ventanas el servidor enciende el emisor `Exhalacion` del Attachment `BocaHumo` de la cabeza del jugador (hacia delante y arriba); la brasa se aviva en `CALADAS_PIPA`. El humo suave del extremo de la pipa sigue durante toda la calada.
 143: - Verificado en Play: NPC de 158 piezas sin Humanoid con los pies en y = 0.00 y prompt operativo; terreno bajo la casa 81/81 Ground; tras borrar la espada y sustituir la Backpack al reaparecer, a los 1.5 s vuelve a estar en la mano; `AnimVoltereta` se publica (2, 3) y la segunda dentro del enfriamiento se ignora; `AnimPipa` = 1 y la exhalacion se enciende al alzar la cabeza y se apaga con la pipa en la boca; 66 farolas de caminos con luz; 0 errores en servidor y cliente; sin duplicados. Coinciden byte a byte `AnimacionesExtra` `7605|1837071501`, `ModeloAlquimista` `18045|721501748`, `UsoPipa` `2956|1100037575`, `Voltereta` `7224|2073639300`, `AnimacionJugadores` `4516|416321735`, `SistemaCombate` `40660|394847210`, `SistemaAlquimista` `17174|1935181426`, `ColocarCasaAlquimista` `11096|1420620977`, `ModelosPlaza` `9499|205491755`, `RenovarFarolasYSetos` `4327|428238147`, `MapaParte1_BaseYCiudad` `142804|1302975570` (el constructor completo sigue compilando). Studio guardo la version 161.
 144: - **Prueba con 2 jugadores**: no se puede lanzar desde el MCP (solo hay Play en solitario). Pendiente de repetirla en Test > Clients and Servers.
-145: 
-146: ## Backups
-147: 
-148: | Archivo | Fecha |
-149: |---|---|
-150: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-151: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+145: - Correcciones del 2026-11-25 (2 jugadores y casa):
+146:   - **Espada con 2 jugadores**: el vigilante de `SistemaCombate` ya no caduca a los 12 s: dura mientras el personaje siga vivo (cada 0.25 s los primeros 15 s y luego cada 1 s), cada intento va en `pcall` para que un fallo puntual no lo mate, y `Player.CharacterAppearanceLoaded` devuelve la espada en el momento exacto en que Roblox sustituye la Backpack. `darArma` no hace nada si ya la tiene y usa el atributo `DandoEspada` como cerrojo para no clonar dos espadas cuando coinciden las dos llamadas. Verificado en Play: 1 espada equipada, 0 en la mochila, 0 errores.
+147:   - **Casa, suelo negro**: el parche de terreno bajo la casa vuelve a `Enum.Material.Grass` (con `Ground` se veia negro); `ColocarCasaAlquimista` tambien convierte Ground/Mud/LeafyGrass -> Grass por si se coloco antes.
+148:   - **Casa, pared transparente**: los 24 `MeshPart` del modelo tenian `DoubleSided = false`, asi que desde dentro no se dibujaban las caras y la pared parecia transparente. Ahora todos son de doble cara.
+149:   - Coinciden byte a byte `SistemaCombate` `41993|567784775` y `ColocarCasaAlquimista` `11875|1909432163`. Studio guardo la version 165.
+150: 
+151: ## Backups
 152: 
-153: No hay copias `.rbxl` dentro del repositorio.
-154: 
-155: ## Historico
-156: 
-157: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+153: | Archivo | Fecha |
+154: |---|---|
+155: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+156: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+157: 
+158: No hay copias `.rbxl` dentro del repositorio.
+159: 
+160: ## Historico
+161: 
+162: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 </files>
