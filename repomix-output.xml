@@ -5607,40 +5607,6 @@ This section contains the contents of the repository's files.
 3: end
 </file>
 
-<file path="README.md">
- 1: # MI JUEGO (Roblox / Argon)
- 2: 
- 3: Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`).
- 4: 
- 5: `src/` es la fuente de verdad. `default.project.json` decide que se sincroniza con Roblox Studio mediante Argon. `sourcemap.json` es generado y esta ignorado por Git.
- 6: 
- 7: ## Estructura
- 8: 
- 9: ```
-10: src/
-11:   Client/       Main (StarterPlayerScripts)
-12:   Equipamiento/ ControlArma + ControlEscudo (inputs de cliente)
-13:   Gui/          ScreenGuis de StarterGui
-14:   Server/       SistemaCombate (espada + escudo + dano), economia, misiones...
-15:   ServerStorage/HerramientasMapa/   Constructor del mapa
-16:   Shared/       ModuleScripts de ReplicatedStorage
-17: ```
-18: 
-19: ## Comandos
-20: 
-21: ```bash
-22: argon sourcemap   # regenerar sourcemap.json tras cambiar default.project.json
-23: argon serve       # servidor local para el plugin de Argon en Studio
-24: argon build       # construir el place
-25: ```
-26: 
-27: Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar los cambios en Studio. `Keep Unknowns = true` protege todo lo no declarado (mapa, remotes, etc.).
-28: 
-29: ## Documentacion
-30: 
-31: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
-</file>
-
 <file path="src/Equipamiento/ControlArma.client.lua">
   1: --!strict
   2: -- Control de la Espada en cliente: Click Izquierdo (o R2 en mando) + animacion de ataque.
@@ -10990,6 +10956,40 @@ This section contains the contents of the repository's files.
 468: end
 469: 
 470: return AnimadorEnemigos
+</file>
+
+<file path="README.md">
+ 1: # MI JUEGO (Roblox / Argon)
+ 2: 
+ 3: Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`).
+ 4: 
+ 5: `src/` es la fuente de verdad. `default.project.json` decide que se sincroniza con Roblox Studio mediante Argon. `sourcemap.json` es generado y esta ignorado por Git.
+ 6: 
+ 7: ## Estructura
+ 8: 
+ 9: ```
+10: src/
+11:   Client/       Main (StarterPlayerScripts)
+12:   Equipamiento/ ControlArma + ControlEscudo (inputs de cliente)
+13:   Gui/          ScreenGuis de StarterGui
+14:   Server/       SistemaCombate (espada + escudo + dano), economia, misiones...
+15:   ServerStorage/HerramientasMapa/   Constructor del mapa
+16:   Shared/       ModuleScripts de ReplicatedStorage
+17: ```
+18: 
+19: ## Comandos
+20: 
+21: ```bash
+22: argon sourcemap   # regenerar sourcemap.json tras cambiar default.project.json
+23: argon serve       # servidor local para el plugin de Argon en Studio
+24: argon build       # construir el place
+25: ```
+26: 
+27: Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar los cambios en Studio. `Keep Unknowns = true` protege todo lo no declarado (mapa, remotes, etc.).
+28: 
+29: ## Documentacion
+30: 
+31: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
 </file>
 
 <file path="src/Client/Main.client.luau">
