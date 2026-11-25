@@ -3190,230 +3190,233 @@ This section contains the contents of the repository's files.
 205: 	sg.Name = "ClasificacionGui"
 206: 	sg.Face = Enum.NormalId.Back -- la cara +Z de la pizarra mira al centro de la plaza
 207: 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-208: 	sg.PixelsPerStud = 60
-209: 	sg.LightInfluence = 0.35
-210: 	sg.MaxDistance = 140
-211: 	sg.Parent = pizarra
-212: 	superficie = sg
-213: 
-214: 	local pergamino = Instance.new("Frame")
-215: 	pergamino.Name = "Pergamino"
-216: 	pergamino.AnchorPoint = Vector2.new(0.5, 0.5)
-217: 	pergamino.Position = UDim2.fromScale(0.5, 0.5)
-218: 	pergamino.Size = UDim2.fromScale(0.95, 0.94)
-219: 	pergamino.BackgroundColor3 = C_PERGAMINO
-220: 	pergamino.BorderSizePixel = 0
-221: 	pergamino.Parent = sg
-222: 	redondear(pergamino, UDim.new(0, 10))
-223: 	local borde = Instance.new("UIStroke")
-224: 	borde.Color = Color3.fromRGB(150, 106, 58)
-225: 	borde.Thickness = 4
-226: 	borde.Parent = pergamino
-227: 
-228: 	texto(pergamino, {
-229: 		Name = "Titulo",
-230: 		Text = "HEROES DEL REINO",
-231: 		Font = Enum.Font.Fantasy,
-232: 		Position = UDim2.fromScale(0.05, 0.02),
-233: 		Size = UDim2.fromScale(0.9, 0.13),
-234: 	})
-235: 	texto(pergamino, {
-236: 		Name = "Subtitulo",
-237: 		Text = "Los guerreros de mayor nivel",
-238: 		Font = Enum.Font.SourceSansItalic,
-239: 		TextColor3 = C_TINTA_SUAVE,
-240: 		Position = UDim2.fromScale(0.1, 0.15),
-241: 		Size = UDim2.fromScale(0.8, 0.065),
-242: 	})
-243: 	local separador = Instance.new("Frame")
-244: 	separador.BackgroundColor3 = Color3.fromRGB(150, 106, 58)
-245: 	separador.BorderSizePixel = 0
-246: 	separador.Position = UDim2.fromScale(0.06, 0.225)
-247: 	separador.Size = UDim2.new(0.88, 0, 0, 3)
-248: 	separador.Parent = pergamino
-249: 
-250: 	local alto = 0.085
-251: 	for i = 1, TOP do
-252: 		local y = 0.245 + (i - 1) * (alto + 0.006)
-253: 		local marco = Instance.new("Frame")
-254: 		marco.Name = "Fila" .. i
-255: 		marco.Position = UDim2.fromScale(0.05, y)
-256: 		marco.Size = UDim2.fromScale(0.9, alto)
-257: 		marco.BackgroundColor3 = Color3.fromRGB(214, 192, 144)
-258: 		marco.BackgroundTransparency = if i % 2 == 0 then 0.4 else 0.75
-259: 		marco.BorderSizePixel = 0
-260: 		marco.Parent = pergamino
-261: 		redondear(marco, UDim.new(0, 6))
-262: 
-263: 		local medalla = Instance.new("Frame")
-264: 		medalla.Name = "Medalla"
-265: 		medalla.AnchorPoint = Vector2.new(0, 0.5)
-266: 		medalla.Position = UDim2.new(0.01, 0, 0.5, 0)
-267: 		medalla.Size = UDim2.fromScale(0.06, 0.9)
-268: 		medalla.BackgroundColor3 = MEDALLAS[i] or Color3.fromRGB(176, 150, 110)
-269: 		medalla.BorderSizePixel = 0
-270: 		medalla.Parent = marco
-271: 		local aspecto = Instance.new("UIAspectRatioConstraint")
-272: 		aspecto.Parent = medalla
-273: 		redondear(medalla, UDim.new(1, 0))
-274: 		local puesto = texto(medalla, { Name = "Puesto", Text = tostring(i), Size = UDim2.fromScale(1, 1), TextColor3 = Color3.fromRGB(40, 24, 10) })
-275: 
-276: 		local retrato = Instance.new("ImageLabel")
-277: 		retrato.Name = "Retrato"
-278: 		retrato.AnchorPoint = Vector2.new(0, 0.5)
-279: 		retrato.Position = UDim2.new(0.09, 0, 0.5, 0)
-280: 		retrato.Size = UDim2.fromScale(0.07, 0.95)
-281: 		retrato.BackgroundColor3 = Color3.fromRGB(196, 172, 128)
-282: 		retrato.BorderSizePixel = 0
-283: 		retrato.Parent = marco
-284: 		local aspecto2 = Instance.new("UIAspectRatioConstraint")
-285: 		aspecto2.Parent = retrato
-286: 		redondear(retrato, UDim.new(1, 0))
-287: 
-288: 		local nombre = texto(marco, {
-289: 			Name = "Nombre",
-290: 			Position = UDim2.fromScale(0.18, 0.08),
-291: 			Size = UDim2.fromScale(0.52, 0.84),
-292: 			TextXAlignment = Enum.TextXAlignment.Left,
-293: 		})
-294: 		local enLinea = Instance.new("Frame")
-295: 		enLinea.Name = "EnLinea"
-296: 		enLinea.AnchorPoint = Vector2.new(0, 0.5)
-297: 		enLinea.Position = UDim2.new(0.72, 0, 0.5, 0)
-298: 		enLinea.Size = UDim2.fromScale(0.025, 0.4)
-299: 		enLinea.BackgroundColor3 = Color3.fromRGB(70, 170, 70)
-300: 		enLinea.BorderSizePixel = 0
-301: 		enLinea.Parent = marco
-302: 		local aspecto3 = Instance.new("UIAspectRatioConstraint")
-303: 		aspecto3.Parent = enLinea
-304: 		redondear(enLinea, UDim.new(1, 0))
-305: 		local nivel = texto(marco, {
-306: 			Name = "Nivel",
-307: 			Position = UDim2.fromScale(0.76, 0.08),
-308: 			Size = UDim2.fromScale(0.23, 0.84),
-309: 			TextXAlignment = Enum.TextXAlignment.Right,
-310: 			TextColor3 = Color3.fromRGB(120, 40, 20),
-311: 		})
-312: 		table.insert(filas, { marco = marco, medalla = medalla, puesto = puesto, retrato = retrato, nombre = nombre, nivel = nivel, enLinea = enLinea })
-313: 	end
-314: 
-315: 	textoVacio = texto(pergamino, {
-316: 		Name = "SinHeroes",
-317: 		Text = "Aun no hay heroes... !se el primero!",
-318: 		Font = Enum.Font.SourceSansItalic,
-319: 		TextColor3 = C_TINTA_SUAVE,
-320: 		Position = UDim2.fromScale(0.1, 0.5),
-321: 		Size = UDim2.fromScale(0.8, 0.08),
-322: 		Visible = false,
-323: 	})
-324: 	texto(pergamino, {
-325: 		Name = "Pie",
-326: 		Text = "Punto verde: en linea  -  Se actualiza cada minuto",
-327: 		Font = Enum.Font.SourceSans,
-328: 		TextColor3 = C_TINTA_SUAVE,
-329: 		Position = UDim2.fromScale(0.1, 0.93),
-330: 		Size = UDim2.fromScale(0.8, 0.05),
-331: 	})
-332: end
-333: 
-334: local function redibujar()
-335: 	local sg = superficie
-336: 	if not sg or not sg.Parent then
-337: 		return
-338: 	end
-339: 	local lista = clasificacion()
-340: 	for i, fila in ipairs(filas) do
-341: 		local e = lista[i]
-342: 		fila.marco.Visible = e ~= nil
-343: 		if e then
-344: 			fila.nombre.Text = nombreDe(e.userId)
-345: 			fila.nivel.Text = string.format("Nv. %d", e.nivel)
-346: 			fila.retrato.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=48&h=48", e.userId)
-347: 			fila.enLinea.Visible = e.enLinea
-348: 		end
-349: 	end
-350: 	local vacio = textoVacio
-351: 	if vacio then
-352: 		vacio.Visible = #lista == 0
-353: 	end
-354: end
-355: 
-356: --------------------------------------------------------------------------------
-357: -- Enlace con el mapa (puede reconstruirse) y con los jugadores
-358: --------------------------------------------------------------------------------
-359: 
-360: local function buscarPizarra(): BasePart?
-361: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
-362: 	local tablon = mapa and mapa:FindFirstChild("TablonPlaza")
-363: 	local pizarra = tablon and tablon:FindFirstChild("PizarraClasificacion")
-364: 	if pizarra and pizarra:IsA("BasePart") then
-365: 		return pizarra
-366: 	end
-367: 	return nil
-368: end
-369: 
-370: local function asegurarInterfaz()
-371: 	local sg = superficie
-372: 	if sg and sg.Parent then
-373: 		return
-374: 	end
-375: 	local pizarra = buscarPizarra()
-376: 	if pizarra then
-377: 		construirInterfaz(pizarra)
-378: 		redibujar()
-379: 	end
-380: end
-381: 
-382: local function alEntrar(player: Player)
-383: 	task.spawn(function()
-384: 		local stats = player:WaitForChild("leaderstats", 20)
-385: 		local nivel = stats and stats:WaitForChild("Nivel", 10)
-386: 		if nivel and nivel:IsA("IntValue") then
-387: 			nivel.Changed:Connect(function()
-388: 				guardar(player, true)
-389: 				redibujar()
-390: 			end)
-391: 		end
-392: 		redibujar()
-393: 	end)
-394: end
-395: 
-396: Players.PlayerAdded:Connect(alEntrar)
-397: for _, p in ipairs(Players:GetPlayers()) do
-398: 	alEntrar(p)
-399: end
-400: Players.PlayerRemoving:Connect(function(player)
-401: 	guardar(player, true)
-402: 	task.defer(redibujar)
-403: end)
-404: 
-405: game:BindToClose(function()
-406: 	for _, p in ipairs(Players:GetPlayers()) do
-407: 		guardar(p, true)
-408: 	end
-409: 	task.wait(2)
-410: end)
-411: 
-412: task.spawn(function()
-413: 	local ultimaLectura = -math.huge
-414: 	local ultimoGuardado = os.clock()
-415: 	while true do
-416: 		asegurarInterfaz()
-417: 		local ahora = os.clock()
-418: 		if ahora - ultimaLectura >= INTERVALO_LECTURA then
-419: 			ultimaLectura = ahora
-420: 			leerHistoricos()
-421: 		end
-422: 		if ahora - ultimoGuardado >= INTERVALO_GUARDADO then
-423: 			ultimoGuardado = ahora
-424: 			for _, p in ipairs(Players:GetPlayers()) do
-425: 				guardar(p, false)
-426: 			end
-427: 		end
-428: 		redibujar()
-429: 		task.wait(INTERVALO_REFRESCO)
-430: 	end
-431: end)
+208: 	-- Si EscalarEntorno agrando el tablon, se reduce la densidad para que el contenido ocupe lo mismo
+209: 	local tablon = pizarra:FindFirstAncestor("TablonPlaza")
+210: 	local escala = if tablon then tablon:GetAttribute("EscaladoEntorno") else nil
+211: 	sg.PixelsPerStud = 60 / (if type(escala) == "number" and escala > 0 then escala else 1)
+212: 	sg.LightInfluence = 0.35
+213: 	sg.MaxDistance = 140
+214: 	sg.Parent = pizarra
+215: 	superficie = sg
+216: 
+217: 	local pergamino = Instance.new("Frame")
+218: 	pergamino.Name = "Pergamino"
+219: 	pergamino.AnchorPoint = Vector2.new(0.5, 0.5)
+220: 	pergamino.Position = UDim2.fromScale(0.5, 0.5)
+221: 	pergamino.Size = UDim2.fromScale(0.95, 0.94)
+222: 	pergamino.BackgroundColor3 = C_PERGAMINO
+223: 	pergamino.BorderSizePixel = 0
+224: 	pergamino.Parent = sg
+225: 	redondear(pergamino, UDim.new(0, 10))
+226: 	local borde = Instance.new("UIStroke")
+227: 	borde.Color = Color3.fromRGB(150, 106, 58)
+228: 	borde.Thickness = 4
+229: 	borde.Parent = pergamino
+230: 
+231: 	texto(pergamino, {
+232: 		Name = "Titulo",
+233: 		Text = "HEROES DEL REINO",
+234: 		Font = Enum.Font.Fantasy,
+235: 		Position = UDim2.fromScale(0.05, 0.02),
+236: 		Size = UDim2.fromScale(0.9, 0.13),
+237: 	})
+238: 	texto(pergamino, {
+239: 		Name = "Subtitulo",
+240: 		Text = "Los guerreros de mayor nivel",
+241: 		Font = Enum.Font.SourceSansItalic,
+242: 		TextColor3 = C_TINTA_SUAVE,
+243: 		Position = UDim2.fromScale(0.1, 0.15),
+244: 		Size = UDim2.fromScale(0.8, 0.065),
+245: 	})
+246: 	local separador = Instance.new("Frame")
+247: 	separador.BackgroundColor3 = Color3.fromRGB(150, 106, 58)
+248: 	separador.BorderSizePixel = 0
+249: 	separador.Position = UDim2.fromScale(0.06, 0.225)
+250: 	separador.Size = UDim2.new(0.88, 0, 0, 3)
+251: 	separador.Parent = pergamino
+252: 
+253: 	local alto = 0.085
+254: 	for i = 1, TOP do
+255: 		local y = 0.245 + (i - 1) * (alto + 0.006)
+256: 		local marco = Instance.new("Frame")
+257: 		marco.Name = "Fila" .. i
+258: 		marco.Position = UDim2.fromScale(0.05, y)
+259: 		marco.Size = UDim2.fromScale(0.9, alto)
+260: 		marco.BackgroundColor3 = Color3.fromRGB(214, 192, 144)
+261: 		marco.BackgroundTransparency = if i % 2 == 0 then 0.4 else 0.75
+262: 		marco.BorderSizePixel = 0
+263: 		marco.Parent = pergamino
+264: 		redondear(marco, UDim.new(0, 6))
+265: 
+266: 		local medalla = Instance.new("Frame")
+267: 		medalla.Name = "Medalla"
+268: 		medalla.AnchorPoint = Vector2.new(0, 0.5)
+269: 		medalla.Position = UDim2.new(0.01, 0, 0.5, 0)
+270: 		medalla.Size = UDim2.fromScale(0.06, 0.9)
+271: 		medalla.BackgroundColor3 = MEDALLAS[i] or Color3.fromRGB(176, 150, 110)
+272: 		medalla.BorderSizePixel = 0
+273: 		medalla.Parent = marco
+274: 		local aspecto = Instance.new("UIAspectRatioConstraint")
+275: 		aspecto.Parent = medalla
+276: 		redondear(medalla, UDim.new(1, 0))
+277: 		local puesto = texto(medalla, { Name = "Puesto", Text = tostring(i), Size = UDim2.fromScale(1, 1), TextColor3 = Color3.fromRGB(40, 24, 10) })
+278: 
+279: 		local retrato = Instance.new("ImageLabel")
+280: 		retrato.Name = "Retrato"
+281: 		retrato.AnchorPoint = Vector2.new(0, 0.5)
+282: 		retrato.Position = UDim2.new(0.09, 0, 0.5, 0)
+283: 		retrato.Size = UDim2.fromScale(0.07, 0.95)
+284: 		retrato.BackgroundColor3 = Color3.fromRGB(196, 172, 128)
+285: 		retrato.BorderSizePixel = 0
+286: 		retrato.Parent = marco
+287: 		local aspecto2 = Instance.new("UIAspectRatioConstraint")
+288: 		aspecto2.Parent = retrato
+289: 		redondear(retrato, UDim.new(1, 0))
+290: 
+291: 		local nombre = texto(marco, {
+292: 			Name = "Nombre",
+293: 			Position = UDim2.fromScale(0.18, 0.08),
+294: 			Size = UDim2.fromScale(0.52, 0.84),
+295: 			TextXAlignment = Enum.TextXAlignment.Left,
+296: 		})
+297: 		local enLinea = Instance.new("Frame")
+298: 		enLinea.Name = "EnLinea"
+299: 		enLinea.AnchorPoint = Vector2.new(0, 0.5)
+300: 		enLinea.Position = UDim2.new(0.72, 0, 0.5, 0)
+301: 		enLinea.Size = UDim2.fromScale(0.025, 0.4)
+302: 		enLinea.BackgroundColor3 = Color3.fromRGB(70, 170, 70)
+303: 		enLinea.BorderSizePixel = 0
+304: 		enLinea.Parent = marco
+305: 		local aspecto3 = Instance.new("UIAspectRatioConstraint")
+306: 		aspecto3.Parent = enLinea
+307: 		redondear(enLinea, UDim.new(1, 0))
+308: 		local nivel = texto(marco, {
+309: 			Name = "Nivel",
+310: 			Position = UDim2.fromScale(0.76, 0.08),
+311: 			Size = UDim2.fromScale(0.23, 0.84),
+312: 			TextXAlignment = Enum.TextXAlignment.Right,
+313: 			TextColor3 = Color3.fromRGB(120, 40, 20),
+314: 		})
+315: 		table.insert(filas, { marco = marco, medalla = medalla, puesto = puesto, retrato = retrato, nombre = nombre, nivel = nivel, enLinea = enLinea })
+316: 	end
+317: 
+318: 	textoVacio = texto(pergamino, {
+319: 		Name = "SinHeroes",
+320: 		Text = "Aun no hay heroes... !se el primero!",
+321: 		Font = Enum.Font.SourceSansItalic,
+322: 		TextColor3 = C_TINTA_SUAVE,
+323: 		Position = UDim2.fromScale(0.1, 0.5),
+324: 		Size = UDim2.fromScale(0.8, 0.08),
+325: 		Visible = false,
+326: 	})
+327: 	texto(pergamino, {
+328: 		Name = "Pie",
+329: 		Text = "Punto verde: en linea  -  Se actualiza cada minuto",
+330: 		Font = Enum.Font.SourceSans,
+331: 		TextColor3 = C_TINTA_SUAVE,
+332: 		Position = UDim2.fromScale(0.1, 0.93),
+333: 		Size = UDim2.fromScale(0.8, 0.05),
+334: 	})
+335: end
+336: 
+337: local function redibujar()
+338: 	local sg = superficie
+339: 	if not sg or not sg.Parent then
+340: 		return
+341: 	end
+342: 	local lista = clasificacion()
+343: 	for i, fila in ipairs(filas) do
+344: 		local e = lista[i]
+345: 		fila.marco.Visible = e ~= nil
+346: 		if e then
+347: 			fila.nombre.Text = nombreDe(e.userId)
+348: 			fila.nivel.Text = string.format("Nv. %d", e.nivel)
+349: 			fila.retrato.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=48&h=48", e.userId)
+350: 			fila.enLinea.Visible = e.enLinea
+351: 		end
+352: 	end
+353: 	local vacio = textoVacio
+354: 	if vacio then
+355: 		vacio.Visible = #lista == 0
+356: 	end
+357: end
+358: 
+359: --------------------------------------------------------------------------------
+360: -- Enlace con el mapa (puede reconstruirse) y con los jugadores
+361: --------------------------------------------------------------------------------
+362: 
+363: local function buscarPizarra(): BasePart?
+364: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
+365: 	local tablon = mapa and mapa:FindFirstChild("TablonPlaza")
+366: 	local pizarra = tablon and tablon:FindFirstChild("PizarraClasificacion")
+367: 	if pizarra and pizarra:IsA("BasePart") then
+368: 		return pizarra
+369: 	end
+370: 	return nil
+371: end
+372: 
+373: local function asegurarInterfaz()
+374: 	local sg = superficie
+375: 	if sg and sg.Parent then
+376: 		return
+377: 	end
+378: 	local pizarra = buscarPizarra()
+379: 	if pizarra then
+380: 		construirInterfaz(pizarra)
+381: 		redibujar()
+382: 	end
+383: end
+384: 
+385: local function alEntrar(player: Player)
+386: 	task.spawn(function()
+387: 		local stats = player:WaitForChild("leaderstats", 20)
+388: 		local nivel = stats and stats:WaitForChild("Nivel", 10)
+389: 		if nivel and nivel:IsA("IntValue") then
+390: 			nivel.Changed:Connect(function()
+391: 				guardar(player, true)
+392: 				redibujar()
+393: 			end)
+394: 		end
+395: 		redibujar()
+396: 	end)
+397: end
+398: 
+399: Players.PlayerAdded:Connect(alEntrar)
+400: for _, p in ipairs(Players:GetPlayers()) do
+401: 	alEntrar(p)
+402: end
+403: Players.PlayerRemoving:Connect(function(player)
+404: 	guardar(player, true)
+405: 	task.defer(redibujar)
+406: end)
+407: 
+408: game:BindToClose(function()
+409: 	for _, p in ipairs(Players:GetPlayers()) do
+410: 		guardar(p, true)
+411: 	end
+412: 	task.wait(2)
+413: end)
+414: 
+415: task.spawn(function()
+416: 	local ultimaLectura = -math.huge
+417: 	local ultimoGuardado = os.clock()
+418: 	while true do
+419: 		asegurarInterfaz()
+420: 		local ahora = os.clock()
+421: 		if ahora - ultimaLectura >= INTERVALO_LECTURA then
+422: 			ultimaLectura = ahora
+423: 			leerHistoricos()
+424: 		end
+425: 		if ahora - ultimoGuardado >= INTERVALO_GUARDADO then
+426: 			ultimoGuardado = ahora
+427: 			for _, p in ipairs(Players:GetPlayers()) do
+428: 				guardar(p, false)
+429: 			end
+430: 		end
+431: 		redibujar()
+432: 		task.wait(INTERVALO_REFRESCO)
+433: 	end
+434: end)
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua">
@@ -3444,322 +3447,361 @@ This section contains the contents of the repository's files.
  25: local UMBRAL_DECORACION = 0.5 -- studs: piezas mas finas que esto (y de menos de 12 de largo) no colisionan
  26: local TAM_DECORACION = 3 -- studs: objetos cuyo lado mayor es menor que esto (plantas, faroles) no colisionan
  27: local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
- 28: -------------------------------------------------------------------------------
- 29: 
- 30: local ChangeHistoryService = game:GetService("ChangeHistoryService")
- 31: 
- 32: local casa = workspace:FindFirstChild(NOMBRE_CASA)
- 33: if not casa or not casa:IsA("Model") then
- 34: 	warn("[ColocarCasaAlquimista] No existe Workspace." .. NOMBRE_CASA)
- 35: 	return
- 36: end
- 37: 
- 38: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarCasaAlquimista")
- 39: 
- 40: local function esDecoracion(p: BasePart): boolean
- 41: 	local s = p.Size
- 42: 	local menor, mayor = math.min(s.X, s.Y, s.Z), math.max(s.X, s.Y, s.Z)
- 43: 	if mayor < TAM_DECORACION or (menor < UMBRAL_DECORACION and mayor < 12) then
- 44: 		return true
- 45: 	end
- 46: 	local n = string.lower(p.Name)
- 47: 	for _, patron in ipairs(NOMBRES_DECORACION) do
- 48: 		if string.find(n, patron, 1, true) then
- 49: 			return true
- 50: 		end
- 51: 	end
- 52: 	return false
- 53: end
- 54: 
- 55: -- 1-3. Anclar, PrimaryPart y colisiones
- 56: local suelo: BasePart? = nil
- 57: local mejor = -math.huge
- 58: local anclados, sinColision = 0, 0
- 59: for _, d in ipairs(casa:GetDescendants()) do
- 60: 	if d:IsA("BasePart") then
- 61: 		if not d.Anchored then
- 62: 			anclados += 1
- 63: 		end
- 64: 		d.Anchored = true
- 65: 		d.CanTouch = false
- 66: 		if esDecoracion(d) then
- 67: 			if d.CanCollide then
- 68: 				sinColision += 1
- 69: 			end
- 70: 			d.CanCollide = false
- 71: 		end
- 72: 		-- candidata a "suelo": muy plana y con mucha planta
- 73: 		local planta = d.Size.X * d.Size.Z
- 74: 		local puntuacion = planta - d.Size.Y * 200
- 75: 		if d.Size.Y < 0.5 and puntuacion > mejor then
- 76: 			mejor = puntuacion
- 77: 			suelo = d
- 78: 		end
- 79: 	end
- 80: end
- 81: -- La lamina del suelo no debe hacer de "escalon" invisible
- 82: if suelo then
- 83: 	suelo.CanCollide = false
- 84: 	casa.PrimaryPart = suelo
- 85: 	local interior = casa:FindFirstChildOfClass("Model")
- 86: 	if interior and suelo:IsDescendantOf(interior) then
- 87: 		interior.PrimaryPart = suelo
- 88: 	end
- 89: end
- 90: 
- 91: -- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y la
- 92: -- lamina del suelo de este modelo esta girada: sus ejes Y/Z no son los del mundo).
- 93: local function cajaMundo(raiz: Instance): (Vector3, Vector3)
- 94: 	local mn = Vector3.new(math.huge, math.huge, math.huge)
- 95: 	local mx = -mn
- 96: 	for _, d in ipairs(raiz:GetDescendants()) do
- 97: 		if d:IsA("BasePart") then
- 98: 			local cf, s = d.CFrame, d.Size / 2
- 99: 			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
-100: 			local ext = Vector3.new(
-101: 				math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
-102: 				math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
-103: 				math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
-104: 			)
-105: 			mn = mn:Min(cf.Position - ext)
-106: 			mx = mx:Max(cf.Position + ext)
-107: 		end
-108: 	end
-109: 	return mn, mx
-110: end
-111: 
-112: -- 4. Posicion sobre la parcela
-113: local movido = false
-114: local mapa = workspace:FindFirstChild("MapaMedieval")
-115: local parcelas = mapa and mapa:FindFirstChild("Parcelas")
-116: local parcela = if PARCELA and parcelas then parcelas:FindFirstChild(PARCELA) else nil
-117: local solar = parcela and parcela:FindFirstChild("Suelo")
-118: if solar and solar:IsA("BasePart") then
-119: 	local mn, mx = cajaMundo(casa)
-120: 	local tam = mx - mn
-121: 	local centro = (mn + mx) / 2
-122: 	-- Frente de la parcela: su -Z local (la calle)
-123: 	local frenteParcela = solar.Position + solar.CFrame.LookVector * (solar.Size.Z / 2)
-124: 	local params = RaycastParams.new()
-125: 	params.FilterType = Enum.RaycastFilterType.Exclude
-126: 	params.FilterDescendantsInstances = { casa }
-127: 	local r = workspace:Raycast(Vector3.new(solar.Position.X, solar.Position.Y + 50, solar.Position.Z), Vector3.new(0, -100, 0), params)
-128: 	local cotaSuelo = if r then r.Position.Y else solar.Position.Y + solar.Size.Y / 2
-129: 	local destinoX = solar.Position.X
-130: 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
-131: 	local destinoY = cotaSuelo + tam.Y / 2
-132: 	local delta = Vector3.new(destinoX, destinoY, destinoZ) - centro
-133: 	casa:PivotTo(casa:GetPivot() + delta)
-134: 	movido = true
-135: 	parcela:SetAttribute("Libre", false)
-136: 	parcela:SetAttribute("Uso", "Alquimista")
-137: 	print(string.format("[ColocarCasaAlquimista] Movida %.2f studs sobre %s (suelo y = %.2f)", delta.Magnitude, PARCELA, cotaSuelo))
-138: end
-139: 
-140: if grabacion then
-141: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
-142: end
-143: 
-144: print(string.format(
-145: 	"[ColocarCasaAlquimista] %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
-146: 	anclados,
-147: 	sinColision,
-148: 	if suelo then suelo.Name else "ninguna",
-149: 	if movido then "colocada sobre la parcela" else "sin mover"
-150: ))
+ 28: local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
+ 29: -------------------------------------------------------------------------------
+ 30: 
+ 31: local ChangeHistoryService = game:GetService("ChangeHistoryService")
+ 32: 
+ 33: local casa = workspace:FindFirstChild(NOMBRE_CASA)
+ 34: if not casa or not casa:IsA("Model") then
+ 35: 	warn("[ColocarCasaAlquimista] No existe Workspace." .. NOMBRE_CASA)
+ 36: 	return
+ 37: end
+ 38: 
+ 39: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarCasaAlquimista")
+ 40: 
+ 41: local function esDecoracion(p: BasePart): boolean
+ 42: 	local s = p.Size
+ 43: 	local menor, mayor = math.min(s.X, s.Y, s.Z), math.max(s.X, s.Y, s.Z)
+ 44: 	if mayor < TAM_DECORACION or (menor < UMBRAL_DECORACION and mayor < 12) then
+ 45: 		return true
+ 46: 	end
+ 47: 	local n = string.lower(p.Name)
+ 48: 	for _, patron in ipairs(NOMBRES_DECORACION) do
+ 49: 		if string.find(n, patron, 1, true) then
+ 50: 			return true
+ 51: 		end
+ 52: 	end
+ 53: 	return false
+ 54: end
+ 55: 
+ 56: -- 1-3. Anclar, PrimaryPart y colisiones
+ 57: local suelo: BasePart? = nil
+ 58: local mejor = -math.huge
+ 59: local anclados, sinColision = 0, 0
+ 60: for _, d in ipairs(casa:GetDescendants()) do
+ 61: 	if d:IsA("BasePart") then
+ 62: 		if not d.Anchored then
+ 63: 			anclados += 1
+ 64: 		end
+ 65: 		d.Anchored = true
+ 66: 		d.CanTouch = false
+ 67: 		if esDecoracion(d) then
+ 68: 			if d.CanCollide then
+ 69: 				sinColision += 1
+ 70: 			end
+ 71: 			d.CanCollide = false
+ 72: 		end
+ 73: 		-- candidata a "suelo": muy plana y con mucha planta
+ 74: 		local planta = d.Size.X * d.Size.Z
+ 75: 		local puntuacion = planta - d.Size.Y * 200
+ 76: 		if d.Size.Y < 0.5 and puntuacion > mejor then
+ 77: 			mejor = puntuacion
+ 78: 			suelo = d
+ 79: 		end
+ 80: 	end
+ 81: end
+ 82: -- La lamina del suelo no debe hacer de "escalon" invisible
+ 83: if suelo then
+ 84: 	suelo.CanCollide = false
+ 85: 	casa.PrimaryPart = suelo
+ 86: 	local interior = casa:FindFirstChildOfClass("Model")
+ 87: 	if interior and suelo:IsDescendantOf(interior) then
+ 88: 		interior.PrimaryPart = suelo
+ 89: 	end
+ 90: end
+ 91: 
+ 92: -- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion de la PrimaryPart, y la
+ 93: -- lamina del suelo de este modelo esta girada: sus ejes Y/Z no son los del mundo).
+ 94: local function cajaMundo(raiz: Instance): (Vector3, Vector3)
+ 95: 	local mn = Vector3.new(math.huge, math.huge, math.huge)
+ 96: 	local mx = -mn
+ 97: 	for _, d in ipairs(raiz:GetDescendants()) do
+ 98: 		if d:IsA("BasePart") then
+ 99: 			local cf, s = d.CFrame, d.Size / 2
+100: 			local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+101: 			local ext = Vector3.new(
+102: 				math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
+103: 				math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
+104: 				math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
+105: 			)
+106: 			mn = mn:Min(cf.Position - ext)
+107: 			mx = mx:Max(cf.Position + ext)
+108: 		end
+109: 	end
+110: 	return mn, mx
+111: end
+112: 
+113: -- 4. Posicion sobre la parcela
+114: local movido = false
+115: local mapa = workspace:FindFirstChild("MapaMedieval")
+116: local parcelas = mapa and mapa:FindFirstChild("Parcelas")
+117: local parcela = if PARCELA and parcelas then parcelas:FindFirstChild(PARCELA) else nil
+118: local solar = parcela and parcela:FindFirstChild("Suelo")
+119: if solar and solar:IsA("BasePart") then
+120: 	local mn, mx = cajaMundo(casa)
+121: 	local tam = mx - mn
+122: 	local centro = (mn + mx) / 2
+123: 	-- Frente de la parcela: su -Z local (la calle)
+124: 	local frenteParcela = solar.Position + solar.CFrame.LookVector * (solar.Size.Z / 2)
+125: 	local params = RaycastParams.new()
+126: 	params.FilterType = Enum.RaycastFilterType.Exclude
+127: 	params.FilterDescendantsInstances = { casa }
+128: 	local r = workspace:Raycast(Vector3.new(solar.Position.X, solar.Position.Y + 50, solar.Position.Z), Vector3.new(0, -100, 0), params)
+129: 	local cotaSuelo = if r then r.Position.Y else solar.Position.Y + solar.Size.Y / 2
+130: 	local destinoX = solar.Position.X
+131: 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
+132: 	-- Si la casa es mas ancha que la parcela (p. ej. tras EscalarEntorno), se aparta en X de los
+133: 	-- solares vecinos para no invadirlos (con un margen de MARGEN_VECINOS studs).
+134: 	local zMin, zMax = destinoZ - tam.Z / 2, destinoZ + tam.Z / 2
+135: 	for _, otra in ipairs(parcelas:GetChildren()) do
+136: 		local s = otra ~= parcela and otra:FindFirstChild("Suelo")
+137: 		if s and s:IsA("BasePart") then
+138: 			local sx0, sx1 = s.Position.X - s.Size.X / 2, s.Position.X + s.Size.X / 2
+139: 			local sz0, sz1 = s.Position.Z - s.Size.Z / 2, s.Position.Z + s.Size.Z / 2
+140: 			local x0, x1 = destinoX - tam.X / 2, destinoX + tam.X / 2
+141: 			if sz1 > zMin and sz0 < zMax and sx1 > x0 - MARGEN_VECINOS and sx0 < x1 + MARGEN_VECINOS then
+142: 				if s.Position.X > solar.Position.X then
+143: 					destinoX -= (x1 + MARGEN_VECINOS) - sx0 -- vecino al este: mover al oeste
+144: 				else
+145: 					destinoX += (sx1 + MARGEN_VECINOS) - x0 -- vecino al oeste: mover al este
+146: 				end
+147: 				print("[ColocarCasaAlquimista] Apartada de " .. otra.Name)
+148: 			end
+149: 		end
+150: 	end
+151: 	local destinoY = cotaSuelo + tam.Y / 2
+152: 	local delta = Vector3.new(destinoX, destinoY, destinoZ) - centro
+153: 	casa:PivotTo(casa:GetPivot() + delta)
+154: 	movido = true
+155: 	parcela:SetAttribute("Libre", false)
+156: 	parcela:SetAttribute("Uso", "Alquimista")
+157: 	print(string.format("[ColocarCasaAlquimista] Movida %.2f studs sobre %s (suelo y = %.2f)", delta.Magnitude, PARCELA, cotaSuelo))
+158: end
+159: 
+160: if grabacion then
+161: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+162: end
+163: 
+164: print(string.format(
+165: 	"[ColocarCasaAlquimista] %d piezas ancladas, %d sin colision (decoracion), PrimaryPart = %s, %s",
+166: 	anclados,
+167: 	sinColision,
+168: 	if suelo then suelo.Name else "ninguna",
+169: 	if movido then "colocada sobre la parcela" else "sin mover"
+170: ))
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/EscalarEntorno.lua">
   1: --[[
-  2: EscalarEntorno: reescala x1.6 los modelos de una carpeta del Workspace (Model:ScaleTo) para que
-  3: edificios, puertas, arboles y farolas tengan proporciones realistas respecto al avatar R15/R6.
+  2: EscalarEntorno: reescala x1.6 edificios, puertas, arboles y farolas (Model:ScaleTo) para que tengan
+  3: proporciones realistas respecto al avatar R15/R6.
   4: 
   5: USO (una sola vez, en modo Edit):
   6:   * Pega este archivo entero en la Command Bar (View > Command Bar) y pulsa Enter, o ejecuta:
   7:       loadstring(game.ServerStorage.HerramientasMapa.EscalarEntorno.Source)()
   8:   * Se puede deshacer con Ctrl+Z (queda registrado en ChangeHistoryService).
-  9: 
- 10: QUE HACE
- 11:   * Recorre CARPETA: cada Model que encuentra se escala entero (no entra en sus submodelos); las
- 12:     carpetas (Folder) se recorren hacia dentro.
- 13:   * ScaleTo escala alrededor del pivote del modelo. Con MANTENER_EN_SUELO el modelo se vuelve a
- 14:     apoyar en la misma cota a la que estaba (si el pivote esta en el centro, la base se hundiria).
- 15:   * ESCALAR_POSICIONES = true separa ademas los modelos entre si desde CENTRO (la "posicion
- 16:     relativa" tambien x1.6). OJO: el Terrain (suelo, rio, montanas) NO se escala, asi que con el
- 17:     mapa medieval generado los edificios acabarian fuera de sus calles/parcelas. Por defecto: false.
- 18:   * Se salta los modelos con Humanoid (NPC y enemigos) y los ya escalados (atributo EscaladoEntorno),
- 19:     asi que ejecutarlo dos veces no duplica la escala.
- 20:   * Las piezas sueltas (BasePart fuera de un Model) no se tocan salvo ESCALAR_PIEZAS_SUELTAS = true.
- 21: 
- 22: NOTA: Workspace.MapaMedieval lo regenera ConstruirMapaMedieval_Completo; si lo reconstruyes, la escala
- 23: se pierde y habria que volver a ejecutar esto.
- 24: ]]
- 25: 
- 26: -------------------------------------------------------------------------------
- 27: -- CONFIGURACION
+  9:   * Despues ejecuta ColocarCasaAlquimista para volver a encajar la casa en su parcela.
+ 10: 
+ 11: QUE HACE (lista OBJETIVOS, rutas desde Workspace)
+ 12:   * "grupo": la carpeta o el modelo entero como UN bloque, piezas sueltas incluidas (los puestos de la
+ 13:     plaza son cientos de Part dentro de una Folder). Se mete un momento en un Model temporal cuyo pivote
+ 14:     es el centro de su base, se hace ScaleTo y se devuelve a su sitio: crece hacia arriba y hacia los
+ 15:     lados sin hundirse. Los NPC de la lista NPCS que esten dentro del grupo se recolocan (misma posicion
+ 16:     relativa y a la nueva altura del suelo) SIN cambiarles el tamano.
+ 17:   * "modelos": cada Model de dentro (recorriendo Folders, sin entrar en submodelos) se escala en su
+ 18:     sitio y se vuelve a apoyar en la cota en la que estaba (arboles en laderas incluidos).
+ 19:   * Se salta todo lo que tenga Humanoid (enemigos) y lo ya escalado (atributo EscaladoEntorno), asi que
+ 20:     ejecutarlo dos veces no duplica la escala.
+ 21:   * NO separa los objetos entre si: el Terrain (suelo, rio, calles pintadas, montanas) no se escala, y
+ 22:     con las posiciones x1.6 los edificios acabarian fuera de sus calles y parcelas.
+ 23: 
+ 24: NOTA: Workspace.MapaMedieval lo regenera ConstruirMapaMedieval_Completo; si lo reconstruyes, la escala se
+ 25: pierde: vuelve a ejecutar esto (y ColocarCasaAlquimista).
+ 26: ]]
+ 27: 
  28: -------------------------------------------------------------------------------
- 29: local NOMBRE_CARPETA = "Mapa" -- carpeta o modelo dentro de Workspace (p. ej. "Mapa", "MapaMedieval")
- 30: local FACTOR = 1.6
- 31: local MANTENER_EN_SUELO = true
- 32: local ESCALAR_POSICIONES = false
- 33: local CENTRO: Vector3? = nil -- nil = centro del bounding box de la carpeta (solo si ESCALAR_POSICIONES)
- 34: local ESCALAR_PIEZAS_SUELTAS = false
- 35: local SOLO_NOMBRES: { string }? = nil -- p. ej. { "Casa", "Puerta", "Arbol", "Farola" } (busqueda por texto)
- 36: -------------------------------------------------------------------------------
- 37: 
- 38: local ChangeHistoryService = game:GetService("ChangeHistoryService")
- 39: 
- 40: local carpeta = workspace:FindFirstChild(NOMBRE_CARPETA)
- 41: if not carpeta then
- 42: 	warn("[EscalarEntorno] No existe Workspace." .. NOMBRE_CARPETA .. ". Cambia NOMBRE_CARPETA.")
- 43: 	return
- 44: end
- 45: 
- 46: local function coincideNombre(nombre: string): boolean
- 47: 	if not SOLO_NOMBRES then
- 48: 		return true
- 49: 	end
- 50: 	for _, patron in ipairs(SOLO_NOMBRES) do
- 51: 		if string.find(string.lower(nombre), string.lower(patron), 1, true) then
- 52: 			return true
- 53: 		end
- 54: 	end
- 55: 	return false
- 56: end
+ 29: -- CONFIGURACION
+ 30: -------------------------------------------------------------------------------
+ 31: local FACTOR = 1.6
+ 32: 
+ 33: local OBJETIVOS: { { string } } = {
+ 34: 	-- Edificios y puestos (bloques enteros)
+ 35: 	{ "CasaAlquimista", "grupo" },
+ 36: 	{ "MapaMedieval.Herreria", "grupo" },
+ 37: 	{ "MapaMedieval.TiendaMercader", "grupo" },
+ 38: 	{ "MapaMedieval.ZonaCazador", "grupo" },
+ 39: 	{ "MapaMedieval.TablonPlaza", "grupo" },
+ 40: 	-- Farolas
+ 41: 	{ "MapaMedieval.Plaza.Farolas", "modelos" },
+ 42: 	{ "MapaMedieval.Caminos.Farolas", "modelos" },
+ 43: 	-- Arboles
+ 44: 	{ "MapaMedieval.Vegetacion.Arboledas", "modelos" },
+ 45: 	{ "MapaMedieval.Terreno.PinosCordillera", "modelos" },
+ 46: 	{ "MapaMedieval.ZonaBosque.Arboles", "modelos" },
+ 47: 	{ "MapaMedieval.ZonaTela.Arboles", "modelos" },
+ 48: 	{ "MapaMedieval.ZonaGoblins.Arboles", "modelos" },
+ 49: 	{ "MapaMedieval.ZonaBandidos.Arboles", "modelos" },
+ 50: }
+ 51: 
+ 52: -- NPC que atienden un puesto: se recolocan con el puesto, sin escalarlos
+ 53: local NPCS = { "NPC_Herrero", "NPC_Mercader", "NPC_Cazador" }
+ 54: -------------------------------------------------------------------------------
+ 55: 
+ 56: local ChangeHistoryService = game:GetService("ChangeHistoryService")
  57: 
- 58: -- Cota minima real (AABB en mundo) de un conjunto de piezas
- 59: local function cotaMinima(raiz: Instance): number?
- 60: 	local minimo: number? = nil
- 61: 	local function revisar(p: BasePart)
- 62: 		local cf, s = p.CFrame, p.Size
- 63: 		local medio = (math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z) / 2
- 64: 		local y = cf.Position.Y - medio
- 65: 		if not minimo or y < minimo then
- 66: 			minimo = y
- 67: 		end
- 68: 	end
- 69: 	if raiz:IsA("BasePart") then
- 70: 		revisar(raiz)
- 71: 	end
- 72: 	for _, d in ipairs(raiz:GetDescendants()) do
- 73: 		if d:IsA("BasePart") then
- 74: 			revisar(d)
- 75: 		end
- 76: 	end
- 77: 	return minimo
- 78: end
- 79: 
- 80: -- Recolecta los modelos de primer nivel (sin entrar dentro de un Model) y las piezas sueltas
- 81: local modelos: { Model } = {}
- 82: local sueltas: { BasePart } = {}
- 83: local function recolectar(contenedor: Instance)
- 84: 	for _, hijo in ipairs(contenedor:GetChildren()) do
- 85: 		if hijo:IsA("Model") then
- 86: 			if not hijo:FindFirstChildOfClass("Humanoid") and coincideNombre(hijo.Name) then
- 87: 				table.insert(modelos, hijo)
- 88: 			end
- 89: 		elseif hijo:IsA("BasePart") then
- 90: 			if hijo:IsA("Terrain") then
- 91: 				continue
- 92: 			end
- 93: 			if coincideNombre(hijo.Name) then
- 94: 				table.insert(sueltas, hijo)
- 95: 			end
- 96: 		elseif hijo:IsA("Folder") then
- 97: 			recolectar(hijo)
- 98: 		end
+ 58: local function buscar(ruta: string): Instance?
+ 59: 	local actual: Instance? = workspace
+ 60: 	for _, nombre in ipairs(string.split(ruta, ".")) do
+ 61: 		actual = actual and actual:FindFirstChild(nombre)
+ 62: 	end
+ 63: 	return actual
+ 64: end
+ 65: 
+ 66: -- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion del pivote)
+ 67: local function cajaMundo(raiz: Instance): (Vector3?, Vector3?)
+ 68: 	local mn, mx = nil :: Vector3?, nil :: Vector3?
+ 69: 	local function revisar(p: BasePart)
+ 70: 		local cf, s = p.CFrame, p.Size / 2
+ 71: 		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+ 72: 		local e = Vector3.new(
+ 73: 			math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
+ 74: 			math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
+ 75: 			math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
+ 76: 		)
+ 77: 		mn = if mn then mn:Min(cf.Position - e) else cf.Position - e
+ 78: 		mx = if mx then mx:Max(cf.Position + e) else cf.Position + e
+ 79: 	end
+ 80: 	if raiz:IsA("BasePart") then
+ 81: 		revisar(raiz)
+ 82: 	end
+ 83: 	for _, d in ipairs(raiz:GetDescendants()) do
+ 84: 		if d:IsA("BasePart") then
+ 85: 			revisar(d)
+ 86: 		end
+ 87: 	end
+ 88: 	return mn, mx
+ 89: end
+ 90: 
+ 91: local resumen: { string } = {}
+ 92: local errores = 0
+ 93: 
+ 94: -- Un bloque entero (Folder o Model) escalado desde el centro de su base
+ 95: local function escalarGrupo(objetivo: Instance, ruta: string)
+ 96: 	if objetivo:GetAttribute("EscaladoEntorno") then
+ 97: 		table.insert(resumen, ruta .. ": ya escalado")
+ 98: 		return
  99: 	end
-100: end
-101: if carpeta:IsA("Model") then
-102: 	table.insert(modelos, carpeta) -- la propia carpeta es un Model: se escala entera
-103: else
-104: 	recolectar(carpeta)
-105: end
-106: 
-107: local centro = CENTRO
-108: if ESCALAR_POSICIONES and not centro then
-109: 	if carpeta:IsA("Model") then
-110: 		centro = carpeta:GetBoundingBox().Position
-111: 	else
-112: 		local suma, n = Vector3.zero, 0
-113: 		for _, m in ipairs(modelos) do
-114: 			suma += m:GetPivot().Position
-115: 			n += 1
-116: 		end
-117: 		centro = if n > 0 then suma / n else Vector3.zero
-118: 	end
-119: end
-120: 
-121: local grabacion = ChangeHistoryService:TryBeginRecording("EscalarEntorno x" .. FACTOR)
-122: local escalados, saltados, fallidos = 0, 0, 0
-123: local t0 = os.clock()
-124: 
-125: for i, m in ipairs(modelos) do
-126: 	if m:GetAttribute("EscaladoEntorno") then
-127: 		saltados += 1
-128: 		continue
-129: 	end
-130: 	local base = cotaMinima(m)
-131: 	local ok, err = pcall(function()
-132: 		m:ScaleTo(m:GetScale() * FACTOR)
-133: 	end)
-134: 	if not ok then
-135: 		fallidos += 1
-136: 		warn("[EscalarEntorno] " .. m:GetFullName() .. ": " .. tostring(err))
-137: 		continue
-138: 	end
-139: 	if ESCALAR_POSICIONES and centro then
-140: 		local p = m:GetPivot()
-141: 		local nueva = centro + (p.Position - centro) * FACTOR
-142: 		m:PivotTo(p.Rotation + Vector3.new(nueva.X, p.Position.Y, nueva.Z))
-143: 	end
-144: 	if MANTENER_EN_SUELO and base then
-145: 		local nuevaBase = cotaMinima(m)
-146: 		if nuevaBase then
-147: 			m:PivotTo(m:GetPivot() + Vector3.new(0, base - nuevaBase, 0))
-148: 		end
-149: 	end
-150: 	m:SetAttribute("EscaladoEntorno", FACTOR)
-151: 	escalados += 1
-152: 	if i % 50 == 0 then
-153: 		task.wait() -- no congelar Studio con mapas grandes
-154: 	end
-155: end
-156: 
-157: if ESCALAR_PIEZAS_SUELTAS then
-158: 	for _, p in ipairs(sueltas) do
-159: 		if not p:GetAttribute("EscaladoEntorno") then
-160: 			local base = cotaMinima(p)
-161: 			p.Size *= FACTOR
-162: 			if ESCALAR_POSICIONES and centro then
-163: 				local nueva = centro + (p.Position - centro) * FACTOR
-164: 				p.Position = Vector3.new(nueva.X, p.Position.Y, nueva.Z)
-165: 			end
-166: 			local nuevaBase = cotaMinima(p)
-167: 			if MANTENER_EN_SUELO and base and nuevaBase then
-168: 				p.Position += Vector3.new(0, base - nuevaBase, 0)
-169: 			end
-170: 			p:SetAttribute("EscaladoEntorno", FACTOR)
-171: 			escalados += 1
-172: 		end
-173: 	end
-174: end
-175: 
-176: if grabacion then
-177: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
-178: end
-179: 
-180: print(string.format(
-181: 	"[EscalarEntorno] %s x%.2f: %d escalados, %d ya escalados (saltados), %d con error, %d piezas sueltas %s (%.1f s)",
-182: 	carpeta:GetFullName(),
-183: 	FACTOR,
-184: 	escalados,
-185: 	saltados,
-186: 	fallidos,
-187: 	#sueltas,
-188: 	if ESCALAR_PIEZAS_SUELTAS then "incluidas" else "sin tocar",
-189: 	os.clock() - t0
-190: ))
+100: 	local mn, mx = cajaMundo(objetivo)
+101: 	if not mn or not mx then
+102: 		return
+103: 	end
+104: 	local base = Vector3.new((mn.X + mx.X) / 2, mn.Y, (mn.Z + mx.Z) / 2)
+105: 
+106: 	-- NPC dentro del grupo (antes de escalar)
+107: 	local npcs: { { Model } } = {}
+108: 	for _, nombre in ipairs(NPCS) do
+109: 		local npc = workspace:FindFirstChild(nombre)
+110: 		if npc and npc:IsA("Model") then
+111: 			local p = npc:GetPivot().Position
+112: 			if p.X >= mn.X - 3 and p.X <= mx.X + 3 and p.Z >= mn.Z - 3 and p.Z <= mx.Z + 3 then
+113: 				table.insert(npcs, { npc })
+114: 			end
+115: 		end
+116: 	end
+117: 
+118: 	local padre = objetivo.Parent
+119: 	local temporal = Instance.new("Model")
+120: 	temporal.Name = "_EscalarEntorno"
+121: 	temporal.WorldPivot = CFrame.new(base)
+122: 	temporal.Parent = padre
+123: 	objetivo.Parent = temporal
+124: 	local ok, err = pcall(function()
+125: 		temporal:ScaleTo(FACTOR)
+126: 	end)
+127: 	objetivo.Parent = padre
+128: 	temporal:Destroy()
+129: 	if not ok then
+130: 		errores += 1
+131: 		warn("[EscalarEntorno] " .. ruta .. ": " .. tostring(err))
+132: 		return
+133: 	end
+134: 	objetivo:SetAttribute("EscaladoEntorno", FACTOR)
+135: 	table.insert(resumen, string.format("%s: bloque x%.2f (alto %.1f -> %.1f)", ruta, FACTOR, mx.Y - mn.Y, (mx.Y - mn.Y) * FACTOR))
+136: 
+137: 	for _, e in ipairs(npcs) do
+138: 		local npc = e[1]
+139: 		local nmn = cajaMundo(npc)
+140: 		local p = npc:GetPivot()
+141: 		local pies = if nmn then nmn.Y else p.Position.Y
+142: 		-- misma posicion relativa en el puesto y a la nueva altura de su suelo
+143: 		local nuevoX = base.X + (p.Position.X - base.X) * FACTOR
+144: 		local nuevoZ = base.Z + (p.Position.Z - base.Z) * FACTOR
+145: 		local nuevosPies = base.Y + (pies - base.Y) * FACTOR
+146: 		npc:PivotTo(p + Vector3.new(nuevoX - p.Position.X, nuevosPies - pies, nuevoZ - p.Position.Z))
+147: 		table.insert(resumen, "  " .. npc.Name .. " recolocado")
+148: 	end
+149: end
+150: 
+151: -- Cada Model por separado, en su sitio y apoyado en la misma cota
+152: local function escalarModelos(contenedor: Instance, ruta: string)
+153: 	local escalados, saltados = 0, 0
+154: 	local function recorrer(c: Instance)
+155: 		for _, hijo in ipairs(c:GetChildren()) do
+156: 			if hijo:IsA("Model") then
+157: 				if hijo:FindFirstChildOfClass("Humanoid") then
+158: 					continue
+159: 				end
+160: 				if hijo:GetAttribute("EscaladoEntorno") then
+161: 					saltados += 1
+162: 					continue
+163: 				end
+164: 				local antes = cajaMundo(hijo)
+165: 				local ok, err = pcall(function()
+166: 					hijo:ScaleTo(hijo:GetScale() * FACTOR)
+167: 				end)
+168: 				if not ok then
+169: 					errores += 1
+170: 					warn("[EscalarEntorno] " .. hijo:GetFullName() .. ": " .. tostring(err))
+171: 					continue
+172: 				end
+173: 				local despues = cajaMundo(hijo)
+174: 				if antes and despues then
+175: 					hijo:PivotTo(hijo:GetPivot() + Vector3.new(0, antes.Y - despues.Y, 0))
+176: 				end
+177: 				hijo:SetAttribute("EscaladoEntorno", FACTOR)
+178: 				escalados += 1
+179: 				if escalados % 50 == 0 then
+180: 					task.wait() -- no congelar Studio
+181: 				end
+182: 			elseif hijo:IsA("Folder") then
+183: 				recorrer(hijo)
+184: 			end
+185: 		end
+186: 	end
+187: 	recorrer(contenedor)
+188: 	table.insert(resumen, string.format("%s: %d modelos x%.2f, %d ya escalados", ruta, escalados, FACTOR, saltados))
+189: end
+190: 
+191: local t0 = os.clock()
+192: local grabacion = ChangeHistoryService:TryBeginRecording("EscalarEntorno x" .. FACTOR)
+193: for _, o in ipairs(OBJETIVOS) do
+194: 	local ruta, modo = o[1], o[2]
+195: 	local objetivo = buscar(ruta)
+196: 	if not objetivo then
+197: 		table.insert(resumen, ruta .. ": no existe (saltado)")
+198: 	elseif modo == "grupo" then
+199: 		escalarGrupo(objetivo, ruta)
+200: 	else
+201: 		escalarModelos(objetivo, ruta)
+202: 	end
+203: end
+204: if grabacion then
+205: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+206: end
+207: 
+208: print("[EscalarEntorno]\n" .. table.concat(resumen, "\n"))
+209: print(string.format("[EscalarEntorno] Terminado en %.1f s, %d errores. Ejecuta ColocarCasaAlquimista para reencajar la casa.", os.clock() - t0, errores))
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua">
@@ -21736,39 +21778,42 @@ This section contains the contents of the repository's files.
 102: - **Hotbar y enfundado (Fase 3, 2026-11-25)**: `Hotbar` sustituye a la Backpack de Roblox (`SetCoreGuiEnabled(Backpack, false)` con reintentos). 3 ranuras (teclas 1/2/3, clic o cruceta del mando) con vista 3D (`ViewportFrame`) de cada objeto: [1] Tool `Espada`, [2] escudo, [3] Tool `PipaDeFumar`; las Tools se asignan por el atributo `Ranura` (o por nombre). La ranura 3 esta oculta (y la tecla 3 no hace nada) hasta que la pipa esta en la Backpack o en el personaje; la barra se recentra con las ranuras visibles. El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 envia `AlternarEscudo` y `SistemaCombate` publica `EscudoEnMano` en el Player (true por defecto); con el escudo en la espalda F no lo alza (servidor y cliente) y `ControlEscudo` muestra "A LA ESPALDA [2]". Enfundado con `Motor6D` de nombre propio: `EspadaEnfundada` (copia sin scripts de `Handle` + `VisualEspada`, `ModelosEquipo.crearEspadaEnfundada`) en `LowerTorso.WaistBackAttachment` mientras la Tool esta en la Backpack; `EscudoEnfundado` en `UpperTorso.BodyBackAttachment`. Se recalcula con `ChildAdded/ChildRemoved` del personaje y de la Backpack. La espada entregada tiene `CanBeDropped = false`. Indicador "Q RODAR" con el enfriamiento de la voltereta a la derecha de la barra. El HUD del escudo sube a y = -142 para no tapar la barra.
 103: - **Voltereta (Fase 3)**: `Voltereta` (cliente) en Q / boton B del mando con `ContextActionService`, cooldown 1.5 s, solo en el suelo. Direccion: `Humanoid.MoveDirection` frente a los ejes horizontales de la camara (Adelante/Atras/Izquierda/Derecha; quieto = Adelante); el personaje mira a la camara durante la voltereta (`AutoRotate` desactivado) para que cada animacion direccional cuadre. Impulso `LinearVelocity` en modo `Plane` (X/Z, la gravedad sigue actuando) de 44 a 12 studs/s en 0.5 s (medido: 10.7 studs). `ANIMACIONES` (4 AnimationId vacios) al principio del script; sin Id se usa una voltereta procedural (giro de `Root` + cuerpo encogido) que solo ve el jugador local. La pocion paso de Q a **R** (HUD y textos de `SistemaEconomia`).
 104: - **Alquimista y Pipa (Fase 3)**: `Workspace.CasaAlquimista` (modelo importado a escala 0.06, 25 MeshPart) tenia todas las piezas **sin anclar** y sin PrimaryPart; `ColocarCasaAlquimista` (Command Bar, Ctrl+Z) las ancla, pone `PrimaryPart = Plane366` (lamina del suelo, girada: por eso la caja se calcula en ejes del mundo), quita la colision a la decoracion (plantas, hiedra, alfombra, tuberia) y la apoya en `Parcela_29` (y = 0.15, centrada en X, fachada en z = -113; atributos `Libre = false`, `Uso = Alquimista`). La casa no tiene interior (volumen cerrado), asi que el NPC esta delante de la puerta, en la Part invisible `CasaAlquimista.PuntoAlquimista` (-301, 0.15, -109.5). `SistemaAlquimista` crea `NPC_Alquimista` en runtime (`CreateHumanoidModelFromDescription`, tunica morada, sombrero y barba de piezas, HRP anclado, cartel) con el prompt `HablarAlquimista` (E). Tienda: `AbrirTiendaAlquimista` (servidor -> cliente) y `ComprarAlquimista` (cliente -> servidor: datos cargados, a <= 18 studs del NPC, sin pipa y Oro >= 100; descuenta 100 de `leaderstats.Oro`, `Perfil.TienePipa = 1` en el DataStore y clona la Tool a la Backpack con `Ranura = 3`; se vuelve a entregar al reaparecer). `UsoPipa` (LocalScript en la Tool): `Tool.Activated` -> AnimationTrack `ANIMACION_FUMAR_ID` (vacio = brazo procedural a la boca, angulos buscados midiendo `Boquilla` respecto a la cabeza) + `UsarPipa`; el servidor valida que este equipada y el enfriamiento (4.5 s) y enciende 4 s los `ParticleEmitter` `Humo` (Attachment `Boquilla`) y `HumoCazoleta` y la brasa. Modelo de la pipa por codigo en `ModelosEquipo.aplicarPipa`.
-105: - **EscalarEntorno (Fase 3)**: herramienta de Command Bar que aplica `Model:ScaleTo(escala * 1.6)` a los Model de una carpeta (recorre Folders, no entra en submodelos), vuelve a apoyar cada modelo en su cota (`MANTENER_EN_SUELO`), salta NPC/enemigos y lo ya escalado (atributo `EscaladoEntorno`) y graba en `ChangeHistoryService`. `ESCALAR_POSICIONES` (false por defecto) separa tambien los modelos desde el centro; no se recomienda con el mapa v13 porque el Terrain no se escala. **No se ha aplicado al mapa**: solo se probo con copias temporales (farola y arbol x1.60 con la base intacta, segunda ejecucion sin efecto, subcarpetas y posiciones x1.60).
-106: - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
-107: 
-108: ## Verificacion de sincronizacion
-109: 
-110: Los 19 scripts mapeados se comparan byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts: todos coinciden. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
-111: 
-112: Prueba de ejecucion en Studio (Play, servidor + cliente): 14 enemigos con tag `EnemigoIA`, 131 `Motor6D` creados, `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` disponible, remoto `FeedbackDano` en `ReplicatedStorage.Remotes`, `FeedbackDano` en `PlayerGui` y `AnimacionEnemigos` corriendo en `PlayerScripts`. Unico mensaje en consola fue el aviso ya conocido de `DataStoreService` al ejecutar dentro de Studio. Se detuvo la prueba y Studio guardo la version 94 del place; Argon sigue sirviendo en `localhost:8000`.
-113: 
-114: Version 85 (registro previo): se eliminaron un ScreenGui `MenuNPCs` vacio duplicado y la carpeta obsoleta `Workspace.RecursosNodos` con 12 nodos viejos que ya no usa ningun sistema; los 6 `NodoSavia` dentro de los arboles del mapa si se conservan. `MenuNPCs.client.lua` y `ControlEscudo.client.lua` se guardaron con LF en disco porque Argon los crea con ese formato (`ignore_line_endings = true`).
-115: 
-116: Sincronizacion del 2026-11-25: los scripts modificados (ModelosEquipo `18482|759331334`, AnimacionJugador `4445|255965695`, AnimadorEnemigos `13889|596615181`, ControlArma `5798|1469949204`, ControlEscudo `9088|702711503`, SistemaCombate `24678|661926712`, SistemaEconomia `28426|581237687`, EstadisticasJugador `11390|1147317546`, IAEnemigos `37878|2106232310`, HUDMisionNivel `23198|38535174`, ConstruirMapaMedieval_Completo `153632|2147219952`) coinciden byte a byte con Studio. Se elimino de `ServerScriptService` un segundo `IAEnemigos` obsoleto (34866 bytes) que corria en paralelo con el vigente. Prueba en Play: rig de los 4 Bandidos con `GiroFrontal=0` y `ConArma` en el brazo derecho, el Bandido mira al jugador (producto escalar 1.00) y ataca de frente; `UsarPocion` cura +60 HP, descuenta 1 y rechaza el segundo uso por cooldown. `ConfigEnemigos`, `AnimacionEnemigos` y `FeedbackDano` solo difieren de Studio en CRLF/LF (no se tocaron).
-117: 
-118: Sincronizacion Fase 1 (2026-11-25): Argon no estaba en ejecucion, asi que los scripts se escribieron en Studio directamente (servidor HTTP local temporal + `execute_luau`) y se verificaron con el mismo hash: `AnimacionCombate` `13646|1913102521` (nuevo), `AnimacionJugador` `5404|221536275`, `AnimacionJugadores` `3494|1796894414` (nuevo), `ControlArma` `3099|1018315356`, `ControlEscudo` `9376|1737917589`, `HUDMisionNivel` `22464|2126868703`, `PanelAtributos` `8836|910258276`, `IAEnemigos` `37841|976070388` (CRLF), `SistemaCombate` `28010|1363471146`, `SistemaEconomia` `29030|1953410429`. Prueba en Play: F alza el escudo (estamina 110 -> 98 y se mantiene), se baja solo a los 2.5 s; golpe de Bandido con escudo = 0 de dano y escudo bajado, segundo golpe = 14 de dano; re-alzar durante el enfriamiento se rechaza ("RECARGANDO 0.6s"); arrastrar con Click Derecho no alza el escudo ni gasta estamina; el tajo rota el hombro derecho (1.11 rad) y publica `AnimTajo`; el panel de atributos muestra los nombres y +1 Fuerza sube 10 -> 13. Studio guardo la version 114.
-119: 
-120: Sincronizacion Fase 2 (2026-11-25): mismo metodo (servidor HTTP local temporal + `execute_luau`). Coinciden byte a byte: `ModelosEquipo` `20078|1922494164`, `AnimacionJugador` `6224|1728693674`, `AnimacionCombate` `19950|1339875558`, `AnimadorEnemigos` `16967|632251604`, `ReaccionesCombate` `11960|683271583` (nuevo), `AmbienteRio` `5167|604286915` (nuevo), `SistemaCombate` `29950|1723063325`, `IAEnemigos` `39774|905472261`, `SistemaEconomia` `29162|817450029`, `ConstruirMapaMedieval_Completo` `1313|20986494`, `MapaParte1_BaseYCiudad` `140924|1101921533` (nuevo), `MapaParte2_ZonasYVegetacion` `73637|600044217` (nuevo). Mapa v13 reconstruido en Edit (7-8 s, 24.548 piezas). Prueba en Play: el jugador aparece en la plaza, 20 enemigos con tag `EnemigoIA` (3 golems, 4 goblins, 5 lobos, 4 aranas, 4 bandidos), nodos de recoleccion Tela 14 / Cuarzo 9 / Savia 6, prompts de los 3 NPC, peces y chorros de la cascada animados en el cliente; espadazo a un Bandido con numero de dano, destello y tajo luminoso; golpe bloqueado con el Bandido aturdido 1.1 s y estrellas. Consola sin errores (solo los avisos de DataStore en Studio). Studio guardo la version 123. La version 117 es el ultimo guardado con el mapa v12 (restaurable desde el historial de versiones). En `ServerStorage.MapaAnterior_Backup` se conservan los NPC y `EnemigosMision` del mapa v12 (sufijo `_1795618308_N`); las copias generadas por las reconstrucciones de prueba de v13 se borraron.
-121: 
-122: Correcciones del 2026-11-25 (tarde): coinciden byte a byte `AnimacionCombate` `21387|153987611`, `AnimacionJugador` `8927|91067305`, `TablonClasificacion` `13117|1203709245` (nuevo), `MapaParte1_BaseYCiudad` `143832|451908036` y `MapaParte2_ZonasYVegetacion` `74213|1225945830`. Mapa reconstruido: el terreno mide y = 0.00 en plaza, calles, puestos, Goblins y Bandidos. Prueba en Play: en guardia la mano queda en (-0.07, 0.32, -1.55) respecto al torso y el asa del escudo a 0.00 studs de la palma; los tajos giran el torso unos 30 grados como maximo; el tablon muestra al jugador conectado y se actualiza al subir de nivel. Studio guardo la version 130.
-123: 
-124: Sincronizacion Fase 3 (2026-11-25): Studio no puede leer `localhost` (lista blanca de HTTP del asistente), asi que el runtime del agente lee los archivos de un servidor HTTP local temporal y los envia embebidos a `execute_luau` (`ScriptEditorService:UpdateSourceAsync`). Antes se compilo cada script con `loadstring` en Studio. Coinciden byte a byte: `ModelosEquipo` `27305|437045847`, `AnimacionJugador` `9042|807902953`, `SistemaCombate` `37871|1464817128`, `EstadisticasJugador` `11494|1364459848`, `SistemaEconomia` `29162|922052682`, `SistemaAlquimista` `16634|1072258954` (nuevo), `UsoPipa` `4272|596187536` (nuevo), `ControlEscudo` `9888|23305008`, `Voltereta` `8230|1542745333` (nuevo), `Hotbar` `13182|1876503218` (nuevo), `TiendaAlquimista` `9331|351891480` (nuevo), `HUDMisionNivel` `22499|1488516706`, `EscalarEntorno` `6397|43746846` (nuevo), `ColocarCasaAlquimista` `6135|702915898` (nuevo). Prueba en Play: Backpack de Roblox desactivada y Hotbar con 3 vistas; tecla 1 -> `EspadaEnfundada` soldada a `LowerTorso` (0 scripts); tecla 2 -> `EscudoEnfundado` en `UpperTorso` y F rechazado (Bloqueando false, estamina 110); tecla 2 de nuevo -> F alza el escudo (estamina 110 -> 98); E junto al NPC abre la tienda; compra: Oro 100 -> 0, `TienePipa = 1`, `PipaDeFumar` con `Ranura = 3`; rechazadas sin oro, con id falso y lejos del NPC; la tienda se cierra al alejarse; tecla 3 + clic -> humo y brasa en el servidor, apagados a los 4 s, boquilla a (0.22, -0.23, -0.91) de la cabeza; Q quieto -> 10.7 studs hacia delante (31 -> 14 studs/s), segunda Q a los 0.25 s ignorada; D + Q -> todo el desplazamiento a la derecha de la camara y giro completo del torso; al reaparecer vuelven la pipa (Backpack), la espada (equipada) y el escudo. Consola sin errores (solo avisos de DataStore en Studio). Studio guardo la version 146. Despues se oculto la ranura 3 hasta comprar la pipa: en Play la barra tiene 2 ranuras centradas (158 px), la tecla 3 no equipa nada, y tras la compra aparece la tercera (242 px). Studio guardo la version 147. Se busco cualquier instancia duplicada (mismo padre, nombre y clase) en ReplicatedStorage, ServerScriptService, ServerStorage, StarterGui, StarterPlayer, StarterPack y Workspace: solo habia dos `Remotes.UsarPocion` identicos y se borro el segundo; en Play la tecla R cura (40 -> 100 HP, pociones 1 -> 0). Studio guardo la version 148.
-125: 
-126: ## Backups
-127: 
-128: | Archivo | Fecha |
-129: |---|---|
-130: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-131: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-132: 
-133: No hay copias `.rbxl` dentro del repositorio.
-134: 
-135: ## Historico
-136: 
-137: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+105: - **EscalarEntorno (Fase 3, APLICADO x1.6)**: herramienta de Command Bar con una lista `OBJETIVOS`. Modo `grupo` (la carpeta o modelo entero como un bloque, piezas sueltas incluidas: se mete en un Model temporal con el pivote en el centro de su base, `ScaleTo` y vuelta a su sitio; los NPC de `NPCS` dentro del grupo se recolocan sin escalarlos) para `CasaAlquimista`, `Herreria`, `TiendaMercader`, `ZonaCazador` y `TablonPlaza`. Modo `modelos` (cada Model en su sitio, reapoyado en su cota) para `Plaza.Farolas` (8), `Caminos.Farolas` (66), `Vegetacion.Arboledas` (160), `Terreno.PinosCordillera` (150) y los `Arboles` de ZonaBosque/ZonaTela/ZonaGoblins/ZonaBandidos (22/10/13/5). Atributo `EscaladoEntorno` = 1.6 (repetirlo no hace nada) y registro en `ChangeHistoryService`. No separa los objetos entre si porque el Terrain no se escala. No se escalan rio, puente, calles, parcelas, plaza, fuente, bancos ni los campamentos de las zonas. Medidas: Herreria 11.9 -> 19.1 studs de alto, casa 35.9 -> 57.5, arboles ~6 -> ~9.6, farolas 8 -> 12.8. Despues `ColocarCasaAlquimista` la reencaja: ahora se aparta en X de los solares vecinos (`MARGEN_VECINOS`), asi que la casa queda pegada a la Parcela_30 sin invadirla (fachada en z = -113). El NPC del Alquimista sigue el marcador `PuntoAlquimista` (escalado con la casa, ahora en (-313.1, 0.15, -107.4)). `TablonClasificacion` divide `PixelsPerStud` (60) entre `EscaladoEntorno` del tablon para que la pizarra se vea igual (37.5). Si se reconstruye `MapaMedieval`, hay que volver a ejecutar `EscalarEntorno` y `ColocarCasaAlquimista`. La version 148 del historial es la ultima sin escalar.
+106: - **Duplicados creados por Argon (2026-11-25)**: con `argon serve` en marcha se aplico un diff que creo una segunda copia de todo lo nuevo de la Fase 3 (4 remotes, `SistemaAlquimista`, la Tool `PipaDeFumar`, `Voltereta`, las ScreenGuis `Hotbar` y `TiendaAlquimista`, `EscalarEntorno` y `ColocarCasaAlquimista`), algunas con contenido antiguo. Efectos: una `Hotbar` intermedia lanzaba "attempt to compare number < nil" en cada frame y, con dos `AbrirTiendaAlquimista`, el servidor disparaba uno y el cliente escuchaba el otro, asi que la tienda no se abria. Se conservaron las copias de Argon (las mas recientes, para que sus proximas sincronizaciones las actualicen), se actualizo su codigo al del disco y se borraron las otras. Los 35 scripts mapeados coinciden con el disco y ya no hay duplicados. **Regla**: con Argon conectado, no crear en Studio instancias que esten declaradas en `default.project.json`; dejar que las cree Argon.
+107: - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
+108: 
+109: ## Verificacion de sincronizacion
+110: 
+111: Los 19 scripts mapeados se comparan byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts: todos coinciden. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
+112: 
+113: Prueba de ejecucion en Studio (Play, servidor + cliente): 14 enemigos con tag `EnemigoIA`, 131 `Motor6D` creados, `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` disponible, remoto `FeedbackDano` en `ReplicatedStorage.Remotes`, `FeedbackDano` en `PlayerGui` y `AnimacionEnemigos` corriendo en `PlayerScripts`. Unico mensaje en consola fue el aviso ya conocido de `DataStoreService` al ejecutar dentro de Studio. Se detuvo la prueba y Studio guardo la version 94 del place; Argon sigue sirviendo en `localhost:8000`.
+114: 
+115: Version 85 (registro previo): se eliminaron un ScreenGui `MenuNPCs` vacio duplicado y la carpeta obsoleta `Workspace.RecursosNodos` con 12 nodos viejos que ya no usa ningun sistema; los 6 `NodoSavia` dentro de los arboles del mapa si se conservan. `MenuNPCs.client.lua` y `ControlEscudo.client.lua` se guardaron con LF en disco porque Argon los crea con ese formato (`ignore_line_endings = true`).
+116: 
+117: Sincronizacion del 2026-11-25: los scripts modificados (ModelosEquipo `18482|759331334`, AnimacionJugador `4445|255965695`, AnimadorEnemigos `13889|596615181`, ControlArma `5798|1469949204`, ControlEscudo `9088|702711503`, SistemaCombate `24678|661926712`, SistemaEconomia `28426|581237687`, EstadisticasJugador `11390|1147317546`, IAEnemigos `37878|2106232310`, HUDMisionNivel `23198|38535174`, ConstruirMapaMedieval_Completo `153632|2147219952`) coinciden byte a byte con Studio. Se elimino de `ServerScriptService` un segundo `IAEnemigos` obsoleto (34866 bytes) que corria en paralelo con el vigente. Prueba en Play: rig de los 4 Bandidos con `GiroFrontal=0` y `ConArma` en el brazo derecho, el Bandido mira al jugador (producto escalar 1.00) y ataca de frente; `UsarPocion` cura +60 HP, descuenta 1 y rechaza el segundo uso por cooldown. `ConfigEnemigos`, `AnimacionEnemigos` y `FeedbackDano` solo difieren de Studio en CRLF/LF (no se tocaron).
+118: 
+119: Sincronizacion Fase 1 (2026-11-25): Argon no estaba en ejecucion, asi que los scripts se escribieron en Studio directamente (servidor HTTP local temporal + `execute_luau`) y se verificaron con el mismo hash: `AnimacionCombate` `13646|1913102521` (nuevo), `AnimacionJugador` `5404|221536275`, `AnimacionJugadores` `3494|1796894414` (nuevo), `ControlArma` `3099|1018315356`, `ControlEscudo` `9376|1737917589`, `HUDMisionNivel` `22464|2126868703`, `PanelAtributos` `8836|910258276`, `IAEnemigos` `37841|976070388` (CRLF), `SistemaCombate` `28010|1363471146`, `SistemaEconomia` `29030|1953410429`. Prueba en Play: F alza el escudo (estamina 110 -> 98 y se mantiene), se baja solo a los 2.5 s; golpe de Bandido con escudo = 0 de dano y escudo bajado, segundo golpe = 14 de dano; re-alzar durante el enfriamiento se rechaza ("RECARGANDO 0.6s"); arrastrar con Click Derecho no alza el escudo ni gasta estamina; el tajo rota el hombro derecho (1.11 rad) y publica `AnimTajo`; el panel de atributos muestra los nombres y +1 Fuerza sube 10 -> 13. Studio guardo la version 114.
+120: 
+121: Sincronizacion Fase 2 (2026-11-25): mismo metodo (servidor HTTP local temporal + `execute_luau`). Coinciden byte a byte: `ModelosEquipo` `20078|1922494164`, `AnimacionJugador` `6224|1728693674`, `AnimacionCombate` `19950|1339875558`, `AnimadorEnemigos` `16967|632251604`, `ReaccionesCombate` `11960|683271583` (nuevo), `AmbienteRio` `5167|604286915` (nuevo), `SistemaCombate` `29950|1723063325`, `IAEnemigos` `39774|905472261`, `SistemaEconomia` `29162|817450029`, `ConstruirMapaMedieval_Completo` `1313|20986494`, `MapaParte1_BaseYCiudad` `140924|1101921533` (nuevo), `MapaParte2_ZonasYVegetacion` `73637|600044217` (nuevo). Mapa v13 reconstruido en Edit (7-8 s, 24.548 piezas). Prueba en Play: el jugador aparece en la plaza, 20 enemigos con tag `EnemigoIA` (3 golems, 4 goblins, 5 lobos, 4 aranas, 4 bandidos), nodos de recoleccion Tela 14 / Cuarzo 9 / Savia 6, prompts de los 3 NPC, peces y chorros de la cascada animados en el cliente; espadazo a un Bandido con numero de dano, destello y tajo luminoso; golpe bloqueado con el Bandido aturdido 1.1 s y estrellas. Consola sin errores (solo los avisos de DataStore en Studio). Studio guardo la version 123. La version 117 es el ultimo guardado con el mapa v12 (restaurable desde el historial de versiones). En `ServerStorage.MapaAnterior_Backup` se conservan los NPC y `EnemigosMision` del mapa v12 (sufijo `_1795618308_N`); las copias generadas por las reconstrucciones de prueba de v13 se borraron.
+122: 
+123: Correcciones del 2026-11-25 (tarde): coinciden byte a byte `AnimacionCombate` `21387|153987611`, `AnimacionJugador` `8927|91067305`, `TablonClasificacion` `13117|1203709245` (nuevo), `MapaParte1_BaseYCiudad` `143832|451908036` y `MapaParte2_ZonasYVegetacion` `74213|1225945830`. Mapa reconstruido: el terreno mide y = 0.00 en plaza, calles, puestos, Goblins y Bandidos. Prueba en Play: en guardia la mano queda en (-0.07, 0.32, -1.55) respecto al torso y el asa del escudo a 0.00 studs de la palma; los tajos giran el torso unos 30 grados como maximo; el tablon muestra al jugador conectado y se actualiza al subir de nivel. Studio guardo la version 130.
+124: 
+125: Sincronizacion Fase 3 (2026-11-25): Studio no puede leer `localhost` (lista blanca de HTTP del asistente), asi que el runtime del agente lee los archivos de un servidor HTTP local temporal y los envia embebidos a `execute_luau` (`ScriptEditorService:UpdateSourceAsync`). Antes se compilo cada script con `loadstring` en Studio. Coinciden byte a byte: `ModelosEquipo` `27305|437045847`, `AnimacionJugador` `9042|807902953`, `SistemaCombate` `37871|1464817128`, `EstadisticasJugador` `11494|1364459848`, `SistemaEconomia` `29162|922052682`, `SistemaAlquimista` `16634|1072258954` (nuevo), `UsoPipa` `4272|596187536` (nuevo), `ControlEscudo` `9888|23305008`, `Voltereta` `8230|1542745333` (nuevo), `Hotbar` `13182|1876503218` (nuevo), `TiendaAlquimista` `9331|351891480` (nuevo), `HUDMisionNivel` `22499|1488516706`, `EscalarEntorno` `6397|43746846` (nuevo), `ColocarCasaAlquimista` `6135|702915898` (nuevo). Prueba en Play: Backpack de Roblox desactivada y Hotbar con 3 vistas; tecla 1 -> `EspadaEnfundada` soldada a `LowerTorso` (0 scripts); tecla 2 -> `EscudoEnfundado` en `UpperTorso` y F rechazado (Bloqueando false, estamina 110); tecla 2 de nuevo -> F alza el escudo (estamina 110 -> 98); E junto al NPC abre la tienda; compra: Oro 100 -> 0, `TienePipa = 1`, `PipaDeFumar` con `Ranura = 3`; rechazadas sin oro, con id falso y lejos del NPC; la tienda se cierra al alejarse; tecla 3 + clic -> humo y brasa en el servidor, apagados a los 4 s, boquilla a (0.22, -0.23, -0.91) de la cabeza; Q quieto -> 10.7 studs hacia delante (31 -> 14 studs/s), segunda Q a los 0.25 s ignorada; D + Q -> todo el desplazamiento a la derecha de la camara y giro completo del torso; al reaparecer vuelven la pipa (Backpack), la espada (equipada) y el escudo. Consola sin errores (solo avisos de DataStore en Studio). Studio guardo la version 146. Despues se oculto la ranura 3 hasta comprar la pipa: en Play la barra tiene 2 ranuras centradas (158 px), la tecla 3 no equipa nada, y tras la compra aparece la tercera (242 px). Studio guardo la version 147. Se busco cualquier instancia duplicada (mismo padre, nombre y clase) en ReplicatedStorage, ServerScriptService, ServerStorage, StarterGui, StarterPlayer, StarterPack y Workspace: solo habia dos `Remotes.UsarPocion` identicos y se borro el segundo; en Play la tecla R cura (40 -> 100 HP, pociones 1 -> 0). Studio guardo la version 148.
+126: 
+127: Escalado x1.6 (2026-11-25): coinciden byte a byte `EscalarEntorno` `7936|1526072221`, `ColocarCasaAlquimista` `7207|91329763` y `TablonClasificacion` `13419|760284073`. Prueba en Play tras quitar los duplicados de Argon: un solo `NPC_Alquimista`, la E (prompt) abre la tienda, compra Oro 100 -> 0 y `TienePipa = 1`, aparece la ranura 3, prompts de los 3 NPC de la plaza presentes y 0 errores en el cliente. Studio guardo la version 152.
+128: 
+129: ## Backups
+130: 
+131: | Archivo | Fecha |
+132: |---|---|
+133: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+134: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+135: 
+136: No hay copias `.rbxl` dentro del repositorio.
+137: 
+138: ## Historico
+139: 
+140: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="default.project.json">
