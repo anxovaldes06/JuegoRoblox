@@ -1,70 +1,81 @@
 --[[
-EscalarEntorno: reescala x1.6 los modelos de una carpeta del Workspace (Model:ScaleTo) para que
-edificios, puertas, arboles y farolas tengan proporciones realistas respecto al avatar R15/R6.
+EscalarEntorno: reescala x1.6 edificios, puertas, arboles y farolas (Model:ScaleTo) para que tengan
+proporciones realistas respecto al avatar R15/R6.
 
 USO (una sola vez, en modo Edit):
   * Pega este archivo entero en la Command Bar (View > Command Bar) y pulsa Enter, o ejecuta:
       loadstring(game.ServerStorage.HerramientasMapa.EscalarEntorno.Source)()
   * Se puede deshacer con Ctrl+Z (queda registrado en ChangeHistoryService).
+  * Despues ejecuta ColocarCasaAlquimista para volver a encajar la casa en su parcela.
 
-QUE HACE
-  * Recorre CARPETA: cada Model que encuentra se escala entero (no entra en sus submodelos); las
-    carpetas (Folder) se recorren hacia dentro.
-  * ScaleTo escala alrededor del pivote del modelo. Con MANTENER_EN_SUELO el modelo se vuelve a
-    apoyar en la misma cota a la que estaba (si el pivote esta en el centro, la base se hundiria).
-  * ESCALAR_POSICIONES = true separa ademas los modelos entre si desde CENTRO (la "posicion
-    relativa" tambien x1.6). OJO: el Terrain (suelo, rio, montanas) NO se escala, asi que con el
-    mapa medieval generado los edificios acabarian fuera de sus calles/parcelas. Por defecto: false.
-  * Se salta los modelos con Humanoid (NPC y enemigos) y los ya escalados (atributo EscaladoEntorno),
-    asi que ejecutarlo dos veces no duplica la escala.
-  * Las piezas sueltas (BasePart fuera de un Model) no se tocan salvo ESCALAR_PIEZAS_SUELTAS = true.
+QUE HACE (lista OBJETIVOS, rutas desde Workspace)
+  * "grupo": la carpeta o el modelo entero como UN bloque, piezas sueltas incluidas (los puestos de la
+    plaza son cientos de Part dentro de una Folder). Se mete un momento en un Model temporal cuyo pivote
+    es el centro de su base, se hace ScaleTo y se devuelve a su sitio: crece hacia arriba y hacia los
+    lados sin hundirse. Los NPC de la lista NPCS que esten dentro del grupo se recolocan (misma posicion
+    relativa y a la nueva altura del suelo) SIN cambiarles el tamano.
+  * "modelos": cada Model de dentro (recorriendo Folders, sin entrar en submodelos) se escala en su
+    sitio y se vuelve a apoyar en la cota en la que estaba (arboles en laderas incluidos).
+  * Se salta todo lo que tenga Humanoid (enemigos) y lo ya escalado (atributo EscaladoEntorno), asi que
+    ejecutarlo dos veces no duplica la escala.
+  * NO separa los objetos entre si: el Terrain (suelo, rio, calles pintadas, montanas) no se escala, y
+    con las posiciones x1.6 los edificios acabarian fuera de sus calles y parcelas.
 
-NOTA: Workspace.MapaMedieval lo regenera ConstruirMapaMedieval_Completo; si lo reconstruyes, la escala
-se pierde y habria que volver a ejecutar esto.
+NOTA: Workspace.MapaMedieval lo regenera ConstruirMapaMedieval_Completo; si lo reconstruyes, la escala se
+pierde: vuelve a ejecutar esto (y ColocarCasaAlquimista).
 ]]
 
 -------------------------------------------------------------------------------
 -- CONFIGURACION
 -------------------------------------------------------------------------------
-local NOMBRE_CARPETA = "Mapa" -- carpeta o modelo dentro de Workspace (p. ej. "Mapa", "MapaMedieval")
 local FACTOR = 1.6
-local MANTENER_EN_SUELO = true
-local ESCALAR_POSICIONES = false
-local CENTRO: Vector3? = nil -- nil = centro del bounding box de la carpeta (solo si ESCALAR_POSICIONES)
-local ESCALAR_PIEZAS_SUELTAS = false
-local SOLO_NOMBRES: { string }? = nil -- p. ej. { "Casa", "Puerta", "Arbol", "Farola" } (busqueda por texto)
+
+local OBJETIVOS: { { string } } = {
+	-- Edificios y puestos (bloques enteros)
+	{ "CasaAlquimista", "grupo" },
+	{ "MapaMedieval.Herreria", "grupo" },
+	{ "MapaMedieval.TiendaMercader", "grupo" },
+	{ "MapaMedieval.ZonaCazador", "grupo" },
+	{ "MapaMedieval.TablonPlaza", "grupo" },
+	-- Farolas
+	{ "MapaMedieval.Plaza.Farolas", "modelos" },
+	{ "MapaMedieval.Caminos.Farolas", "modelos" },
+	-- Arboles
+	{ "MapaMedieval.Vegetacion.Arboledas", "modelos" },
+	{ "MapaMedieval.Terreno.PinosCordillera", "modelos" },
+	{ "MapaMedieval.ZonaBosque.Arboles", "modelos" },
+	{ "MapaMedieval.ZonaTela.Arboles", "modelos" },
+	{ "MapaMedieval.ZonaGoblins.Arboles", "modelos" },
+	{ "MapaMedieval.ZonaBandidos.Arboles", "modelos" },
+}
+
+-- NPC que atienden un puesto: se recolocan con el puesto, sin escalarlos
+local NPCS = { "NPC_Herrero", "NPC_Mercader", "NPC_Cazador" }
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 
-local carpeta = workspace:FindFirstChild(NOMBRE_CARPETA)
-if not carpeta then
-	warn("[EscalarEntorno] No existe Workspace." .. NOMBRE_CARPETA .. ". Cambia NOMBRE_CARPETA.")
-	return
+local function buscar(ruta: string): Instance?
+	local actual: Instance? = workspace
+	for _, nombre in ipairs(string.split(ruta, ".")) do
+		actual = actual and actual:FindFirstChild(nombre)
+	end
+	return actual
 end
 
-local function coincideNombre(nombre: string): boolean
-	if not SOLO_NOMBRES then
-		return true
-	end
-	for _, patron in ipairs(SOLO_NOMBRES) do
-		if string.find(string.lower(nombre), string.lower(patron), 1, true) then
-			return true
-		end
-	end
-	return false
-end
-
--- Cota minima real (AABB en mundo) de un conjunto de piezas
-local function cotaMinima(raiz: Instance): number?
-	local minimo: number? = nil
+-- Caja envolvente en ejes del MUNDO (GetBoundingBox usa la orientacion del pivote)
+local function cajaMundo(raiz: Instance): (Vector3?, Vector3?)
+	local mn, mx = nil :: Vector3?, nil :: Vector3?
 	local function revisar(p: BasePart)
-		local cf, s = p.CFrame, p.Size
-		local medio = (math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z) / 2
-		local y = cf.Position.Y - medio
-		if not minimo or y < minimo then
-			minimo = y
-		end
+		local cf, s = p.CFrame, p.Size / 2
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		local e = Vector3.new(
+			math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z,
+			math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z,
+			math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z
+		)
+		mn = if mn then mn:Min(cf.Position - e) else cf.Position - e
+		mx = if mx then mx:Max(cf.Position + e) else cf.Position + e
 	end
 	if raiz:IsA("BasePart") then
 		revisar(raiz)
@@ -74,117 +85,125 @@ local function cotaMinima(raiz: Instance): number?
 			revisar(d)
 		end
 	end
-	return minimo
+	return mn, mx
 end
 
--- Recolecta los modelos de primer nivel (sin entrar dentro de un Model) y las piezas sueltas
-local modelos: { Model } = {}
-local sueltas: { BasePart } = {}
-local function recolectar(contenedor: Instance)
-	for _, hijo in ipairs(contenedor:GetChildren()) do
-		if hijo:IsA("Model") then
-			if not hijo:FindFirstChildOfClass("Humanoid") and coincideNombre(hijo.Name) then
-				table.insert(modelos, hijo)
+local resumen: { string } = {}
+local errores = 0
+
+-- Un bloque entero (Folder o Model) escalado desde el centro de su base
+local function escalarGrupo(objetivo: Instance, ruta: string)
+	if objetivo:GetAttribute("EscaladoEntorno") then
+		table.insert(resumen, ruta .. ": ya escalado")
+		return
+	end
+	local mn, mx = cajaMundo(objetivo)
+	if not mn or not mx then
+		return
+	end
+	local base = Vector3.new((mn.X + mx.X) / 2, mn.Y, (mn.Z + mx.Z) / 2)
+
+	-- NPC dentro del grupo (antes de escalar)
+	local npcs: { { Model } } = {}
+	for _, nombre in ipairs(NPCS) do
+		local npc = workspace:FindFirstChild(nombre)
+		if npc and npc:IsA("Model") then
+			local p = npc:GetPivot().Position
+			if p.X >= mn.X - 3 and p.X <= mx.X + 3 and p.Z >= mn.Z - 3 and p.Z <= mx.Z + 3 then
+				table.insert(npcs, { npc })
 			end
-		elseif hijo:IsA("BasePart") then
-			if hijo:IsA("Terrain") then
-				continue
-			end
-			if coincideNombre(hijo.Name) then
-				table.insert(sueltas, hijo)
-			end
-		elseif hijo:IsA("Folder") then
-			recolectar(hijo)
 		end
 	end
-end
-if carpeta:IsA("Model") then
-	table.insert(modelos, carpeta) -- la propia carpeta es un Model: se escala entera
-else
-	recolectar(carpeta)
-end
 
-local centro = CENTRO
-if ESCALAR_POSICIONES and not centro then
-	if carpeta:IsA("Model") then
-		centro = carpeta:GetBoundingBox().Position
-	else
-		local suma, n = Vector3.zero, 0
-		for _, m in ipairs(modelos) do
-			suma += m:GetPivot().Position
-			n += 1
-		end
-		centro = if n > 0 then suma / n else Vector3.zero
-	end
-end
-
-local grabacion = ChangeHistoryService:TryBeginRecording("EscalarEntorno x" .. FACTOR)
-local escalados, saltados, fallidos = 0, 0, 0
-local t0 = os.clock()
-
-for i, m in ipairs(modelos) do
-	if m:GetAttribute("EscaladoEntorno") then
-		saltados += 1
-		continue
-	end
-	local base = cotaMinima(m)
+	local padre = objetivo.Parent
+	local temporal = Instance.new("Model")
+	temporal.Name = "_EscalarEntorno"
+	temporal.WorldPivot = CFrame.new(base)
+	temporal.Parent = padre
+	objetivo.Parent = temporal
 	local ok, err = pcall(function()
-		m:ScaleTo(m:GetScale() * FACTOR)
+		temporal:ScaleTo(FACTOR)
 	end)
+	objetivo.Parent = padre
+	temporal:Destroy()
 	if not ok then
-		fallidos += 1
-		warn("[EscalarEntorno] " .. m:GetFullName() .. ": " .. tostring(err))
-		continue
+		errores += 1
+		warn("[EscalarEntorno] " .. ruta .. ": " .. tostring(err))
+		return
 	end
-	if ESCALAR_POSICIONES and centro then
-		local p = m:GetPivot()
-		local nueva = centro + (p.Position - centro) * FACTOR
-		m:PivotTo(p.Rotation + Vector3.new(nueva.X, p.Position.Y, nueva.Z))
-	end
-	if MANTENER_EN_SUELO and base then
-		local nuevaBase = cotaMinima(m)
-		if nuevaBase then
-			m:PivotTo(m:GetPivot() + Vector3.new(0, base - nuevaBase, 0))
-		end
-	end
-	m:SetAttribute("EscaladoEntorno", FACTOR)
-	escalados += 1
-	if i % 50 == 0 then
-		task.wait() -- no congelar Studio con mapas grandes
+	objetivo:SetAttribute("EscaladoEntorno", FACTOR)
+	table.insert(resumen, string.format("%s: bloque x%.2f (alto %.1f -> %.1f)", ruta, FACTOR, mx.Y - mn.Y, (mx.Y - mn.Y) * FACTOR))
+
+	for _, e in ipairs(npcs) do
+		local npc = e[1]
+		local nmn = cajaMundo(npc)
+		local p = npc:GetPivot()
+		local pies = if nmn then nmn.Y else p.Position.Y
+		-- misma posicion relativa en el puesto y a la nueva altura de su suelo
+		local nuevoX = base.X + (p.Position.X - base.X) * FACTOR
+		local nuevoZ = base.Z + (p.Position.Z - base.Z) * FACTOR
+		local nuevosPies = base.Y + (pies - base.Y) * FACTOR
+		npc:PivotTo(p + Vector3.new(nuevoX - p.Position.X, nuevosPies - pies, nuevoZ - p.Position.Z))
+		table.insert(resumen, "  " .. npc.Name .. " recolocado")
 	end
 end
 
-if ESCALAR_PIEZAS_SUELTAS then
-	for _, p in ipairs(sueltas) do
-		if not p:GetAttribute("EscaladoEntorno") then
-			local base = cotaMinima(p)
-			p.Size *= FACTOR
-			if ESCALAR_POSICIONES and centro then
-				local nueva = centro + (p.Position - centro) * FACTOR
-				p.Position = Vector3.new(nueva.X, p.Position.Y, nueva.Z)
+-- Cada Model por separado, en su sitio y apoyado en la misma cota
+local function escalarModelos(contenedor: Instance, ruta: string)
+	local escalados, saltados = 0, 0
+	local function recorrer(c: Instance)
+		for _, hijo in ipairs(c:GetChildren()) do
+			if hijo:IsA("Model") then
+				if hijo:FindFirstChildOfClass("Humanoid") then
+					continue
+				end
+				if hijo:GetAttribute("EscaladoEntorno") then
+					saltados += 1
+					continue
+				end
+				local antes = cajaMundo(hijo)
+				local ok, err = pcall(function()
+					hijo:ScaleTo(hijo:GetScale() * FACTOR)
+				end)
+				if not ok then
+					errores += 1
+					warn("[EscalarEntorno] " .. hijo:GetFullName() .. ": " .. tostring(err))
+					continue
+				end
+				local despues = cajaMundo(hijo)
+				if antes and despues then
+					hijo:PivotTo(hijo:GetPivot() + Vector3.new(0, antes.Y - despues.Y, 0))
+				end
+				hijo:SetAttribute("EscaladoEntorno", FACTOR)
+				escalados += 1
+				if escalados % 50 == 0 then
+					task.wait() -- no congelar Studio
+				end
+			elseif hijo:IsA("Folder") then
+				recorrer(hijo)
 			end
-			local nuevaBase = cotaMinima(p)
-			if MANTENER_EN_SUELO and base and nuevaBase then
-				p.Position += Vector3.new(0, base - nuevaBase, 0)
-			end
-			p:SetAttribute("EscaladoEntorno", FACTOR)
-			escalados += 1
 		end
 	end
+	recorrer(contenedor)
+	table.insert(resumen, string.format("%s: %d modelos x%.2f, %d ya escalados", ruta, escalados, FACTOR, saltados))
 end
 
+local t0 = os.clock()
+local grabacion = ChangeHistoryService:TryBeginRecording("EscalarEntorno x" .. FACTOR)
+for _, o in ipairs(OBJETIVOS) do
+	local ruta, modo = o[1], o[2]
+	local objetivo = buscar(ruta)
+	if not objetivo then
+		table.insert(resumen, ruta .. ": no existe (saltado)")
+	elseif modo == "grupo" then
+		escalarGrupo(objetivo, ruta)
+	else
+		escalarModelos(objetivo, ruta)
+	end
+end
 if grabacion then
 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
 end
 
-print(string.format(
-	"[EscalarEntorno] %s x%.2f: %d escalados, %d ya escalados (saltados), %d con error, %d piezas sueltas %s (%.1f s)",
-	carpeta:GetFullName(),
-	FACTOR,
-	escalados,
-	saltados,
-	fallidos,
-	#sueltas,
-	if ESCALAR_PIEZAS_SUELTAS then "incluidas" else "sin tocar",
-	os.clock() - t0
-))
+print("[EscalarEntorno]\n" .. table.concat(resumen, "\n"))
+print(string.format("[EscalarEntorno] Terminado en %.1f s, %d errores. Ejecuta ColocarCasaAlquimista para reencajar la casa.", os.clock() - t0, errores))

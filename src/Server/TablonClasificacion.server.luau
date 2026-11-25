@@ -205,7 +205,10 @@ local function construirInterfaz(pizarra: BasePart)
 	sg.Name = "ClasificacionGui"
 	sg.Face = Enum.NormalId.Back -- la cara +Z de la pizarra mira al centro de la plaza
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 60
+	-- Si EscalarEntorno agrando el tablon, se reduce la densidad para que el contenido ocupe lo mismo
+	local tablon = pizarra:FindFirstAncestor("TablonPlaza")
+	local escala = if tablon then tablon:GetAttribute("EscaladoEntorno") else nil
+	sg.PixelsPerStud = 60 / (if type(escala) == "number" and escala > 0 then escala else 1)
 	sg.LightInfluence = 0.35
 	sg.MaxDistance = 140
 	sg.Parent = pizarra

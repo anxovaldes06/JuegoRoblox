@@ -25,6 +25,7 @@ local PARCELA = "Parcela_29" -- Workspace.MapaMedieval.Parcelas.<PARCELA>; nil =
 local UMBRAL_DECORACION = 0.5 -- studs: piezas mas finas que esto (y de menos de 12 de largo) no colisionan
 local TAM_DECORACION = 3 -- studs: objetos cuyo lado mayor es menor que esto (plantas, faroles) no colisionan
 local NOMBRES_DECORACION = { "ivy", "plant", "flower", "rug", "carpet" }
+local MARGEN_VECINOS = 1 -- studs libres entre la casa y los solares vecinos
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -128,6 +129,25 @@ if solar and solar:IsA("BasePart") then
 	local cotaSuelo = if r then r.Position.Y else solar.Position.Y + solar.Size.Y / 2
 	local destinoX = solar.Position.X
 	local destinoZ = frenteParcela.Z + tam.Z / 2 -- la fachada (-Z) en el frente de la parcela
+	-- Si la casa es mas ancha que la parcela (p. ej. tras EscalarEntorno), se aparta en X de los
+	-- solares vecinos para no invadirlos (con un margen de MARGEN_VECINOS studs).
+	local zMin, zMax = destinoZ - tam.Z / 2, destinoZ + tam.Z / 2
+	for _, otra in ipairs(parcelas:GetChildren()) do
+		local s = otra ~= parcela and otra:FindFirstChild("Suelo")
+		if s and s:IsA("BasePart") then
+			local sx0, sx1 = s.Position.X - s.Size.X / 2, s.Position.X + s.Size.X / 2
+			local sz0, sz1 = s.Position.Z - s.Size.Z / 2, s.Position.Z + s.Size.Z / 2
+			local x0, x1 = destinoX - tam.X / 2, destinoX + tam.X / 2
+			if sz1 > zMin and sz0 < zMax and sx1 > x0 - MARGEN_VECINOS and sx0 < x1 + MARGEN_VECINOS then
+				if s.Position.X > solar.Position.X then
+					destinoX -= (x1 + MARGEN_VECINOS) - sx0 -- vecino al este: mover al oeste
+				else
+					destinoX += (sx1 + MARGEN_VECINOS) - x0 -- vecino al oeste: mover al este
+				end
+				print("[ColocarCasaAlquimista] Apartada de " .. otra.Name)
+			end
+		end
+	end
 	local destinoY = cotaSuelo + tam.Y / 2
 	local delta = Vector3.new(destinoX, destinoY, destinoZ) - centro
 	casa:PivotTo(casa:GetPivot() + delta)
