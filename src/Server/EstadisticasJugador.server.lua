@@ -56,7 +56,8 @@ local PERFIL_POR_DEFECTO = {
 	MisionMercader = 5,
 	MisionCazador = 5,
 	PaseReclamado = 0,
-	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con Q)
+	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con R)
+	TienePipa = 0, -- 1 = compro la Pipa de fumar al Alquimista (SistemaAlquimista la entrega al aparecer)
 }
 
 local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)

@@ -209,10 +209,10 @@ gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
 -- Indicador de controles de combate
-local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  F: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
+local lblControles = crearTexto(panelStats, "Clic: Atacar  |  F: Escudo  |  Q: Rodar", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
--- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla Q)
+-- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla R; Q es la voltereta)
 --------------------------------------------------------------------------------
 
 local C_POCION = Color3.fromRGB(226, 78, 92)
@@ -278,7 +278,7 @@ ccc.Parent = corchoFrasco
 
 crearTexto(botonPocion, "POCIONES DE CURACION", FUENTE_MED, C_SUB, UDim2.new(1, -170, 0, 12), UDim2.fromOffset(58, 7))
 local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(70, 26), UDim2.fromOffset(58, 22))
-local lblPocionTecla = crearTexto(botonPocion, "[Q] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(104, 22), UDim2.new(1, -116, 0, 17), Enum.TextXAlignment.Right)
+local lblPocionTecla = crearTexto(botonPocion, "[R] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(104, 22), UDim2.new(1, -116, 0, 17), Enum.TextXAlignment.Right)
 
 -- Velo de enfriamiento: se encoge de izquierda a derecha durante el cooldown del servidor
 local velo = Instance.new("Frame")
@@ -394,7 +394,7 @@ local function actualizarEstadoEscudo()
 		lblControles.Text = "ESCUDO ACTIVO (BLOQUEANDO)"
 		lblControles.TextColor3 = C_ORO
 	else
-		lblControles.Text = "Click Izq: Atacar  |  F: Escudo"
+		lblControles.Text = "Clic: Atacar  |  F: Escudo  |  Q: Rodar"
 		lblControles.TextColor3 = C_SUB
 	end
 end
@@ -487,7 +487,7 @@ end)
 Aviso.OnClientEvent:Connect(mostrarAviso)
 
 --------------------------------------------------------------------------------
--- Pociones: uso (boton o tecla Q) y feedback visual/sonoro de curacion
+-- Pociones: uso (boton o tecla R) y feedback visual/sonoro de curacion
 --------------------------------------------------------------------------------
 
 local ultimoIntentoPocion = 0
@@ -505,7 +505,7 @@ end
 botonPocion.Activated:Connect(intentarUsarPocion)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
-	if not procesado and input.KeyCode == Enum.KeyCode.Q then
+	if not procesado and input.KeyCode == Enum.KeyCode.R then
 		intentarUsarPocion()
 	end
 end)

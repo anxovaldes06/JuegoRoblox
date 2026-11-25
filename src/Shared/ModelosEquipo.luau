@@ -650,4 +650,200 @@ function ModelosEquipo.construirEscudo(nivel: number, escala: number?): Model
 	return modelo
 end
 
+--------------------------------------------------------------------------------
+-- ENFUNDADO (copias visuales sin scripts que se sueldan al cuerpo)
+--------------------------------------------------------------------------------
+
+-- Copia visual de la Tool "Espada" (Handle + VisualEspada) para llevarla en la cintura.
+-- Devuelve un Model "EspadaEnfundada" con PrimaryPart = copia del Handle (eje Y = hoja).
+function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
+	local handle = herramienta:FindFirstChild("Handle")
+	local visual = herramienta:FindFirstChild("VisualEspada")
+	if not handle or not handle:IsA("BasePart") or not visual then
+		return nil
+	end
+	local modelo = Instance.new("Model")
+	modelo.Name = "EspadaEnfundada"
+	local raiz = handle:Clone()
+	raiz:ClearAllChildren() -- sin TouchInterest, sonidos ni scripts
+	raiz.Name = "Raiz"
+	raiz.Parent = modelo
+	modelo.PrimaryPart = raiz
+	local copia = visual:Clone()
+	copia.Parent = modelo
+	for _, d in ipairs(copia:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("ModuleScript") then
+			d:Destroy()
+		elseif d:IsA("Trail") then
+			d.Enabled = false
+		elseif d:IsA("WeldConstraint") and d.Part0 == handle then
+			d.Part0 = raiz -- las piezas estaban soldadas al Handle original
+		elseif d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+		end
+	end
+	raiz.Anchored = false
+	raiz.CanCollide = false
+	raiz.CanQuery = false
+	raiz.CanTouch = false
+	raiz.Massless = true
+	return modelo
+end
+
+-- Escudo para la espalda: el mismo modelo heraldico, sin el resaltado de bloqueo.
+function ModelosEquipo.crearEscudoEnfundado(nivel: number): Model
+	local modelo = ModelosEquipo.construirEscudo(nivel)
+	modelo.Name = "EscudoEnfundado"
+	local resplandor = modelo:FindFirstChild("Resplandor")
+	if resplandor then
+		resplandor:Destroy()
+	end
+	return modelo
+end
+
+--------------------------------------------------------------------------------
+-- PIPA DE FUMAR
+--------------------------------------------------------------------------------
+-- Ejes del modelo (relativos al Handle): la boquilla mira a +Y (hacia la boca), la cazoleta queda
+-- en -Y con la abertura hacia -Z. Tool.Grip coloca el Handle en la mano (ver SistemaAlquimista).
+-- Humo: ParticleEmitter "Humo" en el Attachment "Boquilla" (punta por la que se fuma) y "HumoCazoleta"
+-- en la abertura de la cazoleta. Ambos empiezan apagados; los enciende el servidor al usarla.
+
+local function emisorHumo(padre: Attachment, nombre: string, ritmo: number, tam: number): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Name = nombre
+	e.Enabled = false
+	e.Rate = ritmo
+	e.Lifetime = NumberRange.new(1.6, 2.6)
+	e.Speed = NumberRange.new(0.6, 1.4)
+	e.SpreadAngle = Vector2.new(18, 18)
+	e.Acceleration = V3(0.3, 1.6, 0)
+	e.Drag = 1.2
+	e.RotSpeed = NumberRange.new(-40, 40)
+	e.Rotation = NumberRange.new(0, 360)
+	e.LightInfluence = 0.6
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(rgb(235, 235, 240), rgb(170, 170, 180))
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, tam * 0.25),
+		NumberSequenceKeypoint.new(0.4, tam),
+		NumberSequenceKeypoint.new(1, tam * 1.8),
+	})
+	e.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.5, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	e.Parent = padre
+	return e
+end
+
+-- (Re)construye el aspecto de la Tool "PipaDeFumar" alrededor de su Handle.
+function ModelosEquipo.aplicarPipa(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.2, 0.5, 0.2)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Pipa de fumar"
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualPipa" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualPipa"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local madera = rgb(104, 62, 34)
+	local maderaOscura = rgb(66, 38, 22)
+	local ebano = rgb(28, 24, 22)
+	local laton = rgb(196, 160, 82)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	-- cilindro con su eje a lo largo de Y local
+	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = reflejo,
+		})
+	end
+
+	-- Cana (de la boquilla a la cazoleta), anillo de laton y boquilla de ebano
+	cil("Cana", 0.95, 0.065, CF(0, 0.05, 0), MAT.Wood, madera)
+	cil("AnilloLaton", 0.08, 0.085, CF(0, 0.5, 0), MAT.Metal, laton, 0.25)
+	cil("Boquilla", 0.34, 0.05, CF(0, 0.7, 0), MAT.SmoothPlastic, ebano)
+	pieza("BoquillaPunta", V3(0.1, 0.05, 0.13), CF(0, 0.88, 0), MAT.SmoothPlastic, ebano)
+
+	-- Codo curvado y cazoleta (abertura hacia -Z)
+	cil("Codo", 0.22, 0.085, CF(0, -0.46, -0.06) * ANG(rad(-35), 0, 0), MAT.Wood, madera)
+	local yCaz, zCaz = -0.56, -0.26
+	pieza("Cazoleta", V3(0.36, 0.36, 0.42), CF(0, yCaz, zCaz) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Wood, madera, {
+		forma = Enum.PartType.Cylinder,
+	})
+	pieza("CazoletaFondo", V3(0.3, 0.3, 0.3), CF(0, yCaz, zCaz + 0.17), MAT.Wood, maderaOscura, { forma = Enum.PartType.Ball })
+	pieza("AroCazoleta", V3(0.05, 0.4, 0.4), CF(0, yCaz, zCaz - 0.2) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Metal, laton, {
+		forma = Enum.PartType.Cylinder,
+		reflejo = 0.25,
+	})
+	pieza("Tabaco", V3(0.03, 0.26, 0.26), CF(0, yCaz, zCaz - 0.215) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Grass, rgb(120, 70, 30), {
+		forma = Enum.PartType.Cylinder,
+	})
+
+	-- Brasa: brillo tenue que el servidor aviva mientras se fuma
+	local brasa = pieza("Brasa", V3(0.02, 0.18, 0.18), CF(0, yCaz, zCaz - 0.225) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Neon, rgb(255, 120, 40), {
+		forma = Enum.PartType.Cylinder,
+		transparencia = 0.6,
+	})
+	local luz = Instance.new("PointLight")
+	luz.Name = "LuzBrasa"
+	luz.Color = rgb(255, 140, 60)
+	luz.Brightness = 0
+	luz.Range = 4
+	luz.Shadows = false
+	luz.Parent = brasa
+
+	local boquilla = Instance.new("Attachment")
+	boquilla.Name = "Boquilla"
+	boquilla.Position = V3(0, 0.92, 0)
+	boquilla.Parent = handle
+	emisorHumo(boquilla, "Humo", 7, 0.55)
+
+	local cazoleta = Instance.new("Attachment")
+	cazoleta.Name = "Cazoleta"
+	cazoleta.Position = V3(0, yCaz, zCaz - 0.24)
+	cazoleta.Parent = handle
+	emisorHumo(cazoleta, "HumoCazoleta", 4, 0.35)
+end
+
 return ModelosEquipo

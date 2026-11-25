@@ -28,6 +28,18 @@
         "$keepUnknowns": true,
         "UsarPocion": {
           "$className": "RemoteEvent"
+        },
+        "AlternarEscudo": {
+          "$className": "RemoteEvent"
+        },
+        "AbrirTiendaAlquimista": {
+          "$className": "RemoteEvent"
+        },
+        "ComprarAlquimista": {
+          "$className": "RemoteEvent"
+        },
+        "UsarPipa": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -52,6 +64,9 @@
       "SistemaMisiones": {
         "$path": "src/Server/SistemaMisiones.server.lua"
       },
+      "SistemaAlquimista": {
+        "$path": "src/Server/SistemaAlquimista.server.luau"
+      },
       "TablonClasificacion": {
         "$path": "src/Server/TablonClasificacion.server.luau"
       }
@@ -66,6 +81,18 @@
           "$path": "src/Equipamiento/ControlArma.client.lua"
         }
       },
+      "PipaDeFumar": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "$properties": {
+          "CanBeDropped": false,
+          "RequiresHandle": true,
+          "ToolTip": "Pipa de fumar"
+        },
+        "UsoPipa": {
+          "$path": "src/Equipamiento/UsoPipa.client.luau"
+        }
+      },
       "HerramientasMapa": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -77,6 +104,12 @@
         },
         "MapaParte2_ZonasYVegetacion": {
           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
+        },
+        "EscalarEntorno": {
+          "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+        },
+        "ColocarCasaAlquimista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
         }
       }
     },
@@ -134,6 +167,28 @@
         "PanelAtributos": {
           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
         }
+      },
+      "Hotbar": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 6,
+          "ResetOnSpawn": false,
+          "ZIndexBehavior": "Sibling"
+        },
+        "Hotbar": {
+          "$path": "src/Gui/Hotbar/Hotbar.client.luau"
+        }
+      },
+      "TiendaAlquimista": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 13,
+          "ResetOnSpawn": false,
+          "Enabled": false
+        },
+        "TiendaAlquimista": {
+          "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+        }
       }
     },
     "StarterPlayer": {
@@ -159,6 +214,9 @@
         },
         "AmbienteRio": {
           "$path": "src/Client/AmbienteRio.client.luau"
+        },
+        "Voltereta": {
+          "$path": "src/Client/Voltereta.client.luau"
         }
       }
     }

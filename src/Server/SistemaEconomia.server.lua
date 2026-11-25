@@ -185,7 +185,7 @@ end)
 --------------------------------------------------------------------------------
 -- Pociones de Curacion
 -- Una sola logica de compra para el catalogo de la Tienda (MenuJuego) y el menu del Mercader
--- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla Q o boton del HUD).
+-- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla R o boton del HUD).
 --------------------------------------------------------------------------------
 
 local PRECIO_POCION = 35
@@ -214,14 +214,14 @@ local function comprarPocion(player: Player): boolean
 	end
 	sumarStat(player, "Oro", -costo)
 	sumarPerfil(player, "Pociones", 1)
-	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa Q para usarla", costo))
+	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa R para usarla", costo))
 	return true
 end
 
 local cooldownPocion: { [Player]: number } = {}
 local ultimoAvisoPocion: { [Player]: number } = {}
 
--- Los avisos de rechazo se limitan para que mantener Q pulsada no inunde el HUD
+-- Los avisos de rechazo se limitan para que mantener R pulsada no inunde el HUD
 local function avisoPocion(player: Player, texto: string)
 	local ahora = os.clock()
 	if ahora - (ultimoAvisoPocion[player] or 0) < 0.8 then
@@ -284,7 +284,7 @@ local function generarCatalogo(player: Player)
 		{
 			id = "Pocion",
 			nombre = "Pocion de Curacion",
-			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla Q)", CURACION_MINIMA, valor(player, "Pociones")),
+			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla R)", CURACION_MINIMA, valor(player, "Pociones")),
 			costoOro = precioPocion(),
 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
 		},
@@ -723,7 +723,7 @@ local function enviarMenuNPC(player: Player, tipo: string)
 				{
 					id = "Pocion",
 					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
-					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla Q.", CURACION_MINIMA),
+					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
 					iconoTexto = "POCION",
 					colorPreview = Color3.fromRGB(176, 52, 62),
 					costeTexto = tostring(cPocion) .. " Oro",

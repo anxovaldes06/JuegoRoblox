@@ -43,7 +43,8 @@ export type Rig = {
 
 local AnimacionJugador = {}
 
-local ORDEN_FUENTES = { "escudo", "espada" }
+-- "voltereta" (Voltereta) y "pipa" (UsoPipa) solo se usan si no hay AnimationId configurado.
+local ORDEN_FUENTES = { "escudo", "espada", "pipa", "voltereta" }
 local rigs: { [Model]: Rig } = {}
 
 local function crearJunta(personaje: Model, nombre: string): Junta?

@@ -36,6 +36,9 @@ local AnimacionCombateRemote = asegurarRemote("AnimacionCombate")
 --   { tipo = "golpe", modelo, direccion, punto, dano, letal, atacante }   al recibir un espadazo
 --   { tipo = "bloqueado", ... }                                        lo envia IAEnemigos al bloquear
 local ReaccionCombate = asegurarRemote("ReaccionCombate")
+-- Cliente -> servidor (Hotbar, ranura 2): alternar el escudo entre la mano y la espalda.
+-- El estado se publica en el atributo EscudoEnMano del Player (true por defecto).
+local AlternarEscudo = asegurarRemote("AlternarEscudo")
 
 -- Reaccion fisica al espadazo: empujon y micro-aturdimiento (lo respeta IAEnemigos via AturdidoHasta).
 local EMPUJE_GOLPE = 16
@@ -216,13 +219,148 @@ local function danoDe(player: Player, conEspada: boolean): number
 	return fuerza
 end
 
+--------------------------------------------------------------------------------
+-- Enfundado: escudo en la espalda y espada en la cintura
+--------------------------------------------------------------------------------
+-- El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 de la Hotbar lo alterna
+-- entre la mano izquierda (EscudoEquipado, se puede alzar con F) y la espalda (EscudoEnfundado).
+-- La espada si es una Tool: cuando esta en la Backpack (desequipada) se suelda una copia visual
+-- sin scripts (EspadaEnfundada) a la cintura; al equiparla la copia se elimina.
+
+local ENFRIAMIENTO_ALTERNAR_ESCUDO = 0.4
+local ultimoAlternarEscudo: { [Player]: number } = {}
+
+-- Offsets respecto a los Attachments del rig (R15) o al Torso (R6). Ejes del Part0: X derecha,
+-- Y arriba, -Z delante. La hoja de la espada va a lo largo de +Y de su Handle y el escudo mira a -Z.
+local FUNDA_ESPADA_R15 = CFrame.new(-0.78, 0.12, -0.05) * CFrame.Angles(math.rad(145), 0, math.rad(-12))
+local FUNDA_ESPADA_R6 = CFrame.new(-1.05, -0.75, 0.45) * CFrame.Angles(math.rad(145), 0, math.rad(-12))
+local FUNDA_ESCUDO_R15 = CFrame.new(0, -0.05, 0.36) * CFrame.Angles(0, math.pi, math.rad(-6))
+local FUNDA_ESCUDO_R6 = CFrame.new(0, 0.1, 0.86) * CFrame.Angles(0, math.pi, math.rad(-6))
+
+local function escudoEnMano(player: Player): boolean
+	return player:GetAttribute("EscudoEnMano") ~= false
+end
+
+-- Pieza del cuerpo y C0 de la junta: se usa el Attachment pedido si existe (respeta la escala del avatar).
+local function anclajeCuerpo(character: Model, parteR15: string, adjunto: string, offR15: CFrame, offR6: CFrame): (BasePart?, CFrame)
+	local parte = character:FindFirstChild(parteR15)
+	if parte and parte:IsA("BasePart") then
+		local att = parte:FindFirstChild(adjunto)
+		local base = if att and att:IsA("Attachment") then att.CFrame else CFrame.identity
+		return parte, base * offR15
+	end
+	local torso = character:FindFirstChild("Torso")
+	if torso and torso:IsA("BasePart") then
+		return torso, offR6
+	end
+	return nil, CFrame.identity
+end
+
+-- Suelda un modelo enfundado al cuerpo con un Motor6D (no lo usa ningun Animator: nombre propio).
+local function soldarAlCuerpo(modelo: Model, parte: BasePart, c0: CFrame, nombreJunta: string)
+	local raiz = modelo.PrimaryPart :: BasePart
+	modelo:PivotTo(parte.CFrame * c0)
+	local junta = Instance.new("Motor6D")
+	junta.Name = nombreJunta
+	junta.Part0 = parte
+	junta.Part1 = raiz
+	junta.C0 = c0
+	junta.C1 = CFrame.identity
+	junta.Parent = raiz
+end
+
+local function esperarParte(character: Model, nombres: { string }): BasePart?
+	for _ = 1, 50 do
+		for _, n in ipairs(nombres) do
+			local p = character:FindFirstChild(n)
+			if p and p:IsA("BasePart") then
+				return p
+			end
+		end
+		if not character.Parent then
+			return nil
+		end
+		task.wait(0.1)
+	end
+	return nil
+end
+
+-- Escudo en la espalda (UpperTorso / BodyBackAttachment)
+local function enfundarEscudo(player: Player, character: Model)
+	if not esperarParte(character, { "UpperTorso", "Torso" }) then
+		return
+	end
+	local parte, c0 = anclajeCuerpo(character, "UpperTorso", "BodyBackAttachment", FUNDA_ESCUDO_R15, FUNDA_ESCUDO_R6)
+	if not parte then
+		return
+	end
+	local modelo = ModelosEquipo.crearEscudoEnfundado(math.max(1, valorPerfil(player, "NivelEscudo")))
+	if not modelo.PrimaryPart then
+		modelo:Destroy()
+		return
+	end
+	soldarAlCuerpo(modelo, parte, c0, "FundaEscudo")
+	local duplicado = character:FindFirstChild("EscudoEnfundado")
+	if duplicado then
+		duplicado:Destroy()
+	end
+	modelo.Parent = character
+end
+
+-- Espada en la cintura (LowerTorso / WaistBackAttachment) mientras la Tool esta en la Backpack.
+local function actualizarEspadaEnfundada(player: Player)
+	local character = player.Character
+	if not character or not plantillaEspada then
+		return
+	end
+	local nombre = plantillaEspada.Name
+	local previa = character:FindFirstChild("EspadaEnfundada")
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local mochila = player:FindFirstChildOfClass("Backpack")
+	local enMochila = mochila and mochila:FindFirstChild(nombre)
+	local equipada = character:FindFirstChild(nombre)
+
+	if equipada or not enMochila or not enMochila:IsA("Tool") or not hum or hum.Health <= 0 then
+		if previa then
+			previa:Destroy()
+		end
+		return
+	end
+	local nivel = enMochila:GetAttribute("NivelEspada")
+	if previa and previa:GetAttribute("NivelEspada") == nivel then
+		return -- ya esta enfundada con el aspecto correcto
+	end
+	if previa then
+		previa:Destroy()
+	end
+	local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistBackAttachment", FUNDA_ESPADA_R15, FUNDA_ESPADA_R6)
+	if not parte then
+		return
+	end
+	local modelo = ModelosEquipo.crearEspadaEnfundada(enMochila)
+	if not modelo then
+		return
+	end
+	modelo:SetAttribute("NivelEspada", nivel)
+	soldarAlCuerpo(modelo, parte, c0, "FundaEspada")
+	modelo.Parent = character
+end
+
 -- Escudo heraldico detallado (ModelosEquipo) unido a la mano izquierda con un Motor6D "AgarreEscudo".
 -- Cada cliente (AnimacionCombate) anima ese Motor6D y el brazo para la guardia; aqui solo se construye.
 -- Posicion de reposo: sobre el antebrazo, mirando hacia fuera y un poco al frente.
+-- Si el jugador lo tiene enfundado (EscudoEnMano = false) se coloca en la espalda.
 local function equiparEscudoVisual(player: Player, character: Model)
-	local previo = character:FindFirstChild("EscudoEquipado")
-	if previo then
-		previo:Destroy()
+	for _, nombre in ipairs({ "EscudoEquipado", "EscudoEnfundado" }) do
+		local previo = character:FindFirstChild(nombre)
+		if previo then
+			previo:Destroy()
+		end
+	end
+
+	if not escudoEnMano(player) then
+		enfundarEscudo(player, character)
+		return
 	end
 
 	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 10)
@@ -232,15 +370,8 @@ local function equiparEscudoVisual(player: Player, character: Model)
 	local r15 = humanoid.RigType == Enum.HumanoidRigType.R15
 
 	-- Las extremidades pueden tardar unos instantes en existir al reaparecer
-	local mano: Instance? = nil
-	for _ = 1, 50 do
-		mano = character:FindFirstChild(if r15 then "LeftHand" else "Left Arm")
-		if mano or not character.Parent then
-			break
-		end
-		task.wait(0.1)
-	end
-	if not mano or not mano:IsA("BasePart") or not character.Parent then
+	local mano = esperarParte(character, { if r15 then "LeftHand" else "Left Arm" })
+	if not mano or not character.Parent or not escudoEnMano(player) then
 		return
 	end
 
@@ -268,9 +399,11 @@ local function equiparEscudoVisual(player: Player, character: Model)
 	agarre.Parent = raiz
 
 	-- Otra llamada pudo crear un escudo mientras esperabamos: nos quedamos solo con el ultimo
-	local duplicado = character:FindFirstChild("EscudoEquipado")
-	if duplicado then
-		duplicado:Destroy()
+	for _, nombre in ipairs({ "EscudoEquipado", "EscudoEnfundado" }) do
+		local duplicado = character:FindFirstChild(nombre)
+		if duplicado then
+			duplicado:Destroy()
+		end
 	end
 	modelo.Parent = character
 end
@@ -298,6 +431,7 @@ local function actualizarVisualEspada(player: Player)
 	end
 	revisar(player:FindFirstChildOfClass("Backpack"))
 	revisar(player.Character)
+	actualizarEspadaEnfundada(player) -- la copia de la cintura tambien cambia de aspecto
 end
 
 local function darArma(player: Player, character: Model)
@@ -314,6 +448,8 @@ local function darArma(player: Player, character: Model)
 		end
 	end
 	local arma = plantillaEspada:Clone()
+	arma.CanBeDropped = false -- con la Hotbar propia no se debe poder tirar con Retroceso
+	arma:SetAttribute("Ranura", 1) -- ranura de la Hotbar
 	ModelosEquipo.aplicarEspada(arma, nivelEspada(player))
 	arma.Parent = mochila
 	task.defer(function()
@@ -724,6 +860,11 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 		if e.bloqueando then
 			return
 		end
+		if not escudoEnMano(player) then
+			Aviso:FireClient(player, "El escudo esta en tu espalda: equipalo con la tecla 2")
+			sincronizar(player, "enfundado")
+			return
+		end
 		if ahora < e.cooldownHasta then
 			sincronizar(player, "cooldown")
 			return
@@ -741,6 +882,32 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 	elseif e.bloqueando then
 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
 	end
+end)
+
+-- Hotbar ranura 2: el escudo pasa de la mano a la espalda (o al reves). El servidor decide y publica
+-- el resultado en el atributo EscudoEnMano; si estaba alzado se baja antes de enfundarlo.
+AlternarEscudo.OnServerEvent:Connect(function(player: Player, quiereEnMano: any)
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not hum or hum.Health <= 0 then
+		return
+	end
+	local ahora = os.clock()
+	if ahora - (ultimoAlternarEscudo[player] or 0) < ENFRIAMIENTO_ALTERNAR_ESCUDO then
+		return
+	end
+	ultimoAlternarEscudo[player] = ahora
+
+	local nuevo = if type(quiereEnMano) == "boolean" then quiereEnMano else not escudoEnMano(player)
+	if nuevo == escudoEnMano(player) then
+		return
+	end
+	local e = obtenerEstado(player)
+	if not nuevo and e.bloqueando then
+		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
+	end
+	player:SetAttribute("EscudoEnMano", nuevo)
+	task.spawn(equiparEscudoVisual, player, character)
 end)
 
 -- Animacion de tajo: se valida y se publica para el resto de clientes.
@@ -852,17 +1019,57 @@ local function alEntrar(player: Player)
 		end)
 	end
 
+	-- Espada enfundada: se revisa cada vez que una Tool entra o sale del personaje o de la Backpack
+	-- (al equipar/desequipar la Tool pasa de un contenedor a otro; se evalua al final del frame).
+	local revisionPendiente = false
+	local function revisarFunda(hijo: Instance)
+		if not hijo:IsA("Tool") or revisionPendiente then
+			return
+		end
+		revisionPendiente = true
+		task.defer(function()
+			revisionPendiente = false
+			actualizarEspadaEnfundada(player)
+		end)
+	end
+	local function vigilarMochila()
+		local mochila = player:WaitForChild("Backpack", 10)
+		if mochila then
+			mochila.ChildAdded:Connect(revisarFunda)
+			mochila.ChildRemoved:Connect(revisarFunda)
+		end
+	end
+
+	local function prepararPersonaje(character: Model)
+		character.ChildAdded:Connect(revisarFunda)
+		character.ChildRemoved:Connect(revisarFunda)
+		task.spawn(vigilarMochila) -- la Backpack se recrea en cada reaparicion
+		local hum = character:WaitForChild("Humanoid", 10)
+		if hum and hum:IsA("Humanoid") then
+			hum.Died:Connect(function()
+				local funda = character:FindFirstChild("EspadaEnfundada")
+				if funda then
+					funda:Destroy()
+				end
+			end)
+		end
+		darArma(player, character)
+		equiparEscudoVisual(player, character)
+	end
+
+	if player:GetAttribute("EscudoEnMano") == nil then
+		player:SetAttribute("EscudoEnMano", true)
+	end
+
 	player.CharacterAdded:Connect(function(character)
 		local e = obtenerEstado(player)
 		e.bloqueando = false
 		e.guardiaHasta = 0
 		sincronizar(player, "inicio")
-		darArma(player, character)
-		equiparEscudoVisual(player, character)
+		prepararPersonaje(character)
 	end)
 	if player.Character then
-		darArma(player, player.Character)
-		equiparEscudoVisual(player, player.Character)
+		prepararPersonaje(player.Character)
 	end
 end
 
@@ -874,4 +1081,5 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	golpeReciente[player] = nil
 	estadosEscudo[player] = nil
+	ultimoAlternarEscudo[player] = nil
 end)

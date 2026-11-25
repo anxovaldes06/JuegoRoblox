@@ -37,6 +37,12 @@ local C_GUARDIA = Color3.fromRGB(110, 220, 255)
 local C_BLOQUEO = Color3.fromRGB(120, 255, 145)
 local C_ENFRIANDO = Color3.fromRGB(255, 185, 95)
 local C_ERROR = Color3.fromRGB(255, 95, 95)
+local C_SUB = Color3.fromRGB(150, 158, 178)
+
+-- La ranura 2 de la Hotbar alterna el escudo entre la mano y la espalda (atributo del servidor).
+local function escudoEnMano(): boolean
+	return player:GetAttribute("EscudoEnMano") ~= false
+end
 
 -- Estado local (prediccion; el servidor corrige con EscudoFeedback)
 local pulsado = false -- la entrada del escudo esta mantenida
@@ -71,7 +77,7 @@ gui.Parent = playerGui
 
 local marco = Instance.new("Frame")
 marco.Size = UDim2.fromOffset(210, 40)
-marco.Position = UDim2.new(0.5, -105, 1, -118)
+marco.Position = UDim2.new(0.5, -105, 1, -142) -- encima de la Hotbar (StarterGui.Hotbar)
 marco.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 marco.BackgroundTransparency = 0.2
 marco.BorderSizePixel = 0
@@ -129,6 +135,11 @@ RunService.RenderStepped:Connect(function()
 		color = C_GUARDIA
 		fraccion = math.clamp((guardiaHasta - t) / math.max(0.1, guardiaTotal), 0, 1)
 		colorBarra = C_GUARDIA
+	elseif not escudoEnMano() then
+		texto = "ESCUDO: A LA ESPALDA [2]"
+		color = C_SUB
+		fraccion = 0
+		colorBarra = C_SUB
 	elseif t < listoEn then
 		texto = string.format("ESCUDO: RECARGANDO %.1fs", listoEn - t)
 		color = C_ENFRIANDO
@@ -171,6 +182,10 @@ local function alzar()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
+		return
+	end
+	if not escudoEnMano() then
+		mostrarMensaje("ESCUDO A LA ESPALDA: PULSA 2", C_ENFRIANDO, 0.9)
 		return
 	end
 	if ahoraServidor() < listoEn then
