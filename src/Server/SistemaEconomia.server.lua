@@ -111,7 +111,7 @@ local function generarHerreria(player: Player)
 			{
 				id = "Escudo",
 				nombre = string.format("Reforzar Escudo (Nivel %d -> %d)", nvEscudo, nvEscudo + 1),
-				detalle = string.format("Mejora el bloqueo con Click Derecho (+5%% bloqueo y +1 Defensa)"),
+				detalle = "Escudo (F): -6% enfriamiento, -1 estamina al alzarlo y +1 Defensa",
 				costoOro = cEscudo,
 				puede = oroActual >= cEscudo,
 			},
@@ -690,7 +690,7 @@ local function enviarMenuNPC(player: Player, tipo: string)
 				{
 					id = "Escudo",
 					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
-					descripcion = "Reduce mas dano al bloquear con Click Derecho.",
+					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
 					iconoTexto = "ESCUDO",
 					colorPreview = Color3.fromRGB(58, 102, 168),
 					costeTexto = tostring(cEsc) .. " Oro",

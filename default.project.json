@@ -20,6 +20,9 @@
       "AnimacionJugador": {
         "$path": "src/Shared/AnimacionJugador.luau"
       },
+      "AnimacionCombate": {
+        "$path": "src/Shared/AnimacionCombate.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -116,7 +119,8 @@
         "$className": "ScreenGui",
         "$properties": {
           "DisplayOrder": 8,
-          "ResetOnSpawn": false
+          "ResetOnSpawn": false,
+          "ZIndexBehavior": "Sibling"
         },
         "PanelAtributos": {
           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
@@ -137,6 +141,9 @@
         },
         "AnimacionEnemigos": {
           "$path": "src/Client/AnimacionEnemigos.client.luau"
+        },
+        "AnimacionJugadores": {
+          "$path": "src/Client/AnimacionJugadores.client.luau"
         }
       }
     }

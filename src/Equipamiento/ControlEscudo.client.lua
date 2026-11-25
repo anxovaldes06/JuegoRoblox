@@ -1,18 +1,24 @@
 --!strict
--- Control de Escudo en Cliente: Click Derecho, HUD y animacion procedural del escudo.
+-- Control de Escudo en cliente: entrada, HUD y animacion de guardia del jugador local.
 --
--- El modelo detallado del escudo (EscudoEquipado) lo construye y suelda el servidor en la mano izquierda
--- con un Motor6D "AgarreEscudo" (ver SistemaCombate.equiparEscudoVisual y ModelosEquipo.construirEscudo).
--- Aqui, solo en el cliente local:
---   * al mantener Click Derecho el brazo izquierdo sube y cruza al frente (AnimacionJugador) y el escudo
---     se desplaza de la posicion de reposo a la guardia, delante del torso;
---   * al recibir EscudoFeedback "bloqueo_exitoso" el escudo retrocede con un muelle y suelta chispas;
---   * con "guardia_rota" el escudo sale despedido hacia un lado y el brazo cae.
+-- Reglas (las decide SistemaCombate):
+--   * Alzar el escudo cuesta estamina UNA vez. Mientras esta alzado no se gasta nada mas.
+--   * Absorbe el 100% de UN golpe; despues baja solo y entra en enfriamiento.
+--   * Si no llega ningun golpe se baja al soltar la tecla o a los 2.5 s, con un enfriamiento corto.
+--
+-- Entrada: tecla F, gatillo L2 del mando o boton tactil. El Click Derecho solo alza el escudo cuando el
+-- raton esta bloqueado en el centro (Shift-Lock o primera persona); en camara normal el Click Derecho
+-- sigue sirviendo para girar la camara y no toca el escudo ni la estamina.
+--
+-- La animacion (brazo, torso, cabeza y el modelo EscudoEquipado) la hace AnimacionCombate; el resto
+-- de clientes la ven gracias a AnimacionJugadores (atributos Bloqueando y AnimBloqueo del Player).
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -20,9 +26,33 @@ local playerGui = player:WaitForChild("PlayerGui")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local EscudoEstado = Remotes:WaitForChild("EscudoEstado") :: RemoteEvent
 local EscudoFeedback = Remotes:WaitForChild("EscudoFeedback") :: RemoteEvent
-local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
+local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
 
-local bloqueandoLocal = false
+local ACCION_ESCUDO = "AlzarEscudo"
+local TECLA_ESCUDO = Enum.KeyCode.F
+local BOTON_MANDO = Enum.KeyCode.ButtonL2
+
+local C_LISTO = Color3.fromRGB(190, 220, 255)
+local C_GUARDIA = Color3.fromRGB(110, 220, 255)
+local C_BLOQUEO = Color3.fromRGB(120, 255, 145)
+local C_ENFRIANDO = Color3.fromRGB(255, 185, 95)
+local C_ERROR = Color3.fromRGB(255, 95, 95)
+
+-- Estado local (prediccion; el servidor corrige con EscudoFeedback)
+local pulsado = false -- la entrada del escudo esta mantenida
+local guardiaLocal = false
+local listoEn = 0 -- tiempo de servidor en que se puede volver a alzar
+local cooldownTotal = 1
+local guardiaHasta = 0 -- tiempo de servidor en que la guardia se baja sola
+local guardiaTotal = 2.5
+local costeActivacion = 12
+local mensaje = ""
+local colorMensaje = C_LISTO
+local mensajeHasta = 0
+
+local function ahoraServidor(): number
+	return Workspace:GetServerTimeNow()
+end
 
 --------------------------------------------------------------------------------
 -- HUD
@@ -36,11 +66,12 @@ end
 local gui = Instance.new("ScreenGui")
 gui.Name = "HudEscudoGui"
 gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
 local marco = Instance.new("Frame")
-marco.Size = UDim2.fromOffset(190, 34)
-marco.Position = UDim2.new(0.5, -95, 1, -112)
+marco.Size = UDim2.fromOffset(210, 40)
+marco.Position = UDim2.new(0.5, -105, 1, -118)
 marco.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 marco.BackgroundTransparency = 0.2
 marco.BorderSizePixel = 0
@@ -51,224 +82,207 @@ cMarco.CornerRadius = UDim.new(0, 8)
 cMarco.Parent = marco
 
 local textoEstado = Instance.new("TextLabel")
-textoEstado.Size = UDim2.fromScale(1, 1)
+textoEstado.Size = UDim2.new(1, 0, 0, 26)
 textoEstado.BackgroundTransparency = 1
 textoEstado.Font = Enum.Font.GothamBold
-textoEstado.Text = "ESCUDO: LISTO (Click Der.)"
-textoEstado.TextColor3 = Color3.fromRGB(190, 220, 255)
+textoEstado.Text = "ESCUDO: LISTO [F]"
+textoEstado.TextColor3 = C_LISTO
 textoEstado.TextSize = 12
 textoEstado.Parent = marco
 
---------------------------------------------------------------------------------
--- Animacion procedural
---------------------------------------------------------------------------------
+local fondoBarra = Instance.new("Frame")
+fondoBarra.Position = UDim2.new(0, 10, 1, -11)
+fondoBarra.Size = UDim2.new(1, -20, 0, 5)
+fondoBarra.BackgroundColor3 = Color3.fromRGB(48, 54, 70)
+fondoBarra.BorderSizePixel = 0
+fondoBarra.Parent = marco
 
-local VELOCIDAD_GUARDIA = 12
-local guardia = 0 -- 0 = reposo, 1 = escudo al frente
-local retroceso = 0 -- desplazamiento del muelle tras un bloqueo
-local velRetroceso = 0
-local roto = 0 -- 1 -> 0 tras una guardia rota
-local chispas: ParticleEmitter? = nil
-local ultimoModelo: Model? = nil
+local cFondo = Instance.new("UICorner")
+cFondo.CornerRadius = UDim.new(1, 0)
+cFondo.Parent = fondoBarra
 
-local function suave(t: number): number
-	t = math.clamp(t, 0, 1)
-	return t * t * (3 - 2 * t)
+local barra = Instance.new("Frame")
+barra.Size = UDim2.fromScale(1, 1)
+barra.BackgroundColor3 = C_LISTO
+barra.BorderSizePixel = 0
+barra.Parent = fondoBarra
+
+local cBarra = Instance.new("UICorner")
+cBarra.CornerRadius = UDim.new(1, 0)
+cBarra.Parent = barra
+
+local function mostrarMensaje(txt: string, color: Color3, duracion: number)
+	mensaje = txt
+	colorMensaje = color
+	mensajeHasta = os.clock() + duracion
 end
 
-local function obtenerChispas(raiz: BasePart): ParticleEmitter
-	local e = chispas
-	if e and e.Parent == raiz then
-		return e
-	end
-	local nuevo = Instance.new("ParticleEmitter")
-	nuevo.Name = "ChispasBloqueo"
-	nuevo.Rate = 0
-	nuevo.Lifetime = NumberRange.new(0.22, 0.4)
-	nuevo.Speed = NumberRange.new(10, 20)
-	nuevo.SpreadAngle = Vector2.new(180, 180)
-	nuevo.Acceleration = Vector3.new(0, -26, 0)
-	nuevo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
-	nuevo.Color = ColorSequence.new(Color3.fromRGB(255, 236, 150), Color3.fromRGB(255, 150, 60))
-	nuevo.LightEmission = 1
-	nuevo.Transparency = NumberSequence.new(0, 1)
-	nuevo.Parent = raiz
-	chispas = nuevo
-	return nuevo
-end
+RunService.RenderStepped:Connect(function()
+	local t = ahoraServidor()
+	local texto: string
+	local color: Color3
+	local fraccion: number
+	local colorBarra: Color3
 
-local function modeloEscudo(char: Model): (Model?, BasePart?, Motor6D?)
-	local m = char:FindFirstChild("EscudoEquipado")
-	if not m or not m:IsA("Model") then
-		return nil, nil, nil
+	if guardiaLocal then
+		texto = "ESCUDO: EN GUARDIA"
+		color = C_GUARDIA
+		fraccion = math.clamp((guardiaHasta - t) / math.max(0.1, guardiaTotal), 0, 1)
+		colorBarra = C_GUARDIA
+	elseif t < listoEn then
+		texto = string.format("ESCUDO: RECARGANDO %.1fs", listoEn - t)
+		color = C_ENFRIANDO
+		fraccion = 1 - math.clamp((listoEn - t) / math.max(0.1, cooldownTotal), 0, 1)
+		colorBarra = C_ENFRIANDO
+	else
+		texto = "ESCUDO: LISTO [F]"
+		color = C_LISTO
+		fraccion = 1
+		colorBarra = C_BLOQUEO
 	end
-	local raiz = m.PrimaryPart
-	local joint = if raiz then raiz:FindFirstChild("AgarreEscudo") else nil
-	if raiz and joint and joint:IsA("Motor6D") then
-		return m, raiz, joint
-	end
-	return m, nil, nil
-end
-
-local function limpiarAnimacion()
-	guardia = 0
-	retroceso = 0
-	velRetroceso = 0
-	roto = 0
-	local char = player.Character
-	if char then
-		AnimacionJugador.limpiarFuente(char, "escudo")
-	end
-end
-
-local escudoActivoAnterior = false
-
-RunService.RenderStepped:Connect(function(dt: number)
-	local char = player.Character
-	if not char or not char.Parent then
-		return
-	end
-	dt = math.min(dt, 0.1)
-
-	local objetivo = if bloqueandoLocal then 1 else 0
-	guardia += (objetivo - guardia) * math.min(1, dt * VELOCIDAD_GUARDIA)
-	if math.abs(objetivo - guardia) < 0.002 then
-		guardia = objetivo
+	if os.clock() < mensajeHasta then
+		texto = mensaje
+		color = colorMensaje
 	end
 
-	-- Muelle del retroceso (bloqueo) y desvanecimiento de la guardia rota
-	local acel = -190 * retroceso - 17 * velRetroceso
-	velRetroceso += acel * dt
-	retroceso += velRetroceso * dt
-	if math.abs(retroceso) < 0.001 and math.abs(velRetroceso) < 0.01 then
-		retroceso = 0
-		velRetroceso = 0
-	end
-	roto = math.max(0, roto - dt * 1.7)
-
-	local g = suave(guardia)
-	local activo = g > 0.001 or retroceso ~= 0 or roto > 0
-	local rig = AnimacionJugador.obtener(char)
-	if not rig then
-		return
-	end
-
-	if activo then
-		-- Brazo izquierdo: sube al frente y cruza hacia el centro del pecho
-		local elevacion = 1.2 * g - 0.5 * retroceso - 0.95 * roto
-		local barrido = -0.8 * g + 0.2 * roto
-		local hombro = CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0)
-		AnimacionJugador.establecer(char, "escudo", "HombroIzq", hombro)
-		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(0.95 * g + 0.35 * roto - 0.2 * retroceso, 0, 0))
-		local factor = if rig.r15 then 1 else 0.6
-		AnimacionJugador.establecer(
-			char,
-			"escudo",
-			"Cintura",
-			CFrame.Angles((0.05 * g - 0.1 * retroceso) * factor, (0.16 * g - 0.12 * roto) * factor, 0)
-		)
-		escudoActivoAnterior = true
-	elseif escudoActivoAnterior then
-		AnimacionJugador.limpiarFuente(char, "escudo")
-		escudoActivoAnterior = false
-	end
-
-	-- Posicion del propio escudo: mezcla entre reposo en el brazo y guardia delante del torso
-	local modelo, raiz, joint = modeloEscudo(char)
-	if modelo ~= ultimoModelo then
-		ultimoModelo = modelo
-		chispas = nil
-	end
-	if not (raiz and joint) then
-		return
-	end
-	local reposoAttr = joint:GetAttribute("C0Reposo")
-	local reposo = if typeof(reposoAttr) == "CFrame" then reposoAttr else joint.C0
-	local torso = rig.torso
-	local mano = joint.Part0
-	if not activo or not torso or not mano then
-		if joint.C0 ~= reposo then
-			joint.C0 = reposo
-		end
-		return
-	end
-
-	local mundoReposo = mano.CFrame * reposo
-	local mundoGuardia = torso.CFrame
-		* CFrame.new(-0.3, 0.15, -1.55)
-		* CFrame.Angles(math.rad(6), 0, 0)
-		* CFrame.new(0, 0, 0.55 * retroceso)
-		* CFrame.Angles(-0.14 * retroceso, 0.1 * retroceso, 0)
-	local mundo = mundoReposo:Lerp(mundoGuardia, g)
-	if roto > 0 then
-		mundo = mundo * CFrame.new(-0.9 * roto, -0.8 * roto, 0.3 * roto) * CFrame.Angles(0.2 * roto, 0.5 * roto, -0.85 * roto)
-	end
-	joint.C0 = mano.CFrame:ToObjectSpace(mundo)
+	textoEstado.Text = texto
+	textoEstado.TextColor3 = color
+	barra.Size = UDim2.fromScale(fraccion, 1)
+	barra.BackgroundColor3 = colorBarra
 end)
 
 --------------------------------------------------------------------------------
--- Entradas y feedback del servidor
+-- Guardia local
 --------------------------------------------------------------------------------
 
-UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
-	if procesado then
+local function fijarGuardiaLocal(activa: boolean)
+	guardiaLocal = activa
+	local char = player.Character
+	if char then
+		AnimacionCombate.guardia(char, activa)
+	end
+end
+
+local function alzar()
+	if pulsado then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton2 and not bloqueandoLocal then
-		bloqueandoLocal = true
-		textoEstado.Text = "ESCUDO: BLOQUEANDO"
-		textoEstado.TextColor3 = Color3.fromRGB(110, 220, 255)
-		EscudoEstado:FireServer(true)
+	pulsado = true
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return
+	end
+	if ahoraServidor() < listoEn then
+		mostrarMensaje("ESCUDO: AUN RECARGANDO", C_ENFRIANDO, 0.6)
+		return
+	end
+	local estamina = player:GetAttribute("EstaminaActual")
+	if type(estamina) == "number" and estamina < costeActivacion then
+		mostrarMensaje("ESCUDO: SIN ESTAMINA", C_ERROR, 0.9)
+		return
+	end
+	guardiaHasta = ahoraServidor() + guardiaTotal
+	fijarGuardiaLocal(true)
+	EscudoEstado:FireServer(true)
+end
+
+local function bajar()
+	if not pulsado then
+		return
+	end
+	pulsado = false
+	if guardiaLocal then
+		fijarGuardiaLocal(false)
+	end
+	EscudoEstado:FireServer(false)
+end
+
+--------------------------------------------------------------------------------
+-- Entradas
+--------------------------------------------------------------------------------
+
+-- F, L2 y boton tactil. ContextActionService no dispara la accion mientras se escribe en el chat.
+local function manejarAccion(_: string, estado: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
+	if estado == Enum.UserInputState.Begin then
+		alzar()
+	elseif estado == Enum.UserInputState.End or estado == Enum.UserInputState.Cancel then
+		bajar()
+	end
+	return Enum.ContextActionResult.Sink
+end
+
+ContextActionService:BindAction(ACCION_ESCUDO, manejarAccion, true, TECLA_ESCUDO, BOTON_MANDO)
+ContextActionService:SetTitle(ACCION_ESCUDO, "Escudo")
+ContextActionService:SetPosition(ACCION_ESCUDO, UDim2.new(1, -190, 1, -150))
+
+-- Click Derecho solo con el raton bloqueado (Shift-Lock / primera persona): ahi no gira la camara.
+local clickDerechoActivo = false
+
+UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
+	if procesado or input.UserInputType ~= Enum.UserInputType.MouseButton2 then
+		return
+	end
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+		clickDerechoActivo = true
+		alzar()
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 and bloqueandoLocal then
-		bloqueandoLocal = false
-		textoEstado.Text = "ESCUDO: LISTO (Click Der.)"
-		textoEstado.TextColor3 = Color3.fromRGB(190, 220, 255)
-		EscudoEstado:FireServer(false)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 and clickDerechoActivo then
+		clickDerechoActivo = false
+		bajar()
 	end
 end)
 
 player.CharacterAdded:Connect(function()
-	bloqueandoLocal = false
-	limpiarAnimacion()
-	escudoActivoAnterior = false
-	ultimoModelo = nil
-	chispas = nil
+	pulsado = false
+	clickDerechoActivo = false
+	guardiaLocal = false
+	guardiaHasta = 0
 end)
+
+--------------------------------------------------------------------------------
+-- Respuesta del servidor
+--------------------------------------------------------------------------------
 
 EscudoFeedback.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
 		return
 	end
-	bloqueandoLocal = datos.bloqueando == true
+	if type(datos.listoEn) == "number" then
+		listoEn = datos.listoEn
+	end
+	if type(datos.cooldownTotal) == "number" and datos.cooldownTotal > 0 then
+		cooldownTotal = datos.cooldownTotal
+	end
+	if type(datos.guardiaTotal) == "number" and datos.guardiaTotal > 0 then
+		guardiaTotal = datos.guardiaTotal
+	end
+	if type(datos.guardiaHasta) == "number" and datos.guardiaHasta > 0 then
+		guardiaHasta = datos.guardiaHasta
+	end
+	if type(datos.costeActivacion) == "number" then
+		costeActivacion = datos.costeActivacion
+	end
 
-	if datos.evento == "guardia_rota" then
-		roto = 1
-		velRetroceso = 7
-		textoEstado.Text = "ESCUDO: GUARDIA ROTA"
-		textoEstado.TextColor3 = Color3.fromRGB(255, 95, 95)
-	elseif datos.evento == "bloqueo_exitoso" then
-		velRetroceso = 9
+	-- Si el jugador ya solto la tecla, ignoramos un "alzado" que llega con retraso.
+	local bloqueando = datos.bloqueando == true and pulsado
+	if bloqueando ~= guardiaLocal then
+		fijarGuardiaLocal(bloqueando)
+	end
+
+	local evento = datos.evento
+	if evento == "bloqueo_exitoso" then
 		local char = player.Character
 		if char then
-			local _, raiz = modeloEscudo(char)
-			if raiz then
-				obtenerChispas(raiz):Emit(12)
-			end
+			AnimacionCombate.bloqueo(char)
 		end
-		textoEstado.Text = "ESCUDO: GOLPE BLOQUEADO"
-		textoEstado.TextColor3 = Color3.fromRGB(120, 255, 145)
-	elseif datos.enCooldown then
-		textoEstado.Text = "ESCUDO: ENFRIANDO"
-		textoEstado.TextColor3 = Color3.fromRGB(255, 185, 95)
-	elseif bloqueandoLocal then
-		textoEstado.Text = "ESCUDO: BLOQUEANDO"
-		textoEstado.TextColor3 = Color3.fromRGB(110, 220, 255)
-	else
-		textoEstado.Text = "ESCUDO: LISTO (Click Der.)"
-		textoEstado.TextColor3 = Color3.fromRGB(190, 220, 255)
+		mostrarMensaje("ESCUDO: GOLPE BLOQUEADO!", C_BLOQUEO, 0.9)
+	elseif evento == "guardia_agotada" then
+		mostrarMensaje("ESCUDO: GUARDIA AGOTADA", C_ENFRIANDO, 0.8)
+	elseif evento == "sin_estamina" then
+		mostrarMensaje("ESCUDO: SIN ESTAMINA", C_ERROR, 0.9)
 	end
 end)

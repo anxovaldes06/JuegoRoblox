@@ -1,6 +1,8 @@
 --!strict
 -- Sistema de combate unificado: Arana, Golem, Lobo, Bandidos, Espada y Escudo.
--- El cliente solo envia intenciones (AtacarEnemigo/EscudoEstado); el servidor resuelve todo.
+-- El cliente solo envia intenciones (AtacarEnemigo/EscudoEstado/AnimacionCombate); el servidor resuelve todo.
+-- Atributos publicados en el Player (se replican a todos los clientes):
+--   Bloqueando (bool), EstaminaActual/EstaminaMaxima, AnimTajo (Vector2 seq, variante), AnimBloqueo (seq).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -27,19 +29,25 @@ local AtacarEnemigo = asegurarRemote("AtacarEnemigo")
 local EscudoEstado = asegurarRemote("EscudoEstado")
 local EscudoFeedback = asegurarRemote("EscudoFeedback")
 local Aviso = asegurarRemote("Aviso")
+-- Cliente -> servidor: "Tajo" al iniciar la animacion de ataque. El servidor la valida y la publica
+-- en el atributo AnimTajo del Player para que los demas clientes la reproduzcan (AnimacionJugadores).
+local AnimacionCombateRemote = asegurarRemote("AnimacionCombate")
 
 local ENFRIAMIENTO_ATAQUE = 0.45
 local ALCANCE_MAXIMO = 15
 local COSTE_ESTAMINA_ESPADA = 6
 local BONO_AFILADO = 4
 local ESPERA_REAPARICION = 12
+local VARIANTES_TAJO = 3
 
--- Escudo: unico estado de estamina, bloqueo y recuperacion
-local COSTE_ESTAMINA_BLOQUEO_SEG = 16
+-- Escudo: bloquea el 100% del dano de UN golpe por uso.
+-- La estamina solo cambia por acciones de combate (alzar el escudo y atacar); nunca por tiempo
+-- sosteniendo la guardia ni por mover la camara.
 local REGEN_ESTAMINA_SEG = 14
-local COSTE_IMPACTO_BASE = 18
-local COOLDOWN_ROTURA = 3.0
-local COSTE_MINIMO_BLOQUEO = 10
+local COSTE_ACTIVACION_ESCUDO = 12 -- se paga una vez al alzar el escudo
+local DURACION_MAX_GUARDIA = 2.5 -- segundos que se puede sostener la guardia sin recibir golpe
+local COOLDOWN_TRAS_BLOQUEO = 2.0 -- tras absorber un golpe
+local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar o agotar la guardia) sin haber bloqueado
 
 local RECOMPENSAS_ENEMIGO: { [string]: { xp: number, oro: number, danoBase: number } } = {
 	Bandido = { xp = 40, oro = 35, danoBase = 14 },
@@ -56,7 +64,12 @@ type DatosEscudo = {
 	bloqueando: boolean,
 	estamina: number,
 	maxEstamina: number,
-	cooldownHasta: number,
+	cooldownHasta: number, -- os.clock() a partir del cual se puede volver a alzar
+	cooldownTotal: number, -- duracion del ultimo enfriamiento (para la barra del HUD)
+	guardiaHasta: number, -- os.clock() en que la guardia actual se baja sola
+	ultimoTajo: number,
+	seqTajo: number,
+	seqBloqueo: number,
 }
 local estadosEscudo: { [Player]: DatosEscudo } = {}
 
@@ -107,13 +120,38 @@ local function obtenerEstado(player: Player): DatosEscudo
 		estamina = maxE,
 		maxEstamina = maxE,
 		cooldownHasta = 0,
+		cooldownTotal = 0,
+		guardiaHasta = 0,
+		ultimoTajo = 0,
+		seqTajo = 0,
+		seqBloqueo = 0,
 	}
 	estadosEscudo[player] = e
 	return e
 end
 
+-- El nivel del escudo (Herreria) acorta el enfriamiento y abarata alzarlo.
+local function nivelEscudoDe(player: Player): number
+	return math.max(1, valorPerfil(player, "NivelEscudo"))
+end
+
+local function costeActivacion(player: Player): number
+	return math.max(6, COSTE_ACTIVACION_ESCUDO - (nivelEscudoDe(player) - 1))
+end
+
+local function duracionCooldown(player: Player, base: number): number
+	local factor = math.max(0.6, 1 - (nivelEscudoDe(player) - 1) * 0.06)
+	return base * factor
+end
+
+-- Convierte un instante de os.clock() a tiempo de servidor (workspace:GetServerTimeNow) para el cliente.
+local function aTiempoServidor(instante: number): number
+	return Workspace:GetServerTimeNow() + (instante - os.clock())
+end
+
 local function sincronizar(player: Player, evento: string?)
 	local e = obtenerEstado(player)
+	local ahora = os.clock()
 	player:SetAttribute("Bloqueando", e.bloqueando)
 	player:SetAttribute("EstaminaActual", math.floor(e.estamina))
 	player:SetAttribute("EstaminaMaxima", e.maxEstamina)
@@ -129,32 +167,37 @@ local function sincronizar(player: Player, evento: string?)
 		bloqueando = e.bloqueando,
 		estamina = e.estamina,
 		maxEstamina = e.maxEstamina,
-		enCooldown = os.clock() < e.cooldownHasta,
+		enCooldown = ahora < e.cooldownHasta,
+		listoEn = aTiempoServidor(e.cooldownHasta),
+		cooldownTotal = e.cooldownTotal,
+		guardiaHasta = if e.bloqueando then aTiempoServidor(e.guardiaHasta) else 0,
+		guardiaTotal = DURACION_MAX_GUARDIA,
+		costeActivacion = costeActivacion(player),
 		evento = evento,
 	})
 end
 
+-- Baja la guardia y arranca el enfriamiento del escudo.
+local function bajarGuardia(player: Player, e: DatosEscudo, cooldownBase: number, evento: string)
+	e.bloqueando = false
+	e.guardiaHasta = 0
+	e.cooldownTotal = duracionCooldown(player, cooldownBase)
+	e.cooldownHasta = os.clock() + e.cooldownTotal
+	sincronizar(player, evento)
+end
+
+-- Si el escudo esta alzado absorbe el 100% del golpe y se baja (un bloqueo por uso).
+-- Devuelve (dano restante, bloqueado, guardiaRota). guardiaRota se mantiene por compatibilidad con
+-- IAEnemigos / FeedbackDano, pero el escudo ya no se rompe por estamina.
 local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number, boolean, boolean)
 	local e = obtenerEstado(player)
 	if not e.bloqueando then
 		return danoBruto, false, false
 	end
-
-	local nivelEscudo = math.max(1, valorPerfil(player, "NivelEscudo"))
-	local reduccion = math.clamp(0.75 + (nivelEscudo - 1) * 0.05, 0.75, 1.0)
-	local costeImpacto = math.max(8, COSTE_IMPACTO_BASE - (nivelEscudo - 1))
-	e.estamina = math.max(0, e.estamina - costeImpacto)
-
-	local guardiaRota = false
-	if e.estamina <= 0 then
-		e.bloqueando = false
-		e.cooldownHasta = os.clock() + COOLDOWN_ROTURA
-		guardiaRota = true
-		sincronizar(player, "guardia_rota")
-	else
-		sincronizar(player, "bloqueo_exitoso")
-	end
-	return math.floor(danoBruto * (1 - reduccion)), true, guardiaRota
+	e.seqBloqueo += 1
+	player:SetAttribute("AnimBloqueo", e.seqBloqueo)
+	bajarGuardia(player, e, COOLDOWN_TRAS_BLOQUEO, "bloqueo_exitoso")
+	return 0, true, false
 end
 
 local function danoDe(player: Player, conEspada: boolean): number
@@ -166,7 +209,7 @@ local function danoDe(player: Player, conEspada: boolean): number
 end
 
 -- Escudo heraldico detallado (ModelosEquipo) unido a la mano izquierda con un Motor6D "AgarreEscudo".
--- El cliente (ControlEscudo) anima ese Motor6D y el brazo para la guardia; aqui solo se construye.
+-- Cada cliente (AnimacionCombate) anima ese Motor6D y el brazo para la guardia; aqui solo se construye.
 -- Posicion de reposo: sobre el antebrazo, mirando hacia fuera y un poco al frente.
 local function equiparEscudoVisual(player: Player, character: Model)
 	local previo = character:FindFirstChild("EscudoEquipado")
@@ -354,12 +397,7 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 
 	local danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
 	if bloqueo then
-		if danoReducido > 0 then
-			hum:TakeDamage(danoReducido)
-			Aviso:FireClient(player, string.format("Golpe de %s bloqueado (-%d HP)", nombreEnemigo, danoReducido))
-		else
-			Aviso:FireClient(player, string.format("Golpe de %s anulado por el Escudo", nombreEnemigo))
-		end
+		Aviso:FireClient(player, string.format("Golpe de %s bloqueado por el Escudo", nombreEnemigo))
 		return danoReducido, true, guardiaRota
 	end
 
@@ -413,8 +451,13 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 		return
 	end
 
+	local estado = obtenerEstado(player)
+	if estado.bloqueando then
+		return -- con el escudo alzado no se ataca
+	end
+
 	if conEspada then
-		local e = obtenerEstado(player)
+		local e = estado
 		if e.estamina < COSTE_ESTAMINA_ESPADA then
 			Aviso:FireClient(player, "Estamina insuficiente")
 			return
@@ -627,8 +670,9 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 	end
 end)
 
--- Escudo: el cliente solo avisa de si mantiene Click Derecho; el servidor decide.
-EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: boolean)
+-- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
+-- Alzarlo cuesta estamina una vez; mientras esta alzado no se gasta nada mas.
+EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
 		return
@@ -637,24 +681,49 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: boolean)
 	local ahora = os.clock()
 
 	if activar == true then
+		if e.bloqueando then
+			return
+		end
 		if ahora < e.cooldownHasta then
-			e.bloqueando = false
-			Aviso:FireClient(player, "Guardia en recuperacion, espera un momento")
 			sincronizar(player, "cooldown")
 			return
 		end
-		if e.estamina < COSTE_MINIMO_BLOQUEO then
-			e.bloqueando = false
-			Aviso:FireClient(player, "Estamina insuficiente para levantar el Escudo")
+		local coste = costeActivacion(player)
+		if e.estamina < coste then
+			Aviso:FireClient(player, "Estamina insuficiente para alzar el Escudo")
 			sincronizar(player, "sin_estamina")
 			return
 		end
+		e.estamina -= coste
 		e.bloqueando = true
+		e.guardiaHasta = ahora + DURACION_MAX_GUARDIA
 		sincronizar(player, "activar")
-	else
-		e.bloqueando = false
-		sincronizar(player, "desactivar")
+	elseif e.bloqueando then
+		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
 	end
+end)
+
+-- Animacion de tajo: se valida y se publica para el resto de clientes.
+AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any)
+	if accion ~= "Tajo" or type(variante) ~= "number" or variante ~= variante then
+		return
+	end
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not hum or hum.Health <= 0 then
+		return
+	end
+	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
+		return
+	end
+	local e = obtenerEstado(player)
+	local ahora = os.clock()
+	if e.bloqueando or ahora - e.ultimoTajo < ENFRIAMIENTO_ATAQUE - 0.08 then
+		return
+	end
+	e.ultimoTajo = ahora
+	e.seqTajo += 1
+	player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
 end)
 
 -- Escaneo de enemigos (Arana, Golem, Lobo y Bandidos)
@@ -700,25 +769,23 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
--- Estamina: drenaje mientras bloquea y regeneracion el resto del tiempo.
+-- Estamina: NO se drena con el tiempo (ni al sostener el escudo ni al mover la camara).
+-- Solo se regenera mientras el escudo esta bajado; la guardia se baja sola al agotar su duracion.
 RunService.Heartbeat:Connect(function(dt: number)
 	local ahora = os.clock()
 	for player, e in pairs(estadosEscudo) do
 		if player.Parent then
 			e.maxEstamina = maxEstamina(player)
 			if e.bloqueando then
-				e.estamina = math.max(0, e.estamina - COSTE_ESTAMINA_BLOQUEO_SEG * dt)
-				if e.estamina <= 0 then
-					e.bloqueando = false
-					e.cooldownHasta = ahora + COOLDOWN_ROTURA
-					Aviso:FireClient(player, "Guardia rota! Espera a recuperar Estamina")
-					sincronizar(player, "guardia_rota")
-				else
-					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+				if ahora >= e.guardiaHasta then
+					bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "guardia_agotada")
 				end
 			elseif e.estamina < e.maxEstamina then
+				local anterior = math.floor(e.estamina)
 				e.estamina = math.min(e.maxEstamina, e.estamina + REGEN_ESTAMINA_SEG * dt)
-				player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+				if math.floor(e.estamina) ~= anterior then
+					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
+				end
 			end
 		end
 	end
@@ -746,7 +813,9 @@ local function alEntrar(player: Player)
 	end
 
 	player.CharacterAdded:Connect(function(character)
-		obtenerEstado(player)
+		local e = obtenerEstado(player)
+		e.bloqueando = false
+		e.guardiaHasta = 0
 		sincronizar(player, "inicio")
 		darArma(player, character)
 		equiparEscudoVisual(player, character)

@@ -714,11 +714,7 @@ local function danoRespaldo(player: Player, e: Enemigo): (number?, boolean, bool
 	end
 	local dano = e.cfg.danoRespaldo
 	if player:GetAttribute("Bloqueando") == true then
-		local final = math.floor(dano * 0.25)
-		if final > 0 then
-			hum:TakeDamage(final)
-		end
-		return final, true, false
+		return 0, true, false -- el escudo absorbe el 100% (misma regla que SistemaCombate)
 	end
 	local defensa = math.max(1, valorPerfil(player, "Defensa"))
 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)

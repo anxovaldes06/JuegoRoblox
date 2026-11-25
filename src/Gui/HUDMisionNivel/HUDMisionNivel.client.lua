@@ -209,7 +209,7 @@ gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
 -- Indicador de controles de combate
-local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  Click Der: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
+local lblControles = crearTexto(panelStats, "Click Izq: Atacar  |  F: Escudo", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
 -- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla Q)
@@ -394,7 +394,7 @@ local function actualizarEstadoEscudo()
 		lblControles.Text = "ESCUDO ACTIVO (BLOQUEANDO)"
 		lblControles.TextColor3 = C_ORO
 	else
-		lblControles.Text = "Click Izq: Atacar  |  Click Der: Escudo"
+		lblControles.Text = "Click Izq: Atacar  |  F: Escudo"
 		lblControles.TextColor3 = C_SUB
 	end
 end
