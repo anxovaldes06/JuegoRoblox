@@ -51,6 +51,9 @@
       },
       "SistemaMisiones": {
         "$path": "src/Server/SistemaMisiones.server.lua"
+      },
+      "TablonClasificacion": {
+        "$path": "src/Server/TablonClasificacion.server.luau"
       }
     },
     "ServerStorage": {

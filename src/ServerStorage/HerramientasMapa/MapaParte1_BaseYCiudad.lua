@@ -1408,6 +1408,9 @@ local function materialSuperficie(x, z, h, pend)
 	return MATT.Grass
 end
 
+-- Medio voxel: la superficie del Terrain queda R/2 por encima de "y0 + ocupacion * R"
+local MEDIO_VOXEL = MUNDO.VOXEL / 2
+
 -- Escribe todo el terreno con WriteVoxelChannels (solido + agua en el mismo voxel = orillas suaves)
 local function generarVoxeles()
 	local T = Workspace.Terrain
@@ -1449,14 +1452,16 @@ local function generarVoxeles()
 					local matFondo = (h > 3) and MATT.Rock or MATT.Ground
 					for j = 1, ny do
 						local y0 = Y0 + (j - 1) * R
-						local occ = math.clamp((h - y0) / R, 0, 1)
+						-- Roblox dibuja la superficie en y0 + ocupacion * R + R/2 (medido en Studio),
+						-- asi que se resta medio voxel para que la superficie quede exactamente en h.
+						local occ = math.clamp((h - y0 - MEDIO_VOXEL) / R, 0, 1)
 						si[j][k] = occ
 						if occ > 0 then
 							mi[j][k] = (h - y0 < 9) and matSup or matFondo
 						else
 							mi[j][k] = MATT.Air
 						end
-						li[j][k] = (w and y0 < w) and math.clamp((w - y0) / R, 0, 1) or 0
+						li[j][k] = (w and y0 < w) and math.clamp((w - y0 - MEDIO_VOXEL) / R, 0, 1) or 0
 					end
 				end
 			end
@@ -3026,28 +3031,80 @@ local function construirParcelas(raiz)
 end
 
 -- ============================================================================
--- 5c. TABLON DE ANUNCIOS Y POZO (sureste de la plaza)
+-- 5c. TABLON DE LOS HEROES Y POZO (sureste de la plaza)
+--     La pizarra "PizarraClasificacion" mira al centro de la plaza (cara +Z = Back); en ella dibuja
+--     TablonClasificacion (servidor) a los jugadores de mas nivel. Los avisos van en la cara trasera.
 -- ============================================================================
 local function construirTablon(raiz)
 	local f = carpeta(raiz, "TablonPlaza")
 	local P = PUESTOS.Tablon
-	ocupar(P.x, P.z, 9)
+	ocupar(P.x, P.z, 11)
 	local baseCF = CF(P.x, 0, P.z) * CFrame.Angles(0, P.yaw, 0)
 	local A = atajos(f, baseCF)
-	-- Tablon con tejadillo y avisos
+	local W, H, yC, zT = 8, 5, 3.7, 1.5 -- pizarra: ancho, alto, altura del centro y posicion (+Z hacia la plaza)
+	local yTop = yC + H / 2
+
+	-- Plataforma de piedra y escalon
+	A.p("BaseTablon", V3(W + 2.6, 0.4, 3.4), CF(0, 0.2, zT), MAT.Cobblestone, COL.AdoquinClaro)
+	A.p("EscalonTablon", V3(W, 0.2, 1.1), CF(0, 0.1, zT + 2.2), MAT.Slate, COL.Pizarra)
+
+	-- Postes con zocalo y remate dorado
 	for _, s in ipairs({ -1, 1 }) do
-		A.p("PosteTablon", V3(0.5, 4.6, 0.5), CF(s * 2.6, 2.3, 3), MAT.Wood, COL.MaderaOscura)
+		local px = s * (W / 2 + 0.5)
+		A.p("PosteTablon", V3(0.7, yTop + 1.6, 0.7), CF(px, (yTop + 1.6) / 2 + 0.4, zT), MAT.Wood, COL.MaderaOscura)
+		A.p("ZocaloTablon", V3(1.1, 0.7, 1.1), CF(px, 0.75, zT), MAT.Cobblestone, COL.RocaOscura)
+		A.e("RematePoste", CF(px, yTop + 2.35, zT), 0.75, MAT.Metal, COL.Dorado)
 	end
-	A.p("Tablon", V3(5.6, 2.6, 0.3), CF(0, 2.6, 3), MAT.WoodPlanks, COL.Madera)
-	A.p("TejadilloTablon", V3(6.4, 0.25, 1.6), CF(0, 4.75, 3.1) * CFrame.Angles(rad(-18), 0, 0), MAT.Slate, COL.Pizarra)
+
+	-- Pizarra y marco
+	A.p("PizarraClasificacion", V3(W, H, 0.3), CF(0, yC, zT), MAT.Wood, rgb(52, 36, 24))
+	A.p("MarcoTablon", V3(W + 0.5, 0.35, 0.55), CF(0, yTop + 0.12, zT), MAT.Wood, COL.Madera)
+	A.p("MarcoTablon", V3(W + 0.5, 0.35, 0.55), CF(0, yC - H / 2 - 0.12, zT), MAT.Wood, COL.Madera)
+	for _, s in ipairs({ -1, 1 }) do
+		A.p("MarcoTablon", V3(0.3, H, 0.55), CF(s * (W / 2 + 0.12), yC, zT), MAT.Wood, COL.Madera)
+	end
+
+	-- Fronton con el titulo grabado
+	local fronton = A.p("FrontonTablon", V3(W + 0.9, 1.0, 0.4), CF(0, yTop + 0.85, zT), MAT.WoodPlanks, COL.MaderaClara)
+	for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = "TituloTablon"
+		sg.Face = cara
+		sg.LightInfluence = 0.4
+		sg.Parent = fronton
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Fantasy
+		lbl.Text = (cara == Enum.NormalId.Back) and "TABLON DE LOS HEROES" or "AVISOS DEL REINO"
+		lbl.TextColor3 = rgb(70, 40, 16)
+		lbl.TextScaled = true
+		lbl.Parent = sg
+	end
+
+	-- Tejadillo a dos aguas con cumbrera
+	A.p("TejadilloTablon", V3(W + 2.4, 0.25, 1.7), CF(0, yTop + 1.75, zT + 0.62) * CFrame.Angles(rad(28), 0, 0), MAT.Slate, COL.Pizarra)
+	A.p("TejadilloTablon", V3(W + 2.4, 0.25, 1.7), CF(0, yTop + 1.75, zT - 0.62) * CFrame.Angles(rad(-28), 0, 0), MAT.Slate, COL.Pizarra)
+	A.p("CumbreraTablon", V3(W + 2.6, 0.3, 0.3), CF(0, yTop + 2.15, zT), MAT.Wood, COL.MaderaOscura)
+
+	-- Farolillos a ambos lados, para leerlo de noche
+	for _, s in ipairs({ -1, 1 }) do
+		A.p("BrazoFarol", V3(1.4, 0.18, 0.18), CF(s * (W / 2 + 1.1), yTop + 0.9, zT + 0.5), MAT.Metal, COL.Hierro)
+		farolColgante(A, s * (W / 2 + 1.7), zT + 0.5, yTop + 0.85, 0.9)
+	end
+
+	-- Avisos de papel en la cara trasera
 	local colores = { rgb(236, 226, 196), rgb(226, 214, 180), rgb(244, 236, 214) }
-	for i = 1, 6 do
-		local px, py = -2.0 + ((i - 1) % 3) * 2.0, 3.2 - floor((i - 1) / 3) * 1.2
-		A.p("Aviso", V3(1.3, 0.9, 0.05), CF(px + rnd(-0.2, 0.2), py + rnd(-0.1, 0.1), 2.82) * CFrame.Angles(0, 0, rad(rnd(-8, 8))),
+	for i = 1, 8 do
+		local px = -W / 2 + 1.1 + ((i - 1) % 4) * ((W - 2.2) / 3)
+		local py = yC + 0.9 - floor((i - 1) / 4) * 1.9
+		A.p("Aviso", V3(1.4, 1.1, 0.05), CF(px + rnd(-0.2, 0.2), py + rnd(-0.15, 0.15), zT - 0.18) * CFrame.Angles(0, 0, rad(rnd(-8, 8))),
 			MAT.Fabric, colores[(i % 3) + 1], { CanCollide = false })
+		A.p("Chincheta", V3(0.12, 0.12, 0.06), CF(px, py + 0.45, zT - 0.22), MAT.Metal, COL.Hierro, { CanCollide = false })
 	end
-	-- Pozo de piedra con tejadillo y cubo
-	local pz = -1.5
+
+	-- Pozo de piedra con tejadillo y cubo, detras del tablon
+	local pz = -4
 	anillo(f, "MuroPozo", (baseCF * CF(0, 0.75, pz)).Position, 1.9, 12, 1.5, 0.6, MAT.Cobblestone, COL.RocaClara)
 	A.c("AguaPozo", CF(0, 0.4, pz), 1.6, 0.1, MAT.Glass, COL.Agua, { Transparency = 0.2, CanCollide = false })
 	for _, s in ipairs({ -1, 1 }) do
@@ -3058,8 +3115,9 @@ local function construirTablon(raiz)
 	A.p("TejadoPozoB", V3(4.8, 0.2, 2.0), CF(0, 4.3, pz + 0.75) * CFrame.Angles(rad(-30), 0, 0), MAT.WoodPlanks, oscurecer(COL.Madera, 0.75))
 	A.r("CuerdaPozo", V3(0, 3.1, pz), V3(0, 1.8, pz), 0.04, MAT.Fabric, rgb(190, 170, 130), { CanCollide = false })
 	barrilD(A, 0, 1.0, pz, 0.35, 0.6, { col = COL.MaderaClara })
-	-- Cajas de mercado
-	cajaD(A, CF(-3.4, 0.6, -4.5) * CFrame.Angles(0, rad(12), 0), 1.4, 1.2, 1.2, COL.Madera)
-	cajaD(A, CF(-2.0, 0.55, -5.2) * CFrame.Angles(0, rad(-20), 0), 1.2, 1.1, 1.1, COL.MaderaClara)
-	sacoD(A, 3.2, 0, -4.6, 0.9, rgb(170, 148, 110), 0.3)
+
+	-- Cajas de mercado junto al pozo
+	cajaD(A, CF(-3.6, 0.6, -6.5) * CFrame.Angles(0, rad(12), 0), 1.4, 1.2, 1.2, COL.Madera)
+	cajaD(A, CF(-2.2, 0.55, -7.2) * CFrame.Angles(0, rad(-20), 0), 1.2, 1.1, 1.1, COL.MaderaClara)
+	sacoD(A, 3.4, 0, -6.6, 0.9, rgb(170, 148, 110), 0.3)
 end

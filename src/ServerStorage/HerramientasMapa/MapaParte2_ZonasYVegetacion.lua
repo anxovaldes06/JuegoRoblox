@@ -1513,12 +1513,22 @@ end
 -- ============================================================================
 local function pintarSueloBajoPavimento(raiz)
 	local T = Workspace.Terrain
+	-- Los bloques ocupan y -6..-2: el voxel [-4, 0) queda a media ocupacion (superficie en y = 0,
+	-- igual que el resto del suelo) y solo cambia el material.
+	local Y_RELLENO = -4
+	-- FillCylinder llena el voxel superior entero (la superficie subia a y = 2); FillBlock respeta la
+	-- ocupacion parcial, asi que un circulo se aproxima con 4 cuadrados girados 22.5 grados (16 lados).
+	local function circulo(cx, cz, radio, material)
+		for k = 0, 3 do
+			T:FillBlock(CF(cx, Y_RELLENO, cz) * CFrame.Angles(0, k * PI / 8, 0), V3(radio * 2, 4, radio * 2), material)
+		end
+	end
 	local function franja(a, b, ancho, material)
 		local dir = b - a
 		local largo = dir.Magnitude
 		if largo < 0.1 then return end
 		local mid = (a + b) / 2
-		local cf = CFrame.lookAt(V3(mid.X, -2, mid.Z), V3(mid.X, -2, mid.Z) + dir)
+		local cf = CFrame.lookAt(V3(mid.X, Y_RELLENO, mid.Z), V3(mid.X, Y_RELLENO, mid.Z) + dir)
 		T:FillBlock(cf, V3(ancho, 4, largo + 2), material)
 	end
 	for _, s in ipairs(CALLES) do
@@ -1527,23 +1537,23 @@ local function pintarSueloBajoPavimento(raiz)
 	for _, s in ipairs(CAMINOS) do
 		franja(V3(s.ax, 0, s.az), V3(s.bx, 0, s.bz), s.ancho + 2, MATT.Ground)
 	end
-	T:FillCylinder(CF(PLAZA.x, -2, PLAZA.z), 4, PLAZA.radio + 2.5, MATT.Cobblestone)
+	circulo(PLAZA.x, PLAZA.z, PLAZA.radio + 2.5, MATT.Cobblestone)
 	for _, P in pairs(PUESTOS) do
-		T:FillCylinder(CF(P.x, -2, P.z), 4, 13, MATT.Ground)
+		circulo(P.x, P.z, 13, MATT.Ground)
 	end
 	local parcelas = raiz:FindFirstChild("Parcelas")
 	if parcelas then
 		for _, m in ipairs(parcelas:GetChildren()) do
 			local suelo = m:FindFirstChild("Suelo")
 			if suelo and suelo:IsA("BasePart") then
-				T:FillBlock(suelo.CFrame * CF(0, -2, 0), V3(suelo.Size.X + 2, 4, suelo.Size.Z + 4), MATT.Ground)
+				T:FillBlock(CF(suelo.Position.X, Y_RELLENO, suelo.Position.Z) * suelo.CFrame.Rotation, V3(suelo.Size.X + 2, 4, suelo.Size.Z + 4), MATT.Ground)
 			end
 		end
 	end
 	for _, nombre in ipairs({ "ZonaBandidos", "ZonaGoblins" }) do
 		local Z = ZONAS[string.sub(nombre, 5)]
 		if Z then
-			T:FillCylinder(CF(Z.x, -2, Z.z), 4, 31, (nombre == "ZonaGoblins") and MATT.Mud or MATT.Ground)
+			circulo(Z.x, Z.z, 31, (nombre == "ZonaGoblins") and MATT.Mud or MATT.Ground)
 		end
 	end
 end
