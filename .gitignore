@@ -15,3 +15,6 @@
 
 # Misc
 .DS_Store
+
+# Mallas exportadas para subir a Open Cloud (se regeneran con PulirChozaMinero, modo "exportar")
+/mallas_subida/

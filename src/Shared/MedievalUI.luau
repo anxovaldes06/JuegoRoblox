@@ -142,4 +142,95 @@ function MedievalUI.botonMedieval(
 	return btn
 end
 
+-- ============================================================================
+-- OBJETOS: NOMBRE VISIBLE Y VISTA 3D (compartido por Hotbar e Inventario)
+-- ============================================================================
+local NOMBRES_OBJETOS: { [string]: string } = {
+	PipaDeFumar = "Pipa de Fumar",
+	Espada = "Espada",
+	Escudo = "Escudo",
+}
+
+-- Nombre legible de un objeto: tabla propia, luego el ToolTip de la Tool y por ultimo su Name.
+function MedievalUI.nombreObjeto(id: string, tool: Tool?): string
+	local fijo = NOMBRES_OBJETOS[id]
+	if fijo then
+		return fijo
+	end
+	if tool and tool.ToolTip ~= "" then
+		return tool.ToolTip
+	end
+	return id
+end
+
+-- Orientacion con la que se presenta cada objeto en su ViewportFrame.
+function MedievalUI.giroVista(nombre: string): CFrame
+	if nombre == "Espada" then
+		return CFrame.Angles(0, 0, math.rad(-45))
+	elseif nombre == "PipaDeFumar" then
+		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+	end
+	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
+end
+
+-- Copia visual de una Tool (sin scripts, particulas, estelas ni luces) lista para un ViewportFrame.
+function MedievalUI.modeloDeTool(tool: Tool): Model?
+	local visual = tool:FindFirstChild("VisualEspada") or tool:FindFirstChild("VisualPipa") or tool:FindFirstChild("Handle")
+	if not visual then
+		return nil
+	end
+	local modelo = Instance.new("Model")
+	local copia = visual:Clone()
+	for _, d in ipairs(copia:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+			d:Destroy()
+		end
+	end
+	copia.Parent = modelo
+	return modelo
+end
+
+-- Coloca `modelo` en `vista` con el giro indicado y encuadra la camara para que quepa entero.
+function MedievalUI.encuadrarVista(vista: ViewportFrame, modelo: Model, giro: CFrame, margen: number?)
+	vista:ClearAllChildren()
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	cam.Parent = vista
+	vista.CurrentCamera = cam
+	modelo:PivotTo(giro)
+	modelo.Parent = vista
+	local cf, tam = modelo:GetBoundingBox()
+	local radio = tam.Magnitude / 2
+	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * (margen or 1.1)
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+end
+
+-- Muestra una Tool en un ViewportFrame (o lo vacia si no tiene parte visual). Devuelve si pinto algo.
+function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?): boolean
+	if not tool then
+		vista:ClearAllChildren()
+		return false
+	end
+	local modelo = MedievalUI.modeloDeTool(tool)
+	if not modelo then
+		vista:ClearAllChildren()
+		return false
+	end
+	MedievalUI.encuadrarVista(vista, modelo, MedievalUI.giroVista(tool.Name), margen)
+	return true
+end
+
+-- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
+function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
+	for _, contenedor in ipairs({ jugador.Character, jugador:FindFirstChildOfClass("Backpack") }) do
+		if contenedor then
+			local t = contenedor:FindFirstChild(nombre)
+			if t and t:IsA("Tool") then
+				return t
+			end
+		end
+	end
+	return nil
+end
+
 return MedievalUI

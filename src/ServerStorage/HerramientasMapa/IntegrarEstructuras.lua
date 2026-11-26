@@ -229,7 +229,10 @@ local function asentar(modelo: Model): (string, number, Instance?)
 	if not base then
 		return "no se encontro la base (sin cambios)", ref, parcela
 	end
-	local mover = -(base + HUNDIR)
+	-- DesfaseAsentamiento: ajuste fino propio de la estructura (p. ej. la Choza del Minero se sube 0.30
+	-- para que las traviesas de su via apoyen en la losa; lo pone PulirChozaMinero).
+	local desfase = modelo:GetAttribute("DesfaseAsentamiento")
+	local mover = -(base + HUNDIR) + (if type(desfase) == "number" then desfase else 0)
 	if math.abs(mover) < TOLERANCIA_ASENTAR then
 		return string.format("ya asentada (base %.2f sobre y=%.2f)", base, ref), ref, parcela
 	end

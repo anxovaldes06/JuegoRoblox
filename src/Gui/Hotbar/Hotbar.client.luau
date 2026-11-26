@@ -1,10 +1,12 @@
 --!strict
 -- Hotbar (StarterGui.Hotbar.Hotbar)
 -- Barra rápida inferior de 5 huecos centrada, adaptable a PC y Móvil/Tablet:
---   [1] Espada (equipada por defecto al aparecer)
---   [2] Escudo (equipado por defecto al aparecer)
---   [3, 4, 5] Vacíos y asignables desde el Inventario
---   [Ranura Oculta] Reservada exclusivamente para "Pipa" (PipaDeFumar); no visible hasta desbloquearse.
+--   [1] Espada (fija, equipada por defecto al aparecer)
+--   [2] Escudo (fijo, alterna mano/espalda)
+--   [3, 4, 5] Objetos colocados desde el Inventario. Su contenido lo decide el servidor
+--             (SistemaInventario) y llega en los atributos H3..H5 de Player.InventarioDatos.
+-- Con el Inventario abierto la barra se dibuja por encima de su velo y sus huecos son destinos de
+-- arrastre: los clics/toques los gestiona el Inventario (no equipan) y los huecos 1-2 se marcan FIJO.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,7 +22,10 @@ local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local AlternarEscudo = Remotes:WaitForChild("AlternarEscudo") :: RemoteEvent
 
-MedievalUI.prepararScreenGui(gui, 10)
+local ORDEN_NORMAL = 10
+local ORDEN_CON_INVENTARIO = 25 -- por encima del Inventario (20) para poder soltar objetos en la barra
+
+MedievalUI.prepararScreenGui(gui, ORDEN_NORMAL)
 ControladorInputs.iniciar()
 
 local esTactil = MedievalUI.esTactil()
@@ -30,55 +35,34 @@ local esTactil = MedievalUI.esTactil()
 -- ============================================================================
 local HotbarHooks = {
 	-- Se ejecuta al equipar o enfundar la Espada (Hueco 1)
-	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?)
-		-- [CONEXIÓN SISTEMA ACTUAL]: Si tu sistema de espada requiere lógica adicional, añádela aquí.
-	end,
+	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?) end,
 	-- Se ejecuta al alternar el Escudo (Hueco 2)
-	AlCambiarEscudo = function(_enMano: boolean)
-		-- [CONEXIÓN SISTEMA ACTUAL]: Ya dispara Remotes.AlternarEscudo por defecto.
-	end,
+	AlCambiarEscudo = function(_enMano: boolean) end,
 }
 
 -- ============================================================================
--- ESTADO INTERNO DE RANURAS (5 VISIBLES + 1 OCULTA PARA PIPA)
+-- ESTADO DE LOS HUECOS 3-5 (AUTORIDAD: SERVIDOR)
 -- ============================================================================
--- Ranuras 3, 4 y 5 guardan el nombre del objeto/Tool asignado desde el Inventario
-local asignacionesHotbar: { [number]: string? } = {
-	[3] = nil,
-	[4] = nil,
-	[5] = nil,
-}
-
--- Ranura oculta reservada exclusivamente para la Pipa
-local ranuraOcultaPipa = {
-	idTool = "PipaDeFumar",
-	desbloqueada = false,
-}
-
--- Expone API global en Shared/Player para que el Inventario o futuros scripts la consulten
-local apiFolder = player:FindFirstChild("HotbarData") or Instance.new("Folder")
-apiFolder.Name = "HotbarData"
-apiFolder.Parent = player
-
-local function sincronizarAtributosHotbar()
-	for idx = 3, 5 do
-		apiFolder:SetAttribute("Hueco" .. idx, asignacionesHotbar[idx] or "")
-	end
-	apiFolder:SetAttribute("PipaDesbloqueada", ranuraOcultaPipa.desbloqueada)
-end
-sincronizarAtributosHotbar()
-
-apiFolder.AttributeChanged:Connect(function(attr: string)
-	if attr == "PipaDesbloqueada" then
-		ranuraOcultaPipa.desbloqueada = apiFolder:GetAttribute("PipaDesbloqueada") == true
-	else
-		local num = tonumber(string.match(attr, "^Hueco(%d)$"))
-		if num and num >= 3 and num <= 5 then
-			local val = apiFolder:GetAttribute(attr)
-			asignacionesHotbar[num] = if type(val) == "string" and val ~= "" then val else nil
-		end
+local datosInventario: Folder? = nil
+task.spawn(function()
+	local carpeta = player:WaitForChild("InventarioDatos", 30)
+	if carpeta and carpeta:IsA("Folder") then
+		datosInventario = carpeta
 	end
 end)
+
+local function objetoEnHueco(indice: number): string?
+	local carpeta = datosInventario
+	if not carpeta then
+		return nil
+	end
+	local valor = carpeta:GetAttribute("H" .. indice)
+	return if type(valor) == "string" and valor ~= "" then valor else nil
+end
+
+local function inventarioAbierto(): boolean
+	return ControladorInputs.obtenerVentanaActiva() == "Inventario"
+end
 
 -- ============================================================================
 -- CONSTRUCCIÓN DE INTERFAZ RESPONSIVA (100% SCALE + ZONAS SEGURAS MÓVIL)
@@ -125,6 +109,7 @@ local function crearRanuraUI(indice: number): RanuraUI
 	boton.BorderSizePixel = 0
 	boton.Text = ""
 	boton.AutoButtonColor = true
+	boton:SetAttribute("HuecoHotbar", indice)
 	boton.Parent = contenedorBarra
 
 	MedievalUI.aspecto(boton, 1)
@@ -141,6 +126,7 @@ local function crearRanuraUI(indice: number): RanuraUI
 	vista.LightColor = Color3.fromRGB(255, 244, 224)
 	vista.LightDirection = Vector3.new(-1, -1, -1)
 	vista.ZIndex = 2
+	vista.Active = false
 	vista.Parent = boton
 
 	-- Indicador de tecla (solo visible en PC)
@@ -228,55 +214,14 @@ MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56)
 -- ============================================================================
 -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
 -- ============================================================================
-local function encuadrarModelo(r: RanuraUI, modelo: Model, giro: CFrame)
-	r.vista:ClearAllChildren()
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	cam.Parent = r.vista
-	r.vista.CurrentCamera = cam
-
-	modelo:PivotTo(giro)
-	modelo.Parent = r.vista
-	local cf, tam = modelo:GetBoundingBox()
-	local radio = tam.Magnitude / 2
-	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.1
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-end
-
-local function clonarVisualTool(tool: Tool): Model?
-	local visual = tool:FindFirstChild("VisualEspada")
-		or tool:FindFirstChild("VisualPipa")
-		or tool:FindFirstChild("Handle")
-	if not visual then
-		return nil
-	end
-	local modelo = Instance.new("Model")
-	local copia = visual:Clone()
-	for _, d in ipairs(copia:GetDescendants()) do
-		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-			d:Destroy()
-		end
-	end
-	copia.Parent = modelo
-	return modelo
-end
-
-local function obtenerGiroPreview(nombreTool: string, indice: number?): CFrame
-	if indice == 1 or nombreTool == "Espada" then
-		return CFrame.Angles(0, 0, math.rad(-45))
-	elseif nombreTool == "PipaDeFumar" then
-		-- Perfil lateral recto en diagonal (similar a la espada)
-		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
-	end
-	return CFrame.Angles(0, math.rad(35), 0)
-end
-
 local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	local clave: string
+	local nivelEscudo = 1
 	if r.indice == 2 then
 		local perfil = player:FindFirstChild("Perfil")
 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-		clave = "escudo_" .. tostring(if nv and nv:IsA("IntValue") then nv.Value else 1)
+		nivelEscudo = if nv and nv:IsA("IntValue") then nv.Value else 1
+		clave = "escudo_" .. tostring(nivelEscudo)
 	elseif tool then
 		clave = tool.Name .. "_" .. tostring(tool:GetAttribute("NivelEspada") or 1)
 	else
@@ -289,43 +234,20 @@ local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	r.claveVista = clave
 
 	if r.indice == 2 then
-		local perfil = player:FindFirstChild("Perfil")
-		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-		local modelo = ModelosEquipo.construirEscudo(if nv and nv:IsA("IntValue") then nv.Value else 1)
+		local modelo = ModelosEquipo.construirEscudo(nivelEscudo)
 		local resplandor = modelo:FindFirstChild("Resplandor")
 		if resplandor then
 			resplandor:Destroy()
 		end
-		encuadrarModelo(r, modelo, CFrame.Angles(0, math.rad(200), 0))
-	elseif tool then
-		local modelo = clonarVisualTool(tool)
-		if modelo then
-			encuadrarModelo(r, modelo, obtenerGiroPreview(tool.Name, r.indice))
-		else
-			r.vista:ClearAllChildren()
-		end
+		MedievalUI.encuadrarVista(r.vista, modelo, CFrame.Angles(0, math.rad(200), 0))
 	else
-		r.vista:ClearAllChildren()
+		MedievalUI.vistaTool(r.vista, tool)
 	end
 end
 
 -- ============================================================================
--- BÚSQUEDA DE TOOLS Y EQUIPAMIENTO INICIAL
+-- EQUIPAMIENTO INICIAL
 -- ============================================================================
-local function buscarToolPorNombre(nombreTool: string): Tool?
-	local char = player.Character
-	local mochila = player:FindFirstChildOfClass("Backpack")
-	for _, contenedor in ipairs({ char, mochila }) do
-		if contenedor then
-			local encontrada = contenedor:FindFirstChild(nombreTool)
-			if encontrada and encontrada:IsA("Tool") then
-				return encontrada
-			end
-		end
-	end
-	return nil
-end
-
 local function obtenerHumanoid(): Humanoid?
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -335,42 +257,6 @@ local function obtenerHumanoid(): Humanoid?
 	return nil
 end
 
-local pipaAutoAsignada = false
-
-local function asignarAPrimerHuecoLibre(nombreTool: string)
-	for idx = 3, 5 do
-		if asignacionesHotbar[idx] == nombreTool then
-			return -- Ya está en la hotbar
-		end
-	end
-	for idx = 3, 5 do
-		if not asignacionesHotbar[idx] then
-			asignacionesHotbar[idx] = nombreTool
-			sincronizarAtributosHotbar()
-			return
-		end
-	end
-end
-
--- La pipa solo se desbloquea al comprarla (Perfil.TienePipa) o si ya está en la mochila.
-local function actualizarDesbloqueoPipa()
-	local perfil = player:FindFirstChild("Perfil")
-	local tienePipa = perfil and perfil:FindFirstChild("TienePipa")
-	local desbloqueada = (tienePipa and tienePipa:IsA("IntValue") and tienePipa.Value >= 1)
-		or buscarToolPorNombre("PipaDeFumar") ~= nil
-
-	if ranuraOcultaPipa.desbloqueada ~= desbloqueada then
-		ranuraOcultaPipa.desbloqueada = desbloqueada
-		sincronizarAtributosHotbar()
-	end
-
-	-- Al obtenerla por primera vez, pasa directamente al Hueco 3 (o primer hueco libre)
-	if desbloqueada and not pipaAutoAsignada and buscarToolPorNombre("PipaDeFumar") ~= nil then
-		pipaAutoAsignada = true
-		asignarAPrimerHuecoLibre("PipaDeFumar")
-	end
-end
-
 -- Equipar Espada (Hueco 1) y Escudo (Hueco 2) por defecto al aparecer
 local function equiparEquipoInicial(char: Model)
 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
@@ -378,13 +264,11 @@ local function equiparEquipoInicial(char: Model)
 		return
 	end
 	task.wait(0.15)
-	-- Hueco 1: Espada equipada por defecto
-	local espada = buscarToolPorNombre("Espada")
+	local espada = MedievalUI.buscarTool(player, "Espada")
 	if espada and espada.Parent ~= char then
 		hum:EquipTool(espada)
 		HotbarHooks.AlCambiarEspada(true, espada)
 	end
-	-- Hueco 2: Escudo activo por defecto
 	if player:GetAttribute("EscudoEnMano") == false then
 		AlternarEscudo:FireServer(true)
 	end
@@ -415,7 +299,7 @@ local function activarHueco(indice: number)
 
 	-- HUECO 1: ESPADA
 	if indice == 1 then
-		local espada = buscarToolPorNombre("Espada")
+		local espada = MedievalUI.buscarTool(player, "Espada")
 		if not espada then
 			return
 		end
@@ -437,13 +321,12 @@ local function activarHueco(indice: number)
 		return
 	end
 
-	-- HUECOS 3, 4 y 5: OBJETOS ASIGNADOS DESDE EL INVENTARIO
-	local nombreAsignado = asignacionesHotbar[indice]
+	-- HUECOS 3, 4 y 5: OBJETOS COLOCADOS DESDE EL INVENTARIO
+	local nombreAsignado = objetoEnHueco(indice)
 	if not nombreAsignado then
 		return
 	end
-
-	local tool = buscarToolPorNombre(nombreAsignado)
+	local tool = MedievalUI.buscarTool(player, nombreAsignado)
 	if tool then
 		if tool.Parent == player.Character then
 			hum:UnequipTools()
@@ -453,7 +336,6 @@ local function activarHueco(indice: number)
 	end
 end
 
--- Vincular clics/toques en botones y teclas [1..5] en ControladorInputs
 local TECLAS_RANURA: { [number]: { Enum.KeyCode } } = {
 	[1] = { Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
 	[2] = { Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
@@ -464,6 +346,10 @@ local TECLAS_RANURA: { [number]: { Enum.KeyCode } } = {
 
 for i = 1, 5 do
 	ranurasUI[i].boton.Activated:Connect(function()
+		-- Con el Inventario abierto los clics en la barra son para mover objetos (los gestiona el Inventario)
+		if inventarioAbierto() then
+			return
+		end
 		activarHueco(i)
 	end)
 	ControladorInputs.vincularAccion("HotbarHueco_" .. i, TECLAS_RANURA[i], function()
@@ -475,8 +361,9 @@ end
 -- ACTUALIZACIÓN VISUAL PERIÓDICA
 -- ============================================================================
 local function refrescarHotbar()
-	actualizarDesbloqueoPipa()
 	local char = player.Character
+	local modoInventario = inventarioAbierto()
+	gui.DisplayOrder = if modoInventario then ORDEN_CON_INVENTARIO else ORDEN_NORMAL
 
 	for i = 1, 5 do
 		local r = ranurasUI[i]
@@ -486,7 +373,7 @@ local function refrescarHotbar()
 		local tool: Tool? = nil
 
 		if i == 1 then
-			tool = buscarToolPorNombre("Espada")
+			tool = MedievalUI.buscarTool(player, "Espada")
 			nombre = "Espada"
 			if tool then
 				activo = (char ~= nil and tool.Parent == char)
@@ -499,22 +386,22 @@ local function refrescarHotbar()
 			activo = player:GetAttribute("EscudoEnMano") ~= false
 			estado = if activo then "EN MANO" else "ESPALDA"
 		else
-			local asignado = asignacionesHotbar[i]
+			local asignado = objetoEnHueco(i)
 			if asignado then
-				tool = buscarToolPorNombre(asignado)
-				nombre = asignado
+				tool = MedievalUI.buscarTool(player, asignado)
+				nombre = MedievalUI.nombreObjeto(asignado, tool)
 				if tool then
 					activo = (char ~= nil and tool.Parent == char)
 					estado = if activo then "EN USO" else "LISTO"
-				else
-					-- El objeto ya no está en el inventario (consumido)
-					asignacionesHotbar[i] = nil
-					sincronizarAtributosHotbar()
-					nombre = "Vacío"
 				end
 			end
 		end
 
+		if modoInventario and i <= 2 then
+			estado = "FIJO"
+		end
+
+		r.boton.AutoButtonColor = not modoInventario
 		r.lblNombre.Text = nombre
 		r.lblEstado.Text = estado
 		r.borde.Color = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado

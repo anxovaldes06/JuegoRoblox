@@ -84,6 +84,9 @@
       },
       "ProteccionEstructuras": {
         "$path": "src/Server/ProteccionEstructuras.server.luau"
+      },
+      "SistemaInventario": {
+        "$path": "src/Server/SistemaInventario.server.luau"
       }
     },
     "ServerStorage": {
@@ -137,6 +140,9 @@
         },
         "IntegrarEstructuras": {
           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
+        },
+        "PulirChozaMinero": {
+          "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
         }
       }
     },

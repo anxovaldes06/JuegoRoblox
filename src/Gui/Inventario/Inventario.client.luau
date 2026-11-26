@@ -1,49 +1,57 @@
 --!strict
 -- Inventario (StarterGui.Inventario.Inventario)
--- Incluye:
---   1. Barra superior derecha del HUD (Mochila [B], Menú [Tab], y reserva comentada/lista para Mapa [M]).
---   2. Ventana de Inventario medieval con selección por clic/toque para asignar objetos a los huecos 3, 4 y 5.
---   3. Exclusión mutua con el Menú Principal (nunca se superponen).
+--   1. Barra superior derecha del HUD (Mochila [B], Menú [Tab] y reserva para el Mapa [M]).
+--   2. Mochila de 30 ranuras (6 x 5) con vista 3D y tooltip. Los objetos se organizan a mano:
+--        * Arrastrar y soltar (ratón o dedo) con un fantasma semitransparente.
+--        * Clic/toque en un objeto y después clic/toque en el destino (respaldo táctil/accesible).
+--      Destinos: cualquier ranura de la mochila, los huecos 3-5 de la Hotbar o la Papelera. Si el
+--      destino está ocupado se intercambian. Los huecos 1 (Espada) y 2 (Escudo) son fijos.
+--   3. Papelera con confirmación ("¿Eliminar X permanentemente?").
+--   4. Exclusión mutua con el Menú Principal (ControladorInputs).
+-- El servidor (SistemaInventario) es la autoridad: publica la distribución en los atributos de
+-- Player.InventarioDatos (M1..M30, H3..H5) y valida cada movimiento y eliminación.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local gui = script.Parent :: ScreenGui
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 
 local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local MoverObjetoInventario = Remotes:WaitForChild("MoverObjetoInventario") :: RemoteEvent
+local EliminarObjetoInventario = Remotes:WaitForChild("EliminarObjetoInventario") :: RemoteEvent
 
 MedievalUI.prepararScreenGui(gui, 20)
 ControladorInputs.iniciar()
 
 local esTactil = MedievalUI.esTactil()
+local Paleta = MedievalUI.Paleta
+
+local COLUMNAS = 6
+local FILAS = 5
+local RANURAS = COLUMNAS * FILAS
+local UMBRAL_ARRASTRE = 8 -- px que hay que mover el puntero para que una pulsación sea arrastre
+local PULSACION_LARGA = 0.45 -- s manteniendo pulsado (táctil) para ver el tooltip
+local FIJOS: { [string]: boolean } = { H1 = true, H2 = true }
+local AVISO_FIJOS = "La Espada y el Escudo son fijos en los huecos 1 y 2"
 
 -- ============================================================================
--- NOTIFICACIÓN FLOTANTE (PARA RESERVA DEL MAPA [M] Y AVISOS)
+-- NOTIFICACIÓN FLOTANTE
 -- ============================================================================
-local avisoToast = MedievalUI.panelMadera(
-	gui,
-	"AvisoFlotante",
-	UDim2.fromScale(0.5, 0.14),
-	UDim2.fromScale(0.28, 0.055),
-	Vector2.new(0.5, 0)
-)
+local avisoToast = MedievalUI.panelMadera(gui, "AvisoFlotante", UDim2.fromScale(0.5, 0.14), UDim2.fromScale(0.3, 0.055), Vector2.new(0.5, 0))
 avisoToast.Visible = false
-avisoToast.ZIndex = 60
-MedievalUI.limitarTamano(avisoToast, Vector2.new(200, 38), Vector2.new(360, 56))
+avisoToast.ZIndex = 95
+MedievalUI.limitarTamano(avisoToast, Vector2.new(220, 38), Vector2.new(420, 56))
 
-local lblAviso = MedievalUI.etiqueta(
-	avisoToast,
-	"TextoAviso",
-	"Mapa próximamente",
-	UDim2.fromScale(0.05, 0.12),
-	UDim2.fromScale(0.9, 0.76),
-	MedievalUI.Paleta.OroBrillante,
-	MedievalUI.Fuentes.Negrita
-)
-lblAviso.ZIndex = 61
+local lblAviso = MedievalUI.etiqueta(avisoToast, "TextoAviso", "", UDim2.fromScale(0.05, 0.12), UDim2.fromScale(0.9, 0.76), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+lblAviso.ZIndex = 96
 
 local tokenAviso = 0
 local function mostrarAviso(mensaje: string)
@@ -61,7 +69,6 @@ end
 -- ============================================================================
 -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
 -- ============================================================================
--- Ubicada en esquina superior derecha (PlayerList desactivada; sin conflicto con controles táctiles)
 local barraHUD = Instance.new("Frame")
 barraHUD.Name = "BarraAccesosHUD"
 barraHUD.AnchorPoint = Vector2.new(1, 0)
@@ -87,76 +94,72 @@ local function crearBotonHUD(orden: number, icono: string, teclaPC: string, call
 	return btn
 end
 
--- Botón Mochila [B]
 crearBotonHUD(1, "Mochila", "[B]", function()
 	ControladorInputs.alternarVentana("Inventario")
 end)
-
--- Botón Menú Principal [Tab]
 crearBotonHUD(2, "Menú", "[Tab]", function()
 	ControladorInputs.alternarVentana("MenuJuego")
 end)
 
---[[
--- [RESERVA FUTURA BOTÓN TÁCTIL DE MAPA]
--- Descomenta estas líneas cuando construyas la interfaz del mapa:
-crearBotonHUD(3, "Mapa", "[M]", function()
-	ControladorInputs.ejecutarAccion("AlternarMapa")
-end)
-]]
+-- ============================================================================
+-- DATOS DEL SERVIDOR (Player.InventarioDatos)
+-- ============================================================================
+local datos: Folder? = nil
+
+-- Copia local de la distribución; se actualiza al instante al mover (optimista) y se corrige con
+-- los atributos que publica el servidor.
+local ranurasLocales: { [string]: string } = {}
+
+local function itemEn(id: string): string?
+	return ranurasLocales[id]
+end
+
+local function sincronizarDesdeServidor()
+	local carpeta = datos
+	if not carpeta then
+		return
+	end
+	table.clear(ranurasLocales)
+	for id, valor in pairs(carpeta:GetAttributes()) do
+		if type(valor) == "string" and valor ~= "" then
+			ranurasLocales[id] = valor
+		end
+	end
+end
 
 -- ============================================================================
--- VENTANA PRINCIPAL DE INVENTARIO (100% SCALE + INTERACCIÓN CLIC/TOQUE)
+-- VENTANA PRINCIPAL
 -- ============================================================================
 local fondo = Instance.new("Frame")
 fondo.Name = "FondoInventario"
 fondo.Size = UDim2.fromScale(1, 1)
-fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+fondo.BackgroundColor3 = Paleta.Sombra
 fondo.BackgroundTransparency = 0.45
 fondo.Visible = false
 fondo.ZIndex = 30
 fondo.Parent = gui
 
-local ventana = MedievalUI.panelMadera(
-	fondo,
-	"VentanaInventario",
-	UDim2.fromScale(0.5, 0.5),
-	UDim2.fromScale(0.56, 0.64),
-	Vector2.new(0.5, 0.5)
-)
+local ventana = MedievalUI.panelMadera(fondo, "VentanaInventario", UDim2.fromScale(0.5, 0.45), UDim2.fromScale(0.68, 0.74), Vector2.new(0.5, 0.5))
 ventana.ZIndex = 31
-MedievalUI.limitarTamano(ventana, Vector2.new(320, 300), Vector2.new(720, 560))
+MedievalUI.aspecto(ventana, 1.6)
+MedievalUI.limitarTamano(ventana, Vector2.new(330, 206), Vector2.new(900, 562))
 
--- Cabecera
 local cabecera = Instance.new("Frame")
 cabecera.Name = "Cabecera"
-cabecera.Size = UDim2.fromScale(1, 0.13)
-cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+cabecera.Size = UDim2.fromScale(1, 0.12)
+cabecera.BackgroundColor3 = Paleta.MaderaMedia
 cabecera.BorderSizePixel = 0
 cabecera.ZIndex = 32
 cabecera.Parent = ventana
 MedievalUI.redondear(cabecera, 0.12)
 
-local titulo = MedievalUI.etiqueta(
-	cabecera,
-	"Titulo",
-	"MOCHILA DEL AVENTURERO",
-	UDim2.fromScale(0.04, 0.15),
-	UDim2.fromScale(0.75, 0.7),
-	MedievalUI.Paleta.OroBrillante,
-	MedievalUI.Fuentes.Titulo,
-	Enum.TextXAlignment.Left
-)
+local titulo = MedievalUI.etiqueta(cabecera, "Titulo", "MOCHILA DEL AVENTURERO", UDim2.fromScale(0.03, 0.15), UDim2.fromScale(0.55, 0.7), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
 titulo.ZIndex = 33
 
-local btnCerrar = MedievalUI.botonMedieval(
-	cabecera,
-	"BtnCerrar",
-	"X",
-	UDim2.fromScale(0.97, 0.5),
-	UDim2.fromScale(0.09, 0.75),
-	MedievalUI.Paleta.RojoCerrar
-)
+local lblContador = MedievalUI.etiqueta(cabecera, "Contador", "0 / 30", UDim2.fromScale(0.6, 0.22), UDim2.fromScale(0.25, 0.56), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Right)
+lblContador.ZIndex = 33
+
+local btnCerrar = MedievalUI.botonMedieval(cabecera, "BtnCerrar", "X", UDim2.fromScale(0.985, 0.5), UDim2.fromScale(0.08, 0.78), Paleta.RojoCerrar)
 btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
 btnCerrar.ZIndex = 33
 MedievalUI.aspecto(btnCerrar, 1)
@@ -164,369 +167,759 @@ btnCerrar.Activated:Connect(function()
 	ControladorInputs.cerrarTodasLasVentanas()
 end)
 
--- Cuadrícula de objetos obtenidos
-local scrollObjetos = Instance.new("ScrollingFrame")
-scrollObjetos.Name = "ListaObjetos"
-scrollObjetos.Position = UDim2.fromScale(0.04, 0.16)
-scrollObjetos.Size = UDim2.fromScale(0.92, 0.56)
-scrollObjetos.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-scrollObjetos.BackgroundTransparency = 0.45
-scrollObjetos.BorderSizePixel = 0
-scrollObjetos.ScrollBarThickness = 6
-scrollObjetos.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scrollObjetos.CanvasSize = UDim2.new(0, 0, 0, 0)
-scrollObjetos.ZIndex = 32
-scrollObjetos.Parent = ventana
-MedievalUI.redondear(scrollObjetos, 0.04)
+-- Rejilla de 30 ranuras (6 x 5) con celdas cuadradas
+local zonaRejilla = Instance.new("Frame")
+zonaRejilla.Name = "ZonaRejilla"
+zonaRejilla.Position = UDim2.fromScale(0.02, 0.15)
+zonaRejilla.Size = UDim2.fromScale(0.68, 0.81)
+zonaRejilla.BackgroundTransparency = 1
+zonaRejilla.ZIndex = 32
+zonaRejilla.Parent = ventana
 
-local paddingGrid = Instance.new("UIPadding")
-paddingGrid.PaddingTop = UDim.new(0.03, 0)
-paddingGrid.PaddingBottom = UDim.new(0.03, 0)
-paddingGrid.PaddingLeft = UDim.new(0.02, 0)
-paddingGrid.PaddingRight = UDim.new(0.02, 0)
-paddingGrid.Parent = scrollObjetos
+local rejilla = Instance.new("Frame")
+rejilla.Name = "Rejilla"
+rejilla.AnchorPoint = Vector2.new(0.5, 0.5)
+rejilla.Position = UDim2.fromScale(0.5, 0.5)
+rejilla.Size = UDim2.fromScale(1, 1)
+rejilla.BackgroundColor3 = Paleta.MaderaMedia
+rejilla.BackgroundTransparency = 0.5
+rejilla.BorderSizePixel = 0
+rejilla.ZIndex = 32
+rejilla.Parent = zonaRejilla
+MedievalUI.redondear(rejilla, 0.03)
+MedievalUI.aspecto(rejilla, COLUMNAS / FILAS)
 
-local grid = Instance.new("UIGridLayout")
-grid.CellSize = UDim2.fromScale(0.225, 0.34)
-grid.CellPadding = UDim2.fromScale(0.025, 0.04)
-grid.SortOrder = Enum.SortOrder.LayoutOrder
-grid.Parent = scrollObjetos
+local relleno = Instance.new("UIPadding")
+relleno.PaddingTop = UDim.new(0.02, 0)
+relleno.PaddingBottom = UDim.new(0.02, 0)
+relleno.PaddingLeft = UDim.new(0.0167, 0)
+relleno.PaddingRight = UDim.new(0.0167, 0)
+relleno.Parent = rejilla
 
-local lblVacio = MedievalUI.etiqueta(
-	ventana,
-	"MensajeVacio",
-	"No tienes objetos adicionales en tu mochila.\n(La Espada y el Escudo ya están equipados en los huecos 1 y 2)",
-	UDim2.fromScale(0.1, 0.36),
-	UDim2.fromScale(0.8, 0.18),
-	MedievalUI.Paleta.TextoSecundario,
-	MedievalUI.Fuentes.Cuerpo
-)
-lblVacio.ZIndex = 34
+local ESPACIO_X = 0.012
+local ESPACIO_Y = ESPACIO_X * COLUMNAS / FILAS
+local gridLayout = Instance.new("UIGridLayout")
+gridLayout.CellPadding = UDim2.fromScale(ESPACIO_X, ESPACIO_Y)
+gridLayout.CellSize = UDim2.fromScale((1 - ESPACIO_X * (COLUMNAS - 1)) / COLUMNAS, (1 - ESPACIO_Y * (FILAS - 1)) / FILAS)
+gridLayout.FillDirection = Enum.FillDirection.Horizontal
+gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+gridLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+gridLayout.Parent = rejilla
+MedievalUI.aspecto(gridLayout, 1) -- celdas siempre cuadradas
 
--- Panel inferior de asignación rápida a Huecos 3, 4 y 5 (compatible con móvil y PC)
-local panelAsignar = Instance.new("Frame")
-panelAsignar.Name = "PanelAsignacion"
-panelAsignar.Position = UDim2.fromScale(0.04, 0.75)
-panelAsignar.Size = UDim2.fromScale(0.92, 0.21)
-panelAsignar.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-panelAsignar.BorderSizePixel = 0
-panelAsignar.ZIndex = 32
-panelAsignar.Parent = ventana
-MedievalUI.redondear(panelAsignar, 0.1)
-MedievalUI.borde(panelAsignar, MedievalUI.Paleta.OroApagado, 1.5)
-
-local lblSeleccion = MedievalUI.etiqueta(
-	panelAsignar,
-	"InfoSeleccion",
-	"Toca un objeto para asignarlo a la barra rápida (Huecos 3, 4 o 5)",
-	UDim2.fromScale(0.03, 0.08),
-	UDim2.fromScale(0.94, 0.32),
-	MedievalUI.Paleta.TextoSecundario,
-	MedievalUI.Fuentes.Cuerpo
-)
-lblSeleccion.ZIndex = 33
-
-local contenedorBotonesSlot = Instance.new("Frame")
-contenedorBotonesSlot.Position = UDim2.fromScale(0.03, 0.44)
-contenedorBotonesSlot.Size = UDim2.fromScale(0.94, 0.48)
-contenedorBotonesSlot.BackgroundTransparency = 1
-contenedorBotonesSlot.ZIndex = 33
-contenedorBotonesSlot.Parent = panelAsignar
-
-local slotBtnLayout = Instance.new("UIListLayout")
-slotBtnLayout.FillDirection = Enum.FillDirection.Horizontal
-slotBtnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-slotBtnLayout.Padding = UDim.new(0.025, 0)
-slotBtnLayout.Parent = contenedorBotonesSlot
-
--- ============================================================================
--- TOOLTIP FLOTANTE Y PREVISUALIZACIÓN 3D DE TARJETAS
--- ============================================================================
-local NOMBRES_MOSTRAR: { [string]: string } = {
-	PipaDeFumar = "Pipa de Fumar",
-	Espada = "Espada",
-	Escudo = "Escudo",
+type RanuraMochila = {
+	id: string,
+	boton: TextButton,
+	borde: UIStroke,
+	vista: ViewportFrame,
+	lblNombre: TextLabel,
+	clave: string,
 }
 
-local function obtenerNombreLegible(id: string): string
-	return NOMBRES_MOSTRAR[id] or id
+local ranurasMochila: { RanuraMochila } = {}
+local ranuraPorId: { [string]: RanuraMochila } = {}
+
+for i = 1, RANURAS do
+	local boton = Instance.new("TextButton")
+	boton.Name = "Ranura_" .. i
+	boton.LayoutOrder = i
+	boton.Text = ""
+	boton.AutoButtonColor = false
+	boton.BackgroundColor3 = Paleta.MaderaOscura
+	boton.BackgroundTransparency = 0.05
+	boton.BorderSizePixel = 0
+	boton.ZIndex = 33
+	boton.Parent = rejilla
+	MedievalUI.redondear(boton, 0.14)
+	local borde = MedievalUI.borde(boton, Paleta.OroApagado, 1.4)
+
+	local numero = MedievalUI.etiqueta(boton, "Numero", tostring(i), UDim2.fromScale(0.07, 0.04), UDim2.fromScale(0.34, 0.2), Paleta.OroApagado, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
+	numero.ZIndex = 35
+
+	local vista = Instance.new("ViewportFrame")
+	vista.Name = "Vista3D"
+	vista.BackgroundTransparency = 1
+	vista.Position = UDim2.fromScale(0.1, 0.1)
+	vista.Size = UDim2.fromScale(0.8, 0.66)
+	vista.Ambient = Color3.fromRGB(190, 185, 180)
+	vista.LightColor = Color3.fromRGB(255, 244, 224)
+	vista.LightDirection = Vector3.new(-1, -1, -1)
+	vista.ZIndex = 34
+	vista.Active = false
+	vista.Parent = boton
+
+	local lblNombre = MedievalUI.etiqueta(boton, "Nombre", "", UDim2.fromScale(0.05, 0.76), UDim2.fromScale(0.9, 0.2), Paleta.TextoClaro, MedievalUI.Fuentes.Cuerpo)
+	lblNombre.ZIndex = 35
+
+	local r: RanuraMochila = { id = "M" .. i, boton = boton, borde = borde, vista = vista, lblNombre = lblNombre, clave = "" }
+	ranurasMochila[i] = r
+	ranuraPorId[r.id] = r
 end
 
-local tooltip = MedievalUI.panelMadera(
-	gui,
-	"TooltipInventario",
-	UDim2.new(),
-	UDim2.fromOffset(160, 34),
-	Vector2.new(0.5, 1)
-)
+-- Panel lateral: detalle del objeto seleccionado y Papelera
+local panelLateral = Instance.new("Frame")
+panelLateral.Name = "PanelDetalle"
+panelLateral.Position = UDim2.fromScale(0.72, 0.15)
+panelLateral.Size = UDim2.fromScale(0.26, 0.81)
+panelLateral.BackgroundColor3 = Paleta.MaderaMedia
+panelLateral.BackgroundTransparency = 0.25
+panelLateral.BorderSizePixel = 0
+panelLateral.ZIndex = 32
+panelLateral.Parent = ventana
+MedievalUI.redondear(panelLateral, 0.06)
+MedievalUI.borde(panelLateral, Paleta.OroApagado, 1.2)
+
+local marcoDetalle = Instance.new("Frame")
+marcoDetalle.Name = "MarcoVista"
+marcoDetalle.AnchorPoint = Vector2.new(0.5, 0)
+marcoDetalle.Position = UDim2.fromScale(0.5, 0.04)
+marcoDetalle.Size = UDim2.fromScale(0.8, 0.36)
+marcoDetalle.BackgroundColor3 = Paleta.MaderaOscura
+marcoDetalle.BorderSizePixel = 0
+marcoDetalle.ZIndex = 33
+marcoDetalle.Parent = panelLateral
+MedievalUI.aspecto(marcoDetalle, 1)
+MedievalUI.redondear(marcoDetalle, 0.12)
+MedievalUI.borde(marcoDetalle, Paleta.OroApagado, 1.2)
+
+local vistaDetalle = Instance.new("ViewportFrame")
+vistaDetalle.Name = "VistaDetalle"
+vistaDetalle.BackgroundTransparency = 1
+vistaDetalle.Position = UDim2.fromScale(0.08, 0.08)
+vistaDetalle.Size = UDim2.fromScale(0.84, 0.84)
+vistaDetalle.Ambient = Color3.fromRGB(190, 185, 180)
+vistaDetalle.LightColor = Color3.fromRGB(255, 244, 224)
+vistaDetalle.LightDirection = Vector3.new(-1, -1, -1)
+vistaDetalle.ZIndex = 34
+vistaDetalle.Parent = marcoDetalle
+
+local lblDetalleNombre = MedievalUI.etiqueta(panelLateral, "NombreDetalle", "", UDim2.fromScale(0.06, 0.42), UDim2.fromScale(0.88, 0.1), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+lblDetalleNombre.ZIndex = 33
+
+local TEXTO_AYUDA = if esTactil
+	then "Arrastra un objeto o tócalo y luego toca su destino.\nMantén pulsado para ver su nombre."
+	else "Arrastra un objeto o haz clic en él y luego en su destino.\nHuecos 3, 4 y 5: barra rápida."
+local lblDetalleAyuda = MedievalUI.etiqueta(panelLateral, "AyudaDetalle", TEXTO_AYUDA, UDim2.fromScale(0.06, 0.53), UDim2.fromScale(0.88, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+lblDetalleAyuda.ZIndex = 33
+lblDetalleAyuda.TextWrapped = true
+
+-- Papelera (esquina inferior derecha de la ventana)
+local papelera = Instance.new("TextButton")
+papelera.Name = "Papelera"
+papelera.AnchorPoint = Vector2.new(0.5, 1)
+papelera.Position = UDim2.fromScale(0.5, 0.97)
+papelera.Size = UDim2.fromScale(0.86, 0.2)
+papelera.Text = ""
+papelera.AutoButtonColor = false
+papelera.BackgroundColor3 = Color3.fromRGB(70, 28, 24)
+papelera.BorderSizePixel = 0
+papelera.ZIndex = 33
+papelera.Parent = panelLateral
+MedievalUI.redondear(papelera, 0.18)
+local bordePapelera = MedievalUI.borde(papelera, Paleta.RojoCerrar, 1.6)
+
+-- Icono de cubo dibujado con Frames (no depende de fuentes ni imágenes)
+local icono = Instance.new("Frame")
+icono.Name = "Icono"
+icono.AnchorPoint = Vector2.new(0, 0.5)
+icono.Position = UDim2.fromScale(0.08, 0.5)
+icono.Size = UDim2.fromScale(0.26, 0.72)
+icono.BackgroundTransparency = 1
+icono.ZIndex = 34
+icono.Parent = papelera
+MedievalUI.aspecto(icono, 0.8)
+local function trazo(nombre: string, pos: UDim2, tam: UDim2)
+	local f = Instance.new("Frame")
+	f.Name = nombre
+	f.Position = pos
+	f.Size = tam
+	f.BackgroundColor3 = Paleta.TextoClaro
+	f.BorderSizePixel = 0
+	f.ZIndex = 35
+	f.Parent = icono
+	MedievalUI.redondear(f, 0.3)
+end
+trazo("Asa", UDim2.fromScale(0.36, 0), UDim2.fromScale(0.28, 0.1))
+trazo("Tapa", UDim2.fromScale(0.02, 0.1), UDim2.fromScale(0.96, 0.12))
+trazo("Cubo", UDim2.fromScale(0.12, 0.28), UDim2.fromScale(0.76, 0.72))
+for k = 0, 2 do
+	local raya = Instance.new("Frame")
+	raya.Name = "Raya" .. k
+	raya.Position = UDim2.fromScale(0.27 + k * 0.19, 0.4)
+	raya.Size = UDim2.fromScale(0.08, 0.5)
+	raya.BackgroundColor3 = Color3.fromRGB(70, 28, 24)
+	raya.BorderSizePixel = 0
+	raya.ZIndex = 36
+	raya.Parent = icono
+end
+
+local lblPapelera = MedievalUI.etiqueta(papelera, "Texto", "PAPELERA", UDim2.fromScale(0.36, 0.2), UDim2.fromScale(0.6, 0.6), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Left)
+lblPapelera.ZIndex = 34
+
+-- ============================================================================
+-- CAPA SUPERIOR: FANTASMA, RESALTES Y TOOLTIP (por encima de la Hotbar)
+-- ============================================================================
+local capa = Instance.new("ScreenGui")
+capa.Name = "CapaArrastreInventario"
+-- Sin IgnoreGuiInset: sus offsets coinciden con AbsolutePosition y con InputObject.Position
+capa.IgnoreGuiInset = false
+capa.ResetOnSpawn = false
+capa.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+capa.DisplayOrder = 40
+capa.Parent = playerGui
+
+local function marco(nombre: string, color: Color3, grosor: number): Frame
+	local f = Instance.new("Frame")
+	f.Name = nombre
+	f.BackgroundColor3 = color
+	f.BackgroundTransparency = 0.82
+	f.BorderSizePixel = 0
+	f.Visible = false
+	f.Active = false
+	f.ZIndex = 5
+	f.Parent = capa
+	MedievalUI.redondear(f, 0.16)
+	MedievalUI.borde(f, color, grosor)
+	return f
+end
+local resalteSeleccion = marco("ResalteSeleccion", Paleta.OroBrillante, 3)
+local resalteDestino = marco("ResalteDestino", Paleta.VerdeActivo, 3)
+
+local fantasma = Instance.new("Frame")
+fantasma.Name = "Fantasma"
+fantasma.AnchorPoint = Vector2.new(0.5, 0.5)
+fantasma.BackgroundColor3 = Paleta.MaderaOscura
+fantasma.BackgroundTransparency = 0.45
+fantasma.BorderSizePixel = 0
+fantasma.Visible = false
+fantasma.Active = false
+fantasma.ZIndex = 10
+fantasma.Parent = capa
+MedievalUI.redondear(fantasma, 0.16)
+MedievalUI.borde(fantasma, Paleta.OroBrillante, 2)
+
+local vistaFantasma = Instance.new("ViewportFrame")
+vistaFantasma.Name = "Vista3D"
+vistaFantasma.BackgroundTransparency = 1
+vistaFantasma.Size = UDim2.fromScale(1, 1)
+vistaFantasma.ImageTransparency = 0.3
+vistaFantasma.Ambient = Color3.fromRGB(190, 185, 180)
+vistaFantasma.LightColor = Color3.fromRGB(255, 244, 224)
+vistaFantasma.LightDirection = Vector3.new(-1, -1, -1)
+vistaFantasma.ZIndex = 11
+vistaFantasma.Parent = fantasma
+
+local lblFantasma = MedievalUI.etiqueta(fantasma, "Nombre", "", UDim2.fromScale(0.05, 0.72), UDim2.fromScale(0.9, 0.24), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita)
+lblFantasma.ZIndex = 12
+
+local tooltip = MedievalUI.panelMadera(capa, "TooltipInventario", UDim2.new(), UDim2.fromOffset(190, 48), Vector2.new(0.5, 1))
 tooltip.Visible = false
-tooltip.ZIndex = 70
 tooltip.Active = false
+tooltip.ZIndex = 20
+local lblTooltip = MedievalUI.etiqueta(tooltip, "Nombre", "", UDim2.fromScale(0.06, 0.08), UDim2.fromScale(0.88, 0.5), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+lblTooltip.ZIndex = 21
+local lblTooltipSub = MedievalUI.etiqueta(tooltip, "Ayuda", "", UDim2.fromScale(0.06, 0.56), UDim2.fromScale(0.88, 0.34), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+lblTooltipSub.ZIndex = 21
 
-local lblTooltip = MedievalUI.etiqueta(
-	tooltip,
-	"TextoTooltip",
-	"",
-	UDim2.fromScale(0.06, 0.1),
-	UDim2.fromScale(0.88, 0.8),
-	MedievalUI.Paleta.OroBrillante,
-	MedievalUI.Fuentes.Negrita
-)
-lblTooltip.ZIndex = 71
-lblTooltip.Active = false
+-- ============================================================================
+-- VENTANA DE CONFIRMACIÓN (Papelera)
+-- ============================================================================
+local velo = Instance.new("Frame")
+velo.Name = "ConfirmarEliminar"
+velo.Size = UDim2.fromScale(1, 1)
+velo.BackgroundColor3 = Paleta.Sombra
+velo.BackgroundTransparency = 0.35
+velo.Visible = false
+velo.Active = true -- bloquea los clics a lo que hay debajo
+velo.ZIndex = 80
+velo.Parent = gui
 
-local function mostrarTooltip(nombreObj: string)
-	local texto = obtenerNombreLegible(nombreObj)
-	lblTooltip.Text = texto
-	tooltip.Size = UDim2.fromOffset(math.max(120, #texto * 10 + 28), 34)
-	local pos = UserInputService:GetMouseLocation()
-	tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
-	tooltip.Visible = true
+local dialogo = MedievalUI.panelMadera(velo, "Dialogo", UDim2.fromScale(0.5, 0.45), UDim2.fromScale(0.36, 0.24), Vector2.new(0.5, 0.5))
+dialogo.ZIndex = 81
+MedievalUI.aspecto(dialogo, 2.2)
+MedievalUI.limitarTamano(dialogo, Vector2.new(280, 127), Vector2.new(520, 236))
+
+local lblPregunta = MedievalUI.etiqueta(dialogo, "Pregunta", "", UDim2.fromScale(0.06, 0.1), UDim2.fromScale(0.88, 0.42), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita)
+lblPregunta.ZIndex = 82
+lblPregunta.TextWrapped = true
+
+local btnConfirmar = MedievalUI.botonMedieval(dialogo, "Confirmar", "Confirmar", UDim2.fromScale(0.07, 0.6), UDim2.fromScale(0.4, 0.3), Paleta.RojoCerrar)
+btnConfirmar.ZIndex = 82
+local btnCancelar = MedievalUI.botonMedieval(dialogo, "Cancelar", "Cancelar", UDim2.fromScale(0.53, 0.6), UDim2.fromScale(0.4, 0.3), Paleta.MaderaClara)
+btnCancelar.ZIndex = 82
+
+-- ============================================================================
+-- ESTADO DE INTERACCIÓN
+-- ============================================================================
+type Objetivo = { tipo: string, id: string, gui: GuiObject }
+-- tipo: "M" (mochila), "H" (hueco de la Hotbar) o "Papelera"
+
+type Pulsacion = {
+	origen: Objetivo?,
+	inicio: Vector2,
+	input: InputObject,
+	arrastrando: boolean,
+	larga: boolean,
+	avisado: boolean,
+}
+
+local seleccion: string? = nil
+local pulsacion: Pulsacion? = nil
+local pendienteEliminar: string? = nil
+local pintarTodo: () -> ()
+
+local function buscarTool(nombre: string): Tool?
+	return MedievalUI.buscarTool(player, nombre)
 end
 
-local function moverTooltip()
-	if tooltip.Visible then
-		local pos = UserInputService:GetMouseLocation()
-		tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
+local function nombreDe(id: string): string
+	local item = itemEn(id)
+	if not item then
+		return ""
 	end
+	return MedievalUI.nombreObjeto(item, buscarTool(item))
+end
+
+local function botonHotbar(indice: number): GuiObject?
+	local hotbar = playerGui:FindFirstChild("Hotbar")
+	local barra = hotbar and hotbar:FindFirstChild("BarraHotbar")
+	local boton = barra and barra:FindFirstChild("Hueco_" .. indice)
+	return if boton and boton:IsA("GuiObject") then boton else nil
+end
+
+local function guiDe(id: string): GuiObject?
+	local tipo = string.sub(id, 1, 1)
+	local n = tonumber(string.sub(id, 2))
+	if tipo == "M" then
+		local r = ranuraPorId[id]
+		return r and r.boton
+	elseif tipo == "H" and n then
+		return botonHotbar(n)
+	end
+	return nil
+end
+
+local function dentroDe(g: GuiObject, p: Vector2): boolean
+	if not g.Visible then
+		return false
+	end
+	local a, s = g.AbsolutePosition, g.AbsoluteSize
+	return p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y
+end
+
+-- Posición del puntero en el mismo sistema que AbsolutePosition. AbsolutePosition siempre se mide sin
+-- la barra superior de Roblox (aunque la ScreenGui tenga IgnoreGuiInset), igual que InputObject.Position;
+-- GetMouseLocation() sí la incluye, por eso se le resta el inset.
+local function puntero(input: InputObject?): Vector2
+	if input then
+		return Vector2.new(input.Position.X, input.Position.Y)
+	end
+	local inset = GuiService:GetGuiInset()
+	return UserInputService:GetMouseLocation() - inset
+end
+
+local function objetivoEn(p: Vector2): Objetivo?
+	if dentroDe(papelera, p) then
+		return { tipo = "Papelera", id = "Papelera", gui = papelera }
+	end
+	for _, r in ipairs(ranurasMochila) do
+		if dentroDe(r.boton, p) then
+			return { tipo = "M", id = r.id, gui = r.boton }
+		end
+	end
+	for i = 1, 5 do
+		local b = botonHotbar(i)
+		if b and dentroDe(b, p) then
+			return { tipo = "H", id = "H" .. i, gui = b }
+		end
+	end
+	return nil
+end
+
+local function colocarSobre(f: Frame, g: GuiObject?)
+	if not g then
+		f.Visible = false
+		return
+	end
+	local margen = 3
+	f.Position = UDim2.fromOffset(g.AbsolutePosition.X - margen, g.AbsolutePosition.Y - margen)
+	f.Size = UDim2.fromOffset(g.AbsoluteSize.X + margen * 2, g.AbsoluteSize.Y + margen * 2)
+	f.Visible = true
+end
+
+-- Tooltip
+local function mostrarTooltip(id: string, p: Vector2)
+	local nombre = nombreDe(id)
+	if nombre == "" then
+		tooltip.Visible = false
+		return
+	end
+	lblTooltip.Text = nombre
+	lblTooltipSub.Text = if string.sub(id, 1, 1) == "H" then "Hueco " .. string.sub(id, 2) .. " de la barra" else "Mochila · ranura " .. string.sub(id, 2)
+	local ancho = math.clamp(#nombre * 10 + 40, 150, 280)
+	tooltip.Size = UDim2.fromOffset(ancho, 48)
+	local pantalla = capa.AbsoluteSize
+	local x = math.clamp(p.X, ancho / 2 + 4, pantalla.X - ancho / 2 - 4)
+	local y = math.max(p.Y - 16, 52)
+	tooltip.Position = UDim2.fromOffset(x, y)
+	tooltip.Visible = true
 end
 
 local function ocultarTooltip()
 	tooltip.Visible = false
 end
 
-local function crearVistaItem(padre: Instance, tool: Tool)
-	local visual = tool:FindFirstChild("VisualEspada")
-		or tool:FindFirstChild("VisualPipa")
-		or tool:FindFirstChild("Handle")
-	if not visual then
-		return
-	end
-
-	local vista = Instance.new("ViewportFrame")
-	vista.Name = "Vista3D"
-	vista.BackgroundTransparency = 1
-	vista.Position = UDim2.fromScale(0.1, 0.1)
-	vista.Size = UDim2.fromScale(0.8, 0.8)
-	vista.Ambient = Color3.fromRGB(190, 185, 180)
-	vista.LightColor = Color3.fromRGB(255, 244, 224)
-	vista.LightDirection = Vector3.new(-1, -1, -1)
-	vista.ZIndex = 34
-	vista.Active = false
-	vista.Parent = padre
-
-	local modelo = Instance.new("Model")
-	local copia = visual:Clone()
-	for _, d in ipairs(copia:GetDescendants()) do
-		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-			d:Destroy()
-		end
-	end
-	copia.Parent = modelo
-
-	local giro: CFrame
-	if tool.Name == "Espada" then
-		giro = CFrame.Angles(0, 0, math.rad(-45))
-	elseif tool.Name == "PipaDeFumar" then
-		-- Pipa recta en diagonal, alineada igual que la espada
-		giro = CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
-	else
-		giro = CFrame.Angles(0, math.rad(35), 0)
-	end
-
-	modelo:PivotTo(giro)
-	modelo.Parent = vista
-
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	cam.Parent = vista
-	vista.CurrentCamera = cam
-
-	local cf, tam = modelo:GetBoundingBox()
-	local radio = tam.Magnitude / 2
-	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.12
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-end
-
-local objetoSeleccionado: string? = nil
-local reconstruirInventario: () -> ()
-
-local function obtenerHotbarData(): Folder?
-	return player:FindFirstChild("HotbarData") :: Folder?
-end
-
-local function estaEnHotbar(data: Folder?, nombreObj: string): boolean
-	if not data then
-		return false
-	end
-	for idx = 3, 5 do
-		if data:GetAttribute("Hueco" .. idx) == nombreObj then
-			return true
-		end
-	end
-	return false
-end
-
-local function asignarAHueco(hueco: number)
-	local data = obtenerHotbarData()
-	if not data or not objetoSeleccionado then
-		return
-	end
-	-- Evita duplicar el mismo objeto en dos huecos
-	for idx = 3, 5 do
-		if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
-			data:SetAttribute("Hueco" .. idx, "")
-		end
-	end
-	data:SetAttribute("Hueco" .. hueco, objetoSeleccionado)
-	lblSeleccion.Text = string.format("'%s' movido al Hueco %d", obtenerNombreLegible(objetoSeleccionado), hueco)
-	objetoSeleccionado = nil
-	ocultarTooltip()
-	reconstruirInventario()
-end
-
-for hueco = 3, 5 do
-	local btnSlot = MedievalUI.botonMedieval(
-		contenedorBotonesSlot,
-		"Asignar_" .. hueco,
-		"Hueco " .. hueco,
-		UDim2.new(),
-		UDim2.fromScale(0.23, 1),
-		MedievalUI.Paleta.MaderaClara
-	)
-	btnSlot.ZIndex = 34
-	btnSlot.Activated:Connect(function()
-		if objetoSeleccionado then
-			asignarAHueco(hueco)
+-- Detalle lateral
+local claveDetalle = ""
+local function pintarDetalle(id: string?)
+	local item = id and itemEn(id)
+	local clave = if item then item .. "_" .. tostring(buscarTool(item) ~= nil) else ""
+	if clave ~= claveDetalle then
+		claveDetalle = clave
+		if item then
+			MedievalUI.vistaTool(vistaDetalle, buscarTool(item), 1.05)
 		else
-			mostrarAviso("Selecciona primero un objeto")
+			vistaDetalle:ClearAllChildren()
+		end
+	end
+	if id and item then
+		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
+		lblDetalleAyuda.Text = if string.sub(id, 1, 1) == "H"
+			then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
+			else "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
+	else
+		lblDetalleNombre.Text = ""
+		lblDetalleAyuda.Text = TEXTO_AYUDA
+	end
+end
+
+local function seleccionar(id: string?)
+	seleccion = id
+	pintarTodo()
+end
+
+-- ============================================================================
+-- ACCIONES (optimistas en local, validadas por el servidor)
+-- ============================================================================
+local function mover(origen: string, destino: string)
+	if origen == destino then
+		return
+	end
+	if FIJOS[origen] or FIJOS[destino] then
+		mostrarAviso(AVISO_FIJOS)
+		return
+	end
+	local item = itemEn(origen)
+	if not item then
+		return
+	end
+	ranurasLocales[origen] = ranurasLocales[destino]
+	ranurasLocales[destino] = item
+	MoverObjetoInventario:FireServer(origen, destino)
+	seleccion = nil
+	pintarTodo()
+end
+
+local function pedirConfirmacion(id: string)
+	if FIJOS[id] then
+		mostrarAviso("La Espada y el Escudo no se pueden eliminar")
+		return
+	end
+	if not itemEn(id) then
+		return
+	end
+	pendienteEliminar = id
+	lblPregunta.Text = string.format("¿Eliminar %s permanentemente?", nombreDe(id))
+	velo.Visible = true
+	ocultarTooltip()
+end
+
+local function cerrarConfirmacion()
+	pendienteEliminar = nil
+	velo.Visible = false
+end
+
+btnConfirmar.Activated:Connect(function()
+	local id = pendienteEliminar
+	cerrarConfirmacion()
+	if id and itemEn(id) then
+		ranurasLocales[id] = nil
+		EliminarObjetoInventario:FireServer(id)
+		seleccion = nil
+		pintarTodo()
+	end
+end)
+btnCancelar.Activated:Connect(cerrarConfirmacion)
+
+-- Clic/toque sin arrastre: seleccionar, mover al destino o usar la papelera.
+local function alHacerClic(obj: Objetivo?)
+	if not obj then
+		return
+	end
+	if obj.tipo == "Papelera" then
+		if seleccion then
+			pedirConfirmacion(seleccion)
+		else
+			mostrarAviso("Selecciona un objeto o arrástralo a la papelera")
+		end
+		return
+	end
+	if FIJOS[obj.id] then
+		mostrarAviso(AVISO_FIJOS)
+		return
+	end
+	if not seleccion then
+		if itemEn(obj.id) then
+			seleccionar(obj.id)
+		end
+	elseif seleccion == obj.id then
+		seleccionar(nil)
+	else
+		mover(seleccion :: string, obj.id)
+	end
+end
+
+-- Soltar al terminar un arrastre
+local function alSoltar(origen: Objetivo, destino: Objetivo?)
+	if not destino or destino.id == origen.id then
+		return
+	end
+	if destino.tipo == "Papelera" then
+		pedirConfirmacion(origen.id)
+	elseif FIJOS[destino.id] then
+		mostrarAviso(AVISO_FIJOS)
+	else
+		mover(origen.id, destino.id)
+	end
+end
+
+local function empezarArrastre(pul: Pulsacion)
+	local origen = pul.origen
+	if not origen then
+		return
+	end
+	local item = itemEn(origen.id)
+	if not item then
+		return
+	end
+	pul.arrastrando = true
+	ocultarTooltip()
+	local tam = origen.gui.AbsoluteSize
+	fantasma.Size = UDim2.fromOffset(tam.X * 0.95, tam.Y * 0.95)
+	lblFantasma.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
+	MedievalUI.vistaTool(vistaFantasma, buscarTool(item))
+	fantasma.Visible = true
+	-- La ranura de origen se atenúa mientras su objeto "viaja"
+	local r = ranuraPorId[origen.id]
+	if r then
+		r.vista.ImageTransparency = 0.7
+	end
+end
+
+local function terminarPulsacion()
+	local pul = pulsacion
+	pulsacion = nil
+	fantasma.Visible = false
+	resalteDestino.Visible = false
+	vistaFantasma:ClearAllChildren()
+	if pul and pul.origen then
+		local r = ranuraPorId[pul.origen.id]
+		if r then
+			r.vista.ImageTransparency = 0
+		end
+	end
+end
+
+-- ============================================================================
+-- PINTADO
+-- ============================================================================
+pintarTodo = function()
+	local ocupadas = 0
+	for _, r in ipairs(ranurasMochila) do
+		local item = itemEn(r.id)
+		local tool = item and buscarTool(item)
+		if item then
+			ocupadas += 1
+		end
+		local clave = if item then item .. "_" .. tostring(tool ~= nil) else ""
+		if clave ~= r.clave then
+			r.clave = clave
+			if item then
+				MedievalUI.vistaTool(r.vista, tool)
+			else
+				r.vista:ClearAllChildren()
+			end
+		end
+		r.lblNombre.Text = if item then MedievalUI.nombreObjeto(item, tool) else ""
+		local sel = seleccion == r.id
+		r.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else Paleta.OroApagado
+		r.borde.Thickness = if sel then 2.6 else 1.4
+		r.boton.BackgroundColor3 = if sel then Paleta.MaderaClara else Paleta.MaderaOscura
+	end
+	for _, id in ipairs({ "H3", "H4", "H5" }) do
+		if itemEn(id) then
+			ocupadas += 1
+		end
+	end
+	lblContador.Text = string.format("Objetos: %d", ocupadas)
+	if seleccion and not itemEn(seleccion) then
+		seleccion = nil
+	end
+	pintarDetalle(seleccion)
+	bordePapelera.Color = if seleccion then Paleta.OroBrillante else Paleta.RojoCerrar
+end
+
+-- ============================================================================
+-- ENTRADA GLOBAL (ratón y táctil) MIENTRAS LA MOCHILA ESTÁ ABIERTA
+-- ============================================================================
+local function esPrimaria(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+UserInputService.InputBegan:Connect(function(input: InputObject)
+	if not fondo.Visible or velo.Visible or pulsacion or not esPrimaria(input) then
+		return
+	end
+	local p = puntero(input)
+	local obj = objetivoEn(p)
+	if not obj then
+		return
+	end
+	local pul: Pulsacion = { origen = obj, inicio = p, input = input, arrastrando = false, larga = false, avisado = false }
+	pulsacion = pul
+	if input.UserInputType == Enum.UserInputType.Touch and obj.tipo ~= "Papelera" and itemEn(obj.id) then
+		task.delay(PULSACION_LARGA, function()
+			if pulsacion == pul and not pul.arrastrando then
+				pul.larga = true
+				mostrarTooltip(obj.id, puntero(input))
+			end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if not fondo.Visible or velo.Visible then
+		return
+	end
+	local esRaton = input.UserInputType == Enum.UserInputType.MouseMovement
+	local esToque = input.UserInputType == Enum.UserInputType.Touch
+	if not esRaton and not esToque then
+		return
+	end
+	local pul = pulsacion
+	if pul and (esRaton or input == pul.input) then
+		local p = puntero(input)
+		local origen = pul.origen
+		if not pul.arrastrando and origen and (p - pul.inicio).Magnitude > UMBRAL_ARRASTRE then
+			if FIJOS[origen.id] then
+				if not pul.avisado then
+					pul.avisado = true
+					mostrarAviso(AVISO_FIJOS)
+				end
+			elseif origen.tipo ~= "Papelera" and itemEn(origen.id) then
+				empezarArrastre(pul)
+			end
+		end
+		if pul.arrastrando then
+			fantasma.Position = UDim2.fromOffset(p.X, p.Y)
+			local destino = objetivoEn(p)
+			if destino and destino.id ~= (origen and origen.id) then
+				resalteDestino.BackgroundColor3 = if destino.tipo == "Papelera" or FIJOS[destino.id] then Paleta.RojoCerrar else Paleta.VerdeActivo
+				colocarSobre(resalteDestino, destino.gui)
+			else
+				resalteDestino.Visible = false
+			end
+		end
+		return
+	end
+	-- Ratón sin pulsar: tooltip al pasar por encima de un objeto
+	if esRaton then
+		local p = puntero(input)
+		local obj = objetivoEn(p)
+		if obj and obj.tipo ~= "Papelera" and itemEn(obj.id) then
+			mostrarTooltip(obj.id, p)
+		else
+			ocultarTooltip()
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	local pul = pulsacion
+	if not pul or not esPrimaria(input) then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.Touch and input ~= pul.input then
+		return
+	end
+	local p = puntero(input)
+	if pul.arrastrando and pul.origen then
+		local origen = pul.origen
+		terminarPulsacion()
+		alSoltar(origen, objetivoEn(p))
+		return
+	end
+	terminarPulsacion()
+	if pul.larga then
+		ocultarTooltip()
+	elseif not pul.avisado then
+		alHacerClic(pul.origen)
+	end
+end)
+
+-- Resalte de la selección (incluye los huecos de la Hotbar, que están en otra ScreenGui)
+RunService.RenderStepped:Connect(function()
+	if not fondo.Visible then
+		return
+	end
+	local g = if seleccion then guiDe(seleccion) else nil
+	colocarSobre(resalteSeleccion, g)
+end)
+
+-- ============================================================================
+-- SINCRONIZACIÓN CON EL SERVIDOR Y CON LA MOCHILA DE ROBLOX
+-- ============================================================================
+task.spawn(function()
+	local carpeta = player:WaitForChild("InventarioDatos", 60)
+	if not carpeta or not carpeta:IsA("Folder") then
+		warn("[Inventario] No llego Player.InventarioDatos (SistemaInventario)")
+		return
+	end
+	datos = carpeta
+	sincronizarDesdeServidor()
+	pintarTodo()
+	carpeta.AttributeChanged:Connect(function()
+		sincronizarDesdeServidor()
+		if fondo.Visible then
+			pintarTodo()
 		end
 	end)
-end
-
-local btnQuitar = MedievalUI.botonMedieval(
-	contenedorBotonesSlot,
-	"QuitarDeBarra",
-	"Quitar",
-	UDim2.new(),
-	UDim2.fromScale(0.22, 1),
-	MedievalUI.Paleta.RojoCerrar
-)
-btnQuitar.ZIndex = 34
-btnQuitar.Activated:Connect(function()
-	local data = obtenerHotbarData()
-	if not data then
-		return
-	end
-	local quitado = false
-	for idx = 3, 5 do
-		local actual = data:GetAttribute("Hueco" .. idx)
-		if type(actual) == "string" and actual ~= "" then
-			if not objetoSeleccionado or actual == objetoSeleccionado then
-				data:SetAttribute("Hueco" .. idx, "")
-				quitado = true
-			end
-		end
-	end
-	if quitado then
-		lblSeleccion.Text = "Objeto devuelto a la mochila"
-		objetoSeleccionado = nil
-		reconstruirInventario()
-	else
-		mostrarAviso("No hay objetos equipados en los huecos 3-5")
-	end
 end)
 
--- ============================================================================
--- PINTADO DINÁMICO DE OBJETOS DEL INVENTARIO
--- ============================================================================
-reconstruirInventario = function()
-	ocultarTooltip()
-	for _, hijo in ipairs(scrollObjetos:GetChildren()) do
-		if hijo:IsA("TextButton") then
-			hijo:Destroy()
+-- Las vistas 3D necesitan la Tool: se repinta cuando entran o salen Tools
+local function vigilar(contenedor: Instance)
+	local function cambio(hijo: Instance)
+		if hijo:IsA("Tool") and fondo.Visible then
+			task.defer(pintarTodo)
 		end
 	end
-
-	local data = obtenerHotbarData()
-	local pipaDesbloqueada = data ~= nil and data:GetAttribute("PipaDesbloqueada") == true
-
-	local itemsEncontrados: { Tool } = {}
-	local vistos: { [string]: boolean } = {}
-
-	local function revisarContenedor(inst: Instance?)
-		if not inst then
-			return
-		end
-		for _, obj in ipairs(inst:GetChildren()) do
-			if obj:IsA("Tool") then
-				-- Excluimos la Espada (fija en hueco 1), la Pipa bloqueada y lo que ya está en huecos 3..5
-				local esEspada = (obj.Name == "Espada")
-				local esPipaBloqueada = (obj.Name == "PipaDeFumar" and not pipaDesbloqueada)
-				local asignadoEnBarra = estaEnHotbar(data, obj.Name)
-				if not esEspada and not esPipaBloqueada and not asignadoEnBarra and not vistos[obj.Name] then
-					vistos[obj.Name] = true
-					table.insert(itemsEncontrados, obj)
-				end
-			end
-		end
-	end
-
-	revisarContenedor(player:FindFirstChildOfClass("Backpack"))
-	revisarContenedor(player.Character)
-
-	if objetoSeleccionado and not vistos[objetoSeleccionado] then
-		objetoSeleccionado = nil
-	end
-
-	lblVacio.Visible = (#itemsEncontrados == 0)
-
-	for orden, toolObj in ipairs(itemsEncontrados) do
-		local nombreObj = toolObj.Name
-		local tarjeta = MedievalUI.botonMedieval(
-			scrollObjetos,
-			"Item_" .. nombreObj,
-			"",
-			UDim2.new(),
-			UDim2.fromScale(0.22, 0.3),
-			MedievalUI.Paleta.MaderaOscura
-		)
-		tarjeta.LayoutOrder = orden
-		tarjeta.ZIndex = 33
-		local esSel = (objetoSeleccionado == nombreObj)
-		MedievalUI.borde(tarjeta, if esSel then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado, if esSel then 2.5 else 1.5)
-
-		crearVistaItem(tarjeta, toolObj)
-
-		tarjeta.MouseEnter:Connect(function()
-			mostrarTooltip(nombreObj)
-		end)
-		tarjeta.MouseMoved:Connect(function()
-			moverTooltip()
-		end)
-		tarjeta.MouseLeave:Connect(function()
-			ocultarTooltip()
-		end)
-
-		tarjeta.Activated:Connect(function()
-			objetoSeleccionado = nombreObj
-			lblSeleccion.Text = "Seleccionado: " .. obtenerNombreLegible(nombreObj) .. " -> Elige hueco:"
-			reconstruirInventario()
-		end)
-	end
+	contenedor.ChildAdded:Connect(cambio)
+	contenedor.ChildRemoved:Connect(cambio)
 end
-
--- Refrescar automáticamente si cambian los huecos de HotbarData mientras está abierto
-task.spawn(function()
-	local data = player:WaitForChild("HotbarData", 10)
-	if data then
-		data.AttributeChanged:Connect(function()
-			if fondo.Visible then
-				reconstruirInventario()
-			end
-		end)
+player.ChildAdded:Connect(function(hijo)
+	if hijo:IsA("Backpack") then
+		vigilar(hijo)
 	end
 end)
+local mochilaActual = player:FindFirstChildOfClass("Backpack")
+if mochilaActual then
+	vigilar(mochilaActual)
+end
+player.CharacterAdded:Connect(vigilar)
+if player.Character then
+	vigilar(player.Character)
+end
 
 -- ============================================================================
 -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])
@@ -534,9 +927,14 @@ end)
 ControladorInputs.registrarVentana("Inventario", function(abierta: boolean)
 	fondo.Visible = abierta
 	if abierta then
-		reconstruirInventario()
+		sincronizarDesdeServidor()
+		pintarTodo()
 	else
+		terminarPulsacion()
+		cerrarConfirmacion()
 		ocultarTooltip()
+		seleccion = nil
+		resalteSeleccion.Visible = false
 	end
 end)
 
