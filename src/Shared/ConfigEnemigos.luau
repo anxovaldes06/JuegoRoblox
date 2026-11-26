@@ -1,9 +1,27 @@
 --!strict
--- ConfigEnemigos: configuracion compartida (servidor y cliente) de la IA y de las
--- animaciones procedurales de Arana, Golem, Lobo y Bandido.
--- El dano base NO se define aqui: lo sigue decidiendo SistemaCombate (RECOMPENSAS_ENEMIGO).
+-- ConfigEnemigos: configuracion compartida (servidor y cliente) de la IA, las animaciones procedurales
+-- y el BALANCE de los enemigos. Es la unica fuente de verdad de vida, dano, resistencia y recompensas:
+-- SistemaCombate lee de aqui la vida maxima (la aplica al registrar cada enemigo), el dano por golpe,
+-- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
+--
+-- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s):
+--   Nv 1 Duende   (Goblin)  90 HP, 15 dano, 1 golpe cada 1.40 s  -> 7 tajos; te tumba en 7 golpes
+--   Nv 2 Bandido          160 HP, 22 dano, 1 golpe cada 1.15 s  -> 12 tajos; te tumba en 5 golpes
+--   Nv 3 Arana            240 HP, 28 dano, 1 golpe cada 1.10 s  -> 18 tajos; te tumba en 4 golpes
+--   Nv 4 Lobo             360 HP, 36 dano, 1 golpe cada 0.95 s  -> 26 tajos; te tumba en 3 golpes
+--   Nv 5 Golem de Cuarzo  900 HP, 60 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
+-- El Duende se sigue llamando "Goblin" internamente (modelos, poses y colores); solo cambia el nombre visible.
 
 export type ConfigTipo = {
+	-- Balance
+	nivel: number, -- posicion en la curva de dificultad (1..5)
+	nombreMostrar: string, -- nombre de la barra de vida y de los avisos
+	vidaMaxima: number, -- Humanoid.MaxHealth que aplica SistemaCombate al registrar el enemigo
+	dano: number, -- dano bruto por golpe (antes del escudo y de la Defensa del jugador)
+	resistencia: number, -- fraccion del dano de espada que absorbe (0 = ninguna, 0.3 = -30%)
+	xp: number, -- XP por baja
+	oro: number, -- Oro por baja
+	-- IA y animacion
 	velocidad: number, -- WalkSpeed al perseguir/regresar
 	alcance: number, -- distancia horizontal (centro a centro) para atacar
 	cooldown: number, -- segundos entre ataques
@@ -17,7 +35,7 @@ export type ConfigTipo = {
 	knockbackVertical: number,
 	sacudida: number, -- intensidad de la sacudida de camara (0..1.5)
 	radianesPorStud: number, -- frecuencia de zancada en funcion de la velocidad real
-	danoRespaldo: number, -- solo se usa si SistemaCombate no responde
+	danoRespaldo: number, -- solo se usa si SistemaCombate no responde (igual a dano)
 	aggro: number?, -- radio de aggro propio (opcional)
 }
 
@@ -33,77 +51,30 @@ ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
 ConfigEnemigos.CURAR_AL_REGRESAR = true
 ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
 
+-- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
 ConfigEnemigos.ORDEN = { "Arana", "Golem", "Lobo", "Bandido", "Goblin" }
+-- Orden de la curva de dificultad (de menor a mayor).
+ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem" }
+
+-- Otros nombres que identifican a un tipo (en minusculas).
+local ALIAS: { [string]: string } = {
+	duende = "Goblin",
+	["araña"] = "Arana",
+}
 
 local TIPOS: { [string]: ConfigTipo } = {
-	Arana = {
-		velocidad = 14,
-		alcance = 6,
-		cooldown = 1.6,
-		duracionAtaque = 0.9,
-		impacto = 0.45,
-		embestida = 26,
-		duracionEmbestida = 0.2,
-		salto = false,
-		potenciaSalto = 0,
-		knockback = 36,
-		knockbackVertical = 14,
-		sacudida = 0.5,
-		radianesPorStud = 1.1,
-		danoRespaldo = 12,
-	},
-	Golem = {
-		velocidad = 8,
-		alcance = 7,
-		cooldown = 2.6,
-		duracionAtaque = 1.4,
-		impacto = 0.85,
-		embestida = 0,
-		duracionEmbestida = 0,
-		salto = false,
-		potenciaSalto = 0,
-		knockback = 58,
-		knockbackVertical = 26,
-		sacudida = 1.0,
-		radianesPorStud = 0.55,
-		danoRespaldo = 28,
-	},
-	Lobo = {
-		velocidad = 19,
-		alcance = 6,
-		cooldown = 1.3,
-		duracionAtaque = 0.8,
-		impacto = 0.38,
-		embestida = 30,
-		duracionEmbestida = 0.2,
-		salto = true,
-		potenciaSalto = 30,
-		knockback = 40,
-		knockbackVertical = 16,
-		sacudida = 0.6,
-		radianesPorStud = 0.6,
-		danoRespaldo = 16,
-	},
-	Bandido = {
-		velocidad = 15,
-		alcance = 5.5,
-		cooldown = 1.4,
-		duracionAtaque = 0.85,
-		impacto = 0.42,
-		embestida = 14,
-		duracionEmbestida = 0.15,
-		salto = false,
-		potenciaSalto = 0,
-		knockback = 32,
-		knockbackVertical = 12,
-		sacudida = 0.45,
-		radianesPorStud = 0.75,
-		danoRespaldo = 14,
-	},
+	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
 	Goblin = {
-		velocidad = 13,
+		nivel = 1,
+		nombreMostrar = "Duende",
+		vidaMaxima = 90,
+		dano = 15,
+		resistencia = 0,
+		xp = 30,
+		oro = 20,
+		velocidad = 14,
 		alcance = 5,
-		cooldown = 1.5,
+		cooldown = 1.4,
 		duracionAtaque = 0.8,
 		impacto = 0.40,
 		embestida = 18,
@@ -114,13 +85,129 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.4,
 		radianesPorStud = 0.8,
-		danoRespaldo = 13,
+		danoRespaldo = 15,
 		aggro = 30,
+	},
+	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
+	Bandido = {
+		nivel = 2,
+		nombreMostrar = "Bandido",
+		vidaMaxima = 160,
+		dano = 22,
+		resistencia = 0,
+		xp = 55,
+		oro = 38,
+		velocidad = 16,
+		alcance = 5.5,
+		cooldown = 1.15,
+		duracionAtaque = 0.75,
+		impacto = 0.36,
+		embestida = 18,
+		duracionEmbestida = 0.18,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 34,
+		knockbackVertical = 12,
+		sacudida = 0.5,
+		radianesPorStud = 0.75,
+		danoRespaldo = 22,
+		aggro = 38,
+	},
+	-- Nv 3: rapida y letal. Mucha movilidad, embestida larga y alcance mayor: castiga quedarse quieto.
+	Arana = {
+		nivel = 3,
+		nombreMostrar = "Araña",
+		vidaMaxima = 240,
+		dano = 28,
+		resistencia = 0,
+		xp = 85,
+		oro = 60,
+		velocidad = 18,
+		alcance = 6.5,
+		cooldown = 1.1,
+		duracionAtaque = 0.8,
+		impacto = 0.38,
+		embestida = 32,
+		duracionEmbestida = 0.22,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 40,
+		knockbackVertical = 16,
+		sacudida = 0.6,
+		radianesPorStud = 1.1,
+		danoRespaldo = 28,
+		aggro = 40,
+	},
+	-- Nv 4: depredador de elite. Gran reserva de vida, dano muy alto y presion constante.
+	Lobo = {
+		nivel = 4,
+		nombreMostrar = "Lobo",
+		vidaMaxima = 360,
+		dano = 36,
+		resistencia = 0.1,
+		xp = 140,
+		oro = 95,
+		velocidad = 21,
+		alcance = 6,
+		cooldown = 0.95,
+		duracionAtaque = 0.7,
+		impacto = 0.34,
+		embestida = 34,
+		duracionEmbestida = 0.2,
+		salto = true,
+		potenciaSalto = 32,
+		knockback = 46,
+		knockbackVertical = 18,
+		sacudida = 0.75,
+		radianesPorStud = 0.6,
+		danoRespaldo = 36,
+		aggro = 45,
+	},
+	-- Nv 5: jefe / tanque final. Vida masiva, golpes devastadores y lentos, 30% de resistencia.
+	Golem = {
+		nivel = 5,
+		nombreMostrar = "Gólem de Cuarzo",
+		vidaMaxima = 900,
+		dano = 60,
+		resistencia = 0.3,
+		xp = 350,
+		oro = 250,
+		velocidad = 9,
+		alcance = 7.5,
+		cooldown = 2.4,
+		duracionAtaque = 1.4,
+		impacto = 0.85,
+		embestida = 0,
+		duracionEmbestida = 0,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 70,
+		knockbackVertical = 30,
+		sacudida = 1.25,
+		radianesPorStud = 0.55,
+		danoRespaldo = 60,
+		aggro = 40,
 	},
 }
 ConfigEnemigos.TIPOS = TIPOS
 
--- Devuelve "Arana", "Golem", "Lobo", "Bandido" o nil.
+-- Devuelve el tipo interno ("Arana", "Golem", "Lobo", "Bandido", "Goblin") a partir de un nombre.
+function ConfigEnemigos.tipoDeNombre(nombre: string): string?
+	local bajo = string.lower(nombre)
+	for _, tipo in ipairs(ConfigEnemigos.ORDEN) do
+		if string.find(bajo, string.lower(tipo), 1, true) then
+			return tipo
+		end
+	end
+	for alias, tipo in pairs(ALIAS) do
+		if string.find(bajo, alias, 1, true) then
+			return tipo
+		end
+	end
+	return nil
+end
+
+-- Devuelve "Arana", "Golem", "Lobo", "Bandido", "Goblin" o nil.
 -- Se puede forzar el tipo con el atributo TipoEnemigo en el Model.
 function ConfigEnemigos.tipoDeModelo(modelo: Instance): string?
 	if not modelo:IsA("Model") then
@@ -130,13 +217,7 @@ function ConfigEnemigos.tipoDeModelo(modelo: Instance): string?
 	if type(forzado) == "string" and TIPOS[forzado] then
 		return forzado
 	end
-	local nombre = string.lower(modelo.Name)
-	for _, tipo in ipairs(ConfigEnemigos.ORDEN) do
-		if string.find(nombre, string.lower(tipo), 1, true) then
-			return tipo
-		end
-	end
-	return nil
+	return ConfigEnemigos.tipoDeNombre(modelo.Name)
 end
 
 function ConfigEnemigos.obtener(tipo: string): ConfigTipo

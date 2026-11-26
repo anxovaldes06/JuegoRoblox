@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -60,13 +61,10 @@ local DURACION_MAX_GUARDIA = 2.5 -- segundos que se puede sostener la guardia si
 local COOLDOWN_TRAS_BLOQUEO = 2.0 -- tras absorber un golpe
 local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar o agotar la guardia) sin haber bloqueado
 
-local RECOMPENSAS_ENEMIGO: { [string]: { xp: number, oro: number, danoBase: number } } = {
-	Bandido = { xp = 40, oro = 35, danoBase = 14 },
-	Arana   = { xp = 45, oro = 30, danoBase = 12 },
-	Lobo    = { xp = 55, oro = 40, danoBase = 16 },
-	Golem   = { xp = 120, oro = 90, danoBase = 28 },
-	Goblin  = { xp = 50, oro = 38, danoBase = 13 },
-}
+-- Vida, dano, resistencia y recompensas de cada enemigo: ReplicatedStorage.ConfigEnemigos
+-- (curva Duende -> Bandido -> Arana -> Lobo -> Golem de Cuarzo).
+-- Valores si el modelo no es de ningun tipo conocido (no deberia ocurrir):
+local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 30, danoBase = 15 }
 
 local plantillaEspada = ServerStorage:FindFirstChild("Espada")
 local golpeReciente: { [Player]: number } = {}
@@ -567,13 +565,43 @@ local function ocultarEnemigo(modelo: Model)
 	end
 end
 
-local function obtenerInfoEnemigo(nombreModelo: string): (number, number, number)
-	for clave, info in pairs(RECOMPENSAS_ENEMIGO) do
-		if string.find(nombreModelo, clave, 1, true) then
-			return info.xp, info.oro, info.danoBase
+local function configDe(modelo: Model): ConfigEnemigos.ConfigTipo?
+	local tipo = ConfigEnemigos.tipoDeModelo(modelo)
+	return if tipo then ConfigEnemigos.TIPOS[tipo] else nil
+end
+
+-- (xp, oro, dano por golpe) del enemigo segun su tipo.
+local function obtenerInfoEnemigo(modelo: Model): (number, number, number)
+	local cfg = configDe(modelo)
+	if cfg then
+		return cfg.xp, cfg.oro, cfg.dano
+	end
+	return RECOMPENSA_DESCONOCIDO.xp, RECOMPENSA_DESCONOCIDO.oro, RECOMPENSA_DESCONOCIDO.danoBase
+end
+
+local function nombreVisible(modelo: Model): string
+	local cfg = configDe(modelo)
+	return if cfg then cfg.nombreMostrar else modelo.Name
+end
+
+-- Aplica la vida maxima de la curva de dificultad y rotula la barra con "Nombre · Nv N".
+-- Se hace antes de clonar el prototipo, asi que las reapariciones ya nacen con estos valores.
+local function aplicarBalance(modelo: Model, humanoid: Humanoid)
+	local cfg = configDe(modelo)
+	if not cfg then
+		return
+	end
+	if humanoid.MaxHealth ~= cfg.vidaMaxima then
+		humanoid.MaxHealth = cfg.vidaMaxima
+	end
+	humanoid.Health = cfg.vidaMaxima
+	modelo:SetAttribute("NivelEnemigo", cfg.nivel)
+	modelo:SetAttribute("ResistenciaDano", cfg.resistencia)
+	for _, desc in ipairs(modelo:GetDescendants()) do
+		if desc:IsA("TextLabel") and desc.Name == "Nombre" and desc:FindFirstAncestorOfClass("BillboardGui") then
+			desc.Text = string.format("%s · Nv %d", cfg.nombreMostrar, cfg.nivel)
 		end
 	end
-	return 40, 35, 14
 end
 
 local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp: number, oro: number)
@@ -587,6 +615,7 @@ end
 -- Dano recibido: primero Escudo, despues Defensa de Perfil.
 -- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
 local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
+	-- nombreEnemigo es el nombre visible (Duende, Gólem de Cuarzo...), solo se usa en el aviso
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
@@ -698,6 +727,11 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 	golpeReciente[player] = ahora
 
 	local dano = danoDe(player, conEspada)
+	-- Resistencia del enemigo (Lobo 10%, Golem de Cuarzo 30%): reduce el dano de cada tajo.
+	local cfg = configDe(modelo)
+	if cfg and cfg.resistencia > 0 then
+		dano = math.max(1, math.floor(dano * (1 - cfg.resistencia) + 0.5))
+	end
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
@@ -718,12 +752,12 @@ end
 	if not humEnemigo or humEnemigo.Health <= 0 then
 		return nil, false, false
 	end
-	local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
+	local _, _, danoBase = obtenerInfoEnemigo(modelo)
 	local multiplicador = modelo:GetAttribute("MultiplicadorDano")
 	if type(multiplicador) == "number" and multiplicador > 0 then
 		danoBase = math.floor(danoBase * multiplicador)
 	end
-	return danarJugador(player, danoBase, modelo.Name)
+	return danarJugador(player, danoBase, nombreVisible(modelo))
 end
 
 registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
@@ -745,6 +779,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 
 	enemigosActivos[modelo] = true
 	modelo:SetAttribute("Muerto", false)
+	aplicarBalance(modelo, humanoid)
 
 	local protoId = modelo:GetAttribute("PrototipoId")
 	if type(protoId) ~= "string" then
@@ -768,7 +803,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 	-- Si IAEnemigos controla este enemigo (atributo IAControlada), el ataque lo gestiona la IA
 	-- y este bucle no hace nada, para no golpear dos veces.
 	task.spawn(function()
-		local _, _, danoBase = obtenerInfoEnemigo(modelo.Name)
+		local _, _, danoBase = obtenerInfoEnemigo(modelo)
 		while modelo.Parent and enemigosActivos[modelo] and not modelo:GetAttribute("Muerto") and humanoid.Health > 0 do
 			task.wait(1.8)
 			if not modelo.Parent or modelo:GetAttribute("Muerto") or humanoid.Health <= 0 then
@@ -792,7 +827,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 				end
 			end
 			if masCercano then
-				danarJugador(masCercano, danoBase, modelo.Name)
+				danarJugador(masCercano, danoBase, nombreVisible(modelo))
 			end
 		end
 	end)
@@ -807,7 +842,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 		local idAtacante = modelo:GetAttribute("UltimoAtacante")
 		local atacante = if type(idAtacante) == "number" then Players:GetPlayerByUserId(idAtacante) else nil
 		if atacante and atacante.Parent then
-			local xp, oro = obtenerInfoEnemigo(modelo.Name)
+			local xp, oro = obtenerInfoEnemigo(modelo)
 			sumarStat(atacante, "XP", xp)
 			sumarStat(atacante, "Oro", oro)
 			notificarMisionDerrota(atacante, modelo.Name, xp, oro)

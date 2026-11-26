@@ -1,5 +1,6 @@
 --!strict
--- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (4 contratos separados por fases: 5 -> 15 -> 30).
+-- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
+-- Duende, Bandido, Araña, Lobo y Golem de Cuarzo, en orden de dificultad).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
 local HunterQuestService = require(ServerScriptService:WaitForChild("HunterQuestService"))
+local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -43,11 +45,19 @@ type EstadoJugador = { mercader: EstadoMision, ultima: string }
 local estados: { [Player]: EstadoJugador } = {}
 
 local PLURALES_CAZA: { [string]: string } = {
-	Lobo = "Lobos",
-	Golem = "Golems",
-	["Araña"] = "Arañas",
+	Duende = "Duendes",
 	Bandido = "Bandidos",
+	["Araña"] = "Arañas",
+	Lobo = "Lobos",
+	Golem = "Gólems de Cuarzo",
 }
+
+-- Nombre visible de un enemigo a partir del nombre de su modelo ("Goblin" -> "Duende").
+local function nombreVisibleEnemigo(nombreModelo: string): string
+	local tipo = ConfigEnemigos.tipoDeNombre(nombreModelo)
+	local cfg = if tipo then ConfigEnemigos.TIPOS[tipo] else nil
+	return if cfg then cfg.nombreMostrar else nombreModelo
+end
 
 local function estadoDe(player: Player): EstadoJugador
 	local e = estados[player]
@@ -201,10 +211,10 @@ OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string,
 		return
 	end
 
-	-- Registra la baja en los contratos de caza activos (Lobo, Golem, Araña, Bandido)
+	-- Registra la baja en los contratos de caza activos (Duende, Bandido, Araña, Lobo, Golem)
 	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
 
-	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreEnemigo, xpGanado, oroGanado)
+	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreVisibleEnemigo(nombreEnemigo), xpGanado, oroGanado)
 	enviarProgreso(player, mensaje)
 end)
 

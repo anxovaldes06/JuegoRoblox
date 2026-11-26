@@ -81,6 +81,9 @@
       },
       "HunterQuestService": {
         "$path": "src/Server/HunterQuestService.luau"
+      },
+      "ProteccionEstructuras": {
+        "$path": "src/Server/ProteccionEstructuras.server.luau"
       }
     },
     "ServerStorage": {
@@ -131,6 +134,9 @@
         },
         "RenovarFarolasYSetos": {
           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
+        },
+        "IntegrarEstructuras": {
+          "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
         }
       }
     },

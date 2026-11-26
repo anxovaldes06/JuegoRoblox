@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-11-25
+- Ultima actualizacion: 2026-11-26
 
 ## Configuracion del plugin Argon
 
@@ -39,6 +39,7 @@ src/
     EstadisticasJugador.server.lua
     IAEnemigos.server.luau
     Main.server.luau
+    ProteccionEstructuras.server.luau     (2026-11-26)
     SistemaAlquimista.server.luau         (Fase 3)
     SistemaCombate.server.lua
     SistemaEconomia.server.lua
@@ -49,6 +50,7 @@ src/
       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
       ConstruirMapaMedieval_Completo.lua   (lanzador)
       EscalarEntorno.lua                   (Fase 3, Command Bar)
+      IntegrarEstructuras.lua              (2026-11-26, Command Bar)
       MapaParte1_BaseYCiudad.lua
       MapaParte2_ZonasYVegetacion.lua
   Shared/
@@ -67,8 +69,8 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | Servicio | Instancias declaradas |
 |---|---|
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista` |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
 | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta` |
 
@@ -147,6 +149,27 @@ Correcciones del 2026-11-26:
   - **Casa, suelo negro**: el parche de terreno bajo la casa vuelve a `Enum.Material.Grass` (con `Ground` se veia negro); `ColocarCasaAlquimista` tambien convierte Ground/Mud/LeafyGrass -> Grass por si se coloco antes.
   - **Casa, pared transparente**: los 24 `MeshPart` del modelo tenian `DoubleSided = false`, asi que desde dentro no se dibujaban las caras y la pared parecia transparente. Ahora todos son de doble cara.
   - Coinciden byte a byte `SistemaCombate` `41993|567784775` y `ColocarCasaAlquimista` `11875|1909432163`. Studio guardo la version 165.
+
+Cambios del 2026-11-26 (noche): estructuras nuevas, curva de dificultad y mision del Duende
+- **Estructuras nuevas en Workspace** (no mapeadas en Argon; viven en el place): `MedievalHouse_1..4` (Parcelas 54, 42, 07 y 36), `CasaMinero` = Choza del Minero (Parcela_22, 18 MeshPart por material) y `ChozaGrande` (1 MeshPart, en la hierba al sur, (-204, 290)). `HerramientasMapa.IntegrarEstructuras` (Command Bar, Ctrl+Z) las integra:
+  - *Anclaje*: `CasaMinero` y `ChozaGrande` estaban **sin anclar**; ahora todo anclado. En las casas solo quedan sueltos los farolillos colgantes (cuerda + `qPerfectionWeld` de Quenty, revisado: sin `require`/`getfenv`/HTTP).
+  - *Blindaje de la Choza del Minero*: todo anclado y con colision, salvo `LuzFaroles` (cristal del farol); colision `PreciseConvexDecomposition` en las 18 mallas; `Locked = true`; sin uniones. Medido: `Yeso` es un volumen **macizo** y la hoja de la puerta es una losa de 2 studs dentro de la malla `Madera`, asi que **no hay interior** y la puerta es decorativa. El acceso hasta la puerta es un camino de piedra plano (escalon maximo 0.26 studs).
+  - *Asentamiento*: la base se mide con 48 rayos horizontales hacia el centro (base = primera altura con >= 70% de impactos) y se deja 0.2 studs por debajo del suelo (losa de la parcela, y = 0.15, o el terreno). Flotaban: casa 1 +0.35, casa 2 +1.30, casa 3 +0.25, casa 4 +1.15, choza del minero +0.60, choza grande +1.20 studs. Despues: 45-48 de 48 rayos tocan a +0.05 studs del suelo. El terreno bajo las 6 es plano (+-0.02): el relleno con Grass no fue necesario.
+  - *Carteles*: borrados `CartelParcela` + `PosteCartel` de las Parcelas 54, 42, 07, 36 y 22 (estaban dentro de la planta o delante de la fachada). Esas parcelas quedan `Libre = false`, `Estructura = <nombre>`. La Choza Grande no tenia carteles. No se toco ningun NPC, prompt, farola ni el tablon.
+  - Todas reciben `Indestructible = true`. `ProteccionEstructuras` (servidor) copia cada una a `ServerStorage.RespaldoEstructuras` al arrancar y, para las piezas ancladas, re-ancla, devuelve a su sitio cualquier movimiento por codigo y restaura la estructura entera si se borra una pieza o se saca de Workspace.
+- **Curva de dificultad** (`ConfigEnemigos` es ahora la unica fuente de vida, dano, resistencia, XP y Oro; `SistemaCombate` aplica `MaxHealth` al registrar cada enemigo, antes de clonar el prototipo, y rotula la barra "Nombre · Nv N"):
+
+  | Nv | Enemigo (modelo) | Vida | Dano | Cadencia | Velocidad | Resist. | XP / Oro |
+  |---|---|---|---|---|---|---|---|
+  | 1 | Duende (`Goblin`) | 90 | 15 | 1.40 s | 14 | 0 | 30 / 20 |
+  | 2 | Bandido | 160 | 22 | 1.15 s | 16 | 0 | 55 / 38 |
+  | 3 | Arana | 240 | 28 | 1.10 s | 18 | 0 | 85 / 60 |
+  | 4 | Lobo | 360 | 36 | 0.95 s | 21 | 10% | 140 / 95 |
+  | 5 | Golem de Cuarzo | 900 | 60 | 2.40 s | 9 | 30% | 350 / 250 |
+
+  Antes: Goblin 25 HP / 13, Bandido 35 / 14, Arana 80 / 12, Lobo 100 / 16, Golem 220 / 28 (el Goblin daba mas XP que el Bandido). La resistencia reduce cada tajo del jugador (`aplicarGolpeEnemigo`). `ConfigEnemigos.tipoDeNombre` reconoce tambien "duende" y "araña".
+- **Mision del Duende**: el Duende no tenia contrato. `HunterQuestService.ENEMIGOS` = Duende, Bandido, Araña, Lobo, Golem (orden de dificultad), id `Caza_Duende`, mismas fases 5 / 15 / 30. Recompensas por fase reescaladas: Duende 40/60, 110/170, 260/400; Bandido 70/100, 200/290, 460/680; Araña 100/150, 290/430, 680/1000; Lobo 150/220, 430/640, 1000/1500; Golem 260/380, 750/1100, 1750/2600 (Oro/XP). Los avisos usan el nombre visible ("Duende derrotado").
+- Verificado en Play: 20 enemigos con vida, nivel y barra nuevos; dano recibido Duende 15, Bandido 22, Arana 28, Lobo 36, Golem 60; un tajo de 14 al Golem quita 10; menu del Cazador con 5 contratos, aceptar Duende -> HUD "Cazar Duendes (Fase 1/3) 0/5"; baja de un Duende -> +30 XP, +20 Oro, 1/5. Blindaje: `Anchored = false`, mover 30 studs y una explosion de radio 30 no la mueven; borrar `Madera` o sacarla de Workspace la restaura entera y sigue protegida. Consola: solo avisos de DataStore. Coinciden byte a byte `ConfigEnemigos` `7253|904488841`, `SistemaCombate` `43562|425069724`, `HunterQuestService` `13839|329747146`, `SistemaMisiones` `11886|952561832`, `RastreadorCaza` `1887|395282886`, `ProteccionEstructuras` `4293|1366643729` (nuevo), `IntegrarEstructuras` `14935|214993955` (nuevo). Studio guardo la version 186. Las capturas de pantalla del MCP daban timeout: falta revisar a ojo las 6 estructuras.
 
 ## Backups
 

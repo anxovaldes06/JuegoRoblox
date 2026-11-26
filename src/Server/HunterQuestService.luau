@@ -1,8 +1,9 @@
 --!strict
 -- HunterQuestService (ServerScriptService.HunterQuestService)
 -- Sistema centralizado de Misiones del Cazador por tipo de enemigo:
---   Opciones separadas: "Lobo", "Golem", "Araña", "Bandido"
+--   Opciones separadas, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem"
 --   Flujo por enemigo: Aceptar (5) -> Completar y Entregar -> Matar 15 -> Entregar -> Matar 30 -> Entregar
+--   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 5).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,43 +26,51 @@ export type RecompensaFase = {
 	xp: number,
 }
 
-HunterQuestService.ENEMIGOS = { "Lobo", "Golem", "Araña", "Bandido" }
+HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem" }
 HunterQuestService.METAS_FASE = { 5, 15, 30 }
 
 local PLURALES: { [string]: string } = {
-	Lobo = "Lobos",
-	Golem = "Golems",
-	["Araña"] = "Arañas",
+	Duende = "Duendes",
 	Bandido = "Bandidos",
+	["Araña"] = "Arañas",
+	Lobo = "Lobos",
+	Golem = "Gólems de Cuarzo",
 }
 
 local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } } = {
-	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
-	Golem = { texto = "GOLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
-	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
+	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende" },
 	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido" },
+	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
+	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
+	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
 }
 
+-- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
 HunterQuestService.RECOMPENSAS = {
-	Lobo = {
-		{ oro = 60, xp = 80 },
-		{ oro = 180, xp = 240 },
-		{ oro = 420, xp = 550 },
-	},
-	Golem = {
-		{ oro = 120, xp = 150 },
-		{ oro = 350, xp = 450 },
-		{ oro = 800, xp = 1000 },
-	},
-	["Araña"] = {
-		{ oro = 50, xp = 70 },
-		{ oro = 150, xp = 210 },
-		{ oro = 360, xp = 480 },
+	Duende = {
+		{ oro = 40, xp = 60 },
+		{ oro = 110, xp = 170 },
+		{ oro = 260, xp = 400 },
 	},
 	Bandido = {
-		{ oro = 75, xp = 100 },
-		{ oro = 220, xp = 300 },
-		{ oro = 500, xp = 700 },
+		{ oro = 70, xp = 100 },
+		{ oro = 200, xp = 290 },
+		{ oro = 460, xp = 680 },
+	},
+	["Araña"] = {
+		{ oro = 100, xp = 150 },
+		{ oro = 290, xp = 430 },
+		{ oro = 680, xp = 1000 },
+	},
+	Lobo = {
+		{ oro = 150, xp = 220 },
+		{ oro = 430, xp = 640 },
+		{ oro = 1000, xp = 1500 },
+	},
+	Golem = {
+		{ oro = 260, xp = 380 },
+		{ oro = 750, xp = 1100 },
+		{ oro = 1750, xp = 2600 },
 	},
 } :: { [string]: { RecompensaFase } }
 
@@ -179,6 +188,8 @@ local function normalizarEnemigo(tipo: string): string?
 		return "Araña"
 	elseif string.find(limpio, "bandido", 1, true) then
 		return "Bandido"
+	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
+		return "Duende" -- los modelos del campamento se llaman "Goblin"
 	end
 	return nil
 end

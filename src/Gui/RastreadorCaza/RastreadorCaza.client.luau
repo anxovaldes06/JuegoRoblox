@@ -13,10 +13,11 @@ local SincronizarCaza = Remotes:WaitForChild("SincronizarCaza") :: RemoteEvent
 MedievalUI.prepararScreenGui(gui, 12)
 
 local PLURALES: { [string]: string } = {
-	Lobo = "Lobos",
-	Golem = "Golems",
-	["Araña"] = "Arañas",
+	Duende = "Duendes",
 	Bandido = "Bandidos",
+	["Araña"] = "Arañas",
+	Lobo = "Lobos",
+	Golem = "Gólems de Cuarzo",
 }
 
 local bannerLogro = MedievalUI.panelMadera(
