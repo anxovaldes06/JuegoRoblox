@@ -65,16 +65,21 @@ src/
       Hotbar.client.luau
     HUDMisionNivel/
       HUDMisionNivel.client.lua
+    Inventario/
+      Inventario.client.luau
     MenuJuego/
       MenuJuego.client.lua
     MenuNPCs/
       MenuNPCs.client.lua
     PanelAtributos/
       PanelAtributos.client.lua
+    RastreadorCaza/
+      RastreadorCaza.client.luau
     TiendaAlquimista/
       TiendaAlquimista.client.luau
   Server/
     EstadisticasJugador.server.lua
+    HunterQuestService.luau
     IAEnemigos.server.luau
     Main.server.luau
     SistemaAlquimista.server.luau
@@ -98,7 +103,9 @@ src/
     AnimacionJugador.luau
     AnimadorEnemigos.luau
     ConfigEnemigos.luau
+    ControladorInputs.luau
     Hello.luau
+    MedievalUI.luau
     ModelosEquipo.luau
 default.project.json
 README.md
@@ -106,6 +113,1063 @@ README.md
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path="src/Gui/Inventario/Inventario.client.luau">
+  1: --!strict
+  2: -- Inventario (StarterGui.Inventario.Inventario)
+  3: -- Incluye:
+  4: --   1. Barra superior derecha del HUD (Mochila [B], Menú [Tab], y reserva comentada/lista para Mapa [M]).
+  5: --   2. Ventana de Inventario medieval con selección por clic/toque para asignar objetos a los huecos 3, 4 y 5.
+  6: --   3. Exclusión mutua con el Menú Principal (nunca se superponen).
+  7: 
+  8: local Players = game:GetService("Players")
+  9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 10: local TweenService = game:GetService("TweenService")
+ 11: 
+ 12: local player = Players.LocalPlayer
+ 13: local gui = script.Parent :: ScreenGui
+ 14: 
+ 15: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 16: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+ 17: 
+ 18: MedievalUI.prepararScreenGui(gui, 20)
+ 19: ControladorInputs.iniciar()
+ 20: 
+ 21: local esTactil = MedievalUI.esTactil()
+ 22: 
+ 23: -- ============================================================================
+ 24: -- NOTIFICACIÓN FLOTANTE (PARA RESERVA DEL MAPA [M] Y AVISOS)
+ 25: -- ============================================================================
+ 26: local avisoToast = MedievalUI.panelMadera(
+ 27: 	gui,
+ 28: 	"AvisoFlotante",
+ 29: 	UDim2.fromScale(0.5, 0.14),
+ 30: 	UDim2.fromScale(0.28, 0.055),
+ 31: 	Vector2.new(0.5, 0)
+ 32: )
+ 33: avisoToast.Visible = false
+ 34: avisoToast.ZIndex = 60
+ 35: MedievalUI.limitarTamano(avisoToast, Vector2.new(200, 38), Vector2.new(360, 56))
+ 36: 
+ 37: local lblAviso = MedievalUI.etiqueta(
+ 38: 	avisoToast,
+ 39: 	"TextoAviso",
+ 40: 	"Mapa próximamente",
+ 41: 	UDim2.fromScale(0.05, 0.12),
+ 42: 	UDim2.fromScale(0.9, 0.76),
+ 43: 	MedievalUI.Paleta.OroBrillante,
+ 44: 	MedievalUI.Fuentes.Negrita
+ 45: )
+ 46: lblAviso.ZIndex = 61
+ 47: 
+ 48: local tokenAviso = 0
+ 49: local function mostrarAviso(mensaje: string)
+ 50: 	tokenAviso += 1
+ 51: 	local miToken = tokenAviso
+ 52: 	lblAviso.Text = mensaje
+ 53: 	avisoToast.Visible = true
+ 54: 	task.delay(2.2, function()
+ 55: 		if miToken == tokenAviso then
+ 56: 			avisoToast.Visible = false
+ 57: 		end
+ 58: 	end)
+ 59: end
+ 60: 
+ 61: -- ============================================================================
+ 62: -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
+ 63: -- ============================================================================
+ 64: -- Ubicada en esquina superior derecha (PlayerList desactivada; sin conflicto con controles táctiles)
+ 65: local barraHUD = Instance.new("Frame")
+ 66: barraHUD.Name = "BarraAccesosHUD"
+ 67: barraHUD.AnchorPoint = Vector2.new(1, 0)
+ 68: barraHUD.Position = UDim2.fromScale(0.985, 0.065)
+ 69: barraHUD.Size = UDim2.fromScale(0.22, 0.068)
+ 70: barraHUD.BackgroundTransparency = 1
+ 71: barraHUD.Parent = gui
+ 72: MedievalUI.limitarTamano(barraHUD, Vector2.new(140, 46), Vector2.new(280, 62))
+ 73: 
+ 74: local hudLayout = Instance.new("UIListLayout")
+ 75: hudLayout.FillDirection = Enum.FillDirection.Horizontal
+ 76: hudLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+ 77: hudLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+ 78: hudLayout.Padding = UDim.new(0.04, 0)
+ 79: hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ 80: hudLayout.Parent = barraHUD
+ 81: 
+ 82: local function crearBotonHUD(orden: number, icono: string, teclaPC: string, callback: () -> ()): TextButton
+ 83: 	local texto = if esTactil then icono else (icono .. " " .. teclaPC)
+ 84: 	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, texto, UDim2.new(), UDim2.fromScale(0.46, 1))
+ 85: 	btn.LayoutOrder = orden
+ 86: 	btn.Activated:Connect(callback)
+ 87: 	return btn
+ 88: end
+ 89: 
+ 90: -- Botón Mochila [B]
+ 91: crearBotonHUD(1, "Mochila", "[B]", function()
+ 92: 	ControladorInputs.alternarVentana("Inventario")
+ 93: end)
+ 94: 
+ 95: -- Botón Menú Principal [Tab]
+ 96: crearBotonHUD(2, "Menú", "[Tab]", function()
+ 97: 	ControladorInputs.alternarVentana("MenuJuego")
+ 98: end)
+ 99: 
+100: --[[
+101: -- [RESERVA FUTURA BOTÓN TÁCTIL DE MAPA]
+102: -- Descomenta estas líneas cuando construyas la interfaz del mapa:
+103: crearBotonHUD(3, "Mapa", "[M]", function()
+104: 	ControladorInputs.ejecutarAccion("AlternarMapa")
+105: end)
+106: ]]
+107: 
+108: -- ============================================================================
+109: -- VENTANA PRINCIPAL DE INVENTARIO (100% SCALE + INTERACCIÓN CLIC/TOQUE)
+110: -- ============================================================================
+111: local fondo = Instance.new("Frame")
+112: fondo.Name = "FondoInventario"
+113: fondo.Size = UDim2.fromScale(1, 1)
+114: fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+115: fondo.BackgroundTransparency = 0.45
+116: fondo.Visible = false
+117: fondo.ZIndex = 30
+118: fondo.Parent = gui
+119: 
+120: local ventana = MedievalUI.panelMadera(
+121: 	fondo,
+122: 	"VentanaInventario",
+123: 	UDim2.fromScale(0.5, 0.5),
+124: 	UDim2.fromScale(0.56, 0.64),
+125: 	Vector2.new(0.5, 0.5)
+126: )
+127: ventana.ZIndex = 31
+128: MedievalUI.limitarTamano(ventana, Vector2.new(320, 300), Vector2.new(720, 560))
+129: 
+130: -- Cabecera
+131: local cabecera = Instance.new("Frame")
+132: cabecera.Name = "Cabecera"
+133: cabecera.Size = UDim2.fromScale(1, 0.13)
+134: cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+135: cabecera.BorderSizePixel = 0
+136: cabecera.ZIndex = 32
+137: cabecera.Parent = ventana
+138: MedievalUI.redondear(cabecera, 0.12)
+139: 
+140: local titulo = MedievalUI.etiqueta(
+141: 	cabecera,
+142: 	"Titulo",
+143: 	"MOCHILA DEL AVENTURERO",
+144: 	UDim2.fromScale(0.04, 0.15),
+145: 	UDim2.fromScale(0.75, 0.7),
+146: 	MedievalUI.Paleta.OroBrillante,
+147: 	MedievalUI.Fuentes.Titulo,
+148: 	Enum.TextXAlignment.Left
+149: )
+150: titulo.ZIndex = 33
+151: 
+152: local btnCerrar = MedievalUI.botonMedieval(
+153: 	cabecera,
+154: 	"BtnCerrar",
+155: 	"X",
+156: 	UDim2.fromScale(0.97, 0.5),
+157: 	UDim2.fromScale(0.09, 0.75),
+158: 	MedievalUI.Paleta.RojoCerrar
+159: )
+160: btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
+161: btnCerrar.ZIndex = 33
+162: MedievalUI.aspecto(btnCerrar, 1)
+163: btnCerrar.Activated:Connect(function()
+164: 	ControladorInputs.cerrarTodasLasVentanas()
+165: end)
+166: 
+167: -- Cuadrícula de objetos obtenidos
+168: local scrollObjetos = Instance.new("ScrollingFrame")
+169: scrollObjetos.Name = "ListaObjetos"
+170: scrollObjetos.Position = UDim2.fromScale(0.04, 0.16)
+171: scrollObjetos.Size = UDim2.fromScale(0.92, 0.56)
+172: scrollObjetos.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+173: scrollObjetos.BackgroundTransparency = 0.45
+174: scrollObjetos.BorderSizePixel = 0
+175: scrollObjetos.ScrollBarThickness = 6
+176: scrollObjetos.AutomaticCanvasSize = Enum.AutomaticSize.Y
+177: scrollObjetos.CanvasSize = UDim2.new(0, 0, 0, 0)
+178: scrollObjetos.ZIndex = 32
+179: scrollObjetos.Parent = ventana
+180: MedievalUI.redondear(scrollObjetos, 0.04)
+181: 
+182: local paddingGrid = Instance.new("UIPadding")
+183: paddingGrid.PaddingTop = UDim.new(0.03, 0)
+184: paddingGrid.PaddingBottom = UDim.new(0.03, 0)
+185: paddingGrid.PaddingLeft = UDim.new(0.02, 0)
+186: paddingGrid.PaddingRight = UDim.new(0.02, 0)
+187: paddingGrid.Parent = scrollObjetos
+188: 
+189: local grid = Instance.new("UIGridLayout")
+190: grid.CellSize = UDim2.fromScale(0.225, 0.34)
+191: grid.CellPadding = UDim2.fromScale(0.025, 0.04)
+192: grid.SortOrder = Enum.SortOrder.LayoutOrder
+193: grid.Parent = scrollObjetos
+194: 
+195: local lblVacio = MedievalUI.etiqueta(
+196: 	ventana,
+197: 	"MensajeVacio",
+198: 	"No tienes objetos adicionales en tu mochila.\n(La Espada y el Escudo ya están equipados en los huecos 1 y 2)",
+199: 	UDim2.fromScale(0.1, 0.36),
+200: 	UDim2.fromScale(0.8, 0.18),
+201: 	MedievalUI.Paleta.TextoSecundario,
+202: 	MedievalUI.Fuentes.Cuerpo
+203: )
+204: lblVacio.ZIndex = 34
+205: 
+206: -- Panel inferior de asignación rápida a Huecos 3, 4 y 5 (compatible con móvil y PC)
+207: local panelAsignar = Instance.new("Frame")
+208: panelAsignar.Name = "PanelAsignacion"
+209: panelAsignar.Position = UDim2.fromScale(0.04, 0.75)
+210: panelAsignar.Size = UDim2.fromScale(0.92, 0.21)
+211: panelAsignar.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+212: panelAsignar.BorderSizePixel = 0
+213: panelAsignar.ZIndex = 32
+214: panelAsignar.Parent = ventana
+215: MedievalUI.redondear(panelAsignar, 0.1)
+216: MedievalUI.borde(panelAsignar, MedievalUI.Paleta.OroApagado, 1.5)
+217: 
+218: local lblSeleccion = MedievalUI.etiqueta(
+219: 	panelAsignar,
+220: 	"InfoSeleccion",
+221: 	"Toca un objeto para asignarlo a la barra rápida (Huecos 3, 4 o 5)",
+222: 	UDim2.fromScale(0.03, 0.08),
+223: 	UDim2.fromScale(0.94, 0.32),
+224: 	MedievalUI.Paleta.TextoSecundario,
+225: 	MedievalUI.Fuentes.Cuerpo
+226: )
+227: lblSeleccion.ZIndex = 33
+228: 
+229: local contenedorBotonesSlot = Instance.new("Frame")
+230: contenedorBotonesSlot.Position = UDim2.fromScale(0.03, 0.44)
+231: contenedorBotonesSlot.Size = UDim2.fromScale(0.94, 0.48)
+232: contenedorBotonesSlot.BackgroundTransparency = 1
+233: contenedorBotonesSlot.ZIndex = 33
+234: contenedorBotonesSlot.Parent = panelAsignar
+235: 
+236: local slotBtnLayout = Instance.new("UIListLayout")
+237: slotBtnLayout.FillDirection = Enum.FillDirection.Horizontal
+238: slotBtnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+239: slotBtnLayout.Padding = UDim.new(0.025, 0)
+240: slotBtnLayout.Parent = contenedorBotonesSlot
+241: 
+242: local objetoSeleccionado: string? = nil
+243: 
+244: local function obtenerHotbarData(): Folder?
+245: 	return player:FindFirstChild("HotbarData") :: Folder?
+246: end
+247: 
+248: local function asignarAHueco(hueco: number)
+249: 	local data = obtenerHotbarData()
+250: 	if not data or not objetoSeleccionado then
+251: 		return
+252: 	end
+253: 	-- Evita duplicar el mismo objeto en dos huecos
+254: 	for idx = 3, 5 do
+255: 		if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
+256: 			data:SetAttribute("Hueco" .. idx, "")
+257: 		end
+258: 	end
+259: 	data:SetAttribute("Hueco" .. hueco, objetoSeleccionado)
+260: 	lblSeleccion.Text = string.format("'%s' asignado al Hueco %d", objetoSeleccionado, hueco)
+261: end
+262: 
+263: for hueco = 3, 5 do
+264: 	local btnSlot = MedievalUI.botonMedieval(
+265: 		contenedorBotonesSlot,
+266: 		"Asignar_" .. hueco,
+267: 		"Hueco " .. hueco,
+268: 		UDim2.new(),
+269: 		UDim2.fromScale(0.23, 1),
+270: 		MedievalUI.Paleta.MaderaClara
+271: 	)
+272: 	btnSlot.ZIndex = 34
+273: 	btnSlot.Activated:Connect(function()
+274: 		if objetoSeleccionado then
+275: 			asignarAHueco(hueco)
+276: 		else
+277: 			mostrarAviso("Selecciona primero un objeto")
+278: 		end
+279: 	end)
+280: end
+281: 
+282: local btnQuitar = MedievalUI.botonMedieval(
+283: 	contenedorBotonesSlot,
+284: 	"QuitarDeBarra",
+285: 	"Quitar",
+286: 	UDim2.new(),
+287: 	UDim2.fromScale(0.22, 1),
+288: 	MedievalUI.Paleta.RojoCerrar
+289: )
+290: btnQuitar.ZIndex = 34
+291: btnQuitar.Activated:Connect(function()
+292: 	local data = obtenerHotbarData()
+293: 	if data and objetoSeleccionado then
+294: 		for idx = 3, 5 do
+295: 			if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
+296: 				data:SetAttribute("Hueco" .. idx, "")
+297: 			end
+298: 		end
+299: 		lblSeleccion.Text = string.format("'%s' retirado de la barra rápida", objetoSeleccionado)
+300: 	end
+301: end)
+302: 
+303: -- ============================================================================
+304: -- PINTADO DINÁMICO DE OBJETOS DEL INVENTARIO
+305: -- ============================================================================
+306: local function reconstruirInventario()
+307: 	for _, hijo in ipairs(scrollObjetos:GetChildren()) do
+308: 		if hijo:IsA("TextButton") then
+309: 			hijo:Destroy()
+310: 		end
+311: 	end
+312: 
+313: 	local data = obtenerHotbarData()
+314: 	local pipaDesbloqueada = data ~= nil and data:GetAttribute("PipaDesbloqueada") == true
+315: 
+316: 	local itemsEncontrados: { string } = {}
+317: 	local vistos: { [string]: boolean } = {}
+318: 
+319: 	local function revisarContenedor(inst: Instance?)
+320: 		if not inst then
+321: 			return
+322: 		end
+323: 		for _, obj in ipairs(inst:GetChildren()) do
+324: 			if obj:IsA("Tool") then
+325: 				-- Excluimos la Espada (fija en hueco 1) y la Pipa mientras su ranura oculta esté bloqueada
+326: 				local esEspada = (obj.Name == "Espada")
+327: 				local esPipaBloqueada = (obj.Name == "PipaDeFumar" and not pipaDesbloqueada)
+328: 				if not esEspada and not esPipaBloqueada and not vistos[obj.Name] then
+329: 					vistos[obj.Name] = true
+330: 					table.insert(itemsEncontrados, obj.Name)
+331: 				end
+332: 			end
+333: 		end
+334: 	end
+335: 
+336: 	revisarContenedor(player:FindFirstChildOfClass("Backpack"))
+337: 	revisarContenedor(player.Character)
+338: 
+339: 	lblVacio.Visible = (#itemsEncontrados == 0)
+340: 
+341: 	for orden, nombreObj in ipairs(itemsEncontrados) do
+342: 		local tarjeta = MedievalUI.botonMedieval(
+343: 			scrollObjetos,
+344: 			"Item_" .. nombreObj,
+345: 			nombreObj,
+346: 			UDim2.new(),
+347: 			UDim2.fromScale(0.22, 0.3),
+348: 			MedievalUI.Paleta.MaderaOscura
+349: 		)
+350: 		tarjeta.LayoutOrder = orden
+351: 		tarjeta.ZIndex = 33
+352: 		local esSel = (objetoSeleccionado == nombreObj)
+353: 		MedievalUI.borde(tarjeta, if esSel then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado, if esSel then 2.5 else 1.5)
+354: 
+355: 		tarjeta.Activated:Connect(function()
+356: 			objetoSeleccionado = nombreObj
+357: 			lblSeleccion.Text = "Seleccionado: " .. nombreObj .. " -> Elige hueco:"
+358: 			reconstruirInventario()
+359: 		end)
+360: 	end
+361: end
+362: 
+363: -- ============================================================================
+364: -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])
+365: -- ============================================================================
+366: ControladorInputs.registrarVentana("Inventario", function(abierta: boolean)
+367: 	fondo.Visible = abierta
+368: 	if abierta then
+369: 		reconstruirInventario()
+370: 	end
+371: end)
+372: 
+373: ControladorInputs.vincularAccion("AlternarInventario", { Enum.KeyCode.B }, function()
+374: 	ControladorInputs.alternarVentana("Inventario")
+375: end)
+376: 
+377: -- Reserva de la tecla [M] para el futuro Mapa
+378: ControladorInputs.vincularAccion("AlternarMapa", { Enum.KeyCode.M }, function()
+379: 	mostrarAviso("Mapa próximamente")
+380: end)
+</file>
+
+<file path="src/Gui/RastreadorCaza/RastreadorCaza.client.luau">
+  1: --!strict
+  2: -- RastreadorCaza (StarterGui.RastreadorCaza.RastreadorCaza)
+  3: -- Bloque ligero en el HUD que muestra el progreso activo de las misiones del cazador.
+  4: 
+  5: local Players = game:GetService("Players")
+  6: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+  7: 
+  8: local player = Players.LocalPlayer
+  9: local gui = script.Parent :: ScreenGui
+ 10: 
+ 11: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 12: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 13: local SincronizarCaza = Remotes:WaitForChild("SincronizarCaza") :: RemoteEvent
+ 14: local ObtenerEstadoCaza = Remotes:WaitForChild("ObtenerEstadoCaza") :: RemoteFunction
+ 15: 
+ 16: MedievalUI.prepararScreenGui(gui, 12)
+ 17: 
+ 18: local ORDEN_ENEMIGOS = { "Lobo", "Araña", "Bandido", "Golem" }
+ 19: local PLURALES: { [string]: string } = {
+ 20: 	Golem = "Golems",
+ 21: 	Lobo = "Lobos",
+ 22: 	["Araña"] = "Arañas",
+ 23: 	Bandido = "Bandidos",
+ 24: }
+ 25: 
+ 26: local indiceActual = 1
+ 27: local estadoCaza: { [string]: any } = {}
+ 28: 
+ 29: -- ============================================================================
+ 30: -- BLOQUE LIGERO EN HUD (ESQUINA SUPERIOR DERECHA, BAJO BOTONES DE ACCESO)
+ 31: -- ============================================================================
+ 32: local panel = MedievalUI.panelMadera(
+ 33: 	gui,
+ 34: 	"PanelRastreadorCaza",
+ 35: 	UDim2.fromScale(0.985, 0.145),
+ 36: 	UDim2.fromScale(0.22, 0.082),
+ 37: 	Vector2.new(1, 0)
+ 38: )
+ 39: panel.BackgroundTransparency = 0.16
+ 40: MedievalUI.limitarTamano(panel, Vector2.new(165, 50), Vector2.new(285, 74))
+ 41: 
+ 42: local lblCabecera = MedievalUI.etiqueta(
+ 43: 	panel,
+ 44: 	"CabeceraCaza",
+ 45: 	"CONTRATO DE CAZA (FASE 1/3)",
+ 46: 	UDim2.fromScale(0.16, 0.1),
+ 47: 	UDim2.fromScale(0.68, 0.28),
+ 48: 	MedievalUI.Paleta.OroBrillante,
+ 49: 	MedievalUI.Fuentes.Negrita
+ 50: )
+ 51: 
+ 52: local lblProgreso = MedievalUI.etiqueta(
+ 53: 	panel,
+ 54: 	"ProgresoCaza",
+ 55: 	"Caza de Lobos: 0/5",
+ 56: 	UDim2.fromScale(0.16, 0.38),
+ 57: 	UDim2.fromScale(0.68, 0.34),
+ 58: 	MedievalUI.Paleta.TextoClaro,
+ 59: 	MedievalUI.Fuentes.Cuerpo
+ 60: )
+ 61: 
+ 62: -- Barra de progreso visual
+ 63: local fondoBarra = Instance.new("Frame")
+ 64: fondoBarra.Position = UDim2.fromScale(0.16, 0.77)
+ 65: fondoBarra.Size = UDim2.fromScale(0.68, 0.11)
+ 66: fondoBarra.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+ 67: fondoBarra.BorderSizePixel = 0
+ 68: fondoBarra.Parent = panel
+ 69: MedievalUI.redondear(fondoBarra, 0.5)
+ 70: 
+ 71: local rellenoBarra = Instance.new("Frame")
+ 72: rellenoBarra.Size = UDim2.fromScale(0, 1)
+ 73: rellenoBarra.BackgroundColor3 = MedievalUI.Paleta.Oro
+ 74: rellenoBarra.BorderSizePixel = 0
+ 75: rellenoBarra.Parent = fondoBarra
+ 76: MedievalUI.redondear(rellenoBarra, 0.5)
+ 77: 
+ 78: -- Botones táctiles/clic para alternar entre los 4 enemigos
+ 79: local btnPrev = MedievalUI.botonMedieval(panel, "Prev", "<", UDim2.fromScale(0.02, 0.15), UDim2.fromScale(0.12, 0.7))
+ 80: local btnNext = MedievalUI.botonMedieval(panel, "Next", ">", UDim2.fromScale(0.86, 0.15), UDim2.fromScale(0.12, 0.7))
+ 81: 
+ 82: -- Banner temporal al completar una fase
+ 83: local bannerLogro = MedievalUI.panelMadera(
+ 84: 	gui,
+ 85: 	"BannerFaseCompletada",
+ 86: 	UDim2.fromScale(0.5, 0.22),
+ 87: 	UDim2.fromScale(0.36, 0.085),
+ 88: 	Vector2.new(0.5, 0)
+ 89: )
+ 90: bannerLogro.Visible = false
+ 91: MedievalUI.limitarTamano(bannerLogro, Vector2.new(230, 52), Vector2.new(440, 78))
+ 92: 
+ 93: local lblBanner = MedievalUI.etiqueta(
+ 94: 	bannerLogro,
+ 95: 	"TextoLogro",
+ 96: 	"¡FASE DE CAZA COMPLETADA!",
+ 97: 	UDim2.fromScale(0.05, 0.15),
+ 98: 	UDim2.fromScale(0.9, 0.7),
+ 99: 	MedievalUI.Paleta.OroBrillante,
+100: 	MedievalUI.Fuentes.Titulo
+101: )
+102: 
+103: local function actualizarHUD()
+104: 	local enemigo = ORDEN_ENEMIGOS[indiceActual]
+105: 	local datos = estadoCaza[enemigo]
+106: 	local plural = PLURALES[enemigo] or enemigo
+107: 
+108: 	if not datos then
+109: 		lblCabecera.Text = "CONTRATO DE CAZA (FASE 1/3)"
+110: 		lblProgreso.Text = string.format("Caza de %s: 0/5", plural)
+111: 		rellenoBarra.Size = UDim2.fromScale(0, 1)
+112: 		return
+113: 	end
+114: 
+115: 	if datos.completada then
+116: 		lblCabecera.Text = "CONTRATO COMPLETADO"
+117: 		lblProgreso.Text = string.format("Caza de %s: ¡MAESTRÍA!", plural)
+118: 		rellenoBarra.Size = UDim2.fromScale(1, 1)
+119: 		rellenoBarra.BackgroundColor3 = MedievalUI.Paleta.VerdeActivo
+120: 	else
+121: 		lblCabecera.Text = string.format("CONTRATO DE CAZA (FASE %d/3)", datos.fase)
+122: 		lblProgreso.Text = string.format("Caza de %s: %d/%d", plural, datos.progreso, datos.objetivo)
+123: 		local pct = math.clamp(datos.progreso / math.max(1, datos.objetivo), 0, 1)
+124: 		rellenoBarra.Size = UDim2.fromScale(pct, 1)
+125: 		rellenoBarra.BackgroundColor3 = MedievalUI.Paleta.Oro
+126: 	end
+127: end
+128: 
+129: btnPrev.Activated:Connect(function()
+130: 	indiceActual = if indiceActual <= 1 then #ORDEN_ENEMIGOS else indiceActual - 1
+131: 	actualizarHUD()
+132: end)
+133: 
+134: btnNext.Activated:Connect(function()
+135: 	indiceActual = if indiceActual >= #ORDEN_ENEMIGOS then 1 else indiceActual + 1
+136: 	actualizarHUD()
+137: end)
+138: 
+139: SincronizarCaza.OnClientEvent:Connect(function(payload: any)
+140: 	if type(payload) ~= "table" then
+141: 		return
+142: 	end
+143: 	if type(payload.estado) == "table" then
+144: 		estadoCaza = payload.estado
+145: 	end
+146: 	if type(payload.ultimoEnemigo) == "string" then
+147: 		local pos = table.find(ORDEN_ENEMIGOS, payload.ultimoEnemigo)
+148: 		if pos then
+149: 			indiceActual = pos
+150: 		end
+151: 	end
+152: 	actualizarHUD()
+153: 
+154: 	if type(payload.faseCompletada) == "number" then
+155: 		local nombreEnemigo = tostring(payload.ultimoEnemigo or "")
+156: 		lblBanner.Text = string.format("¡Caza de %s (Fase %d) completada!", PLURALES[nombreEnemigo] or nombreEnemigo, payload.faseCompletada)
+157: 		bannerLogro.Visible = true
+158: 		task.delay(3, function()
+159: 			bannerLogro.Visible = false
+160: 		end)
+161: 	end
+162: end)
+163: 
+164: -- Carga inicial desde el servidor
+165: task.spawn(function()
+166: 	local ok, inicial = pcall(function()
+167: 		return ObtenerEstadoCaza:InvokeServer()
+168: 	end)
+169: 	if ok and type(inicial) == "table" then
+170: 		estadoCaza = inicial
+171: 		actualizarHUD()
+172: 	end
+173: end)
+</file>
+
+<file path="src/Server/HunterQuestService.luau">
+  1: --!strict
+  2: -- HunterQuestService (ServerScriptService.HunterQuestService)
+  3: -- Sistema centralizado de Misiones del Cazador por tipo de enemigo:
+  4: --   Enemigos independientes: "Golem", "Lobo", "Araña", "Bandido"
+  5: --   Fases secuenciales por enemigo: Fase 1 (5 bajas) -> Fase 2 (15 bajas) -> Fase 3 (30 bajas)
+  6: 
+  7: local Players = game:GetService("Players")
+  8: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+  9: local Workspace = game:GetService("Workspace")
+ 10: 
+ 11: local HunterQuestService = {}
+ 12: 
+ 13: export type DatosCadena = {
+ 14: 	fase: number,        -- 1, 2, 3 o 4 (4 = todas las fases completadas)
+ 15: 	progreso: number,    -- Bajas acumuladas en la fase actual
+ 16: 	objetivo: number,    -- Meta de la fase actual (5, 15 o 30)
+ 17: 	completada: boolean, -- true al terminar la Fase 3
+ 18: }
+ 19: 
+ 20: export type RecompensaFase = {
+ 21: 	oro: number,
+ 22: 	xp: number,
+ 23: }
+ 24: 
+ 25: -- Configuración de fases y recompensas base por enemigo
+ 26: HunterQuestService.ENEMIGOS = { "Golem", "Lobo", "Araña", "Bandido" }
+ 27: HunterQuestService.METAS_FASE = { 5, 15, 30 }
+ 28: 
+ 29: HunterQuestService.RECOMPENSAS = {
+ 30: 	Golem = {
+ 31: 		{ oro = 120, xp = 150 },
+ 32: 		{ oro = 350, xp = 450 },
+ 33: 		{ oro = 800, xp = 1000 },
+ 34: 	},
+ 35: 	Lobo = {
+ 36: 		{ oro = 60, xp = 80 },
+ 37: 		{ oro = 180, xp = 240 },
+ 38: 		{ oro = 420, xp = 550 },
+ 39: 	},
+ 40: 	["Araña"] = {
+ 41: 		{ oro = 50, xp = 70 },
+ 42: 		{ oro = 150, xp = 210 },
+ 43: 		{ oro = 360, xp = 480 },
+ 44: 	},
+ 45: 	Bandido = {
+ 46: 		{ oro = 75, xp = 100 },
+ 47: 		{ oro = 220, xp = 300 },
+ 48: 		{ oro = 500, xp = 700 },
+ 49: 	},
+ 50: } :: { [string]: { RecompensaFase } }
+ 51: 
+ 52: -- Hook público para conectar con tu núcleo de datos (SistemaEconomia / EstadisticasJugador)
+ 53: HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
+ 54: 
+ 55: local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
+ 56: local ultimoTeleportPlaza: { [Player]: number } = {}
+ 57: 
+ 58: -- Asegura que existan los Remotes necesarios en ReplicatedStorage.Remotes
+ 59: local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+ 60: if not remotesFolder then
+ 61: 	remotesFolder = Instance.new("Folder")
+ 62: 	remotesFolder.Name = "Remotes"
+ 63: 	remotesFolder.Parent = ReplicatedStorage
+ 64: end
+ 65: 
+ 66: local function asegurarRemoteEvent(nombre: string): RemoteEvent
+ 67: 	local ev = remotesFolder:FindFirstChild(nombre)
+ 68: 	if ev and ev:IsA("RemoteEvent") then
+ 69: 		return ev
+ 70: 	end
+ 71: 	local nuevo = Instance.new("RemoteEvent")
+ 72: 	nuevo.Name = nombre
+ 73: 	nuevo.Parent = remotesFolder
+ 74: 	return nuevo
+ 75: end
+ 76: 
+ 77: local function asegurarRemoteFunction(nombre: string): RemoteFunction
+ 78: 	local rf = remotesFolder:FindFirstChild(nombre)
+ 79: 	if rf and rf:IsA("RemoteFunction") then
+ 80: 		return rf
+ 81: 	end
+ 82: 	local nuevo = Instance.new("RemoteFunction")
+ 83: 	nuevo.Name = nombre
+ 84: 	nuevo.Parent = remotesFolder
+ 85: 	return nuevo
+ 86: end
+ 87: 
+ 88: local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
+ 89: local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
+ 90: local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
+ 91: 
+ 92: -- Normaliza nombres como "Arana" (usado en ConfigEnemigos.luau) -> "Araña"
+ 93: local function normalizarEnemigo(tipo: string): string?
+ 94: 	local limpio = string.lower(tipo)
+ 95: 	if string.find(limpio, "golem", 1, true) then
+ 96: 		return "Golem"
+ 97: 	elseif string.find(limpio, "lobo", 1, true) then
+ 98: 		return "Lobo"
+ 99: 	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
+100: 		return "Araña"
+101: 	elseif string.find(limpio, "bandido", 1, true) then
+102: 		return "Bandido"
+103: 	end
+104: 	return nil
+105: end
+106: 
+107: local function crearEstadoInicial(): { [string]: DatosCadena }
+108: 	local estado: { [string]: DatosCadena } = {}
+109: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+110: 		estado[enemigo] = {
+111: 			fase = 1,
+112: 			progreso = 0,
+113: 			objetivo = HunterQuestService.METAS_FASE[1],
+114: 			completada = false,
+115: 		}
+116: 	end
+117: 	return estado
+118: end
+119: 
+120: function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCadena }
+121: 	if not progresoJugadores[player] then
+122: 		progresoJugadores[player] = crearEstadoInicial()
+123: 	end
+124: 	return progresoJugadores[player]
+125: end
+126: 
+127: -- ============================================================================
+128: -- FUNCIÓN PRINCIPAL PARA REGISTRAR BAJAS DESDE TU SISTEMA DE COMBATE
+129: -- ============================================================================
+130: function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
+131: 	if not player or not player:IsDescendantOf(Players) then
+132: 		return
+133: 	end
+134: 
+135: 	local enemigoNormalizado = normalizarEnemigo(tipoEnemigo)
+136: 	if not enemigoNormalizado then
+137: 		return -- Ignora otros enemigos no incluidos en las 4 cadenas (ej. Goblin)
+138: 	end
+139: 
+140: 	local estadoJugador = self:ObtenerProgreso(player)
+141: 	local cadena: DatosCadena = estadoJugador[enemigoNormalizado]
+142: 	if not cadena or cadena.completada then
+143: 		return
+144: 	end
+145: 
+146: 	cadena.progreso += 1
+147: 	local faseCompletada: number? = nil
+148: 	local recompensaOtorgada: RecompensaFase? = nil
+149: 
+150: 	if cadena.progreso >= cadena.objetivo then
+151: 		faseCompletada = cadena.fase
+152: 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigoNormalizado]
+153: 		recompensaOtorgada = if tablaRec then tablaRec[cadena.fase] else { oro = 50, xp = 50 }
+154: 
+155: 		-- Entregar recompensa mediante el hook conectado o respaldo en leaderstats
+156: 		if HunterQuestService.OnEntregarRecompensa and recompensaOtorgada then
+157: 			task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigoNormalizado, cadena.fase, recompensaOtorgada)
+158: 		elseif recompensaOtorgada then
+159: 			-- Respaldo automático si existe leaderstats (XP / Oro)
+160: 			local stats = player:FindFirstChild("leaderstats")
+161: 			local xpVal = stats and stats:FindFirstChild("XP")
+162: 			if xpVal and xpVal:IsA("IntValue") then
+163: 				xpVal.Value += recompensaOtorgada.xp
+164: 			end
+165: 		end
+166: 
+167: 		-- Desbloquear siguiente fase (1 -> 2 -> 3 -> Completada)
+168: 		if cadena.fase < 3 then
+169: 			cadena.fase += 1
+170: 			cadena.progreso = 0
+171: 			cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
+172: 		else
+173: 			cadena.progreso = cadena.objetivo
+174: 			cadena.completada = true
+175: 		end
+176: 	end
+177: 
+178: 	-- Notificar al cliente para actualizar el HUD en tiempo real
+179: 	SincronizarCaza:FireClient(player, {
+180: 		estado = estadoJugador,
+181: 		ultimoEnemigo = enemigoNormalizado,
+182: 		faseCompletada = faseCompletada,
+183: 		recompensa = recompensaOtorgada,
+184: 	})
+185: end
+186: 
+187: function HunterQuestService:Iniciar()
+188: 	Players.PlayerAdded:Connect(function(player: Player)
+189: 		progresoJugadores[player] = crearEstadoInicial()
+190: 	end)
+191: 
+192: 	Players.PlayerRemoving:Connect(function(player: Player)
+193: 		progresoJugadores[player] = nil
+194: 		ultimoTeleportPlaza[player] = nil
+195: 	end)
+196: 
+197: 	for _, p in ipairs(Players:GetPlayers()) do
+198: 		if not progresoJugadores[p] then
+199: 			progresoJugadores[p] = crearEstadoInicial()
+200: 		end
+201: 	end
+202: 
+203: 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
+204: 		return self:ObtenerProgreso(player)
+205: 	end
+206: 
+207: 	-- Manejo seguro del botón de emergencia "Volver a la plaza"
+208: 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
+209: 		local ahora = os.clock()
+210: 		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 4 then
+211: 			return
+212: 		end
+213: 		ultimoTeleportPlaza[player] = ahora
+214: 
+215: 		local char = player.Character
+216: 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+217: 		if hrp and hrp:IsA("BasePart") then
+218: 			local spawnLoc = Workspace:FindFirstChildOfClass("SpawnLocation")
+219: 			local destino = if spawnLoc then (spawnLoc.CFrame + Vector3.new(0, 4, 0)) else CFrame.new(0, 6, 0)
+220: 			hrp.AssemblyLinearVelocity = Vector3.zero
+221: 			hrp.CFrame = destino
+222: 		end
+223: 	end)
+224: end
+225: 
+226: return HunterQuestService
+</file>
+
+<file path="src/Shared/ControladorInputs.luau">
+  1: --!strict
+  2: -- ControladorInputs (ReplicatedStorage.ControladorInputs)
+  3: -- Gestión centralizada de entradas (Teclado + Táctil), CoreGui y exclusión mutua de ventanas.
+  4: 
+  5: local ContextActionService = game:GetService("ContextActionService")
+  6: local StarterGui = game:GetService("StarterGui")
+  7: local UserInputService = game:GetService("UserInputService")
+  8: 
+  9: local ControladorInputs = {}
+ 10: 
+ 11: type CallbackAccion = () -> ()
+ 12: type CallbackVentana = (abierta: boolean) -> ()
+ 13: 
+ 14: local accionesRegistradas: { [string]: CallbackAccion } = {}
+ 15: local ventanas: { [string]: CallbackVentana } = {}
+ 16: local ventanaActiva: string? = nil
+ 17: local inicializado = false
+ 18: 
+ 19: -- Desactiva la Mochila y la Lista de Jugadores por defecto de Roblox con reintento seguro
+ 20: function ControladorInputs.configurarCoreGui()
+ 21: 	task.spawn(function()
+ 22: 		for _ = 1, 25 do
+ 23: 			local ok1 = pcall(function()
+ 24: 				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+ 25: 			end)
+ 26: 			local ok2 = pcall(function()
+ 27: 				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+ 28: 			end)
+ 29: 			if ok1 and ok2 then
+ 30: 				return
+ 31: 			end
+ 32: 			task.wait(0.25)
+ 33: 		end
+ 34: 	end)
+ 35: end
+ 36: 
+ 37: -- Registra una ventana modal ("Inventario", "MenuJuego", etc.) para evitar superposiciones
+ 38: function ControladorInputs.registrarVentana(nombre: string, alCambiarEstado: CallbackVentana)
+ 39: 	ventanas[nombre] = alCambiarEstado
+ 40: end
+ 41: 
+ 42: function ControladorInputs.alternarVentana(nombre: string)
+ 43: 	if ventanaActiva == nombre then
+ 44: 		ControladorInputs.cerrarTodasLasVentanas()
+ 45: 	else
+ 46: 		ControladorInputs.abrirVentana(nombre)
+ 47: 	end
+ 48: end
+ 49: 
+ 50: function ControladorInputs.abrirVentana(nombre: string)
+ 51: 	for id, callback in pairs(ventanas) do
+ 52: 		if id ~= nombre then
+ 53: 			callback(false)
+ 54: 		end
+ 55: 	end
+ 56: 	ventanaActiva = nombre
+ 57: 	if ventanas[nombre] then
+ 58: 		ventanas[nombre](true)
+ 59: 	end
+ 60: end
+ 61: 
+ 62: function ControladorInputs.cerrarTodasLasVentanas()
+ 63: 	ventanaActiva = nil
+ 64: 	for _, callback in pairs(ventanas) do
+ 65: 		callback(false)
+ 66: 	end
+ 67: end
+ 68: 
+ 69: function ControladorInputs.obtenerVentanaActiva(): string?
+ 70: 	return ventanaActiva
+ 71: end
+ 72: 
+ 73: -- Registra una acción unificada para teclado (ignora chat) y para botones táctiles en HUD
+ 74: function ControladorInputs.vincularAccion(nombre: string, teclas: { Enum.KeyCode }, callback: CallbackAccion)
+ 75: 	accionesRegistradas[nombre] = callback
+ 76: 
+ 77: 	local function manejarCAS(_: string, estado: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
+ 78: 		if estado == Enum.UserInputState.Begin then
+ 79: 			-- ContextActionService ya ignora inputs mientras el jugador escribe en el chat,
+ 80: 			-- pero verificamos también GetFocusedTextBox() por doble seguridad.
+ 81: 			if UserInputService:GetFocusedTextBox() ~= nil then
+ 82: 				return Enum.ContextActionResult.Pass
+ 83: 			end
+ 84: 			callback()
+ 85: 		end
+ 86: 		return Enum.ContextActionResult.Sink
+ 87: 	end
+ 88: 
+ 89: 	ContextActionService:UnbindAction(nombre)
+ 90: 	ContextActionService:BindAction(nombre, manejarCAS, false, table.unpack(teclas))
+ 91: end
+ 92: 
+ 93: function ControladorInputs.ejecutarAccion(nombre: string)
+ 94: 	local fn = accionesRegistradas[nombre]
+ 95: 	if fn then
+ 96: 		fn()
+ 97: 	end
+ 98: end
+ 99: 
+100: function ControladorInputs.iniciar()
+101: 	if inicializado then
+102: 		return
+103: 	end
+104: 	inicializado = true
+105: 	ControladorInputs.configurarCoreGui()
+106: 
+107: 	-- Tecla Escape cierra cualquier ventana abierta
+108: 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEvent: boolean)
+109: 		if gameProcessedEvent then
+110: 			return
+111: 		end
+112: 		if input.KeyCode == Enum.KeyCode.Escape and ventanaActiva ~= nil then
+113: 			ControladorInputs.cerrarTodasLasVentanas()
+114: 		end
+115: 	end)
+116: end
+117: 
+118: return ControladorInputs
+</file>
+
+<file path="src/Shared/MedievalUI.luau">
+  1: --!strict
+  2: -- MedievalUI (ReplicatedStorage.MedievalUI)
+  3: -- Utilidades de construcción de interfaz con estética medieval (madera oscura y bordes dorados).
+  4: -- Utiliza exclusivamente Scale + UIAspectRatioConstraint + UISizeConstraint para adaptarse a PC, Tablet y Móvil.
+  5: 
+  6: local UserInputService = game:GetService("UserInputService")
+  7: 
+  8: local MedievalUI = {}
+  9: 
+ 10: MedievalUI.Paleta = {
+ 11: 	MaderaOscura = Color3.fromRGB(28, 20, 15),
+ 12: 	MaderaMedia = Color3.fromRGB(46, 33, 24),
+ 13: 	MaderaClara = Color3.fromRGB(68, 49, 35),
+ 14: 	Pergamino = Color3.fromRGB(232, 216, 184),
+ 15: 	Oro = Color3.fromRGB(224, 178, 72),
+ 16: 	OroBrillante = Color3.fromRGB(255, 218, 115),
+ 17: 	OroApagado = Color3.fromRGB(145, 114, 54),
+ 18: 	TextoClaro = Color3.fromRGB(246, 239, 224),
+ 19: 	TextoSecundario = Color3.fromRGB(198, 184, 158),
+ 20: 	VerdeActivo = Color3.fromRGB(76, 168, 92),
+ 21: 	RojoCerrar = Color3.fromRGB(168, 52, 48),
+ 22: 	Sombra = Color3.fromRGB(10, 7, 5),
+ 23: }
+ 24: 
+ 25: MedievalUI.Fuentes = {
+ 26: 	Titulo = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold),
+ 27: 	Cuerpo = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold),
+ 28: 	Negrita = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy),
+ 29: }
+ 30: 
+ 31: function MedievalUI.esTactil(): boolean
+ 32: 	return UserInputService.TouchEnabled
+ 33: end
+ 34: 
+ 35: function MedievalUI.prepararScreenGui(gui: ScreenGui, orden: number)
+ 36: 	gui.IgnoreGuiInset = true
+ 37: 	gui.ResetOnSpawn = false
+ 38: 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 39: 	gui.DisplayOrder = orden
+ 40: end
+ 41: 
+ 42: function MedievalUI.redondear(inst: Instance, escalaRadio: number?): UICorner
+ 43: 	local corner = Instance.new("UICorner")
+ 44: 	corner.CornerRadius = UDim.new(escalaRadio or 0.14, 0)
+ 45: 	corner.Parent = inst
+ 46: 	return corner
+ 47: end
+ 48: 
+ 49: function MedievalUI.borde(inst: Instance, color: Color3?, grosor: number?): UIStroke
+ 50: 	local stroke = Instance.new("UIStroke")
+ 51: 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ 52: 	stroke.Color = color or MedievalUI.Paleta.Oro
+ 53: 	stroke.Thickness = grosor or 2
+ 54: 	stroke.Parent = inst
+ 55: 	return stroke
+ 56: end
+ 57: 
+ 58: function MedievalUI.limitarTamano(inst: Instance, minPx: Vector2?, maxPx: Vector2?): UISizeConstraint
+ 59: 	local constraint = Instance.new("UISizeConstraint")
+ 60: 	if minPx then
+ 61: 		constraint.MinSize = minPx
+ 62: 	end
+ 63: 	if maxPx then
+ 64: 		constraint.MaxSize = maxPx
+ 65: 	end
+ 66: 	constraint.Parent = inst
+ 67: 	return constraint
+ 68: end
+ 69: 
+ 70: function MedievalUI.aspecto(inst: Instance, ratio: number): UIAspectRatioConstraint
+ 71: 	local aspect = Instance.new("UIAspectRatioConstraint")
+ 72: 	aspect.AspectRatio = ratio
+ 73: 	aspect.Parent = inst
+ 74: 	return aspect
+ 75: end
+ 76: 
+ 77: function MedievalUI.panelMadera(padre: Instance, nombre: string, pos: UDim2, tam: UDim2, ancla: Vector2?): Frame
+ 78: 	local frame = Instance.new("Frame")
+ 79: 	frame.Name = nombre
+ 80: 	frame.Position = pos
+ 81: 	frame.Size = tam
+ 82: 	frame.AnchorPoint = ancla or Vector2.new(0, 0)
+ 83: 	frame.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+ 84: 	frame.BackgroundTransparency = 0.06
+ 85: 	frame.BorderSizePixel = 0
+ 86: 	frame.Parent = padre
+ 87: 
+ 88: 	MedievalUI.redondear(frame, 0.04)
+ 89: 	MedievalUI.borde(frame, MedievalUI.Paleta.Oro, 2.2)
+ 90: 	return frame
+ 91: end
+ 92: 
+ 93: function MedievalUI.etiqueta(
+ 94: 	padre: Instance,
+ 95: 	nombre: string,
+ 96: 	texto: string,
+ 97: 	pos: UDim2,
+ 98: 	tam: UDim2,
+ 99: 	color: Color3?,
+100: 	fuente: Font?,
+101: 	alineacion: Enum.TextXAlignment?
+102: ): TextLabel
+103: 	local lbl = Instance.new("TextLabel")
+104: 	lbl.Name = nombre
+105: 	lbl.BackgroundTransparency = 1
+106: 	lbl.Position = pos
+107: 	lbl.Size = tam
+108: 	lbl.Text = texto
+109: 	lbl.TextColor3 = color or MedievalUI.Paleta.TextoClaro
+110: 	lbl.FontFace = fuente or MedievalUI.Fuentes.Cuerpo
+111: 	lbl.TextScaled = true
+112: 	lbl.TextXAlignment = alineacion or Enum.TextXAlignment.Center
+113: 	lbl.Parent = padre
+114: 	return lbl
+115: end
+116: 
+117: function MedievalUI.botonMedieval(
+118: 	padre: Instance,
+119: 	nombre: string,
+120: 	texto: string,
+121: 	pos: UDim2,
+122: 	tam: UDim2,
+123: 	colorFondo: Color3?
+124: ): TextButton
+125: 	local btn = Instance.new("TextButton")
+126: 	btn.Name = nombre
+127: 	btn.Position = pos
+128: 	btn.Size = tam
+129: 	btn.BackgroundColor3 = colorFondo or MedievalUI.Paleta.MaderaMedia
+130: 	btn.AutoButtonColor = true
+131: 	btn.BorderSizePixel = 0
+132: 	btn.Text = texto
+133: 	btn.TextColor3 = MedievalUI.Paleta.TextoClaro
+134: 	btn.FontFace = MedievalUI.Fuentes.Negrita
+135: 	btn.TextScaled = true
+136: 	btn.Parent = padre
+137: 
+138: 	MedievalUI.redondear(btn, 0.16)
+139: 	MedievalUI.borde(btn, MedievalUI.Paleta.OroApagado, 1.8)
+140: 	-- Garantiza área táctil cómoda en móviles (>= 44x44 px)
+141: 	MedievalUI.limitarTamano(btn, Vector2.new(44, 44), nil)
+142: 	return btn
+143: end
+144: 
+145: return MedievalUI
+</file>
 
 <file path="src/Client/AmbienteRio.client.luau">
   1: --!strict
@@ -978,419 +2042,523 @@ This section contains the contents of the repository's files.
 
 <file path="src/Gui/Hotbar/Hotbar.client.luau">
   1: --!strict
-  2: -- Hotbar personalizada de 3 ranuras (sustituye a la Backpack de Roblox):
-  3: --   [1] Espada        Tool "Espada"       equipar / desequipar (desequipada se enfunda en la cintura)
-  4: --   [2] Escudo        no es una Tool      mano <-> espalda (RemoteEvent AlternarEscudo; lo decide el servidor)
-  5: --   [3] Pipa de fumar Tool "PipaDeFumar"  se compra al Alquimista (100 de Oro); la ranura no aparece
-  6: --                                         hasta que la Tool esta en la Backpack o en el personaje
-  7: -- Teclas 1, 2, 3 (o clic / toque en la ranura; en mando: cruceta izquierda/arriba/derecha).
-  8: -- Las Tools se asignan a su ranura por el atributo "Ranura" (o por nombre si no lo tienen).
-  9: -- Tambien muestra el enfriamiento de la voltereta (Q), que publica el LocalScript Voltereta.
- 10: 
- 11: local Players = game:GetService("Players")
- 12: local ReplicatedStorage = game:GetService("ReplicatedStorage")
- 13: local RunService = game:GetService("RunService")
- 14: local StarterGui = game:GetService("StarterGui")
- 15: local UserInputService = game:GetService("UserInputService")
- 16: 
- 17: local player = Players.LocalPlayer
- 18: local gui = script.Parent :: ScreenGui
+  2: -- Hotbar (StarterGui.Hotbar.Hotbar)
+  3: -- Barra rápida inferior de 5 huecos centrada, adaptable a PC y Móvil/Tablet:
+  4: --   [1] Espada (equipada por defecto al aparecer)
+  5: --   [2] Escudo (equipado por defecto al aparecer)
+  6: --   [3, 4, 5] Vacíos y asignables desde el Inventario
+  7: --   [Ranura Oculta] Reservada exclusivamente para "Pipa" (PipaDeFumar); no visible hasta desbloquearse.
+  8: 
+  9: local Players = game:GetService("Players")
+ 10: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 11: local RunService = game:GetService("RunService")
+ 12: 
+ 13: local player = Players.LocalPlayer
+ 14: local gui = script.Parent :: ScreenGui
+ 15: 
+ 16: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 17: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+ 18: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
  19: 
  20: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
  21: local AlternarEscudo = Remotes:WaitForChild("AlternarEscudo") :: RemoteEvent
- 22: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
- 23: 
- 24: -- Desactivar la Backpack por defecto (puede fallar si el CoreGui aun no esta listo: se reintenta)
- 25: task.spawn(function()
- 26: 	for _ = 1, 20 do
- 27: 		local ok = pcall(function()
- 28: 			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
- 29: 		end)
- 30: 		if ok then
- 31: 			return
- 32: 		end
- 33: 		task.wait(0.25)
- 34: 	end
- 35: end)
- 36: 
- 37: local C_FONDO = Color3.fromRGB(16, 18, 26)
- 38: local C_BORDE = Color3.fromRGB(64, 74, 102)
- 39: local C_ACTIVO = Color3.fromRGB(255, 208, 86)
- 40: local C_TEXTO = Color3.fromRGB(240, 244, 255)
- 41: local C_SUB = Color3.fromRGB(164, 176, 204)
- 42: local C_BLOQUEADO = Color3.fromRGB(110, 112, 124)
- 43: local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
- 44: local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
- 45: 
- 46: local TAM = 74
- 47: local SEPARACION = 10
- 48: 
- 49: type Ranura = {
- 50: 	indice: number,
- 51: 	nombre: string,
- 52: 	boton: TextButton,
- 53: 	borde: UIStroke,
- 54: 	vista: ViewportFrame,
- 55: 	camara: Camera,
- 56: 	estado: TextLabel,
- 57: 	claveVista: string?,
- 58: }
- 59: 
- 60: local NOMBRES_TOOL: { [number]: string } = { [1] = "Espada", [3] = "PipaDeFumar" }
- 61: 
- 62: --------------------------------------------------------------------------------
- 63: -- UI
- 64: --------------------------------------------------------------------------------
- 65: 
- 66: local barra = Instance.new("Frame")
- 67: barra.Name = "Barra"
- 68: barra.AnchorPoint = Vector2.new(0.5, 1)
- 69: barra.Position = UDim2.new(0.5, 0, 1, -12)
- 70: barra.Size = UDim2.fromOffset(TAM * 3 + SEPARACION * 2, TAM)
- 71: barra.BackgroundTransparency = 1
- 72: barra.Parent = gui
- 73: 
- 74: local layout = Instance.new("UIListLayout")
- 75: layout.FillDirection = Enum.FillDirection.Horizontal
- 76: layout.Padding = UDim.new(0, SEPARACION)
- 77: layout.SortOrder = Enum.SortOrder.LayoutOrder
- 78: layout.Parent = barra
- 79: 
- 80: local function texto(padre: Instance, txt: string, fuente: Font, color: Color3, tam: UDim2, pos: UDim2, alin: Enum.TextXAlignment?): TextLabel
- 81: 	local l = Instance.new("TextLabel")
- 82: 	l.BackgroundTransparency = 1
- 83: 	l.Text = txt
- 84: 	l.FontFace = fuente
- 85: 	l.TextColor3 = color
- 86: 	l.TextScaled = true
- 87: 	l.Size = tam
- 88: 	l.Position = pos
- 89: 	l.TextXAlignment = alin or Enum.TextXAlignment.Center
- 90: 	l.ZIndex = 3
- 91: 	l.Parent = padre
- 92: 	return l
- 93: end
+ 22: 
+ 23: MedievalUI.prepararScreenGui(gui, 10)
+ 24: ControladorInputs.iniciar()
+ 25: 
+ 26: local esTactil = MedievalUI.esTactil()
+ 27: 
+ 28: -- ============================================================================
+ 29: -- PUNTOS DE CONEXIÓN / HOOKS PARA TUS SISTEMAS ACTUALES
+ 30: -- ============================================================================
+ 31: local HotbarHooks = {
+ 32: 	-- Se ejecuta al equipar o enfundar la Espada (Hueco 1)
+ 33: 	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?)
+ 34: 		-- [CONEXIÓN SISTEMA ACTUAL]: Si tu sistema de espada requiere lógica adicional, añádela aquí.
+ 35: 	end,
+ 36: 	-- Se ejecuta al alternar el Escudo (Hueco 2)
+ 37: 	AlCambiarEscudo = function(_enMano: boolean)
+ 38: 		-- [CONEXIÓN SISTEMA ACTUAL]: Ya dispara Remotes.AlternarEscudo por defecto.
+ 39: 	end,
+ 40: }
+ 41: 
+ 42: -- ============================================================================
+ 43: -- ESTADO INTERNO DE RANURAS (5 VISIBLES + 1 OCULTA PARA PIPA)
+ 44: -- ============================================================================
+ 45: -- Ranuras 3, 4 y 5 guardan el nombre del objeto/Tool asignado desde el Inventario
+ 46: local asignacionesHotbar: { [number]: string? } = {
+ 47: 	[3] = nil,
+ 48: 	[4] = nil,
+ 49: 	[5] = nil,
+ 50: }
+ 51: 
+ 52: -- Ranura oculta reservada exclusivamente para la Pipa
+ 53: local ranuraOcultaPipa = {
+ 54: 	idTool = "PipaDeFumar",
+ 55: 	desbloqueada = false, -- Cambiar a true en el futuro o mediante atributo "PipaDesbloqueada"
+ 56: }
+ 57: 
+ 58: -- Expone API global en Shared/Player para que el Inventario o futuros scripts la consulten
+ 59: local apiFolder = player:FindFirstChild("HotbarData") or Instance.new("Folder")
+ 60: apiFolder.Name = "HotbarData"
+ 61: apiFolder.Parent = player
+ 62: 
+ 63: local function sincronizarAtributosHotbar()
+ 64: 	for idx = 3, 5 do
+ 65: 		apiFolder:SetAttribute("Hueco" .. idx, asignacionesHotbar[idx] or "")
+ 66: 	end
+ 67: 	apiFolder:SetAttribute("PipaDesbloqueada", ranuraOcultaPipa.desbloqueada)
+ 68: end
+ 69: sincronizarAtributosHotbar()
+ 70: 
+ 71: apiFolder.AttributeChanged:Connect(function(attr: string)
+ 72: 	if attr == "PipaDesbloqueada" then
+ 73: 		ranuraOcultaPipa.desbloqueada = apiFolder:GetAttribute("PipaDesbloqueada") == true
+ 74: 	else
+ 75: 		local num = tonumber(string.match(attr, "^Hueco(%d)$"))
+ 76: 		if num and num >= 3 and num <= 5 then
+ 77: 			local val = apiFolder:GetAttribute(attr)
+ 78: 			asignacionesHotbar[num] = if type(val) == "string" and val ~= "" then val else nil
+ 79: 		end
+ 80: 	end
+ 81: end)
+ 82: 
+ 83: -- ============================================================================
+ 84: -- CONSTRUCCIÓN DE INTERFAZ RESPONSIVA (100% SCALE + ZONAS SEGURAS MÓVIL)
+ 85: -- ============================================================================
+ 86: -- Centrada abajo, dejando libres las esquinas inferiores izquierda (joystick) y derecha (salto/rodar)
+ 87: local contenedorBarra = Instance.new("Frame")
+ 88: contenedorBarra.Name = "BarraHotbar"
+ 89: contenedorBarra.AnchorPoint = Vector2.new(0.5, 1)
+ 90: contenedorBarra.Position = UDim2.fromScale(0.5, 0.975)
+ 91: contenedorBarra.Size = UDim2.fromScale(0.36, 0.095)
+ 92: contenedorBarra.BackgroundTransparency = 1
+ 93: contenedorBarra.Parent = gui
  94: 
- 95: local function crearRanura(indice: number, nombre: string): Ranura
- 96: 	local boton = Instance.new("TextButton")
- 97: 	boton.Name = "Ranura" .. indice
- 98: 	boton.LayoutOrder = indice
- 99: 	boton.Size = UDim2.fromOffset(TAM, TAM)
-100: 	boton.BackgroundColor3 = C_FONDO
-101: 	boton.BackgroundTransparency = 0.15
-102: 	boton.AutoButtonColor = true
-103: 	boton.Text = ""
-104: 	boton.Parent = barra
-105: 	local esquina = Instance.new("UICorner")
-106: 	esquina.CornerRadius = UDim.new(0, 12)
-107: 	esquina.Parent = boton
-108: 	local borde = Instance.new("UIStroke")
-109: 	borde.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-110: 	borde.Color = C_BORDE
-111: 	borde.Thickness = 2
-112: 	borde.Parent = boton
-113: 
-114: 	local vista = Instance.new("ViewportFrame")
-115: 	vista.Name = "Vista"
-116: 	vista.BackgroundTransparency = 1
-117: 	vista.Position = UDim2.fromOffset(6, 6)
-118: 	vista.Size = UDim2.new(1, -12, 1, -24)
-119: 	vista.Ambient = Color3.fromRGB(170, 170, 180)
-120: 	vista.LightColor = Color3.fromRGB(255, 245, 230)
-121: 	vista.LightDirection = Vector3.new(-1, -1, -1)
-122: 	vista.ZIndex = 2
-123: 	vista.Parent = boton
-124: 	local camara = Instance.new("Camera")
-125: 	camara.FieldOfView = 30
-126: 	camara.Parent = vista
-127: 	vista.CurrentCamera = camara
-128: 
-129: 	texto(boton, tostring(indice), FUENTE_BOLD, C_ACTIVO, UDim2.fromOffset(16, 16), UDim2.fromOffset(6, 4), Enum.TextXAlignment.Left)
-130: 	texto(boton, nombre, FUENTE_MED, C_TEXTO, UDim2.new(1, -8, 0, 12), UDim2.new(0, 4, 1, -27))
-131: 	local estado = texto(boton, "", FUENTE_MED, C_SUB, UDim2.new(1, -8, 0, 10), UDim2.new(0, 4, 1, -14))
-132: 
-133: 	return {
-134: 		indice = indice,
-135: 		nombre = nombre,
-136: 		boton = boton,
-137: 		borde = borde,
-138: 		vista = vista,
-139: 		camara = camara,
-140: 		estado = estado,
-141: 		claveVista = nil,
-142: 	}
-143: end
-144: 
-145: local ranuras: { Ranura } = {
-146: 	crearRanura(1, "Espada"),
-147: 	crearRanura(2, "Escudo"),
-148: 	crearRanura(3, "Pipa"),
-149: }
-150: 
-151: -- Indicador de la voltereta (Q) a la derecha de la barra (se recoloca en ajustarAncho)
-152: local indicadorQ = Instance.new("Frame")
-153: indicadorQ.Name = "Voltereta"
-154: indicadorQ.AnchorPoint = Vector2.new(0, 1)
-155: indicadorQ.Position = UDim2.new(0.5, (TAM * 3 + SEPARACION * 2) / 2 + 14, 1, -12)
-156: 
-157: -- La barra se centra segun las ranuras visibles (la 3 solo aparece con la pipa comprada)
-158: local anchoActual = -1
-159: local function ajustarAncho(visibles: number)
-160: 	local ancho = TAM * visibles + SEPARACION * math.max(0, visibles - 1)
-161: 	if ancho == anchoActual then
-162: 		return
-163: 	end
-164: 	anchoActual = ancho
-165: 	barra.Size = UDim2.fromOffset(ancho, TAM)
-166: 	indicadorQ.Position = UDim2.new(0.5, ancho / 2 + 14, 1, -12)
-167: end
-168: indicadorQ.Size = UDim2.fromOffset(48, 48)
-169: indicadorQ.BackgroundColor3 = C_FONDO
-170: indicadorQ.BackgroundTransparency = 0.15
-171: indicadorQ.ClipsDescendants = true
-172: indicadorQ.Parent = gui
-173: local cq = Instance.new("UICorner")
-174: cq.CornerRadius = UDim.new(0, 10)
-175: cq.Parent = indicadorQ
-176: local sq = Instance.new("UIStroke")
-177: sq.Color = C_BORDE
-178: sq.Thickness = 2
-179: sq.Parent = indicadorQ
-180: local veloQ = Instance.new("Frame")
-181: veloQ.AnchorPoint = Vector2.new(0, 1)
-182: veloQ.Position = UDim2.fromScale(0, 1)
-183: veloQ.Size = UDim2.fromScale(1, 0)
-184: veloQ.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-185: veloQ.BackgroundTransparency = 0.45
-186: veloQ.BorderSizePixel = 0
-187: veloQ.ZIndex = 4
-188: veloQ.Parent = indicadorQ
-189: texto(indicadorQ, "Q", FUENTE_BOLD, C_ACTIVO, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 6))
-190: texto(indicadorQ, "RODAR", FUENTE_MED, C_SUB, UDim2.new(1, -6, 0, 10), UDim2.new(0, 3, 1, -16))
-191: 
-192: --------------------------------------------------------------------------------
-193: -- Previsualizaciones 3D
-194: --------------------------------------------------------------------------------
+ 95: MedievalUI.limitarTamano(contenedorBarra, Vector2.new(250, 52), Vector2.new(470, 86))
+ 96: 
+ 97: local layout = Instance.new("UIListLayout")
+ 98: layout.FillDirection = Enum.FillDirection.Horizontal
+ 99: layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+100: layout.VerticalAlignment = Enum.VerticalAlignment.Center
+101: layout.Padding = UDim.new(0.02, 0)
+102: layout.SortOrder = Enum.SortOrder.LayoutOrder
+103: layout.Parent = contenedorBarra
+104: 
+105: type RanuraUI = {
+106: 	indice: number,
+107: 	boton: TextButton,
+108: 	borde: UIStroke,
+109: 	lblTecla: TextLabel,
+110: 	lblNombre: TextLabel,
+111: 	lblEstado: TextLabel,
+112: 	vista: ViewportFrame,
+113: 	claveVista: string?,
+114: }
+115: 
+116: local ranurasUI: { RanuraUI } = {}
+117: 
+118: local function crearRanuraUI(indice: number): RanuraUI
+119: 	local boton = Instance.new("TextButton")
+120: 	boton.Name = "Hueco_" .. indice
+121: 	boton.LayoutOrder = indice
+122: 	boton.Size = UDim2.fromScale(0.18, 1)
+123: 	boton.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+124: 	boton.BackgroundTransparency = 0.1
+125: 	boton.BorderSizePixel = 0
+126: 	boton.Text = ""
+127: 	boton.AutoButtonColor = true
+128: 	boton.Parent = contenedorBarra
+129: 
+130: 	MedievalUI.aspecto(boton, 1)
+131: 	MedievalUI.redondear(boton, 0.16)
+132: 	MedievalUI.limitarTamano(boton, Vector2.new(44, 44), Vector2.new(84, 84))
+133: 	local borde = MedievalUI.borde(boton, MedievalUI.Paleta.OroApagado, 2)
+134: 
+135: 	local vista = Instance.new("ViewportFrame")
+136: 	vista.Name = "Vista3D"
+137: 	vista.BackgroundTransparency = 1
+138: 	vista.Position = UDim2.fromScale(0.1, 0.12)
+139: 	vista.Size = UDim2.fromScale(0.8, 0.62)
+140: 	vista.Ambient = Color3.fromRGB(185, 180, 175)
+141: 	vista.LightColor = Color3.fromRGB(255, 244, 224)
+142: 	vista.LightDirection = Vector3.new(-1, -1, -1)
+143: 	vista.ZIndex = 2
+144: 	vista.Parent = boton
+145: 
+146: 	-- Indicador de tecla (solo visible en PC)
+147: 	local lblTecla = MedievalUI.etiqueta(
+148: 		boton,
+149: 		"Tecla",
+150: 		"[" .. tostring(indice) .. "]",
+151: 		UDim2.fromScale(0.08, 0.05),
+152: 		UDim2.fromScale(0.36, 0.22),
+153: 		MedievalUI.Paleta.OroBrillante,
+154: 		MedievalUI.Fuentes.Negrita,
+155: 		Enum.TextXAlignment.Left
+156: 	)
+157: 	lblTecla.ZIndex = 3
+158: 	lblTecla.Visible = not esTactil
+159: 
+160: 	local lblNombre = MedievalUI.etiqueta(
+161: 		boton,
+162: 		"Nombre",
+163: 		"",
+164: 		UDim2.fromScale(0.06, 0.64),
+165: 		UDim2.fromScale(0.88, 0.18),
+166: 		MedievalUI.Paleta.TextoClaro,
+167: 		MedievalUI.Fuentes.Cuerpo,
+168: 		Enum.TextXAlignment.Center
+169: 	)
+170: 	lblNombre.ZIndex = 3
+171: 
+172: 	local lblEstado = MedievalUI.etiqueta(
+173: 		boton,
+174: 		"Estado",
+175: 		"",
+176: 		UDim2.fromScale(0.06, 0.81),
+177: 		UDim2.fromScale(0.88, 0.14),
+178: 		MedievalUI.Paleta.TextoSecundario,
+179: 		MedievalUI.Fuentes.Cuerpo,
+180: 		Enum.TextXAlignment.Center
+181: 	)
+182: 	lblEstado.ZIndex = 3
+183: 
+184: 	return {
+185: 		indice = indice,
+186: 		boton = boton,
+187: 		borde = borde,
+188: 		lblTecla = lblTecla,
+189: 		lblNombre = lblNombre,
+190: 		lblEstado = lblEstado,
+191: 		vista = vista,
+192: 		claveVista = nil,
+193: 	}
+194: end
 195: 
-196: local function encuadrar(r: Ranura, modelo: Model, giro: CFrame)
-197: 	r.vista:ClearAllChildren()
-198: 	r.camara = Instance.new("Camera")
-199: 	r.camara.FieldOfView = 30
-200: 	r.camara.Parent = r.vista
-201: 	r.vista.CurrentCamera = r.camara
-202: 	modelo:PivotTo(giro)
-203: 	modelo.Parent = r.vista
-204: 	local cf, tam = modelo:GetBoundingBox()
-205: 	local radio = tam.Magnitude / 2
-206: 	local distancia = radio / math.tan(math.rad(r.camara.FieldOfView / 2)) * 1.05
-207: 	r.camara.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-208: end
-209: 
-210: local function copiaVisual(tool: Tool, nombreVisual: string): Model?
-211: 	local handle = tool:FindFirstChild("Handle")
-212: 	local visual = tool:FindFirstChild(nombreVisual)
-213: 	if not handle or not visual then
-214: 		return nil
-215: 	end
-216: 	local m = Instance.new("Model")
-217: 	local v = visual:Clone()
-218: 	for _, d in ipairs(v:GetDescendants()) do
-219: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-220: 			d:Destroy()
-221: 		end
-222: 	end
-223: 	v.Parent = m
-224: 	return m
-225: end
-226: 
-227: local function actualizarVista(r: Ranura, tool: Tool?)
-228: 	local clave: string
-229: 	if r.indice == 2 then
-230: 		local perfil = player:FindFirstChild("Perfil")
-231: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-232: 		clave = "escudo" .. tostring(if nv and nv:IsA("IntValue") then nv.Value else 1)
-233: 	elseif tool then
-234: 		clave = tool.Name .. tostring(tool:GetAttribute("NivelEspada") or "") .. "#" .. tostring(#tool:GetDescendants())
-235: 	else
-236: 		clave = "vacio" .. r.indice
-237: 	end
-238: 	if clave == r.claveVista then
-239: 		return
-240: 	end
-241: 	r.claveVista = clave
-242: 
-243: 	if r.indice == 2 then
-244: 		local perfil = player:FindFirstChild("Perfil")
-245: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-246: 		local modelo = ModelosEquipo.construirEscudo(if nv and nv:IsA("IntValue") then nv.Value else 1)
-247: 		local resplandor = modelo:FindFirstChild("Resplandor")
-248: 		if resplandor then
-249: 			resplandor:Destroy()
-250: 		end
-251: 		encuadrar(r, modelo, CFrame.Angles(0, math.rad(200), 0))
-252: 	elseif r.indice == 1 then
-253: 		local modelo = if tool then copiaVisual(tool, "VisualEspada") else nil
-254: 		if modelo then
-255: 			encuadrar(r, modelo, CFrame.Angles(0, 0, math.rad(-45)))
-256: 		else
-257: 			r.vista:ClearAllChildren()
+196: for i = 1, 5 do
+197: 	ranurasUI[i] = crearRanuraUI(i)
+198: end
+199: 
+200: -- Indicador compacto de Voltereta (Q) a la derecha de la hotbar (en PC)
+201: local indicadorRodar = Instance.new("Frame")
+202: indicadorRodar.Name = "IndicadorVoltereta"
+203: indicadorRodar.AnchorPoint = Vector2.new(0, 1)
+204: indicadorRodar.Position = UDim2.fromScale(0.695, 0.975)
+205: indicadorRodar.Size = UDim2.fromScale(0.045, 0.068)
+206: indicadorRodar.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+207: indicadorRodar.BackgroundTransparency = 0.1
+208: indicadorRodar.ClipsDescendants = true
+209: indicadorRodar.Visible = not esTactil -- En móvil CAS ya muestra el botón táctil "Rodar"
+210: indicadorRodar.Parent = gui
+211: MedievalUI.aspecto(indicadorRodar, 1)
+212: MedievalUI.redondear(indicadorRodar, 0.18)
+213: local bordeRodar = MedievalUI.borde(indicadorRodar, MedievalUI.Paleta.Oro, 1.8)
+214: 
+215: local veloRodar = Instance.new("Frame")
+216: veloRodar.AnchorPoint = Vector2.new(0, 1)
+217: veloRodar.Position = UDim2.fromScale(0, 1)
+218: veloRodar.Size = UDim2.fromScale(1, 0)
+219: veloRodar.BackgroundColor3 = Color3.new(0, 0, 0)
+220: veloRodar.BackgroundTransparency = 0.45
+221: veloRodar.BorderSizePixel = 0
+222: veloRodar.ZIndex = 3
+223: veloRodar.Parent = indicadorRodar
+224: 
+225: MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "[Q]", UDim2.fromScale(0.1, 0.12), UDim2.fromScale(0.8, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+226: MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+227: 
+228: -- ============================================================================
+229: -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
+230: -- ============================================================================
+231: local function encuadrarModelo(r: RanuraUI, modelo: Model, giro: CFrame)
+232: 	r.vista:ClearAllChildren()
+233: 	local cam = Instance.new("Camera")
+234: 	cam.FieldOfView = 30
+235: 	cam.Parent = r.vista
+236: 	r.vista.CurrentCamera = cam
+237: 
+238: 	modelo:PivotTo(giro)
+239: 	modelo.Parent = r.vista
+240: 	local cf, tam = modelo:GetBoundingBox()
+241: 	local radio = tam.Magnitude / 2
+242: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.1
+243: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+244: end
+245: 
+246: local function clonarVisualTool(tool: Tool): Model?
+247: 	local visual = tool:FindFirstChild("VisualEspada")
+248: 		or tool:FindFirstChild("VisualPipa")
+249: 		or tool:FindFirstChild("Handle")
+250: 	if not visual then
+251: 		return nil
+252: 	end
+253: 	local modelo = Instance.new("Model")
+254: 	local copia = visual:Clone()
+255: 	for _, d in ipairs(copia:GetDescendants()) do
+256: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+257: 			d:Destroy()
 258: 		end
-259: 	elseif r.indice == 3 then
-260: 		local modelo = if tool then copiaVisual(tool, "VisualPipa") else nil
-261: 		if modelo then
-262: 			encuadrar(r, modelo, CFrame.Angles(math.rad(-90), math.rad(-60), 0))
-263: 		else
-264: 			r.vista:ClearAllChildren()
-265: 		end
-266: 	end
-267: end
-268: 
-269: --------------------------------------------------------------------------------
-270: -- Logica
-271: --------------------------------------------------------------------------------
-272: 
-273: local function toolDeRanura(indice: number): Tool?
-274: 	local char = player.Character
-275: 	local mochila = player:FindFirstChildOfClass("Backpack")
-276: 	for _, cont in ipairs({ char, mochila }) do
-277: 		if cont then
-278: 			for _, t in ipairs(cont:GetChildren()) do
-279: 				if t:IsA("Tool") then
-280: 					local r = t:GetAttribute("Ranura")
-281: 					if r == indice or (r == nil and t.Name == NOMBRES_TOOL[indice]) then
-282: 						return t
-283: 					end
-284: 				end
-285: 			end
-286: 		end
-287: 	end
-288: 	return nil
-289: end
-290: 
-291: local function humanoide(): Humanoid?
-292: 	local char = player.Character
-293: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-294: 	if hum and hum.Health > 0 then
-295: 		return hum
-296: 	end
-297: 	return nil
-298: end
-299: 
-300: local ultimoUso = 0
-301: 
-302: local function usarRanura(indice: number)
-303: 	local ahora = os.clock()
-304: 	if ahora - ultimoUso < 0.15 then
-305: 		return
-306: 	end
-307: 	ultimoUso = ahora
-308: 	local hum = humanoide()
-309: 	if not hum then
-310: 		return
-311: 	end
-312: 	if indice == 2 then
-313: 		AlternarEscudo:FireServer(player:GetAttribute("EscudoEnMano") == false)
-314: 		return
-315: 	end
-316: 	local tool = toolDeRanura(indice)
-317: 	if not tool then
-318: 		return -- ranura vacia (p. ej. la pipa aun no se ha comprado: la ranura 3 esta oculta)
-319: 	end
-320: 	if tool.Parent == player.Character then
-321: 		hum:UnequipTools()
-322: 	else
-323: 		hum:EquipTool(tool)
-324: 	end
-325: end
-326: 
-327: for _, r in ipairs(ranuras) do
-328: 	r.boton.Activated:Connect(function()
-329: 		usarRanura(r.indice)
-330: 	end)
-331: end
-332: 
-333: local TECLAS: { [Enum.KeyCode]: number } = {
-334: 	[Enum.KeyCode.One] = 1,
-335: 	[Enum.KeyCode.Two] = 2,
-336: 	[Enum.KeyCode.Three] = 3,
-337: 	[Enum.KeyCode.KeypadOne] = 1,
-338: 	[Enum.KeyCode.KeypadTwo] = 2,
-339: 	[Enum.KeyCode.KeypadThree] = 3,
-340: 	[Enum.KeyCode.DPadLeft] = 1,
-341: 	[Enum.KeyCode.DPadUp] = 2,
-342: 	[Enum.KeyCode.DPadRight] = 3,
-343: }
-344: 
-345: UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
-346: 	if procesado then
-347: 		return -- escribiendo en el chat o en un TextBox
-348: 	end
-349: 	local indice = TECLAS[input.KeyCode]
-350: 	if indice then
-351: 		usarRanura(indice)
-352: 	end
-353: end)
-354: 
-355: local function refrescar()
-356: 	local char = player.Character
-357: 	local visibles = 0
-358: 	for _, r in ipairs(ranuras) do
-359: 		local activo = false
-360: 		local textoEstado = ""
-361: 		local colorEstado = C_SUB
-362: 		local bloqueada = false
-363: 		local tool: Tool? = nil
-364: 		if r.indice == 2 then
-365: 			activo = player:GetAttribute("EscudoEnMano") ~= false
-366: 			textoEstado = if activo then "EN MANO" else "A LA ESPALDA"
-367: 		else
-368: 			tool = toolDeRanura(r.indice)
-369: 			if tool then
-370: 				activo = char ~= nil and tool.Parent == char
-371: 				textoEstado = if activo then "EQUIPADA" elseif r.indice == 1 then "ENFUNDADA" else "GUARDADA"
-372: 			else
-373: 				bloqueada = true
-374: 				textoEstado = "-"
-375: 				colorEstado = C_BLOQUEADO
-376: 			end
-377: 		end
-378: 		-- La pipa no aparece en la barra hasta que se compra
-379: 		local visible = not (r.indice == 3 and tool == nil)
-380: 		r.boton.Visible = visible
-381: 		if visible then
-382: 			visibles += 1
-383: 		end
-384: 		actualizarVista(r, tool)
-385: 		r.borde.Color = if activo then C_ACTIVO else C_BORDE
-386: 		r.borde.Thickness = if activo then 3 else 2
-387: 		r.vista.ImageColor3 = if bloqueada then Color3.fromRGB(40, 40, 48) else Color3.new(1, 1, 1)
-388: 		r.estado.Text = textoEstado
-389: 		r.estado.TextColor3 = if activo then C_ACTIVO else colorEstado
-390: 	end
-391: 	ajustarAncho(visibles)
-392: end
-393: 
-394: -- Refresco ligero (10 veces por segundo) + enfriamiento de la voltereta cada frame
-395: local acumulado = 0
-396: RunService.Heartbeat:Connect(function(dt: number)
-397: 	acumulado += dt
-398: 	if acumulado >= 0.1 then
-399: 		acumulado = 0
-400: 		refrescar()
-401: 	end
-402: 	local listaEn = player:GetAttribute("VolteretaListaEn")
-403: 	local total = player:GetAttribute("VolteretaCooldown")
-404: 	local resto = if type(listaEn) == "number" then listaEn - os.clock() else 0
-405: 	if resto > 0 and type(total) == "number" and total > 0 then
-406: 		veloQ.Size = UDim2.fromScale(1, math.clamp(resto / total, 0, 1))
-407: 		sq.Color = C_BORDE
-408: 	else
-409: 		veloQ.Size = UDim2.fromScale(1, 0)
-410: 		sq.Color = C_ACTIVO
-411: 	end
-412: end)
+259: 	end
+260: 	copia.Parent = modelo
+261: 	return modelo
+262: end
+263: 
+264: local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
+265: 	local clave: string
+266: 	if r.indice == 2 then
+267: 		local perfil = player:FindFirstChild("Perfil")
+268: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
+269: 		clave = "escudo_" .. tostring(if nv and nv:IsA("IntValue") then nv.Value else 1)
+270: 	elseif tool then
+271: 		clave = tool.Name .. "_" .. tostring(tool:GetAttribute("NivelEspada") or 1)
+272: 	else
+273: 		clave = "vacio_" .. r.indice
+274: 	end
+275: 
+276: 	if clave == r.claveVista then
+277: 		return
+278: 	end
+279: 	r.claveVista = clave
+280: 
+281: 	if r.indice == 2 then
+282: 		local perfil = player:FindFirstChild("Perfil")
+283: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
+284: 		local modelo = ModelosEquipo.construirEscudo(if nv and nv:IsA("IntValue") then nv.Value else 1)
+285: 		local resplandor = modelo:FindFirstChild("Resplandor")
+286: 		if resplandor then
+287: 			resplandor:Destroy()
+288: 		end
+289: 		encuadrarModelo(r, modelo, CFrame.Angles(0, math.rad(200), 0))
+290: 	elseif tool then
+291: 		local modelo = clonarVisualTool(tool)
+292: 		if modelo then
+293: 			local angulo = if r.indice == 1 then CFrame.Angles(0, 0, math.rad(-45)) else CFrame.Angles(0, math.rad(35), 0)
+294: 			encuadrarModelo(r, modelo, angulo)
+295: 		else
+296: 			r.vista:ClearAllChildren()
+297: 		end
+298: 	else
+299: 		r.vista:ClearAllChildren()
+300: 	end
+301: end
+302: 
+303: -- ============================================================================
+304: -- BÚSQUEDA DE TOOLS Y EQUIPAMIENTO INICIAL
+305: -- ============================================================================
+306: local function buscarToolPorNombre(nombreTool: string): Tool?
+307: 	local char = player.Character
+308: 	local mochila = player:FindFirstChildOfClass("Backpack")
+309: 	for _, contenedor in ipairs({ char, mochila }) do
+310: 		if contenedor then
+311: 			local encontrada = contenedor:FindFirstChild(nombreTool)
+312: 			if encontrada and encontrada:IsA("Tool") then
+313: 				return encontrada
+314: 			end
+315: 		end
+316: 	end
+317: 	return nil
+318: end
+319: 
+320: local function obtenerHumanoid(): Humanoid?
+321: 	local char = player.Character
+322: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+323: 	if hum and hum.Health > 0 then
+324: 		return hum
+325: 	end
+326: 	return nil
+327: end
+328: 
+329: -- La pipa solo se desbloquea al comprarla (Perfil.TienePipa) o si ya está en la mochila.
+330: local function actualizarDesbloqueoPipa()
+331: 	local perfil = player:FindFirstChild("Perfil")
+332: 	local tienePipa = perfil and perfil:FindFirstChild("TienePipa")
+333: 	local desbloqueada = (tienePipa and tienePipa:IsA("IntValue") and tienePipa.Value >= 1)
+334: 		or buscarToolPorNombre("PipaDeFumar") ~= nil
+335: 
+336: 	if ranuraOcultaPipa.desbloqueada ~= desbloqueada then
+337: 		ranuraOcultaPipa.desbloqueada = desbloqueada
+338: 		sincronizarAtributosHotbar()
+339: 	end
+340: end
+341: 
+342: -- Equipar Espada (Hueco 1) y Escudo (Hueco 2) por defecto al aparecer
+343: local function equiparEquipoInicial(char: Model)
+344: 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+345: 	if not hum then
+346: 		return
+347: 	end
+348: 	task.wait(0.15)
+349: 	-- Hueco 1: Espada equipada por defecto
+350: 	local espada = buscarToolPorNombre("Espada")
+351: 	if espada and espada.Parent ~= char then
+352: 		hum:EquipTool(espada)
+353: 		HotbarHooks.AlCambiarEspada(true, espada)
+354: 	end
+355: 	-- Hueco 2: Escudo activo por defecto
+356: 	if player:GetAttribute("EscudoEnMano") == false then
+357: 		AlternarEscudo:FireServer(true)
+358: 	end
+359: 	HotbarHooks.AlCambiarEscudo(true)
+360: end
+361: 
+362: if player.Character then
+363: 	task.spawn(equiparEquipoInicial, player.Character)
+364: end
+365: player.CharacterAdded:Connect(equiparEquipoInicial)
+366: 
+367: -- ============================================================================
+368: -- ACTIVACIÓN DE HUECOS (TECLADO 1-5 Y TOQUE DIRECTO)
+369: -- ============================================================================
+370: local ultimoUso = 0
+371: 
+372: local function activarHueco(indice: number)
+373: 	local ahora = os.clock()
+374: 	if ahora - ultimoUso < 0.14 then
+375: 		return
+376: 	end
+377: 	ultimoUso = ahora
+378: 
+379: 	local hum = obtenerHumanoid()
+380: 	if not hum then
+381: 		return
+382: 	end
+383: 
+384: 	-- HUECO 1: ESPADA
+385: 	if indice == 1 then
+386: 		local espada = buscarToolPorNombre("Espada")
+387: 		if not espada then
+388: 			return
+389: 		end
+390: 		if espada.Parent == player.Character then
+391: 			hum:UnequipTools()
+392: 			HotbarHooks.AlCambiarEspada(false, espada)
+393: 		else
+394: 			hum:EquipTool(espada)
+395: 			HotbarHooks.AlCambiarEspada(true, espada)
+396: 		end
+397: 		return
+398: 	end
+399: 
+400: 	-- HUECO 2: ESCUDO
+401: 	if indice == 2 then
+402: 		local nuevoEstado = player:GetAttribute("EscudoEnMano") == false
+403: 		AlternarEscudo:FireServer(nuevoEstado)
+404: 		HotbarHooks.AlCambiarEscudo(nuevoEstado)
+405: 		return
+406: 	end
+407: 
+408: 	-- HUECOS 3, 4 y 5: OBJETOS ASIGNADOS DESDE EL INVENTARIO
+409: 	local nombreAsignado = asignacionesHotbar[indice]
+410: 	if not nombreAsignado then
+411: 		return
+412: 	end
 413: 
-414: refrescar()
+414: 	local tool = buscarToolPorNombre(nombreAsignado)
+415: 	if tool then
+416: 		if tool.Parent == player.Character then
+417: 			hum:UnequipTools()
+418: 		else
+419: 			hum:EquipTool(tool)
+420: 		end
+421: 	end
+422: end
+423: 
+424: -- Vincular clics/toques en botones y teclas [1..5] en ControladorInputs
+425: local TECLAS_RANURA: { [number]: { Enum.KeyCode } } = {
+426: 	[1] = { Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
+427: 	[2] = { Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
+428: 	[3] = { Enum.KeyCode.Three, Enum.KeyCode.KeypadThree },
+429: 	[4] = { Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
+430: 	[5] = { Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
+431: }
+432: 
+433: for i = 1, 5 do
+434: 	ranurasUI[i].boton.Activated:Connect(function()
+435: 		activarHueco(i)
+436: 	end)
+437: 	ControladorInputs.vincularAccion("HotbarHueco_" .. i, TECLAS_RANURA[i], function()
+438: 		activarHueco(i)
+439: 	end)
+440: end
+441: 
+442: -- ============================================================================
+443: -- ACTUALIZACIÓN VISUAL PERIÓDICA
+444: -- ============================================================================
+445: local function refrescarHotbar()
+446: 	actualizarDesbloqueoPipa()
+447: 	local char = player.Character
+448: 
+449: 	for i = 1, 5 do
+450: 		local r = ranurasUI[i]
+451: 		local activo = false
+452: 		local nombre = "Vacío"
+453: 		local estado = ""
+454: 		local tool: Tool? = nil
+455: 
+456: 		if i == 1 then
+457: 			tool = buscarToolPorNombre("Espada")
+458: 			nombre = "Espada"
+459: 			if tool then
+460: 				activo = (char ~= nil and tool.Parent == char)
+461: 				estado = if activo then "EQUIPADA" else "ENFUNDADA"
+462: 			else
+463: 				estado = "-"
+464: 			end
+465: 		elseif i == 2 then
+466: 			nombre = "Escudo"
+467: 			activo = player:GetAttribute("EscudoEnMano") ~= false
+468: 			estado = if activo then "EN MANO" else "ESPALDA"
+469: 		else
+470: 			local asignado = asignacionesHotbar[i]
+471: 			if asignado then
+472: 				tool = buscarToolPorNombre(asignado)
+473: 				nombre = asignado
+474: 				if tool then
+475: 					activo = (char ~= nil and tool.Parent == char)
+476: 					estado = if activo then "EN USO" else "LISTO"
+477: 				else
+478: 					-- El objeto ya no está en el inventario (consumido)
+479: 					asignacionesHotbar[i] = nil
+480: 					sincronizarAtributosHotbar()
+481: 					nombre = "Vacío"
+482: 				end
+483: 			end
+484: 		end
+485: 
+486: 		r.lblNombre.Text = nombre
+487: 		r.lblEstado.Text = estado
+488: 		r.borde.Color = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado
+489: 		r.borde.Thickness = if activo then 2.8 else 1.8
+490: 		r.lblEstado.TextColor3 = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.TextoSecundario
+491: 		actualizarVistaRanura(r, tool)
+492: 	end
+493: end
+494: 
+495: local acumulado = 0
+496: RunService.Heartbeat:Connect(function(dt: number)
+497: 	acumulado += dt
+498: 	if acumulado >= 0.1 then
+499: 		acumulado = 0
+500: 		refrescarHotbar()
+501: 	end
+502: 
+503: 	-- Sincronizar indicador visual de Voltereta (Q)
+504: 	if indicadorRodar.Visible then
+505: 		local listaEn = player:GetAttribute("VolteretaListaEn")
+506: 		local total = player:GetAttribute("VolteretaCooldown")
+507: 		local resto = if type(listaEn) == "number" then listaEn - os.clock() else 0
+508: 		if resto > 0 and type(total) == "number" and total > 0 then
+509: 			veloRodar.Size = UDim2.fromScale(1, math.clamp(resto / total, 0, 1))
+510: 			bordeRodar.Color = MedievalUI.Paleta.OroApagado
+511: 		else
+512: 			veloRodar.Size = UDim2.fromScale(1, 0)
+513: 			bordeRodar.Color = MedievalUI.Paleta.OroBrillante
+514: 		end
+515: 	end
+516: end)
+517: 
+518: refrescarHotbar()
 </file>
 
 <file path="src/Gui/MenuNPCs/MenuNPCs.client.lua">
@@ -6520,284 +7688,302 @@ This section contains the contents of the repository's files.
 
 <file path="src/Server/SistemaMisiones.server.lua">
   1: --!strict
-  2: -- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos).
+  2: -- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos + contratos por fases).
   3: 
   4: local Players = game:GetService("Players")
   5: local ReplicatedStorage = game:GetService("ReplicatedStorage")
-  6: local Workspace = game:GetService("Workspace")
-  7: 
-  8: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-  9: 
- 10: local function asegurarRemote(nombre: string): RemoteEvent
- 11: 	local existente = Remotes:FindFirstChild(nombre)
- 12: 	if existente and existente:IsA("RemoteEvent") then
- 13: 		return existente
- 14: 	end
- 15: 	local nuevo = Instance.new("RemoteEvent")
- 16: 	nuevo.Name = nombre
- 17: 	nuevo.Parent = Remotes
- 18: 	return nuevo
- 19: end
- 20: 
- 21: local AceptarMision = asegurarRemote("AceptarMision")
- 22: local EntregarMision = asegurarRemote("EntregarMision")
- 23: local ProgresoActualizado = asegurarRemote("ProgresoActualizado")
- 24: 
- 25: local META_INICIAL = 5
- 26: local META_MAXIMA = 50
- 27: local PASO_META = 5
- 28: 
- 29: local function recompensaMercader(meta: number): (number, number)
- 30: 	return 60 + meta * 12, 40 + meta * 8
- 31: end
- 32: 
- 33: local function recompensaCazador(meta: number): (number, number)
- 34: 	return 50 + meta * 10, 35 + meta * 7
- 35: end
- 36: 
- 37: local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
- 38: local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
+  6: local ServerScriptService = game:GetService("ServerScriptService")
+  7: local Workspace = game:GetService("Workspace")
+  8: 
+  9: local HunterQuestService = require(ServerScriptService:WaitForChild("HunterQuestService"))
+ 10: 
+ 11: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 12: 
+ 13: local function asegurarRemote(nombre: string): RemoteEvent
+ 14: 	local existente = Remotes:FindFirstChild(nombre)
+ 15: 	if existente and existente:IsA("RemoteEvent") then
+ 16: 		return existente
+ 17: 	end
+ 18: 	local nuevo = Instance.new("RemoteEvent")
+ 19: 	nuevo.Name = nombre
+ 20: 	nuevo.Parent = Remotes
+ 21: 	return nuevo
+ 22: end
+ 23: 
+ 24: local AceptarMision = asegurarRemote("AceptarMision")
+ 25: local EntregarMision = asegurarRemote("EntregarMision")
+ 26: local ProgresoActualizado = asegurarRemote("ProgresoActualizado")
+ 27: 
+ 28: local META_INICIAL = 5
+ 29: local META_MAXIMA = 50
+ 30: local PASO_META = 5
+ 31: 
+ 32: local function recompensaMercader(meta: number): (number, number)
+ 33: 	return 60 + meta * 12, 40 + meta * 8
+ 34: end
+ 35: 
+ 36: local function recompensaCazador(meta: number): (number, number)
+ 37: 	return 50 + meta * 10, 35 + meta * 7
+ 38: end
  39: 
- 40: type EstadoMision = { estado: string, progreso: number }
- 41: type EstadoJugador = { mercader: EstadoMision, cazador: EstadoMision, ultima: string }
- 42: local estados: { [Player]: EstadoJugador } = {}
- 43: 
- 44: local function estadoDe(player: Player): EstadoJugador
- 45: 	local e = estados[player]
- 46: 	if not e then
- 47: 		e = {
- 48: 			mercader = { estado = "inactiva", progreso = 0 },
- 49: 			cazador = { estado = "inactiva", progreso = 0 },
- 50: 			ultima = "",
- 51: 		}
- 52: 		estados[player] = e
- 53: 	end
- 54: 	return e
- 55: end
- 56: 
- 57: local function sincronizarAtributosMision(player: Player)
- 58: 	local e = estadoDe(player)
- 59: 	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
- 60: 	player:SetAttribute("MisionCazadorActiva", e.cazador.estado == "activa")
- 61: end
- 62: 
- 63: local function stat(player: Player, nombre: string): IntValue?
- 64: 	local stats = player:FindFirstChild("leaderstats")
- 65: 	return stats and stats:FindFirstChild(nombre) :: IntValue?
- 66: end
- 67: 
- 68: local function objetivo(player: Player, rama: string): number
- 69: 	local perfil = player:FindFirstChild("Perfil")
- 70: 	local v = perfil and perfil:FindFirstChild(rama)
- 71: 	return if v and v:IsA("IntValue") then math.clamp(v.Value, META_INICIAL, META_MAXIMA) else META_INICIAL
- 72: end
- 73: 
- 74: local function avanzarObjetivo(player: Player, rama: string)
- 75: 	local perfil = player:FindFirstChild("Perfil")
- 76: 	local v = perfil and perfil:FindFirstChild(rama)
- 77: 	if v and v:IsA("IntValue") then
- 78: 		v.Value = math.min(META_MAXIMA, v.Value + PASO_META)
- 79: 	end
- 80: end
- 81: 
- 82: local function sumar(player: Player, nombre: string, cantidad: number)
- 83: 	local valor = stat(player, nombre)
- 84: 	if valor then
- 85: 		valor.Value += cantidad
- 86: 	end
- 87: end
- 88: 
- 89: local function enviarProgreso(player: Player, mensaje: string?)
- 90: 	local e = estadoDe(player)
- 91: 	sincronizarAtributosMision(player)
- 92: 
- 93: 	local mision: string? = nil
- 94: 	local titulo = ""
- 95: 	local progreso = 0
- 96: 	local meta = 0
- 97: 
- 98: 	local principal = e.ultima
- 99: 	if e[principal :: any] and e[principal :: any].estado ~= "activa" then
-100: 		principal = ""
-101: 	end
-102: 	if principal == "" then
-103: 		if e.mercader.estado == "activa" then
-104: 			principal = "mercader"
-105: 		elseif e.cazador.estado == "activa" then
-106: 			principal = "cazador"
-107: 		end
-108: 	end
-109: 
-110: 	if principal == "mercader" then
-111: 		mision, titulo, progreso, meta = "Mercader", "Recolectar Tela, Cuarzo y Savia", e.mercader.progreso, objetivo(player, "MisionMercader")
-112: 	elseif principal == "cazador" then
-113: 		mision, titulo, progreso, meta = "Cazador", "Derrotar criaturas y bandidos", e.cazador.progreso, objetivo(player, "MisionCazador")
-114: 	end
-115: 
-116: 	ProgresoActualizado:FireClient(player, {
-117: 		mision = mision,
-118: 		titulo = titulo,
-119: 		progreso = progreso,
-120: 		meta = meta,
-121: 		mensaje = mensaje or "",
-122: 	})
-123: end
-124: 
-125: local function cercaDe(player: Player, posicion: Vector3, radio: number): boolean
-126: 	local character = player.Character
-127: 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-128: 	return root ~= nil and (root.Position - posicion).Magnitude <= radio
-129: end
-130: 
-131: -- BindableEvents internos
-132: local EventosInternos = ReplicatedStorage:FindFirstChild("EventosInternos")
-133: if not EventosInternos then
-134: 	EventosInternos = Instance.new("Folder")
-135: 	EventosInternos.Name = "EventosInternos"
-136: 	EventosInternos.Parent = ReplicatedStorage
+ 40: local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
+ 41: local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
+ 42: 
+ 43: type EstadoMision = { estado: string, progreso: number }
+ 44: type EstadoJugador = { mercader: EstadoMision, cazador: EstadoMision, ultima: string }
+ 45: local estados: { [Player]: EstadoJugador } = {}
+ 46: 
+ 47: local function estadoDe(player: Player): EstadoJugador
+ 48: 	local e = estados[player]
+ 49: 	if not e then
+ 50: 		e = {
+ 51: 			mercader = { estado = "inactiva", progreso = 0 },
+ 52: 			cazador = { estado = "inactiva", progreso = 0 },
+ 53: 			ultima = "",
+ 54: 		}
+ 55: 		estados[player] = e
+ 56: 	end
+ 57: 	return e
+ 58: end
+ 59: 
+ 60: local function sincronizarAtributosMision(player: Player)
+ 61: 	local e = estadoDe(player)
+ 62: 	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
+ 63: 	player:SetAttribute("MisionCazadorActiva", e.cazador.estado == "activa")
+ 64: end
+ 65: 
+ 66: local function stat(player: Player, nombre: string): IntValue?
+ 67: 	local stats = player:FindFirstChild("leaderstats")
+ 68: 	return stats and stats:FindFirstChild(nombre) :: IntValue?
+ 69: end
+ 70: 
+ 71: local function objetivo(player: Player, rama: string): number
+ 72: 	local perfil = player:FindFirstChild("Perfil")
+ 73: 	local v = perfil and perfil:FindFirstChild(rama)
+ 74: 	return if v and v:IsA("IntValue") then math.clamp(v.Value, META_INICIAL, META_MAXIMA) else META_INICIAL
+ 75: end
+ 76: 
+ 77: local function avanzarObjetivo(player: Player, rama: string)
+ 78: 	local perfil = player:FindFirstChild("Perfil")
+ 79: 	local v = perfil and perfil:FindFirstChild(rama)
+ 80: 	if v and v:IsA("IntValue") then
+ 81: 		v.Value = math.min(META_MAXIMA, v.Value + PASO_META)
+ 82: 	end
+ 83: end
+ 84: 
+ 85: local function sumar(player: Player, nombre: string, cantidad: number)
+ 86: 	local valor = stat(player, nombre)
+ 87: 	if valor then
+ 88: 		valor.Value += cantidad
+ 89: 	end
+ 90: end
+ 91: 
+ 92: -- ============================================================================
+ 93: -- INICIALIZACIÓN DE MISIONES DEL CAZADOR POR FASES (5 -> 15 -> 30)
+ 94: -- ============================================================================
+ 95: HunterQuestService.OnEntregarRecompensa = function(player: Player, tipoEnemigo: string, fase: number, recompensa)
+ 96: 	sumar(player, "Oro", recompensa.oro)
+ 97: 	sumar(player, "XP", recompensa.xp)
+ 98: 	print(string.format("[Cazador] %s completó Fase %d de %s (+%d Oro, +%d XP)", player.Name, fase, tipoEnemigo, recompensa.oro, recompensa.xp))
+ 99: end
+100: 
+101: HunterQuestService:Iniciar()
+102: 
+103: local function enviarProgreso(player: Player, mensaje: string?)
+104: 	local e = estadoDe(player)
+105: 	sincronizarAtributosMision(player)
+106: 
+107: 	local mision: string? = nil
+108: 	local titulo = ""
+109: 	local progreso = 0
+110: 	local meta = 0
+111: 
+112: 	local principal = e.ultima
+113: 	if e[principal :: any] and e[principal :: any].estado ~= "activa" then
+114: 		principal = ""
+115: 	end
+116: 	if principal == "" then
+117: 		if e.mercader.estado == "activa" then
+118: 			principal = "mercader"
+119: 		elseif e.cazador.estado == "activa" then
+120: 			principal = "cazador"
+121: 		end
+122: 	end
+123: 
+124: 	if principal == "mercader" then
+125: 		mision, titulo, progreso, meta = "Mercader", "Recolectar Tela, Cuarzo y Savia", e.mercader.progreso, objetivo(player, "MisionMercader")
+126: 	elseif principal == "cazador" then
+127: 		mision, titulo, progreso, meta = "Cazador", "Derrotar criaturas y bandidos", e.cazador.progreso, objetivo(player, "MisionCazador")
+128: 	end
+129: 
+130: 	ProgresoActualizado:FireClient(player, {
+131: 		mision = mision,
+132: 		titulo = titulo,
+133: 		progreso = progreso,
+134: 		meta = meta,
+135: 		mensaje = mensaje or "",
+136: 	})
 137: end
 138: 
-139: local OnEnemigoDerrotado = Instance.new("BindableEvent")
-140: OnEnemigoDerrotado.Name = "OnEnemigoDerrotado"
-141: OnEnemigoDerrotado.Parent = EventosInternos
-142: 
-143: local OnRecursoRecolectado = Instance.new("BindableEvent")
-144: OnRecursoRecolectado.Name = "OnRecursoRecolectado"
-145: OnRecursoRecolectado.Parent = EventosInternos
-146: 
-147: OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string, xpGanado: number, oroGanado: number)
-148: 	if not player or not player.Parent then
-149: 		return
-150: 	end
-151: 	local st = estadoDe(player).cazador
-152: 	local meta = objetivo(player, "MisionCazador")
-153: 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreEnemigo, xpGanado, oroGanado)
-154: 	if st.estado == "activa" and st.progreso < meta then
-155: 		st.progreso += 1
-156: 		estadoDe(player).ultima = "cazador"
-157: 		mensaje = string.format("Caza %d/%d - +%d XP, +%d Oro", st.progreso, meta, xpGanado, oroGanado)
-158: 	end
-159: 	enviarProgreso(player, mensaje)
-160: end)
-161: 
-162: OnRecursoRecolectado.Event:Connect(function(player: Player, tipoRecurso: string, xpGanado: number, oroGanado: number)
-163: 	if not player or not player.Parent then
-164: 		return
-165: 	end
-166: 	local st = estadoDe(player).mercader
-167: 	local meta = objetivo(player, "MisionMercader")
-168: 	local mensaje = string.format("+1 %s (+%d XP, +%d Oro)", tipoRecurso, xpGanado, oroGanado)
-169: 	if st.estado == "activa" and st.progreso < meta then
-170: 		st.progreso += 1
-171: 		estadoDe(player).ultima = "mercader"
-172: 		mensaje = string.format("Recursos %d/%d (+1 %s)", st.progreso, meta, tipoRecurso)
-173: 	end
-174: 	enviarProgreso(player, mensaje)
-175: end)
-176: 
-177: --------------------------------------------------------------------------------
-178: -- Dialogo de Misiones
-179: --------------------------------------------------------------------------------
-180: 
-181: local function hablarMercader(player: Player)
-182: 	local e = estadoDe(player)
-183: 	local st = e.mercader
-184: 	local meta = objetivo(player, "MisionMercader")
-185: 	e.ultima = "mercader"
-186: 	if st.estado == "activa" then
-187: 		if st.progreso >= meta then
-188: 			st.estado = "completada"
-189: 			local oro, xp = recompensaMercader(meta)
-190: 			sumar(player, "Oro", oro)
-191: 			sumar(player, "XP", xp)
-192: 			avanzarObjetivo(player, "MisionMercader")
-193: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
-194: 		else
-195: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela, Cuarzo o Savia).", meta - st.progreso))
-196: 		end
-197: 	else
-198: 		st.estado = "activa"
-199: 		st.progreso = 0
-200: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela, Cuarzo o Savia) con E.", meta))
-201: 	end
-202: end
-203: 
-204: local function hablarCazador(player: Player)
-205: 	local e = estadoDe(player)
-206: 	local st = e.cazador
-207: 	local meta = objetivo(player, "MisionCazador")
-208: 	e.ultima = "cazador"
-209: 	if st.estado == "activa" then
-210: 		if st.progreso >= meta then
-211: 			st.estado = "completada"
-212: 			local oro, xp = recompensaCazador(meta)
-213: 			sumar(player, "Oro", oro)
-214: 			sumar(player, "XP", xp)
-215: 			avanzarObjetivo(player, "MisionCazador")
-216: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionCazador")))
-217: 		else
-218: 			enviarProgreso(player, string.format("Te faltan %d enemigos por derrotar.", meta - st.progreso))
-219: 		end
-220: 	else
-221: 		st.estado = "activa"
-222: 		st.progreso = 0
-223: 		enviarProgreso(player, string.format("Mision aceptada: derrota %d criaturas o bandidos.", meta))
-224: 	end
-225: end
-226: 
-227: local function conectarPrompt(npc: Instance?, nombrePrompt: string, accion: (Player) -> ())
-228: 	if not npc then
-229: 		return
-230: 	end
-231: 	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
-232: 	local prompt = torso and torso:FindFirstChild(nombrePrompt)
-233: 	if prompt and prompt:IsA("ProximityPrompt") then
-234: 		prompt.Triggered:Connect(accion)
-235: 	end
-236: end
-237: 
-238: conectarPrompt(npcMercader, "HablarMercader", hablarMercader)
-239: conectarPrompt(npcCazador, "HablarCazador", hablarCazador)
-240: 
-241: local function solicitarHablar(player: Player, npcId: any)
-242: 	if type(npcId) ~= "string" then
-243: 		return
-244: 	end
-245: 	if npcId == "Mercader" and npcMercader and npcMercader:IsA("Model") and cercaDe(player, npcMercader:GetPivot().Position, 18) then
-246: 		hablarMercader(player)
-247: 	elseif npcId == "Cazador" and npcCazador and npcCazador:IsA("Model") and cercaDe(player, npcCazador:GetPivot().Position, 18) then
-248: 		hablarCazador(player)
-249: 	end
-250: end
-251: 
-252: AceptarMision.OnServerEvent:Connect(solicitarHablar)
-253: EntregarMision.OnServerEvent:Connect(solicitarHablar)
-254: 
-255: --------------------------------------------------------------------------------
-256: -- Ciclo de vida del jugador
-257: --------------------------------------------------------------------------------
+139: local function cercaDe(player: Player, posicion: Vector3, radio: number): boolean
+140: 	local character = player.Character
+141: 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+142: 	return root ~= nil and (root.Position - posicion).Magnitude <= radio
+143: end
+144: 
+145: -- BindableEvents internos
+146: local EventosInternos = ReplicatedStorage:FindFirstChild("EventosInternos")
+147: if not EventosInternos then
+148: 	EventosInternos = Instance.new("Folder")
+149: 	EventosInternos.Name = "EventosInternos"
+150: 	EventosInternos.Parent = ReplicatedStorage
+151: end
+152: 
+153: local OnEnemigoDerrotado = Instance.new("BindableEvent")
+154: OnEnemigoDerrotado.Name = "OnEnemigoDerrotado"
+155: OnEnemigoDerrotado.Parent = EventosInternos
+156: 
+157: local OnRecursoRecolectado = Instance.new("BindableEvent")
+158: OnRecursoRecolectado.Name = "OnRecursoRecolectado"
+159: OnRecursoRecolectado.Parent = EventosInternos
+160: 
+161: OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string, xpGanado: number, oroGanado: number)
+162: 	if not player or not player.Parent then
+163: 		return
+164: 	end
+165: 
+166: 	-- Registra la baja automáticamente en los contratos de caza (Golem, Lobo, Araña, Bandido)
+167: 	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
+168: 
+169: 	local st = estadoDe(player).cazador
+170: 	local meta = objetivo(player, "MisionCazador")
+171: 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreEnemigo, xpGanado, oroGanado)
+172: 	if st.estado == "activa" and st.progreso < meta then
+173: 		st.progreso += 1
+174: 		estadoDe(player).ultima = "cazador"
+175: 		mensaje = string.format("Caza %d/%d - +%d XP, +%d Oro", st.progreso, meta, xpGanado, oroGanado)
+176: 	end
+177: 	enviarProgreso(player, mensaje)
+178: end)
+179: 
+180: OnRecursoRecolectado.Event:Connect(function(player: Player, tipoRecurso: string, xpGanado: number, oroGanado: number)
+181: 	if not player or not player.Parent then
+182: 		return
+183: 	end
+184: 	local st = estadoDe(player).mercader
+185: 	local meta = objetivo(player, "MisionMercader")
+186: 	local mensaje = string.format("+1 %s (+%d XP, +%d Oro)", tipoRecurso, xpGanado, oroGanado)
+187: 	if st.estado == "activa" and st.progreso < meta then
+188: 		st.progreso += 1
+189: 		estadoDe(player).ultima = "mercader"
+190: 		mensaje = string.format("Recursos %d/%d (+1 %s)", st.progreso, meta, tipoRecurso)
+191: 	end
+192: 	enviarProgreso(player, mensaje)
+193: end)
+194: 
+195: --------------------------------------------------------------------------------
+196: -- Dialogo de Misiones
+197: --------------------------------------------------------------------------------
+198: 
+199: local function hablarMercader(player: Player)
+200: 	local e = estadoDe(player)
+201: 	local st = e.mercader
+202: 	local meta = objetivo(player, "MisionMercader")
+203: 	e.ultima = "mercader"
+204: 	if st.estado == "activa" then
+205: 		if st.progreso >= meta then
+206: 			st.estado = "completada"
+207: 			local oro, xp = recompensaMercader(meta)
+208: 			sumar(player, "Oro", oro)
+209: 			sumar(player, "XP", xp)
+210: 			avanzarObjetivo(player, "MisionMercader")
+211: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
+212: 		else
+213: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela, Cuarzo o Savia).", meta - st.progreso))
+214: 		end
+215: 	else
+216: 		st.estado = "activa"
+217: 		st.progreso = 0
+218: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela, Cuarzo o Savia) con E.", meta))
+219: 	end
+220: end
+221: 
+222: local function hablarCazador(player: Player)
+223: 	local e = estadoDe(player)
+224: 	local st = e.cazador
+225: 	local meta = objetivo(player, "MisionCazador")
+226: 	e.ultima = "cazador"
+227: 	if st.estado == "activa" then
+228: 		if st.progreso >= meta then
+229: 			st.estado = "completada"
+230: 			local oro, xp = recompensaCazador(meta)
+231: 			sumar(player, "Oro", oro)
+232: 			sumar(player, "XP", xp)
+233: 			avanzarObjetivo(player, "MisionCazador")
+234: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionCazador")))
+235: 		else
+236: 			enviarProgreso(player, string.format("Te faltan %d enemigos por derrotar.", meta - st.progreso))
+237: 		end
+238: 	else
+239: 		st.estado = "activa"
+240: 		st.progreso = 0
+241: 		enviarProgreso(player, string.format("Mision aceptada: derrota %d criaturas o bandidos.", meta))
+242: 	end
+243: end
+244: 
+245: local function conectarPrompt(npc: Instance?, nombrePrompt: string, accion: (Player) -> ())
+246: 	if not npc then
+247: 		return
+248: 	end
+249: 	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
+250: 	local prompt = torso and torso:FindFirstChild(nombrePrompt)
+251: 	if prompt and prompt:IsA("ProximityPrompt") then
+252: 		prompt.Triggered:Connect(accion)
+253: 	end
+254: end
+255: 
+256: conectarPrompt(npcMercader, "HablarMercader", hablarMercader)
+257: conectarPrompt(npcCazador, "HablarCazador", hablarCazador)
 258: 
-259: local function alEntrarJugador(player: Player)
-260: 	if estados[player] then
+259: local function solicitarHablar(player: Player, npcId: any)
+260: 	if type(npcId) ~= "string" then
 261: 		return
 262: 	end
-263: 	estadoDe(player)
-264: 	sincronizarAtributosMision(player)
-265: 	task.delay(1.2, function()
-266: 		if player.Parent then
-267: 			enviarProgreso(player)
-268: 		end
-269: 	end)
-270: end
-271: 
-272: Players.PlayerAdded:Connect(alEntrarJugador)
-273: for _, jugador in ipairs(Players:GetPlayers()) do
-274: 	task.spawn(alEntrarJugador, jugador)
-275: end
+263: 	if npcId == "Mercader" and npcMercader and npcMercader:IsA("Model") and cercaDe(player, npcMercader:GetPivot().Position, 18) then
+264: 		hablarMercader(player)
+265: 	elseif npcId == "Cazador" and npcCazador and npcCazador:IsA("Model") and cercaDe(player, npcCazador:GetPivot().Position, 18) then
+266: 		hablarCazador(player)
+267: 	end
+268: end
+269: 
+270: AceptarMision.OnServerEvent:Connect(solicitarHablar)
+271: EntregarMision.OnServerEvent:Connect(solicitarHablar)
+272: 
+273: --------------------------------------------------------------------------------
+274: -- Ciclo de vida del jugador
+275: --------------------------------------------------------------------------------
 276: 
-277: Players.PlayerRemoving:Connect(function(player)
-278: 	estados[player] = nil
-279: end)
+277: local function alEntrarJugador(player: Player)
+278: 	if estados[player] then
+279: 		return
+280: 	end
+281: 	estadoDe(player)
+282: 	sincronizarAtributosMision(player)
+283: 	task.delay(1.2, function()
+284: 		if player.Parent then
+285: 			enviarProgreso(player)
+286: 		end
+287: 	end)
+288: end
+289: 
+290: Players.PlayerAdded:Connect(alEntrarJugador)
+291: for _, jugador in ipairs(Players:GetPlayers()) do
+292: 	task.spawn(alEntrarJugador, jugador)
+293: end
+294: 
+295: Players.PlayerRemoving:Connect(function(player)
+296: 	estados[player] = nil
+297: end)
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua">
@@ -11339,731 +12525,393 @@ This section contains the contents of the repository's files.
 
 <file path="src/Gui/MenuJuego/MenuJuego.client.lua">
   1: --!strict
-  2: -- Menu Principal: Tienda, Herreria, Pase de Batalla y Ajustes (Audio y Video).
-  3: 
-  4: local Players = game:GetService("Players")
-  5: local ReplicatedStorage = game:GetService("ReplicatedStorage")
-  6: local UserInputService = game:GetService("UserInputService")
-  7: local SoundService = game:GetService("SoundService")
+  2: -- MenuJuego (StarterGui.MenuJuego.MenuJuego)
+  3: -- Menú Principal con tecla [Tab] o botón táctil en HUD, BlurEffect y 3 pestañas:
+  4: --   1. Opciones (Volumen Música/Efectos táctil+ratón, Calidad/Sombras, Ocultar HUD, Volver a la Plaza)
+  5: --   2. Tienda (Contenedor "Próximamente")
+  6: --   3. Pases (Contenedor "Próximamente")
+  7: 
   8: local Lighting = game:GetService("Lighting")
-  9: local Workspace = game:GetService("Workspace")
- 10: 
- 11: local player = Players.LocalPlayer
- 12: local playerGui = player:WaitForChild("PlayerGui")
- 13: local gui = script.Parent :: ScreenGui
+  9: local Players = game:GetService("Players")
+ 10: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 11: local SoundService = game:GetService("SoundService")
+ 12: local TweenService = game:GetService("TweenService")
+ 13: local UserInputService = game:GetService("UserInputService")
  14: 
- 15: if gui:GetAttribute("Construido") then
- 16: 	return
- 17: end
- 18: gui:SetAttribute("Construido", true)
- 19: 
- 20: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
- 21: local AbrirTienda = Remotes:WaitForChild("AbrirTienda") :: RemoteEvent
- 22: local AbrirHerreria = Remotes:WaitForChild("AbrirHerreria") :: RemoteEvent
- 23: local CatalogoTienda = Remotes:WaitForChild("CatalogoTienda") :: RemoteEvent
- 24: local CatalogoHerreria = Remotes:WaitForChild("CatalogoHerreria") :: RemoteEvent
- 25: local Comprar = Remotes:WaitForChild("Comprar") :: RemoteEvent
- 26: local MejorarHerreria = Remotes:WaitForChild("MejorarHerreria") :: RemoteEvent
- 27: local PedirCatalogo = Remotes:WaitForChild("PedirCatalogo") :: RemoteEvent
- 28: local PedirHerreria = Remotes:WaitForChild("PedirHerreria") :: RemoteEvent
- 29: local PedirPase = Remotes:WaitForChild("PedirPase") :: RemoteEvent
- 30: local ReclamarPase = Remotes:WaitForChild("ReclamarPase") :: RemoteEvent
- 31: local EstadoPase = Remotes:WaitForChild("EstadoPase") :: RemoteEvent
- 32: 
- 33: local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
- 34: local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
- 35: 
- 36: local C_FONDO = Color3.fromRGB(16, 18, 26)
- 37: local C_TARJETA = Color3.fromRGB(26, 30, 44)
- 38: local C_BORDE = Color3.fromRGB(70, 82, 114)
- 39: local C_ORO = Color3.fromRGB(255, 208, 86)
- 40: local C_AZUL = Color3.fromRGB(110, 186, 255)
- 41: local C_VERDE = Color3.fromRGB(84, 214, 132)
- 42: local C_NARANJA = Color3.fromRGB(246, 154, 74)
- 43: local C_TEXTO = Color3.fromRGB(240, 244, 255)
- 44: local C_SUB = Color3.fromRGB(164, 176, 204)
- 45: 
- 46: local function redondear(inst: Instance, r: number)
- 47: 	local c = Instance.new("UICorner")
- 48: 	c.CornerRadius = UDim.new(0, r)
- 49: 	c.Parent = inst
- 50: end
- 51: 
- 52: local function borde(inst: Instance, color: Color3, grosor: number)
- 53: 	local s = Instance.new("UIStroke")
- 54: 	s.Color = color
- 55: 	s.Thickness = grosor
- 56: 	s.Parent = inst
- 57: end
- 58: 
- 59: local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Color3, size: UDim2, pos: UDim2, align: Enum.TextXAlignment?): TextLabel
- 60: 	local l = Instance.new("TextLabel")
- 61: 	l.BackgroundTransparency = 1
- 62: 	l.Text = txt
- 63: 	l.FontFace = fuente
- 64: 	l.TextColor3 = color
- 65: 	l.TextScaled = true
- 66: 	l.Size = size
- 67: 	l.Position = pos
- 68: 	l.TextXAlignment = align or Enum.TextXAlignment.Left
- 69: 	l.Parent = parent
- 70: 	return l
- 71: end
- 72: 
- 73: local function crearBoton(parent: Instance, txt: string, pos: UDim2, size: UDim2, colorBg: Color3, colorTxt: Color3): TextButton
- 74: 	local b = Instance.new("TextButton")
- 75: 	b.Position = pos
- 76: 	b.Size = size
- 77: 	b.BackgroundColor3 = colorBg
- 78: 	b.BorderSizePixel = 0
- 79: 	b.FontFace = FUENTE_BOLD
- 80: 	b.Text = txt
- 81: 	b.TextColor3 = colorTxt
- 82: 	b.TextScaled = true
- 83: 	b.AutoButtonColor = true
- 84: 	b.Parent = parent
- 85: 	redondear(b, 8)
- 86: 	return b
- 87: end
+ 15: local player = Players.LocalPlayer
+ 16: local playerGui = player:WaitForChild("PlayerGui")
+ 17: local gui = script.Parent :: ScreenGui
+ 18: 
+ 19: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 20: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+ 21: 
+ 22: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 23: local VolverAPlaza = Remotes:WaitForChild("VolverAPlaza") :: RemoteEvent
+ 24: 
+ 25: MedievalUI.prepararScreenGui(gui, 30)
+ 26: ControladorInputs.iniciar()
+ 27: 
+ 28: -- ============================================================================
+ 29: -- EFECTO BLUR EN CÁMARA
+ 30: -- ============================================================================
+ 31: local blur = Lighting:FindFirstChild("MenuBlurEffect") :: BlurEffect?
+ 32: if not blur then
+ 33: 	blur = Instance.new("BlurEffect")
+ 34: 	blur.Name = "MenuBlurEffect"
+ 35: 	blur.Size = 0
+ 36: 	blur.Enabled = true
+ 37: 	blur.Parent = Lighting
+ 38: end
+ 39: 
+ 40: -- ============================================================================
+ 41: -- GRUPOS DE SONIDO (MÚSICA Y EFECTOS)
+ 42: -- ============================================================================
+ 43: local function asegurarSoundGroup(nombre: string): SoundGroup
+ 44: 	local sg = SoundService:FindFirstChild(nombre)
+ 45: 	if sg and sg:IsA("SoundGroup") then
+ 46: 		return sg
+ 47: 	end
+ 48: 	local nuevo = Instance.new("SoundGroup")
+ 49: 	nuevo.Name = nombre
+ 50: 	nuevo.Volume = 0.8
+ 51: 	nuevo.Parent = SoundService
+ 52: 	return nuevo
+ 53: end
+ 54: 
+ 55: local grupoMusica = asegurarSoundGroup("Musica")
+ 56: local grupoEfectos = asegurarSoundGroup("Efectos")
+ 57: 
+ 58: -- ============================================================================
+ 59: -- INTERFAZ PRINCIPAL (100% SCALE)
+ 60: -- ============================================================================
+ 61: local fondo = Instance.new("Frame")
+ 62: fondo.Name = "FondoMenu"
+ 63: fondo.Size = UDim2.fromScale(1, 1)
+ 64: fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+ 65: fondo.BackgroundTransparency = 0.45
+ 66: fondo.Visible = false
+ 67: fondo.ZIndex = 40
+ 68: fondo.Parent = gui
+ 69: 
+ 70: local ventana = MedievalUI.panelMadera(
+ 71: 	fondo,
+ 72: 	"VentanaMenuPrincipal",
+ 73: 	UDim2.fromScale(0.5, 0.5),
+ 74: 	UDim2.fromScale(0.62, 0.72),
+ 75: 	Vector2.new(0.5, 0.5)
+ 76: )
+ 77: ventana.ZIndex = 41
+ 78: MedievalUI.limitarTamano(ventana, Vector2.new(340, 320), Vector2.new(780, 600))
+ 79: 
+ 80: -- Cabecera con título y botón visible de cierre (X)
+ 81: local cabecera = Instance.new("Frame")
+ 82: cabecera.Size = UDim2.fromScale(1, 0.12)
+ 83: cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+ 84: cabecera.BorderSizePixel = 0
+ 85: cabecera.ZIndex = 42
+ 86: cabecera.Parent = ventana
+ 87: MedievalUI.redondear(cabecera, 0.12)
  88: 
- 89: --------------------------------------------------------------------------------
- 90: -- Visibilidad de prompts de recoleccion segun mision activa
- 91: --------------------------------------------------------------------------------
- 92: 
- 93: local function actualizarPromptsRecoleccion()
- 94: 	local activa = player:GetAttribute("MisionRecursosActiva") == true
- 95: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
- 96: 	if not mapa then
- 97: 		return
- 98: 	end
- 99: 	for _, desc in ipairs(mapa:GetDescendants()) do
-100: 		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
-101: 			local modelo = desc:FindFirstAncestorOfClass("Model")
-102: 			local disponible = if modelo then (modelo:GetAttribute("Disponible") ~= false) else true
-103: 			desc.Enabled = activa and disponible
-104: 		end
-105: 	end
-106: end
-107: 
-108: player:GetAttributeChangedSignal("MisionRecursosActiva"):Connect(actualizarPromptsRecoleccion)
-109: task.delay(1, actualizarPromptsRecoleccion)
-110: 
-111: --------------------------------------------------------------------------------
-112: -- Boton Superior Derecho para abrir el Menu
-113: --------------------------------------------------------------------------------
-114: 
-115: local btnMenu = crearBoton(gui, "MENU [M]", UDim2.new(1, -138, 0, 18), UDim2.fromOffset(120, 38), C_FONDO, C_ORO)
-116: btnMenu.AnchorPoint = Vector2.new(0, 0)
-117: btnMenu.BackgroundTransparency = 0.08
-118: btnMenu.ZIndex = 20
-119: borde(btnMenu, C_BORDE, 1.6)
-120: 
-121: --------------------------------------------------------------------------------
-122: -- Ventana Principal del Menu
-123: --------------------------------------------------------------------------------
-124: 
-125: local ventana = Instance.new("Frame")
-126: ventana.Name = "VentanaMenu"
-127: ventana.AnchorPoint = Vector2.new(0.5, 0.5)
-128: ventana.Position = UDim2.fromScale(0.5, 0.5)
-129: ventana.Size = UDim2.fromOffset(580, 440)
-130: ventana.BackgroundColor3 = C_FONDO
-131: ventana.BackgroundTransparency = 0.05
-132: ventana.BorderSizePixel = 0
-133: ventana.Visible = false
-134: ventana.ZIndex = 30
-135: ventana.Parent = gui
-136: redondear(ventana, 16)
-137: borde(ventana, C_BORDE, 2)
-138: 
-139: local lblTitulo = crearTexto(ventana, "MENU PRINCIPAL", FUENTE_BOLD, C_ORO, UDim2.new(0.6, 0, 0, 26), UDim2.fromOffset(18, 12))
-140: 
-141: local btnCerrar = crearBoton(ventana, "X", UDim2.new(1, -46, 0, 12), UDim2.fromOffset(32, 28), Color3.fromRGB(205, 74, 74), Color3.new(1, 1, 1))
-142: btnCerrar.ZIndex = 32
-143: 
-144: -- Barra de Pestanas Principales: TIENDA | HERRERIA | PASE | AJUSTES
-145: local barraTabs = Instance.new("Frame")
-146: barraTabs.BackgroundTransparency = 1
-147: barraTabs.Position = UDim2.fromOffset(18, 48)
-148: barraTabs.Size = UDim2.new(1, -36, 0, 36)
-149: barraTabs.ZIndex = 31
-150: barraTabs.Parent = ventana
-151: 
-152: local tabTienda     = crearBoton(barraTabs, "TIENDA",    UDim2.new(0,     0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_ORO,     Color3.fromRGB(28, 20, 8))
-153: local tabHerreria   = crearBoton(barraTabs, "HERRERIA",  UDim2.new(0.202, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-154: local tabPase       = crearBoton(barraTabs, "PASE",      UDim2.new(0.404, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-155: local tabAjustes    = crearBoton(barraTabs, "AJUSTES",   UDim2.new(0.606, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-156: local tabInventario = crearBoton(barraTabs, "RECURSOS",  UDim2.new(0.808, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-157: 
-158: local contenedor = Instance.new("Frame")
-159: contenedor.BackgroundTransparency = 1
-160: contenedor.Position = UDim2.fromOffset(18, 94)
-161: contenedor.Size = UDim2.new(1, -36, 1, -110)
-162: contenedor.ZIndex = 31
-163: contenedor.Parent = ventana
-164: 
-165: local function crearPagina(): Frame
-166: 	local f = Instance.new("Frame")
-167: 	f.BackgroundTransparency = 1
-168: 	f.Size = UDim2.fromScale(1, 1)
-169: 	f.Visible = false
-170: 	f.ZIndex = 31
-171: 	f.Parent = contenedor
-172: 	return f
-173: end
-174: 
-175: local pagTienda     = crearPagina()
-176: local pagHerreria   = crearPagina()
-177: local pagPase       = crearPagina()
-178: local pagAjustes    = crearPagina()
-179: local pagInventario = crearPagina()
-180: 
-181: --------------------------------------------------------------------------------
-182: -- 1. PAGINA DE TIENDA
-183: --------------------------------------------------------------------------------
-184: 
-185: local lblOroTienda = crearTexto(pagTienda, "ORO DISPONIBLE: 0", FUENTE_BOLD, C_ORO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-186: 
-187: local scrollTienda = Instance.new("ScrollingFrame")
-188: scrollTienda.BackgroundTransparency = 1
-189: scrollTienda.BorderSizePixel = 0
-190: scrollTienda.Position = UDim2.fromOffset(0, 28)
-191: scrollTienda.Size = UDim2.new(1, 0, 1, -28)
-192: scrollTienda.ScrollBarThickness = 5
-193: scrollTienda.ScrollBarImageColor3 = C_ORO
-194: scrollTienda.ZIndex = 32
-195: scrollTienda.Parent = pagTienda
-196: 
-197: local layoutTienda = Instance.new("UIListLayout")
-198: layoutTienda.Padding = UDim.new(0, 8)
-199: layoutTienda.Parent = scrollTienda
-200: 
-201: local function renderTienda(datos: any)
-202: 	if type(datos) ~= "table" then
-203: 		return
-204: 	end
-205: 	lblOroTienda.Text = string.format("ORO DISPONIBLE: %d", datos.oro or 0)
-206: 
-207: 	for _, c in ipairs(scrollTienda:GetChildren()) do
-208: 		if c:IsA("Frame") then
-209: 			c:Destroy()
-210: 		end
-211: 	end
-212: 
-213: 	local totalAlto = 0
-214: 	for _, item in ipairs(datos.items or {}) do
-215: 		local card = Instance.new("Frame")
-216: 		card.Size = UDim2.new(1, -8, 0, 64)
-217: 		card.BackgroundColor3 = C_TARJETA
-218: 		card.BorderSizePixel = 0
-219: 		card.ZIndex = 32
-220: 		card.Parent = scrollTienda
-221: 		redondear(card, 10)
-222: 		borde(card, C_BORDE, 1)
-223: 
-224: 		crearTexto(card, tostring(item.nombre), FUENTE_BOLD, C_TEXTO, UDim2.new(0.62, 0, 0, 20), UDim2.fromOffset(12, 6))
-225: 		crearTexto(card, tostring(item.detalle), FUENTE_MED, C_SUB, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 27))
-226: 		crearTexto(card, string.format("Coste: %d Oro", item.costoOro or 0), FUENTE_BOLD, C_ORO, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 44))
-227: 
-228: 		local puede = item.puede == true
-229: 		local btnComp = crearBoton(
-230: 			card,
-231: 			if puede then "COMPRAR" else "SIN ORO",
-232: 			UDim2.new(1, -118, 0.5, -17),
-233: 			UDim2.fromOffset(106, 34),
-234: 			if puede then C_ORO else Color3.fromRGB(68, 72, 88),
-235: 			if puede then Color3.fromRGB(28, 20, 8) else C_SUB
-236: 		)
-237: 		btnComp.ZIndex = 33
-238: 		btnComp.Active = puede
-239: 		if puede then
-240: 			btnComp.Activated:Connect(function()
-241: 				Comprar:FireServer(item.id)
-242: 			end)
+ 89: local lblTitulo = MedievalUI.etiqueta(
+ 90: 	cabecera,
+ 91: 	"TituloMenu",
+ 92: 	"MENÚ DEL REINO",
+ 93: 	UDim2.fromScale(0.04, 0.15),
+ 94: 	UDim2.fromScale(0.75, 0.7),
+ 95: 	MedievalUI.Paleta.OroBrillante,
+ 96: 	MedievalUI.Fuentes.Titulo,
+ 97: 	Enum.TextXAlignment.Left
+ 98: )
+ 99: lblTitulo.ZIndex = 43
+100: 
+101: local btnCerrar = MedievalUI.botonMedieval(
+102: 	cabecera,
+103: 	"BtnCerrarX",
+104: 	"X",
+105: 	UDim2.fromScale(0.97, 0.5),
+106: 	UDim2.fromScale(0.085, 0.75),
+107: 	MedievalUI.Paleta.RojoCerrar
+108: )
+109: btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
+110: btnCerrar.ZIndex = 43
+111: MedievalUI.aspecto(btnCerrar, 1)
+112: btnCerrar.Activated:Connect(function()
+113: 	ControladorInputs.cerrarTodasLasVentanas()
+114: end)
+115: 
+116: -- Barra de Pestañas (Opciones, Tienda, Pases)
+117: local barraPestanas = Instance.new("Frame")
+118: barraPestanas.Position = UDim2.fromScale(0.04, 0.145)
+119: barraPestanas.Size = UDim2.fromScale(0.92, 0.1)
+120: barraPestanas.BackgroundTransparency = 1
+121: barraPestanas.ZIndex = 42
+122: barraPestanas.Parent = ventana
+123: 
+124: local tabLayout = Instance.new("UIListLayout")
+125: tabLayout.FillDirection = Enum.FillDirection.Horizontal
+126: tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+127: tabLayout.Padding = UDim.new(0.025, 0)
+128: tabLayout.Parent = barraPestanas
+129: 
+130: local contenedorContenido = Instance.new("Frame")
+131: contenedorContenido.Position = UDim2.fromScale(0.04, 0.27)
+132: contenedorContenido.Size = UDim2.fromScale(0.92, 0.68)
+133: contenedorContenido.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+134: contenedorContenido.BackgroundTransparency = 0.35
+135: contenedorContenido.BorderSizePixel = 0
+136: contenedorContenido.ZIndex = 42
+137: contenedorContenido.Parent = ventana
+138: MedievalUI.redondear(contenedorContenido, 0.04)
+139: 
+140: local paginas: { [string]: Frame } = {}
+141: local botonesTab: { [string]: TextButton } = {}
+142: 
+143: local function seleccionarPestana(nombre: string)
+144: 	for id, pagina in pairs(paginas) do
+145: 		pagina.Visible = (id == nombre)
+146: 	end
+147: 	for id, btn in pairs(botonesTab) do
+148: 		local activa = (id == nombre)
+149: 		btn.BackgroundColor3 = if activa then MedievalUI.Paleta.MaderaClara else MedievalUI.Paleta.MaderaOscura
+150: 		local stroke = btn:FindFirstChildOfClass("UIStroke") or MedievalUI.borde(btn)
+151: 		stroke.Color = if activa then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado
+152: 		stroke.Thickness = if activa then 2.4 else 1.5
+153: 	end
+154: end
+155: 
+156: local function crearPestana(orden: number, id: string, etiquetaTexto: string): Frame
+157: 	local btn = MedievalUI.botonMedieval(barraPestanas, "Tab_" .. id, etiquetaTexto, UDim2.new(), UDim2.fromScale(0.31, 1))
+158: 	btn.LayoutOrder = orden
+159: 	btn.ZIndex = 43
+160: 	botonesTab[id] = btn
+161: 
+162: 	local pagina = Instance.new("Frame")
+163: 	pagina.Name = "Pagina_" .. id
+164: 	pagina.Size = UDim2.fromScale(1, 1)
+165: 	pagina.BackgroundTransparency = 1
+166: 	pagina.Visible = false
+167: 	pagina.ZIndex = 43
+168: 	pagina.Parent = contenedorContenido
+169: 	paginas[id] = pagina
+170: 
+171: 	btn.Activated:Connect(function()
+172: 		seleccionarPestana(id)
+173: 	end)
+174: 	return pagina
+175: end
+176: 
+177: -- ============================================================================
+178: -- PESTAÑA 1: OPCIONES
+179: -- ============================================================================
+180: local pagOpciones = crearPestana(1, "Opciones", "Opciones")
+181: 
+182: local optLayout = Instance.new("UIListLayout")
+183: optLayout.Padding = UDim.new(0.035, 0)
+184: optLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+185: optLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+186: optLayout.SortOrder = Enum.SortOrder.LayoutOrder
+187: optLayout.Parent = pagOpciones
+188: 
+189: -- Helper para crear Sliders táctiles y de ratón 100% Scale
+190: local function crearSliderVolumen(orden: number, tituloSlider: string, soundGroup: SoundGroup)
+191: 	local fila = Instance.new("Frame")
+192: 	fila.LayoutOrder = orden
+193: 	fila.Size = UDim2.fromScale(0.92, 0.17)
+194: 	fila.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+195: 	fila.BorderSizePixel = 0
+196: 	fila.ZIndex = 44
+197: 	fila.Parent = pagOpciones
+198: 	MedievalUI.redondear(fila, 0.18)
+199: 
+200: 	local lbl = MedievalUI.etiqueta(
+201: 		fila,
+202: 		"Lbl",
+203: 		tituloSlider .. ": 80%",
+204: 		UDim2.fromScale(0.04, 0.1),
+205: 		UDim2.fromScale(0.38, 0.8),
+206: 		MedievalUI.Paleta.TextoClaro,
+207: 		MedievalUI.Fuentes.Cuerpo,
+208: 		Enum.TextXAlignment.Left
+209: 	)
+210: 	lbl.ZIndex = 45
+211: 
+212: 	local pista = Instance.new("TextButton")
+213: 	pista.Name = "PistaSlider"
+214: 	pista.Position = UDim2.fromScale(0.44, 0.32)
+215: 	pista.Size = UDim2.fromScale(0.52, 0.36)
+216: 	pista.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+217: 	pista.Text = ""
+218: 	pista.AutoButtonColor = false
+219: 	pista.ZIndex = 45
+220: 	pista.Parent = fila
+221: 	MedievalUI.redondear(pista, 0.5)
+222: 
+223: 	local relleno = Instance.new("Frame")
+224: 	relleno.Size = UDim2.fromScale(soundGroup.Volume, 1)
+225: 	relleno.BackgroundColor3 = MedievalUI.Paleta.Oro
+226: 	relleno.BorderSizePixel = 0
+227: 	relleno.ZIndex = 46
+228: 	relleno.Parent = pista
+229: 	MedievalUI.redondear(relleno, 0.5)
+230: 
+231: 	local arrastrando = false
+232: 	local function actualizarDesdeX(posX: number)
+233: 		local rel = math.clamp((posX - pista.AbsolutePosition.X) / math.max(1, pista.AbsoluteSize.X), 0, 1)
+234: 		soundGroup.Volume = rel
+235: 		relleno.Size = UDim2.fromScale(rel, 1)
+236: 		lbl.Text = string.format("%s: %d%%", tituloSlider, math.floor(rel * 100 + 0.5))
+237: 	end
+238: 
+239: 	pista.InputBegan:Connect(function(input: InputObject)
+240: 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+241: 			arrastrando = true
+242: 			actualizarDesdeX(input.Position.X)
 243: 		end
-244: 		totalAlto += 72
-245: 	end
-246: 	scrollTienda.CanvasSize = UDim2.fromOffset(0, totalAlto)
-247: end
-248: 
-249: --------------------------------------------------------------------------------
-250: -- 2. PAGINA DE HERRERIA (Espada y Escudo a cambio de Oro)
-251: --------------------------------------------------------------------------------
-252: 
-253: local lblOroHerreria = crearTexto(pagHerreria, "ORO DISPONIBLE: 0  |  Habla con el Herrero en su puesto", FUENTE_BOLD, C_NARANJA, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-254: 
-255: local scrollHerreria = Instance.new("ScrollingFrame")
-256: scrollHerreria.BackgroundTransparency = 1
-257: scrollHerreria.BorderSizePixel = 0
-258: scrollHerreria.Position = UDim2.fromOffset(0, 30)
-259: scrollHerreria.Size = UDim2.new(1, 0, 1, -30)
-260: scrollHerreria.ScrollBarThickness = 5
-261: scrollHerreria.ScrollBarImageColor3 = C_NARANJA
-262: scrollHerreria.ZIndex = 32
-263: scrollHerreria.Parent = pagHerreria
-264: 
-265: local layoutHerreria = Instance.new("UIListLayout")
-266: layoutHerreria.Padding = UDim.new(0, 10)
-267: layoutHerreria.Parent = scrollHerreria
-268: 
-269: local function renderHerreria(datos: any)
-270: 	if type(datos) ~= "table" then
-271: 		return
-272: 	end
-273: 	lblOroHerreria.Text = string.format("ORO DISPONIBLE: %d", datos.oro or 0)
-274: 
-275: 	for _, c in ipairs(scrollHerreria:GetChildren()) do
-276: 		if c:IsA("Frame") then
-277: 			c:Destroy()
-278: 		end
-279: 	end
-280: 
-281: 	local totalAlto = 0
-282: 	for _, item in ipairs(datos.items or {}) do
-283: 		local card = Instance.new("Frame")
-284: 		card.Size = UDim2.new(1, -8, 0, 74)
-285: 		card.BackgroundColor3 = C_TARJETA
-286: 		card.BorderSizePixel = 0
-287: 		card.ZIndex = 32
-288: 		card.Parent = scrollHerreria
-289: 		redondear(card, 10)
-290: 		borde(card, C_NARANJA, 1.2)
-291: 
-292: 		crearTexto(card, tostring(item.nombre), FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 22), UDim2.fromOffset(12, 8))
-293: 		crearTexto(card, tostring(item.detalle), FUENTE_MED, C_SUB, UDim2.new(0.67, 0, 0, 16), UDim2.fromOffset(12, 31))
-294: 		crearTexto(card, string.format("Coste de forja: %d Oro", item.costoOro or 0), FUENTE_BOLD, C_ORO, UDim2.new(0.65, 0, 0, 16), UDim2.fromOffset(12, 50))
-295: 
-296: 		local puede = item.puede == true
-297: 		local btnForjar = crearBoton(
-298: 			card,
-299: 			if puede then "MEJORAR" else "SIN ORO",
-300: 			UDim2.new(1, -124, 0.5, -18),
-301: 			UDim2.fromOffset(112, 36),
-302: 			if puede then C_NARANJA else Color3.fromRGB(68, 72, 88),
-303: 			if puede then Color3.fromRGB(28, 18, 6) else C_SUB
-304: 		)
-305: 		btnForjar.ZIndex = 33
-306: 		btnForjar.Active = puede
-307: 		if puede then
-308: 			btnForjar.Activated:Connect(function()
-309: 				MejorarHerreria:FireServer(item.id)
-310: 			end)
-311: 		end
-312: 		totalAlto += 84
-313: 	end
-314: 	scrollHerreria.CanvasSize = UDim2.fromOffset(0, totalAlto)
-315: end
-316: 
-317: --------------------------------------------------------------------------------
-318: -- 3. PAGINA DE PASE DE BATALLA
-319: --------------------------------------------------------------------------------
-320: 
-321: local lblCabPase = crearTexto(pagPase, "NIVEL 1  |  RECOMPENSAS 0 / 10", FUENTE_BOLD, C_AZUL, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 0))
-322: 
-323: local bgBarraPase = Instance.new("Frame")
-324: bgBarraPase.Position = UDim2.fromOffset(0, 24)
-325: bgBarraPase.Size = UDim2.new(1, 0, 0, 10)
-326: bgBarraPase.BackgroundColor3 = C_TARJETA
-327: bgBarraPase.BorderSizePixel = 0
-328: bgBarraPase.ZIndex = 32
-329: bgBarraPase.Parent = pagPase
-330: redondear(bgBarraPase, 10)
-331: 
-332: local fillBarraPase = Instance.new("Frame")
-333: fillBarraPase.Size = UDim2.fromScale(0, 1)
-334: fillBarraPase.BackgroundColor3 = C_AZUL
-335: fillBarraPase.BorderSizePixel = 0
-336: fillBarraPase.ZIndex = 33
-337: fillBarraPase.Parent = bgBarraPase
-338: redondear(fillBarraPase, 10)
-339: 
-340: local scrollPase = Instance.new("ScrollingFrame")
-341: scrollPase.BackgroundTransparency = 1
-342: scrollPase.BorderSizePixel = 0
-343: scrollPase.Position = UDim2.fromOffset(0, 42)
-344: scrollPase.Size = UDim2.new(1, 0, 1, -42)
-345: scrollPase.ScrollBarThickness = 5
-346: scrollPase.ScrollBarImageColor3 = C_AZUL
-347: scrollPase.ZIndex = 32
-348: scrollPase.Parent = pagPase
-349: 
-350: local layoutPase = Instance.new("UIListLayout")
-351: layoutPase.Padding = UDim.new(0, 8)
-352: layoutPase.Parent = scrollPase
-353: 
-354: local function renderPase(datos: any)
-355: 	if type(datos) ~= "table" then
-356: 		return
-357: 	end
-358: 	local reclamado = datos.reclamado or 0
-359: 	local maxTiers = datos.maxTiers or 10
-360: 	lblCabPase.Text = string.format("NIVEL %d  |  RECOMPENSAS %d / %d", datos.nivel or 1, reclamado, maxTiers)
-361: 	fillBarraPase.Size = UDim2.fromScale(math.clamp(reclamado / maxTiers, 0, 1), 1)
-362: 
-363: 	for _, c in ipairs(scrollPase:GetChildren()) do
-364: 		if c:IsA("Frame") then
-365: 			c:Destroy()
-366: 		end
-367: 	end
-368: 
-369: 	local totalAlto = 0
-370: 	for _, tier in ipairs(datos.tiers or {}) do
-371: 		local card = Instance.new("Frame")
-372: 		card.Size = UDim2.new(1, -8, 0, 56)
-373: 		card.BackgroundColor3 = C_TARJETA
-374: 		card.BorderSizePixel = 0
-375: 		card.ZIndex = 32
-376: 		card.Parent = scrollPase
-377: 		redondear(card, 10)
-378: 		borde(card, C_BORDE, 1)
-379: 
-380: 		crearTexto(card, string.format("Nivel de Pase %d (Requiere Nivel %d)", tier.tier, tier.requisito), FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(12, 6))
-381: 		crearTexto(card, string.format("Recompensa: +%d Oro  |  +%d XP", tier.oro, tier.xp), FUENTE_MED, C_ORO, UDim2.new(0.65, 0, 0, 18), UDim2.fromOffset(12, 28))
-382: 
-383: 		local est = tier.estado
-384: 		local txtBtn = if est == "disponible" then "RECLAMAR" elseif est == "reclamado" then "RECLAMADO" else "BLOQUEADO"
-385: 		local colBg = if est == "disponible" then C_VERDE elseif est == "reclamado" then Color3.fromRGB(48, 86, 68) else Color3.fromRGB(68, 72, 88)
-386: 		local colTx = if est == "disponible" then Color3.fromRGB(16, 28, 18) else C_SUB
-387: 
-388: 		local btnRec = crearBoton(card, txtBtn, UDim2.new(1, -118, 0.5, -16), UDim2.fromOffset(106, 32), colBg, colTx)
-389: 		btnRec.ZIndex = 33
-390: 		btnRec.Active = est == "disponible"
-391: 		if est == "disponible" then
-392: 			btnRec.Activated:Connect(function()
-393: 				ReclamarPase:FireServer()
-394: 			end)
-395: 		end
-396: 		totalAlto += 64
-397: 	end
-398: 	scrollPase.CanvasSize = UDim2.fromOffset(0, totalAlto)
-399: end
-400: 
-401: --------------------------------------------------------------------------------
-402: -- 4. PAGINA DE AJUSTES (SUB-APARTADOS: AUDIO Y VIDEO)
-403: --------------------------------------------------------------------------------
-404: 
-405: local subBarraAjustes = Instance.new("Frame")
-406: subBarraAjustes.BackgroundTransparency = 1
-407: subBarraAjustes.Size = UDim2.new(1, 0, 0, 32)
-408: subBarraAjustes.ZIndex = 32
-409: subBarraAjustes.Parent = pagAjustes
-410: 
-411: local btnSubAudio = crearBoton(subBarraAjustes, "AUDIO", UDim2.fromOffset(0, 0), UDim2.new(0.49, 0, 1, 0), C_AZUL, Color3.fromRGB(16, 24, 38))
-412: local btnSubVideo = crearBoton(subBarraAjustes, "VIDEO", UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), C_TARJETA, C_TEXTO)
-413: 
-414: local contAudio = Instance.new("Frame")
-415: contAudio.BackgroundTransparency = 1
-416: contAudio.Position = UDim2.fromOffset(0, 42)
-417: contAudio.Size = UDim2.new(1, 0, 1, -42)
-418: contAudio.ZIndex = 32
-419: contAudio.Parent = pagAjustes
-420: 
-421: local contVideo = Instance.new("Frame")
-422: contVideo.BackgroundTransparency = 1
-423: contVideo.Position = UDim2.fromOffset(0, 42)
-424: contVideo.Size = UDim2.new(1, 0, 1, -42)
-425: contVideo.Visible = false
-426: contVideo.ZIndex = 32
-427: contVideo.Parent = pagAjustes
-428: 
-429: local function mostrarSubAjustes(sub: string)
-430: 	local esAudio = sub == "Audio"
-431: 	contAudio.Visible = esAudio
-432: 	contVideo.Visible = not esAudio
-433: 	btnSubAudio.BackgroundColor3 = if esAudio then C_AZUL else C_TARJETA
-434: 	btnSubAudio.TextColor3 = if esAudio then Color3.fromRGB(16, 24, 38) else C_TEXTO
-435: 	btnSubVideo.BackgroundColor3 = if not esAudio then C_AZUL else C_TARJETA
-436: 	btnSubVideo.TextColor3 = if not esAudio then Color3.fromRGB(16, 24, 38) else C_TEXTO
-437: end
-438: 
-439: btnSubAudio.Activated:Connect(function()
-440: 	mostrarSubAjustes("Audio")
-441: end)
-442: btnSubVideo.Activated:Connect(function()
-443: 	mostrarSubAjustes("Video")
-444: end)
-445: 
-446: local sonidoMaestro = SoundService:FindFirstChild("SonidoMaestro") :: SoundGroup?
-447: if not sonidoMaestro then
-448: 	sonidoMaestro = Instance.new("SoundGroup")
-449: 	sonidoMaestro.Name = "SonidoMaestro"
-450: 	sonidoMaestro.Volume = 0.8
-451: 	sonidoMaestro.Parent = SoundService
-452: end
-453: 
-454: local volumenMusica = 0.7
-455: local volumenEfectos = 0.8
-456: 
-457: local function aplicarAudio()
-458: 	if sonidoMaestro then
-459: 		sonidoMaestro.Volume = volumenEfectos
-460: 	end
-461: 	for _, s in ipairs(SoundService:GetDescendants()) do
-462: 		if s:IsA("Sound") then
-463: 			if string.find(string.lower(s.Name), "music", 1, true) or string.find(string.lower(s.Name), "ambiente", 1, true) then
-464: 				s.Volume = volumenMusica
-465: 			else
-466: 				s.Volume = volumenEfectos
-467: 			end
-468: 		end
-469: 	end
-470: end
-471: 
-472: local function crearFilaAjuste(parent: Instance, yPos: number, titulo: string, descripcion: string): (Frame, TextLabel)
-473: 	local fila = Instance.new("Frame")
-474: 	fila.Position = UDim2.fromOffset(0, yPos)
-475: 	fila.Size = UDim2.new(1, 0, 0, 64)
-476: 	fila.BackgroundColor3 = C_TARJETA
-477: 	fila.BorderSizePixel = 0
-478: 	fila.ZIndex = 32
-479: 	fila.Parent = parent
-480: 	redondear(fila, 10)
-481: 	borde(fila, C_BORDE, 1)
-482: 
-483: 	crearTexto(fila, titulo, FUENTE_BOLD, C_TEXTO, UDim2.new(0.55, 0, 0, 20), UDim2.fromOffset(12, 8))
-484: 	crearTexto(fila, descripcion, FUENTE_MED, C_SUB, UDim2.new(0.58, 0, 0, 16), UDim2.fromOffset(12, 32))
-485: 	local lblEstado = crearTexto(fila, "", FUENTE_BOLD, C_ORO, UDim2.new(0.2, 0, 0, 22), UDim2.new(0.58, 0, 0.5, -11), Enum.TextXAlignment.Center)
-486: 	return fila, lblEstado
-487: end
-488: 
-489: local filaMus, lblValMus = crearFilaAjuste(contAudio, 0, "Volumen de Musica", "Ajusta el nivel de musica ambiental")
-490: lblValMus.Text = "70%"
-491: local btnMusMenos = crearBoton(filaMus, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-492: local btnMusMas = crearBoton(filaMus, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-493: btnMusMenos.ZIndex = 33
-494: btnMusMas.ZIndex = 33
-495: btnMusMenos.Activated:Connect(function()
-496: 	volumenMusica = math.clamp(math.floor((volumenMusica - 0.1) * 10 + 0.5) / 10, 0, 1)
-497: 	lblValMus.Text = string.format("%d%%", math.floor(volumenMusica * 100))
-498: 	aplicarAudio()
-499: end)
-500: btnMusMas.Activated:Connect(function()
-501: 	volumenMusica = math.clamp(math.floor((volumenMusica + 0.1) * 10 + 0.5) / 10, 0, 1)
-502: 	lblValMus.Text = string.format("%d%%", math.floor(volumenMusica * 100))
-503: 	aplicarAudio()
-504: end)
-505: 
-506: local filaSfx, lblValSfx = crearFilaAjuste(contAudio, 74, "Efectos de Sonido", "Golpes de espada, escudo y recoleccion")
-507: lblValSfx.Text = "80%"
-508: local btnSfxMenos = crearBoton(filaSfx, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-509: local btnSfxMas = crearBoton(filaSfx, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-510: btnSfxMenos.ZIndex = 33
-511: btnSfxMas.ZIndex = 33
-512: btnSfxMenos.Activated:Connect(function()
-513: 	volumenEfectos = math.clamp(math.floor((volumenEfectos - 0.1) * 10 + 0.5) / 10, 0, 1)
-514: 	lblValSfx.Text = string.format("%d%%", math.floor(volumenEfectos * 100))
-515: 	aplicarAudio()
-516: end)
-517: btnSfxMas.Activated:Connect(function()
-518: 	volumenEfectos = math.clamp(math.floor((volumenEfectos + 0.1) * 10 + 0.5) / 10, 0, 1)
-519: 	lblValSfx.Text = string.format("%d%%", math.floor(volumenEfectos * 100))
-520: 	aplicarAudio()
-521: end)
-522: 
-523: local sombrasActivas = Lighting.GlobalShadows
-524: local filaSombras, lblValSombras = crearFilaAjuste(contVideo, 0, "Sombras Globales", "Desactivar mejora el rendimiento en dispositivos")
-525: lblValSombras.Text = if sombrasActivas then "ACTIVADAS" else "DESACTIVADAS"
-526: local btnSombras = crearBoton(filaSombras, "CAMBIAR", UDim2.new(1, -104, 0.5, -16), UDim2.fromOffset(92, 32), C_AZUL, Color3.fromRGB(16, 24, 38))
-527: btnSombras.ZIndex = 33
-528: btnSombras.Activated:Connect(function()
-529: 	sombrasActivas = not sombrasActivas
-530: 	Lighting.GlobalShadows = sombrasActivas
-531: 	lblValSombras.Text = if sombrasActivas then "ACTIVADAS" else "DESACTIVADAS"
-532: end)
-533: 
-534: local fovActual = 70
-535: local filaFov, lblValFov = crearFilaAjuste(contVideo, 74, "Campo de Vision (FOV)", "Amplitud de camara durante el combate")
-536: lblValFov.Text = "70"
-537: local btnFovMenos = crearBoton(filaFov, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-538: local btnFovMas = crearBoton(filaFov, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-539: btnFovMenos.ZIndex = 33
-540: btnFovMas.ZIndex = 33
-541: btnFovMenos.Activated:Connect(function()
-542: 	fovActual = math.clamp(fovActual - 5, 60, 95)
-543: 	lblValFov.Text = tostring(fovActual)
-544: 	if Workspace.CurrentCamera then
-545: 		Workspace.CurrentCamera.FieldOfView = fovActual
-546: 	end
-547: end)
-548: btnFovMas.Activated:Connect(function()
-549: 	fovActual = math.clamp(fovActual + 5, 60, 95)
-550: 	lblValFov.Text = tostring(fovActual)
-551: 	if Workspace.CurrentCamera then
-552: 		Workspace.CurrentCamera.FieldOfView = fovActual
-553: 	end
-554: end)
-555: 
-556: local vegetacionVisible = true
-557: local filaVeg, lblValVeg = crearFilaAjuste(contVideo, 148, "Densidad de Vegetacion", "Muestra u oculta flores y hierba decorativa")
-558: lblValVeg.Text = "ALTA"
-559: local btnVeg = crearBoton(filaVeg, "ALTERNAR", UDim2.new(1, -104, 0.5, -16), UDim2.fromOffset(92, 32), C_AZUL, Color3.fromRGB(16, 24, 38))
-560: btnVeg.ZIndex = 33
-561: btnVeg.Activated:Connect(function()
-562: 	vegetacionVisible = not vegetacionVisible
-563: 	lblValVeg.Text = if vegetacionVisible then "ALTA" else "BAJA"
-564: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
-565: 	local veg = mapa and mapa:FindFirstChild("Vegetacion")
-566: 	if veg then
-567: 		for _, p in ipairs(veg:GetDescendants()) do
-568: 			if p:IsA("BasePart") then
-569: 				p.Transparency = if vegetacionVisible then 0 else 1
-570: 			end
-571: 		end
-572: 	end
-573: end)
-574: 
-575: --------------------------------------------------------------------------------
-576: -- 5. PAGINA DE RECURSOS (INVENTARIO)
-577: --------------------------------------------------------------------------------
-578: 
-579: local function cardRecurso(nombre: string, colorStrip: Color3, posY: number): TextLabel
-580: 	local row = Instance.new("Frame")
-581: 	row.BackgroundColor3 = C_TARJETA
-582: 	row.BorderSizePixel = 0
-583: 	row.Position = UDim2.fromOffset(0, posY)
-584: 	row.Size = UDim2.new(1, 0, 0, 50)
-585: 	row.ZIndex = 32
-586: 	row.Parent = pagInventario
-587: 	redondear(row, 10)
-588: 	borde(row, C_BORDE, 1.5)
-589: 	local strip = Instance.new("Frame")
-590: 	strip.BackgroundColor3 = colorStrip
-591: 	strip.BorderSizePixel = 0
-592: 	strip.Position = UDim2.fromOffset(0, 0)
-593: 	strip.Size = UDim2.fromOffset(6, 50)
-594: 	strip.ZIndex = 33
-595: 	strip.Parent = row
-596: 	redondear(strip, 3)
-597: 	crearTexto(row, nombre, FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 24), UDim2.fromOffset(18, 14))
-598: 	local lbl = crearTexto(row, "0", FUENTE_BOLD, C_ORO, UDim2.new(0.28, -16, 0, 28), UDim2.new(0.7, 0, 0, 11))
-599: 	lbl.TextXAlignment = Enum.TextXAlignment.Right
-600: 	lbl.ZIndex = 33
-601: 	return lbl
-602: end
-603: 
-604: crearTexto(pagInventario, "MATERIALES DE RECOLECCION", FUENTE_BOLD, C_TEXTO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-605: crearTexto(pagInventario, "Recolecta recursos en el mundo y vendelos al Mercader.", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 24))
-606: 
-607: local lblInvTela   = cardRecurso("TELA DE ARAÑA",  Color3.fromRGB(130, 160, 220), 48)
-608: local lblInvSavia  = cardRecurso("SAVIA DE ARBOL", Color3.fromRGB( 90, 200, 130), 108)
-609: local lblInvCuarzo = cardRecurso("CUARZO",          Color3.fromRGB(180, 130, 220), 168)
-610: 
-611: local perfilInv  = player:WaitForChild("Perfil") :: Folder
-612: local vInvTela   = perfilInv:WaitForChild("Tela")   :: IntValue
-613: local vInvSavia  = perfilInv:WaitForChild("Savia")  :: IntValue
-614: local vInvCuarzo = perfilInv:WaitForChild("Cuarzo") :: IntValue
-615: 
-616: local function actualizarInventario()
-617: 	lblInvTela.Text   = tostring(vInvTela.Value)
-618: 	lblInvSavia.Text  = tostring(vInvSavia.Value)
-619: 	lblInvCuarzo.Text = tostring(vInvCuarzo.Value)
-620: end
-621: 
-622: vInvTela.Changed:Connect(actualizarInventario)
-623: vInvSavia.Changed:Connect(actualizarInventario)
-624: vInvCuarzo.Changed:Connect(actualizarInventario)
-625: task.delay(0.5, actualizarInventario)
-626: 
-627: --------------------------------------------------------------------------------
-628: -- Navegacion entre Pestanas y Controles
-629: --------------------------------------------------------------------------------
-630: 
-631: local function seleccionarTab(nombre: string)
-632: 	pagTienda.Visible     = nombre == "Tienda"
-633: 	pagHerreria.Visible   = nombre == "Herreria"
-634: 	pagPase.Visible       = nombre == "Pase"
-635: 	pagAjustes.Visible    = nombre == "Ajustes"
-636: 	pagInventario.Visible = nombre == "Inventario"
-637: 
-638: 	tabTienda.BackgroundColor3 = if nombre == "Tienda" then C_ORO else C_TARJETA
-639: 	tabTienda.TextColor3 = if nombre == "Tienda" then Color3.fromRGB(28, 20, 8) else C_TEXTO
-640: 
-641: 	tabHerreria.BackgroundColor3 = if nombre == "Herreria" then C_NARANJA else C_TARJETA
-642: 	tabHerreria.TextColor3 = if nombre == "Herreria" then Color3.fromRGB(28, 18, 6) else C_TEXTO
-643: 
-644: 	tabPase.BackgroundColor3 = if nombre == "Pase" then C_AZUL else C_TARJETA
-645: 	tabPase.TextColor3 = if nombre == "Pase" then Color3.fromRGB(16, 24, 38) else C_TEXTO
-646: 
-647: 	tabAjustes.BackgroundColor3 = if nombre == "Ajustes" then C_VERDE else C_TARJETA
-648: 	tabAjustes.TextColor3 = if nombre == "Ajustes" then Color3.fromRGB(16, 28, 18) else C_TEXTO
-649: 
-650: 	tabInventario.BackgroundColor3 = if nombre == "Inventario" then C_AZUL else C_TARJETA
-651: 	tabInventario.TextColor3 = if nombre == "Inventario" then Color3.fromRGB(16, 24, 38) else C_TEXTO
-652: 
-653: 	if nombre == "Tienda" then
-654: 		lblTitulo.Text = "TIENDA DEL REINO"
-655: 		PedirCatalogo:FireServer()
-656: 	elseif nombre == "Herreria" then
-657: 		lblTitulo.Text = "HERRERIA REAL"
-658: 		PedirHerreria:FireServer()
-659: 	elseif nombre == "Pase" then
-660: 		lblTitulo.Text = "PASE DE BATALLA"
-661: 		PedirPase:FireServer()
-662: 	elseif nombre == "Inventario" then
-663: 		lblTitulo.Text = "RECURSOS"
-664: 		actualizarInventario()
-665: 	else
-666: 		lblTitulo.Text = "AJUSTES DEL JUEGO"
-667: 	end
-668: end
-669: 
-670: local function abrirMenu(tabInicial: string?)
-671: 	ventana.Visible = true
-672: 	seleccionarTab(tabInicial or "Tienda")
-673: end
-674: 
-675: btnMenu.Activated:Connect(function()
-676: 	if ventana.Visible then
-677: 		ventana.Visible = false
-678: 	else
-679: 		abrirMenu("Tienda")
-680: 	end
-681: end)
-682: 
-683: btnCerrar.Activated:Connect(function()
-684: 	ventana.Visible = false
-685: end)
-686: 
-687: tabTienda.Activated:Connect(function()
-688: 	seleccionarTab("Tienda")
-689: end)
-690: tabHerreria.Activated:Connect(function()
-691: 	seleccionarTab("Herreria")
-692: end)
-693: tabPase.Activated:Connect(function()
-694: 	seleccionarTab("Pase")
-695: end)
-696: tabAjustes.Activated:Connect(function()
-697: 	seleccionarTab("Ajustes")
-698: end)
-699: tabInventario.Activated:Connect(function()
-700: 	seleccionarTab("Inventario")
-701: end)
-702: 
-703: UserInputService.InputBegan:Connect(function(input, procesado)
-704: 	if procesado then
-705: 		return
-706: 	end
-707: 	if input.KeyCode == Enum.KeyCode.M then
-708: 		if ventana.Visible then
-709: 			ventana.Visible = false
-710: 		else
-711: 			abrirMenu("Tienda")
-712: 		end
-713: 	end
-714: end)
-715: 
-716: AbrirTienda.OnClientEvent:Connect(function()
-717: 	abrirMenu("Tienda")
-718: end)
-719: 
-720: AbrirHerreria.OnClientEvent:Connect(function()
-721: 	abrirMenu("Herreria")
-722: end)
-723: 
-724: CatalogoTienda.OnClientEvent:Connect(renderTienda)
-725: CatalogoHerreria.OnClientEvent:Connect(renderHerreria)
-726: EstadoPase.OnClientEvent:Connect(renderPase)
+244: 	end)
+245: 
+246: 	UserInputService.InputChanged:Connect(function(input: InputObject)
+247: 		if arrastrando and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+248: 			actualizarDesdeX(input.Position.X)
+249: 		end
+250: 	end)
+251: 
+252: 	UserInputService.InputEnded:Connect(function(input: InputObject)
+253: 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+254: 			arrastrando = false
+255: 		end
+256: 	end)
+257: end
+258: 
+259: crearSliderVolumen(1, "Música", grupoMusica)
+260: crearSliderVolumen(2, "Efectos", grupoEfectos)
+261: 
+262: -- Fila 3: Calidad Visual / Sombras (Clave para móviles)
+263: local filaSombras = Instance.new("Frame")
+264: filaSombras.LayoutOrder = 3
+265: filaSombras.Size = UDim2.fromScale(0.92, 0.17)
+266: filaSombras.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+267: filaSombras.BorderSizePixel = 0
+268: filaSombras.ZIndex = 44
+269: filaSombras.Parent = pagOpciones
+270: MedievalUI.redondear(filaSombras, 0.18)
+271: 
+272: local lblSombras = MedievalUI.etiqueta(
+273: 	filaSombras,
+274: 	"LblSombras",
+275: 	"Sombras y Calidad",
+276: 	UDim2.fromScale(0.04, 0.1),
+277: 	UDim2.fromScale(0.5, 0.8),
+278: 	MedievalUI.Paleta.TextoClaro,
+279: 	MedievalUI.Fuentes.Cuerpo,
+280: 	Enum.TextXAlignment.Left
+281: )
+282: lblSombras.ZIndex = 45
+283: 
+284: local btnSombras = MedievalUI.botonMedieval(
+285: 	filaSombras,
+286: 	"BtnSombras",
+287: 	if Lighting.GlobalShadows then "Sombras: SÍ" else "Sombras: NO",
+288: 	UDim2.fromScale(0.58, 0.12),
+289: 	UDim2.fromScale(0.38, 0.76),
+290: 	MedievalUI.Paleta.VerdeActivo
+291: )
+292: btnSombras.ZIndex = 45
+293: btnSombras.Activated:Connect(function()
+294: 	Lighting.GlobalShadows = not Lighting.GlobalShadows
+295: 	btnSombras.Text = if Lighting.GlobalShadows then "Sombras: SÍ" else "Sombras: NO"
+296: 	btnSombras.BackgroundColor3 = if Lighting.GlobalShadows then MedievalUI.Paleta.VerdeActivo else MedievalUI.Paleta.MaderaClara
+297: end)
+298: 
+299: -- Fila 4: Ocultar/Mostrar HUD + Botón Emergencia "Volver a la plaza"
+300: local filaAcciones = Instance.new("Frame")
+301: filaAcciones.LayoutOrder = 4
+302: filaAcciones.Size = UDim2.fromScale(0.92, 0.2)
+303: filaAcciones.BackgroundTransparency = 1
+304: filaAcciones.ZIndex = 44
+305: filaAcciones.Parent = pagOpciones
+306: 
+307: local hudOculto = false
+308: local GUIS_HUD = { "Hotbar", "HUDMisionNivel", "RastreadorCaza", "PanelAtributos" }
+309: 
+310: local btnOcultarHUD = MedievalUI.botonMedieval(
+311: 	filaAcciones,
+312: 	"BtnOcultarHUD",
+313: 	"Ocultar HUD",
+314: 	UDim2.fromScale(0, 0.05),
+315: 	UDim2.fromScale(0.48, 0.9),
+316: 	MedievalUI.Paleta.MaderaClara
+317: )
+318: btnOcultarHUD.ZIndex = 45
+319: btnOcultarHUD.Activated:Connect(function()
+320: 	hudOculto = not hudOculto
+321: 	btnOcultarHUD.Text = if hudOculto then "Mostrar HUD" else "Ocultar HUD"
+322: 	for _, nombreGui in ipairs(GUIS_HUD) do
+323: 		local g = playerGui:FindFirstChild(nombreGui)
+324: 		if g and g:IsA("ScreenGui") then
+325: 			g.Enabled = not hudOculto
+326: 		end
+327: 	end
+328: end)
+329: 
+330: local btnPlaza = MedievalUI.botonMedieval(
+331: 	filaAcciones,
+332: 	"BtnVolverPlaza",
+333: 	"Volver a la plaza",
+334: 	UDim2.fromScale(0.52, 0.05),
+335: 	UDim2.fromScale(0.48, 0.9),
+336: 	MedievalUI.Paleta.RojoCerrar
+337: )
+338: btnPlaza.ZIndex = 45
+339: btnPlaza.Activated:Connect(function()
+340: 	VolverAPlaza:FireServer()
+341: 	ControladorInputs.cerrarTodasLasVentanas()
+342: end)
+343: 
+344: -- ============================================================================
+345: -- PESTAÑA 2: TIENDA (CONTENEDOR PREPARADO)
+346: -- ============================================================================
+347: local pagTienda = crearPestana(2, "Tienda", "Tienda")
+348: local lblTienda = MedievalUI.etiqueta(
+349: 	pagTienda,
+350: 	"ProximamenteTienda",
+351: 	"TIENDA REAL\n\nPróximamente\n(Espacio preparado para objetos y cosméticos)",
+352: 	UDim2.fromScale(0.1, 0.25),
+353: 	UDim2.fromScale(0.8, 0.5),
+354: 	MedievalUI.Paleta.OroBrillante,
+355: 	MedievalUI.Fuentes.Titulo
+356: )
+357: lblTienda.ZIndex = 44
+358: 
+359: -- ============================================================================
+360: -- PESTAÑA 3: PASES (CONTENEDOR PREPARADO PARA GAMEPASSES)
+361: -- ============================================================================
+362: local pagPases = crearPestana(3, "Pases", "Pases")
+363: local lblPases = MedievalUI.etiqueta(
+364: 	pagPases,
+365: 	"ProximamentePases",
+366: 	"PASES DEL REINO\n\nPróximamente\n(Espacio listo para conectar con MarketplaceService)",
+367: 	UDim2.fromScale(0.1, 0.25),
+368: 	UDim2.fromScale(0.8, 0.5),
+369: 	MedievalUI.Paleta.OroBrillante,
+370: 	MedievalUI.Fuentes.Titulo
+371: )
+372: lblPases.ZIndex = 44
+373: 
+374: seleccionarPestana("Opciones")
+375: 
+376: -- ============================================================================
+377: -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([Tab])
+378: -- ============================================================================
+379: ControladorInputs.registrarVentana("MenuJuego", function(abierta: boolean)
+380: 	fondo.Visible = abierta
+381: 	if blur then
+382: 		TweenService:Create(blur, TweenInfo.new(0.2), { Size = if abierta then 14 else 0 }):Play()
+383: 	end
+384: end)
+385: 
+386: ControladorInputs.vincularAccion("AlternarMenuPrincipal", { Enum.KeyCode.Tab }, function()
+387: 	ControladorInputs.alternarVentana("MenuJuego")
+388: end)
 </file>
 
 <file path="src/Server/IAEnemigos.server.luau">
@@ -17870,214 +18718,243 @@ This section contains the contents of the repository's files.
  26:       "AnimacionesExtra": {
  27:         "$path": "src/Shared/AnimacionesExtra.luau"
  28:       },
- 29:       "Remotes": {
- 30:         "$className": "Folder",
- 31:         "$keepUnknowns": true,
- 32:         "UsarPocion": {
- 33:           "$className": "RemoteEvent"
- 34:         },
- 35:         "AlternarEscudo": {
- 36:           "$className": "RemoteEvent"
- 37:         },
- 38:         "AbrirTiendaAlquimista": {
+ 29:       "ControladorInputs": {
+ 30:         "$path": "src/Shared/ControladorInputs.luau"
+ 31:       },
+ 32:       "MedievalUI": {
+ 33:         "$path": "src/Shared/MedievalUI.luau"
+ 34:       },
+ 35:       "Remotes": {
+ 36:         "$className": "Folder",
+ 37:         "$keepUnknowns": true,
+ 38:         "UsarPocion": {
  39:           "$className": "RemoteEvent"
  40:         },
- 41:         "ComprarAlquimista": {
+ 41:         "AlternarEscudo": {
  42:           "$className": "RemoteEvent"
  43:         },
- 44:         "UsarPipa": {
+ 44:         "AbrirTiendaAlquimista": {
  45:           "$className": "RemoteEvent"
- 46:         }
- 47:       }
- 48:     },
- 49:     "ServerScriptService": {
- 50:       "$className": "ServerScriptService",
- 51:       "$keepUnknowns": true,
- 52:       "EstadisticasJugador": {
- 53:         "$path": "src/Server/EstadisticasJugador.server.lua"
- 54:       },
- 55:       "IAEnemigos": {
- 56:         "$path": "src/Server/IAEnemigos.server.luau"
- 57:       },
- 58:       "Main": {
- 59:         "$path": "src/Server/Main.server.luau"
+ 46:         },
+ 47:         "ComprarAlquimista": {
+ 48:           "$className": "RemoteEvent"
+ 49:         },
+ 50:         "UsarPipa": {
+ 51:           "$className": "RemoteEvent"
+ 52:         }
+ 53:       }
+ 54:     },
+ 55:     "ServerScriptService": {
+ 56:       "$className": "ServerScriptService",
+ 57:       "$keepUnknowns": true,
+ 58:       "EstadisticasJugador": {
+ 59:         "$path": "src/Server/EstadisticasJugador.server.lua"
  60:       },
- 61:       "SistemaCombate": {
- 62:         "$path": "src/Server/SistemaCombate.server.lua"
+ 61:       "IAEnemigos": {
+ 62:         "$path": "src/Server/IAEnemigos.server.luau"
  63:       },
- 64:       "SistemaEconomia": {
- 65:         "$path": "src/Server/SistemaEconomia.server.lua"
+ 64:       "Main": {
+ 65:         "$path": "src/Server/Main.server.luau"
  66:       },
- 67:       "SistemaMisiones": {
- 68:         "$path": "src/Server/SistemaMisiones.server.lua"
+ 67:       "SistemaCombate": {
+ 68:         "$path": "src/Server/SistemaCombate.server.lua"
  69:       },
- 70:       "SistemaAlquimista": {
- 71:         "$path": "src/Server/SistemaAlquimista.server.luau"
+ 70:       "SistemaEconomia": {
+ 71:         "$path": "src/Server/SistemaEconomia.server.lua"
  72:       },
- 73:       "TablonClasificacion": {
- 74:         "$path": "src/Server/TablonClasificacion.server.luau"
- 75:       }
- 76:     },
- 77:     "ServerStorage": {
- 78:       "$className": "ServerStorage",
- 79:       "$keepUnknowns": true,
- 80:       "Espada": {
- 81:         "$className": "Tool",
- 82:         "$keepUnknowns": true,
- 83:         "ControlArma": {
- 84:           "$path": "src/Equipamiento/ControlArma.client.lua"
- 85:         }
- 86:       },
- 87:       "ModeloAlquimista": {
- 88:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
- 89:       },
- 90:       "PipaDeFumar": {
- 91:         "$className": "Tool",
- 92:         "$keepUnknowns": true,
- 93:         "$properties": {
- 94:           "CanBeDropped": false,
- 95:           "RequiresHandle": true,
- 96:           "ToolTip": "Pipa de fumar"
- 97:         },
- 98:         "UsoPipa": {
- 99:           "$path": "src/Equipamiento/UsoPipa.client.luau"
-100:         }
-101:       },
-102:       "HerramientasMapa": {
-103:         "$className": "Folder",
-104:         "$keepUnknowns": true,
-105:         "ConstruirMapaMedieval_Completo": {
-106:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
-107:         },
-108:         "MapaParte1_BaseYCiudad": {
-109:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
-110:         },
-111:         "MapaParte2_ZonasYVegetacion": {
-112:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
-113:         },
-114:         "EscalarEntorno": {
-115:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+ 73:       "SistemaMisiones": {
+ 74:         "$path": "src/Server/SistemaMisiones.server.lua"
+ 75:       },
+ 76:       "SistemaAlquimista": {
+ 77:         "$path": "src/Server/SistemaAlquimista.server.luau"
+ 78:       },
+ 79:       "TablonClasificacion": {
+ 80:         "$path": "src/Server/TablonClasificacion.server.luau"
+ 81:       },
+ 82:       "HunterQuestService": {
+ 83:         "$path": "src/Server/HunterQuestService.luau"
+ 84:       }
+ 85:     },
+ 86:     "ServerStorage": {
+ 87:       "$className": "ServerStorage",
+ 88:       "$keepUnknowns": true,
+ 89:       "Espada": {
+ 90:         "$className": "Tool",
+ 91:         "$keepUnknowns": true,
+ 92:         "ControlArma": {
+ 93:           "$path": "src/Equipamiento/ControlArma.client.lua"
+ 94:         }
+ 95:       },
+ 96:       "ModeloAlquimista": {
+ 97:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+ 98:       },
+ 99:       "PipaDeFumar": {
+100:         "$className": "Tool",
+101:         "$keepUnknowns": true,
+102:         "$properties": {
+103:           "CanBeDropped": false,
+104:           "RequiresHandle": true,
+105:           "ToolTip": "Pipa de fumar"
+106:         },
+107:         "UsoPipa": {
+108:           "$path": "src/Equipamiento/UsoPipa.client.luau"
+109:         }
+110:       },
+111:       "HerramientasMapa": {
+112:         "$className": "Folder",
+113:         "$keepUnknowns": true,
+114:         "ConstruirMapaMedieval_Completo": {
+115:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
 116:         },
-117:         "ColocarCasaAlquimista": {
-118:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+117:         "MapaParte1_BaseYCiudad": {
+118:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
 119:         },
-120:         "ModelosPlaza": {
-121:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+120:         "MapaParte2_ZonasYVegetacion": {
+121:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
 122:         },
-123:         "RenovarFarolasYSetos": {
-124:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
-125:         }
-126:       }
-127:     },
-128:     "StarterGui": {
-129:       "$className": "StarterGui",
-130:       "$keepUnknowns": true,
-131:       "FeedbackDano": {
-132:         "$className": "ScreenGui",
-133:         "$properties": {
-134:           "DisplayOrder": 20,
-135:           "ResetOnSpawn": false,
-136:           "IgnoreGuiInset": true
-137:         },
-138:         "FeedbackDano": {
-139:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
-140:         }
-141:       },
-142:       "HUDMisionNivel": {
-143:         "$className": "ScreenGui",
-144:         "$properties": {
-145:           "DisplayOrder": 5,
-146:           "ResetOnSpawn": false
-147:         },
-148:         "HUDMisionNivel": {
-149:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
-150:         }
-151:       },
-152:       "MenuJuego": {
-153:         "$className": "ScreenGui",
-154:         "$properties": {
-155:           "DisplayOrder": 10,
-156:           "ResetOnSpawn": false
-157:         },
-158:         "MenuJuego": {
-159:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
-160:         }
-161:       },
-162:       "MenuNPCs": {
-163:         "$className": "ScreenGui",
-164:         "$properties": {
-165:           "DisplayOrder": 12,
-166:           "ResetOnSpawn": false
-167:         },
-168:         "MenuNPCs": {
-169:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
-170:         }
-171:       },
-172:       "PanelAtributos": {
-173:         "$className": "ScreenGui",
-174:         "$properties": {
-175:           "DisplayOrder": 8,
-176:           "ResetOnSpawn": false,
-177:           "ZIndexBehavior": "Sibling"
-178:         },
-179:         "PanelAtributos": {
-180:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
-181:         }
-182:       },
-183:       "Hotbar": {
-184:         "$className": "ScreenGui",
-185:         "$properties": {
-186:           "DisplayOrder": 6,
-187:           "ResetOnSpawn": false,
-188:           "ZIndexBehavior": "Sibling"
-189:         },
-190:         "Hotbar": {
-191:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
-192:         }
-193:       },
-194:       "TiendaAlquimista": {
-195:         "$className": "ScreenGui",
-196:         "$properties": {
-197:           "DisplayOrder": 13,
-198:           "ResetOnSpawn": false,
-199:           "Enabled": false
-200:         },
-201:         "TiendaAlquimista": {
-202:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
-203:         }
-204:       }
-205:     },
-206:     "StarterPlayer": {
-207:       "$className": "StarterPlayer",
-208:       "$keepUnknowns": true,
-209:       "StarterPlayerScripts": {
-210:         "$className": "StarterPlayerScripts",
-211:         "$keepUnknowns": true,
-212:         "Main": {
-213:           "$path": "src/Client/Main.client.luau"
-214:         },
-215:         "ControlEscudo": {
-216:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
-217:         },
-218:         "AnimacionEnemigos": {
-219:           "$path": "src/Client/AnimacionEnemigos.client.luau"
-220:         },
-221:         "AnimacionJugadores": {
-222:           "$path": "src/Client/AnimacionJugadores.client.luau"
-223:         },
-224:         "ReaccionesCombate": {
-225:           "$path": "src/Client/ReaccionesCombate.client.luau"
-226:         },
-227:         "AmbienteRio": {
-228:           "$path": "src/Client/AmbienteRio.client.luau"
+123:         "EscalarEntorno": {
+124:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+125:         },
+126:         "ColocarCasaAlquimista": {
+127:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+128:         },
+129:         "ModelosPlaza": {
+130:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+131:         },
+132:         "RenovarFarolasYSetos": {
+133:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
+134:         }
+135:       }
+136:     },
+137:     "StarterGui": {
+138:       "$className": "StarterGui",
+139:       "$keepUnknowns": true,
+140:       "FeedbackDano": {
+141:         "$className": "ScreenGui",
+142:         "$properties": {
+143:           "DisplayOrder": 20,
+144:           "ResetOnSpawn": false,
+145:           "IgnoreGuiInset": true
+146:         },
+147:         "FeedbackDano": {
+148:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
+149:         }
+150:       },
+151:       "HUDMisionNivel": {
+152:         "$className": "ScreenGui",
+153:         "$properties": {
+154:           "DisplayOrder": 5,
+155:           "ResetOnSpawn": false
+156:         },
+157:         "HUDMisionNivel": {
+158:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
+159:         }
+160:       },
+161:       "MenuJuego": {
+162:         "$className": "ScreenGui",
+163:         "$properties": {
+164:           "DisplayOrder": 10,
+165:           "ResetOnSpawn": false
+166:         },
+167:         "MenuJuego": {
+168:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
+169:         }
+170:       },
+171:       "MenuNPCs": {
+172:         "$className": "ScreenGui",
+173:         "$properties": {
+174:           "DisplayOrder": 12,
+175:           "ResetOnSpawn": false
+176:         },
+177:         "MenuNPCs": {
+178:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+179:         }
+180:       },
+181:       "PanelAtributos": {
+182:         "$className": "ScreenGui",
+183:         "$properties": {
+184:           "DisplayOrder": 8,
+185:           "ResetOnSpawn": false,
+186:           "ZIndexBehavior": "Sibling"
+187:         },
+188:         "PanelAtributos": {
+189:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+190:         }
+191:       },
+192:       "Hotbar": {
+193:         "$className": "ScreenGui",
+194:         "$properties": {
+195:           "DisplayOrder": 6,
+196:           "ResetOnSpawn": false,
+197:           "ZIndexBehavior": "Sibling"
+198:         },
+199:         "Hotbar": {
+200:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
+201:         }
+202:       },
+203:       "TiendaAlquimista": {
+204:         "$className": "ScreenGui",
+205:         "$properties": {
+206:           "DisplayOrder": 13,
+207:           "ResetOnSpawn": false,
+208:           "Enabled": false
+209:         },
+210:         "TiendaAlquimista": {
+211:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+212:         }
+213:       },
+214:       "Inventario": {
+215:         "$className": "ScreenGui",
+216:         "$properties": {
+217:           "DisplayOrder": 20,
+218:           "ResetOnSpawn": false
+219:         },
+220:         "Inventario": {
+221:           "$path": "src/Gui/Inventario/Inventario.client.luau"
+222:         }
+223:       },
+224:       "RastreadorCaza": {
+225:         "$className": "ScreenGui",
+226:         "$properties": {
+227:           "DisplayOrder": 12,
+228:           "ResetOnSpawn": false
 229:         },
-230:         "Voltereta": {
-231:           "$path": "src/Client/Voltereta.client.luau"
+230:         "RastreadorCaza": {
+231:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
 232:         }
 233:       }
-234:     }
-235:   }
-236: }
+234:     },
+235:     "StarterPlayer": {
+236:       "$className": "StarterPlayer",
+237:       "$keepUnknowns": true,
+238:       "StarterPlayerScripts": {
+239:         "$className": "StarterPlayerScripts",
+240:         "$keepUnknowns": true,
+241:         "Main": {
+242:           "$path": "src/Client/Main.client.luau"
+243:         },
+244:         "ControlEscudo": {
+245:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
+246:         },
+247:         "AnimacionEnemigos": {
+248:           "$path": "src/Client/AnimacionEnemigos.client.luau"
+249:         },
+250:         "AnimacionJugadores": {
+251:           "$path": "src/Client/AnimacionJugadores.client.luau"
+252:         },
+253:         "ReaccionesCombate": {
+254:           "$path": "src/Client/ReaccionesCombate.client.luau"
+255:         },
+256:         "AmbienteRio": {
+257:           "$path": "src/Client/AmbienteRio.client.luau"
+258:         },
+259:         "Voltereta": {
+260:           "$path": "src/Client/Voltereta.client.luau"
+261:         }
+262:       }
+263:     }
+264:   }
+265: }
 </file>
 
 <file path="docs/ESTADO_ACTUAL.md">

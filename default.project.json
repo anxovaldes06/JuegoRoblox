@@ -26,6 +26,12 @@
       "AnimacionesExtra": {
         "$path": "src/Shared/AnimacionesExtra.luau"
       },
+      "ControladorInputs": {
+        "$path": "src/Shared/ControladorInputs.luau"
+      },
+      "MedievalUI": {
+        "$path": "src/Shared/MedievalUI.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -72,6 +78,9 @@
       },
       "TablonClasificacion": {
         "$path": "src/Server/TablonClasificacion.server.luau"
+      },
+      "HunterQuestService": {
+        "$path": "src/Server/HunterQuestService.luau"
       }
     },
     "ServerStorage": {
@@ -200,6 +209,26 @@
         },
         "TiendaAlquimista": {
           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+        }
+      },
+      "Inventario": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 20,
+          "ResetOnSpawn": false
+        },
+        "Inventario": {
+          "$path": "src/Gui/Inventario/Inventario.client.luau"
+        }
+      },
+      "RastreadorCaza": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 12,
+          "ResetOnSpawn": false
+        },
+        "RastreadorCaza": {
+          "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
         }
       }
     },

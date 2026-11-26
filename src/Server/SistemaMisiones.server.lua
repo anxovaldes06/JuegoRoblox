@@ -1,9 +1,12 @@
 --!strict
--- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos).
+-- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos + contratos por fases).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
+
+local HunterQuestService = require(ServerScriptService:WaitForChild("HunterQuestService"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -86,6 +89,17 @@ local function sumar(player: Player, nombre: string, cantidad: number)
 	end
 end
 
+-- ============================================================================
+-- INICIALIZACIÓN DE MISIONES DEL CAZADOR POR FASES (5 -> 15 -> 30)
+-- ============================================================================
+HunterQuestService.OnEntregarRecompensa = function(player: Player, tipoEnemigo: string, fase: number, recompensa)
+	sumar(player, "Oro", recompensa.oro)
+	sumar(player, "XP", recompensa.xp)
+	print(string.format("[Cazador] %s completó Fase %d de %s (+%d Oro, +%d XP)", player.Name, fase, tipoEnemigo, recompensa.oro, recompensa.xp))
+end
+
+HunterQuestService:Iniciar()
+
 local function enviarProgreso(player: Player, mensaje: string?)
 	local e = estadoDe(player)
 	sincronizarAtributosMision(player)
@@ -148,6 +162,10 @@ OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string,
 	if not player or not player.Parent then
 		return
 	end
+
+	-- Registra la baja automáticamente en los contratos de caza (Golem, Lobo, Araña, Bandido)
+	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
+
 	local st = estadoDe(player).cazador
 	local meta = objetivo(player, "MisionCazador")
 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreEnemigo, xpGanado, oroGanado)

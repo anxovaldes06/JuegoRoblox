@@ -1,726 +1,388 @@
 --!strict
--- Menu Principal: Tienda, Herreria, Pase de Batalla y Ajustes (Audio y Video).
+-- MenuJuego (StarterGui.MenuJuego.MenuJuego)
+-- Menú Principal con tecla [Tab] o botón táctil en HUD, BlurEffect y 3 pestañas:
+--   1. Opciones (Volumen Música/Efectos táctil+ratón, Calidad/Sombras, Ocultar HUD, Volver a la Plaza)
+--   2. Tienda (Contenedor "Próximamente")
+--   3. Pases (Contenedor "Próximamente")
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 local SoundService = game:GetService("SoundService")
-local Lighting = game:GetService("Lighting")
-local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local gui = script.Parent :: ScreenGui
 
-if gui:GetAttribute("Construido") then
-	return
-end
-gui:SetAttribute("Construido", true)
+local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local AbrirTienda = Remotes:WaitForChild("AbrirTienda") :: RemoteEvent
-local AbrirHerreria = Remotes:WaitForChild("AbrirHerreria") :: RemoteEvent
-local CatalogoTienda = Remotes:WaitForChild("CatalogoTienda") :: RemoteEvent
-local CatalogoHerreria = Remotes:WaitForChild("CatalogoHerreria") :: RemoteEvent
-local Comprar = Remotes:WaitForChild("Comprar") :: RemoteEvent
-local MejorarHerreria = Remotes:WaitForChild("MejorarHerreria") :: RemoteEvent
-local PedirCatalogo = Remotes:WaitForChild("PedirCatalogo") :: RemoteEvent
-local PedirHerreria = Remotes:WaitForChild("PedirHerreria") :: RemoteEvent
-local PedirPase = Remotes:WaitForChild("PedirPase") :: RemoteEvent
-local ReclamarPase = Remotes:WaitForChild("ReclamarPase") :: RemoteEvent
-local EstadoPase = Remotes:WaitForChild("EstadoPase") :: RemoteEvent
+local VolverAPlaza = Remotes:WaitForChild("VolverAPlaza") :: RemoteEvent
 
-local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
-local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
+MedievalUI.prepararScreenGui(gui, 30)
+ControladorInputs.iniciar()
 
-local C_FONDO = Color3.fromRGB(16, 18, 26)
-local C_TARJETA = Color3.fromRGB(26, 30, 44)
-local C_BORDE = Color3.fromRGB(70, 82, 114)
-local C_ORO = Color3.fromRGB(255, 208, 86)
-local C_AZUL = Color3.fromRGB(110, 186, 255)
-local C_VERDE = Color3.fromRGB(84, 214, 132)
-local C_NARANJA = Color3.fromRGB(246, 154, 74)
-local C_TEXTO = Color3.fromRGB(240, 244, 255)
-local C_SUB = Color3.fromRGB(164, 176, 204)
-
-local function redondear(inst: Instance, r: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r)
-	c.Parent = inst
+-- ============================================================================
+-- EFECTO BLUR EN CÁMARA
+-- ============================================================================
+local blur = Lighting:FindFirstChild("MenuBlurEffect") :: BlurEffect?
+if not blur then
+	blur = Instance.new("BlurEffect")
+	blur.Name = "MenuBlurEffect"
+	blur.Size = 0
+	blur.Enabled = true
+	blur.Parent = Lighting
 end
 
-local function borde(inst: Instance, color: Color3, grosor: number)
-	local s = Instance.new("UIStroke")
-	s.Color = color
-	s.Thickness = grosor
-	s.Parent = inst
+-- ============================================================================
+-- GRUPOS DE SONIDO (MÚSICA Y EFECTOS)
+-- ============================================================================
+local function asegurarSoundGroup(nombre: string): SoundGroup
+	local sg = SoundService:FindFirstChild(nombre)
+	if sg and sg:IsA("SoundGroup") then
+		return sg
+	end
+	local nuevo = Instance.new("SoundGroup")
+	nuevo.Name = nombre
+	nuevo.Volume = 0.8
+	nuevo.Parent = SoundService
+	return nuevo
 end
 
-local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Color3, size: UDim2, pos: UDim2, align: Enum.TextXAlignment?): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Text = txt
-	l.FontFace = fuente
-	l.TextColor3 = color
-	l.TextScaled = true
-	l.Size = size
-	l.Position = pos
-	l.TextXAlignment = align or Enum.TextXAlignment.Left
-	l.Parent = parent
-	return l
-end
-
-local function crearBoton(parent: Instance, txt: string, pos: UDim2, size: UDim2, colorBg: Color3, colorTxt: Color3): TextButton
-	local b = Instance.new("TextButton")
-	b.Position = pos
-	b.Size = size
-	b.BackgroundColor3 = colorBg
-	b.BorderSizePixel = 0
-	b.FontFace = FUENTE_BOLD
-	b.Text = txt
-	b.TextColor3 = colorTxt
-	b.TextScaled = true
-	b.AutoButtonColor = true
-	b.Parent = parent
-	redondear(b, 8)
-	return b
-end
-
---------------------------------------------------------------------------------
--- Visibilidad de prompts de recoleccion segun mision activa
---------------------------------------------------------------------------------
-
-local function actualizarPromptsRecoleccion()
-	local activa = player:GetAttribute("MisionRecursosActiva") == true
-	local mapa = Workspace:FindFirstChild("MapaMedieval")
-	if not mapa then
-		return
-	end
-	for _, desc in ipairs(mapa:GetDescendants()) do
-		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
-			local modelo = desc:FindFirstAncestorOfClass("Model")
-			local disponible = if modelo then (modelo:GetAttribute("Disponible") ~= false) else true
-			desc.Enabled = activa and disponible
-		end
-	end
-end
-
-player:GetAttributeChangedSignal("MisionRecursosActiva"):Connect(actualizarPromptsRecoleccion)
-task.delay(1, actualizarPromptsRecoleccion)
-
---------------------------------------------------------------------------------
--- Boton Superior Derecho para abrir el Menu
---------------------------------------------------------------------------------
-
-local btnMenu = crearBoton(gui, "MENU [M]", UDim2.new(1, -138, 0, 18), UDim2.fromOffset(120, 38), C_FONDO, C_ORO)
-btnMenu.AnchorPoint = Vector2.new(0, 0)
-btnMenu.BackgroundTransparency = 0.08
-btnMenu.ZIndex = 20
-borde(btnMenu, C_BORDE, 1.6)
-
---------------------------------------------------------------------------------
--- Ventana Principal del Menu
---------------------------------------------------------------------------------
-
-local ventana = Instance.new("Frame")
-ventana.Name = "VentanaMenu"
-ventana.AnchorPoint = Vector2.new(0.5, 0.5)
-ventana.Position = UDim2.fromScale(0.5, 0.5)
-ventana.Size = UDim2.fromOffset(580, 440)
-ventana.BackgroundColor3 = C_FONDO
-ventana.BackgroundTransparency = 0.05
-ventana.BorderSizePixel = 0
-ventana.Visible = false
-ventana.ZIndex = 30
-ventana.Parent = gui
-redondear(ventana, 16)
-borde(ventana, C_BORDE, 2)
-
-local lblTitulo = crearTexto(ventana, "MENU PRINCIPAL", FUENTE_BOLD, C_ORO, UDim2.new(0.6, 0, 0, 26), UDim2.fromOffset(18, 12))
-
-local btnCerrar = crearBoton(ventana, "X", UDim2.new(1, -46, 0, 12), UDim2.fromOffset(32, 28), Color3.fromRGB(205, 74, 74), Color3.new(1, 1, 1))
-btnCerrar.ZIndex = 32
-
--- Barra de Pestanas Principales: TIENDA | HERRERIA | PASE | AJUSTES
-local barraTabs = Instance.new("Frame")
-barraTabs.BackgroundTransparency = 1
-barraTabs.Position = UDim2.fromOffset(18, 48)
-barraTabs.Size = UDim2.new(1, -36, 0, 36)
-barraTabs.ZIndex = 31
-barraTabs.Parent = ventana
-
-local tabTienda     = crearBoton(barraTabs, "TIENDA",    UDim2.new(0,     0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_ORO,     Color3.fromRGB(28, 20, 8))
-local tabHerreria   = crearBoton(barraTabs, "HERRERIA",  UDim2.new(0.202, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-local tabPase       = crearBoton(barraTabs, "PASE",      UDim2.new(0.404, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-local tabAjustes    = crearBoton(barraTabs, "AJUSTES",   UDim2.new(0.606, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-local tabInventario = crearBoton(barraTabs, "RECURSOS",  UDim2.new(0.808, 0, 0, 0), UDim2.new(0.19, 0, 1, 0), C_TARJETA, C_TEXTO)
-
-local contenedor = Instance.new("Frame")
-contenedor.BackgroundTransparency = 1
-contenedor.Position = UDim2.fromOffset(18, 94)
-contenedor.Size = UDim2.new(1, -36, 1, -110)
-contenedor.ZIndex = 31
-contenedor.Parent = ventana
-
-local function crearPagina(): Frame
-	local f = Instance.new("Frame")
-	f.BackgroundTransparency = 1
-	f.Size = UDim2.fromScale(1, 1)
-	f.Visible = false
-	f.ZIndex = 31
-	f.Parent = contenedor
-	return f
-end
-
-local pagTienda     = crearPagina()
-local pagHerreria   = crearPagina()
-local pagPase       = crearPagina()
-local pagAjustes    = crearPagina()
-local pagInventario = crearPagina()
-
---------------------------------------------------------------------------------
--- 1. PAGINA DE TIENDA
---------------------------------------------------------------------------------
-
-local lblOroTienda = crearTexto(pagTienda, "ORO DISPONIBLE: 0", FUENTE_BOLD, C_ORO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-
-local scrollTienda = Instance.new("ScrollingFrame")
-scrollTienda.BackgroundTransparency = 1
-scrollTienda.BorderSizePixel = 0
-scrollTienda.Position = UDim2.fromOffset(0, 28)
-scrollTienda.Size = UDim2.new(1, 0, 1, -28)
-scrollTienda.ScrollBarThickness = 5
-scrollTienda.ScrollBarImageColor3 = C_ORO
-scrollTienda.ZIndex = 32
-scrollTienda.Parent = pagTienda
-
-local layoutTienda = Instance.new("UIListLayout")
-layoutTienda.Padding = UDim.new(0, 8)
-layoutTienda.Parent = scrollTienda
-
-local function renderTienda(datos: any)
-	if type(datos) ~= "table" then
-		return
-	end
-	lblOroTienda.Text = string.format("ORO DISPONIBLE: %d", datos.oro or 0)
-
-	for _, c in ipairs(scrollTienda:GetChildren()) do
-		if c:IsA("Frame") then
-			c:Destroy()
-		end
-	end
-
-	local totalAlto = 0
-	for _, item in ipairs(datos.items or {}) do
-		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -8, 0, 64)
-		card.BackgroundColor3 = C_TARJETA
-		card.BorderSizePixel = 0
-		card.ZIndex = 32
-		card.Parent = scrollTienda
-		redondear(card, 10)
-		borde(card, C_BORDE, 1)
-
-		crearTexto(card, tostring(item.nombre), FUENTE_BOLD, C_TEXTO, UDim2.new(0.62, 0, 0, 20), UDim2.fromOffset(12, 6))
-		crearTexto(card, tostring(item.detalle), FUENTE_MED, C_SUB, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 27))
-		crearTexto(card, string.format("Coste: %d Oro", item.costoOro or 0), FUENTE_BOLD, C_ORO, UDim2.new(0.65, 0, 0, 15), UDim2.fromOffset(12, 44))
-
-		local puede = item.puede == true
-		local btnComp = crearBoton(
-			card,
-			if puede then "COMPRAR" else "SIN ORO",
-			UDim2.new(1, -118, 0.5, -17),
-			UDim2.fromOffset(106, 34),
-			if puede then C_ORO else Color3.fromRGB(68, 72, 88),
-			if puede then Color3.fromRGB(28, 20, 8) else C_SUB
-		)
-		btnComp.ZIndex = 33
-		btnComp.Active = puede
-		if puede then
-			btnComp.Activated:Connect(function()
-				Comprar:FireServer(item.id)
-			end)
-		end
-		totalAlto += 72
-	end
-	scrollTienda.CanvasSize = UDim2.fromOffset(0, totalAlto)
-end
-
---------------------------------------------------------------------------------
--- 2. PAGINA DE HERRERIA (Espada y Escudo a cambio de Oro)
---------------------------------------------------------------------------------
-
-local lblOroHerreria = crearTexto(pagHerreria, "ORO DISPONIBLE: 0  |  Habla con el Herrero en su puesto", FUENTE_BOLD, C_NARANJA, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-
-local scrollHerreria = Instance.new("ScrollingFrame")
-scrollHerreria.BackgroundTransparency = 1
-scrollHerreria.BorderSizePixel = 0
-scrollHerreria.Position = UDim2.fromOffset(0, 30)
-scrollHerreria.Size = UDim2.new(1, 0, 1, -30)
-scrollHerreria.ScrollBarThickness = 5
-scrollHerreria.ScrollBarImageColor3 = C_NARANJA
-scrollHerreria.ZIndex = 32
-scrollHerreria.Parent = pagHerreria
-
-local layoutHerreria = Instance.new("UIListLayout")
-layoutHerreria.Padding = UDim.new(0, 10)
-layoutHerreria.Parent = scrollHerreria
-
-local function renderHerreria(datos: any)
-	if type(datos) ~= "table" then
-		return
-	end
-	lblOroHerreria.Text = string.format("ORO DISPONIBLE: %d", datos.oro or 0)
-
-	for _, c in ipairs(scrollHerreria:GetChildren()) do
-		if c:IsA("Frame") then
-			c:Destroy()
-		end
-	end
-
-	local totalAlto = 0
-	for _, item in ipairs(datos.items or {}) do
-		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -8, 0, 74)
-		card.BackgroundColor3 = C_TARJETA
-		card.BorderSizePixel = 0
-		card.ZIndex = 32
-		card.Parent = scrollHerreria
-		redondear(card, 10)
-		borde(card, C_NARANJA, 1.2)
-
-		crearTexto(card, tostring(item.nombre), FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 22), UDim2.fromOffset(12, 8))
-		crearTexto(card, tostring(item.detalle), FUENTE_MED, C_SUB, UDim2.new(0.67, 0, 0, 16), UDim2.fromOffset(12, 31))
-		crearTexto(card, string.format("Coste de forja: %d Oro", item.costoOro or 0), FUENTE_BOLD, C_ORO, UDim2.new(0.65, 0, 0, 16), UDim2.fromOffset(12, 50))
-
-		local puede = item.puede == true
-		local btnForjar = crearBoton(
-			card,
-			if puede then "MEJORAR" else "SIN ORO",
-			UDim2.new(1, -124, 0.5, -18),
-			UDim2.fromOffset(112, 36),
-			if puede then C_NARANJA else Color3.fromRGB(68, 72, 88),
-			if puede then Color3.fromRGB(28, 18, 6) else C_SUB
-		)
-		btnForjar.ZIndex = 33
-		btnForjar.Active = puede
-		if puede then
-			btnForjar.Activated:Connect(function()
-				MejorarHerreria:FireServer(item.id)
-			end)
-		end
-		totalAlto += 84
-	end
-	scrollHerreria.CanvasSize = UDim2.fromOffset(0, totalAlto)
-end
-
---------------------------------------------------------------------------------
--- 3. PAGINA DE PASE DE BATALLA
---------------------------------------------------------------------------------
-
-local lblCabPase = crearTexto(pagPase, "NIVEL 1  |  RECOMPENSAS 0 / 10", FUENTE_BOLD, C_AZUL, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 0))
-
-local bgBarraPase = Instance.new("Frame")
-bgBarraPase.Position = UDim2.fromOffset(0, 24)
-bgBarraPase.Size = UDim2.new(1, 0, 0, 10)
-bgBarraPase.BackgroundColor3 = C_TARJETA
-bgBarraPase.BorderSizePixel = 0
-bgBarraPase.ZIndex = 32
-bgBarraPase.Parent = pagPase
-redondear(bgBarraPase, 10)
-
-local fillBarraPase = Instance.new("Frame")
-fillBarraPase.Size = UDim2.fromScale(0, 1)
-fillBarraPase.BackgroundColor3 = C_AZUL
-fillBarraPase.BorderSizePixel = 0
-fillBarraPase.ZIndex = 33
-fillBarraPase.Parent = bgBarraPase
-redondear(fillBarraPase, 10)
-
-local scrollPase = Instance.new("ScrollingFrame")
-scrollPase.BackgroundTransparency = 1
-scrollPase.BorderSizePixel = 0
-scrollPase.Position = UDim2.fromOffset(0, 42)
-scrollPase.Size = UDim2.new(1, 0, 1, -42)
-scrollPase.ScrollBarThickness = 5
-scrollPase.ScrollBarImageColor3 = C_AZUL
-scrollPase.ZIndex = 32
-scrollPase.Parent = pagPase
-
-local layoutPase = Instance.new("UIListLayout")
-layoutPase.Padding = UDim.new(0, 8)
-layoutPase.Parent = scrollPase
-
-local function renderPase(datos: any)
-	if type(datos) ~= "table" then
-		return
-	end
-	local reclamado = datos.reclamado or 0
-	local maxTiers = datos.maxTiers or 10
-	lblCabPase.Text = string.format("NIVEL %d  |  RECOMPENSAS %d / %d", datos.nivel or 1, reclamado, maxTiers)
-	fillBarraPase.Size = UDim2.fromScale(math.clamp(reclamado / maxTiers, 0, 1), 1)
-
-	for _, c in ipairs(scrollPase:GetChildren()) do
-		if c:IsA("Frame") then
-			c:Destroy()
-		end
-	end
-
-	local totalAlto = 0
-	for _, tier in ipairs(datos.tiers or {}) do
-		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -8, 0, 56)
-		card.BackgroundColor3 = C_TARJETA
-		card.BorderSizePixel = 0
-		card.ZIndex = 32
-		card.Parent = scrollPase
-		redondear(card, 10)
-		borde(card, C_BORDE, 1)
-
-		crearTexto(card, string.format("Nivel de Pase %d (Requiere Nivel %d)", tier.tier, tier.requisito), FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(12, 6))
-		crearTexto(card, string.format("Recompensa: +%d Oro  |  +%d XP", tier.oro, tier.xp), FUENTE_MED, C_ORO, UDim2.new(0.65, 0, 0, 18), UDim2.fromOffset(12, 28))
-
-		local est = tier.estado
-		local txtBtn = if est == "disponible" then "RECLAMAR" elseif est == "reclamado" then "RECLAMADO" else "BLOQUEADO"
-		local colBg = if est == "disponible" then C_VERDE elseif est == "reclamado" then Color3.fromRGB(48, 86, 68) else Color3.fromRGB(68, 72, 88)
-		local colTx = if est == "disponible" then Color3.fromRGB(16, 28, 18) else C_SUB
-
-		local btnRec = crearBoton(card, txtBtn, UDim2.new(1, -118, 0.5, -16), UDim2.fromOffset(106, 32), colBg, colTx)
-		btnRec.ZIndex = 33
-		btnRec.Active = est == "disponible"
-		if est == "disponible" then
-			btnRec.Activated:Connect(function()
-				ReclamarPase:FireServer()
-			end)
-		end
-		totalAlto += 64
-	end
-	scrollPase.CanvasSize = UDim2.fromOffset(0, totalAlto)
-end
-
---------------------------------------------------------------------------------
--- 4. PAGINA DE AJUSTES (SUB-APARTADOS: AUDIO Y VIDEO)
---------------------------------------------------------------------------------
-
-local subBarraAjustes = Instance.new("Frame")
-subBarraAjustes.BackgroundTransparency = 1
-subBarraAjustes.Size = UDim2.new(1, 0, 0, 32)
-subBarraAjustes.ZIndex = 32
-subBarraAjustes.Parent = pagAjustes
-
-local btnSubAudio = crearBoton(subBarraAjustes, "AUDIO", UDim2.fromOffset(0, 0), UDim2.new(0.49, 0, 1, 0), C_AZUL, Color3.fromRGB(16, 24, 38))
-local btnSubVideo = crearBoton(subBarraAjustes, "VIDEO", UDim2.new(0.51, 0, 0, 0), UDim2.new(0.49, 0, 1, 0), C_TARJETA, C_TEXTO)
-
-local contAudio = Instance.new("Frame")
-contAudio.BackgroundTransparency = 1
-contAudio.Position = UDim2.fromOffset(0, 42)
-contAudio.Size = UDim2.new(1, 0, 1, -42)
-contAudio.ZIndex = 32
-contAudio.Parent = pagAjustes
-
-local contVideo = Instance.new("Frame")
-contVideo.BackgroundTransparency = 1
-contVideo.Position = UDim2.fromOffset(0, 42)
-contVideo.Size = UDim2.new(1, 0, 1, -42)
-contVideo.Visible = false
-contVideo.ZIndex = 32
-contVideo.Parent = pagAjustes
-
-local function mostrarSubAjustes(sub: string)
-	local esAudio = sub == "Audio"
-	contAudio.Visible = esAudio
-	contVideo.Visible = not esAudio
-	btnSubAudio.BackgroundColor3 = if esAudio then C_AZUL else C_TARJETA
-	btnSubAudio.TextColor3 = if esAudio then Color3.fromRGB(16, 24, 38) else C_TEXTO
-	btnSubVideo.BackgroundColor3 = if not esAudio then C_AZUL else C_TARJETA
-	btnSubVideo.TextColor3 = if not esAudio then Color3.fromRGB(16, 24, 38) else C_TEXTO
-end
-
-btnSubAudio.Activated:Connect(function()
-	mostrarSubAjustes("Audio")
-end)
-btnSubVideo.Activated:Connect(function()
-	mostrarSubAjustes("Video")
-end)
-
-local sonidoMaestro = SoundService:FindFirstChild("SonidoMaestro") :: SoundGroup?
-if not sonidoMaestro then
-	sonidoMaestro = Instance.new("SoundGroup")
-	sonidoMaestro.Name = "SonidoMaestro"
-	sonidoMaestro.Volume = 0.8
-	sonidoMaestro.Parent = SoundService
-end
-
-local volumenMusica = 0.7
-local volumenEfectos = 0.8
-
-local function aplicarAudio()
-	if sonidoMaestro then
-		sonidoMaestro.Volume = volumenEfectos
-	end
-	for _, s in ipairs(SoundService:GetDescendants()) do
-		if s:IsA("Sound") then
-			if string.find(string.lower(s.Name), "music", 1, true) or string.find(string.lower(s.Name), "ambiente", 1, true) then
-				s.Volume = volumenMusica
-			else
-				s.Volume = volumenEfectos
-			end
-		end
-	end
-end
-
-local function crearFilaAjuste(parent: Instance, yPos: number, titulo: string, descripcion: string): (Frame, TextLabel)
-	local fila = Instance.new("Frame")
-	fila.Position = UDim2.fromOffset(0, yPos)
-	fila.Size = UDim2.new(1, 0, 0, 64)
-	fila.BackgroundColor3 = C_TARJETA
-	fila.BorderSizePixel = 0
-	fila.ZIndex = 32
-	fila.Parent = parent
-	redondear(fila, 10)
-	borde(fila, C_BORDE, 1)
-
-	crearTexto(fila, titulo, FUENTE_BOLD, C_TEXTO, UDim2.new(0.55, 0, 0, 20), UDim2.fromOffset(12, 8))
-	crearTexto(fila, descripcion, FUENTE_MED, C_SUB, UDim2.new(0.58, 0, 0, 16), UDim2.fromOffset(12, 32))
-	local lblEstado = crearTexto(fila, "", FUENTE_BOLD, C_ORO, UDim2.new(0.2, 0, 0, 22), UDim2.new(0.58, 0, 0.5, -11), Enum.TextXAlignment.Center)
-	return fila, lblEstado
-end
-
-local filaMus, lblValMus = crearFilaAjuste(contAudio, 0, "Volumen de Musica", "Ajusta el nivel de musica ambiental")
-lblValMus.Text = "70%"
-local btnMusMenos = crearBoton(filaMus, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-local btnMusMas = crearBoton(filaMus, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-btnMusMenos.ZIndex = 33
-btnMusMas.ZIndex = 33
-btnMusMenos.Activated:Connect(function()
-	volumenMusica = math.clamp(math.floor((volumenMusica - 0.1) * 10 + 0.5) / 10, 0, 1)
-	lblValMus.Text = string.format("%d%%", math.floor(volumenMusica * 100))
-	aplicarAudio()
-end)
-btnMusMas.Activated:Connect(function()
-	volumenMusica = math.clamp(math.floor((volumenMusica + 0.1) * 10 + 0.5) / 10, 0, 1)
-	lblValMus.Text = string.format("%d%%", math.floor(volumenMusica * 100))
-	aplicarAudio()
-end)
-
-local filaSfx, lblValSfx = crearFilaAjuste(contAudio, 74, "Efectos de Sonido", "Golpes de espada, escudo y recoleccion")
-lblValSfx.Text = "80%"
-local btnSfxMenos = crearBoton(filaSfx, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-local btnSfxMas = crearBoton(filaSfx, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-btnSfxMenos.ZIndex = 33
-btnSfxMas.ZIndex = 33
-btnSfxMenos.Activated:Connect(function()
-	volumenEfectos = math.clamp(math.floor((volumenEfectos - 0.1) * 10 + 0.5) / 10, 0, 1)
-	lblValSfx.Text = string.format("%d%%", math.floor(volumenEfectos * 100))
-	aplicarAudio()
-end)
-btnSfxMas.Activated:Connect(function()
-	volumenEfectos = math.clamp(math.floor((volumenEfectos + 0.1) * 10 + 0.5) / 10, 0, 1)
-	lblValSfx.Text = string.format("%d%%", math.floor(volumenEfectos * 100))
-	aplicarAudio()
-end)
-
-local sombrasActivas = Lighting.GlobalShadows
-local filaSombras, lblValSombras = crearFilaAjuste(contVideo, 0, "Sombras Globales", "Desactivar mejora el rendimiento en dispositivos")
-lblValSombras.Text = if sombrasActivas then "ACTIVADAS" else "DESACTIVADAS"
-local btnSombras = crearBoton(filaSombras, "CAMBIAR", UDim2.new(1, -104, 0.5, -16), UDim2.fromOffset(92, 32), C_AZUL, Color3.fromRGB(16, 24, 38))
-btnSombras.ZIndex = 33
-btnSombras.Activated:Connect(function()
-	sombrasActivas = not sombrasActivas
-	Lighting.GlobalShadows = sombrasActivas
-	lblValSombras.Text = if sombrasActivas then "ACTIVADAS" else "DESACTIVADAS"
-end)
-
-local fovActual = 70
-local filaFov, lblValFov = crearFilaAjuste(contVideo, 74, "Campo de Vision (FOV)", "Amplitud de camara durante el combate")
-lblValFov.Text = "70"
-local btnFovMenos = crearBoton(filaFov, "-", UDim2.new(1, -92, 0.5, -16), UDim2.fromOffset(36, 32), C_FONDO, C_TEXTO)
-local btnFovMas = crearBoton(filaFov, "+", UDim2.new(1, -48, 0.5, -16), UDim2.fromOffset(36, 32), C_ORO, Color3.fromRGB(28, 20, 8))
-btnFovMenos.ZIndex = 33
-btnFovMas.ZIndex = 33
-btnFovMenos.Activated:Connect(function()
-	fovActual = math.clamp(fovActual - 5, 60, 95)
-	lblValFov.Text = tostring(fovActual)
-	if Workspace.CurrentCamera then
-		Workspace.CurrentCamera.FieldOfView = fovActual
-	end
-end)
-btnFovMas.Activated:Connect(function()
-	fovActual = math.clamp(fovActual + 5, 60, 95)
-	lblValFov.Text = tostring(fovActual)
-	if Workspace.CurrentCamera then
-		Workspace.CurrentCamera.FieldOfView = fovActual
-	end
-end)
-
-local vegetacionVisible = true
-local filaVeg, lblValVeg = crearFilaAjuste(contVideo, 148, "Densidad de Vegetacion", "Muestra u oculta flores y hierba decorativa")
-lblValVeg.Text = "ALTA"
-local btnVeg = crearBoton(filaVeg, "ALTERNAR", UDim2.new(1, -104, 0.5, -16), UDim2.fromOffset(92, 32), C_AZUL, Color3.fromRGB(16, 24, 38))
-btnVeg.ZIndex = 33
-btnVeg.Activated:Connect(function()
-	vegetacionVisible = not vegetacionVisible
-	lblValVeg.Text = if vegetacionVisible then "ALTA" else "BAJA"
-	local mapa = Workspace:FindFirstChild("MapaMedieval")
-	local veg = mapa and mapa:FindFirstChild("Vegetacion")
-	if veg then
-		for _, p in ipairs(veg:GetDescendants()) do
-			if p:IsA("BasePart") then
-				p.Transparency = if vegetacionVisible then 0 else 1
-			end
-		end
-	end
-end)
-
---------------------------------------------------------------------------------
--- 5. PAGINA DE RECURSOS (INVENTARIO)
---------------------------------------------------------------------------------
-
-local function cardRecurso(nombre: string, colorStrip: Color3, posY: number): TextLabel
-	local row = Instance.new("Frame")
-	row.BackgroundColor3 = C_TARJETA
-	row.BorderSizePixel = 0
-	row.Position = UDim2.fromOffset(0, posY)
-	row.Size = UDim2.new(1, 0, 0, 50)
-	row.ZIndex = 32
-	row.Parent = pagInventario
-	redondear(row, 10)
-	borde(row, C_BORDE, 1.5)
-	local strip = Instance.new("Frame")
-	strip.BackgroundColor3 = colorStrip
-	strip.BorderSizePixel = 0
-	strip.Position = UDim2.fromOffset(0, 0)
-	strip.Size = UDim2.fromOffset(6, 50)
-	strip.ZIndex = 33
-	strip.Parent = row
-	redondear(strip, 3)
-	crearTexto(row, nombre, FUENTE_BOLD, C_TEXTO, UDim2.new(0.65, 0, 0, 24), UDim2.fromOffset(18, 14))
-	local lbl = crearTexto(row, "0", FUENTE_BOLD, C_ORO, UDim2.new(0.28, -16, 0, 28), UDim2.new(0.7, 0, 0, 11))
-	lbl.TextXAlignment = Enum.TextXAlignment.Right
-	lbl.ZIndex = 33
-	return lbl
-end
-
-crearTexto(pagInventario, "MATERIALES DE RECOLECCION", FUENTE_BOLD, C_TEXTO, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 0))
-crearTexto(pagInventario, "Recolecta recursos en el mundo y vendelos al Mercader.", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 24))
-
-local lblInvTela   = cardRecurso("TELA DE ARAÑA",  Color3.fromRGB(130, 160, 220), 48)
-local lblInvSavia  = cardRecurso("SAVIA DE ARBOL", Color3.fromRGB( 90, 200, 130), 108)
-local lblInvCuarzo = cardRecurso("CUARZO",          Color3.fromRGB(180, 130, 220), 168)
-
-local perfilInv  = player:WaitForChild("Perfil") :: Folder
-local vInvTela   = perfilInv:WaitForChild("Tela")   :: IntValue
-local vInvSavia  = perfilInv:WaitForChild("Savia")  :: IntValue
-local vInvCuarzo = perfilInv:WaitForChild("Cuarzo") :: IntValue
-
-local function actualizarInventario()
-	lblInvTela.Text   = tostring(vInvTela.Value)
-	lblInvSavia.Text  = tostring(vInvSavia.Value)
-	lblInvCuarzo.Text = tostring(vInvCuarzo.Value)
-end
-
-vInvTela.Changed:Connect(actualizarInventario)
-vInvSavia.Changed:Connect(actualizarInventario)
-vInvCuarzo.Changed:Connect(actualizarInventario)
-task.delay(0.5, actualizarInventario)
-
---------------------------------------------------------------------------------
--- Navegacion entre Pestanas y Controles
---------------------------------------------------------------------------------
-
-local function seleccionarTab(nombre: string)
-	pagTienda.Visible     = nombre == "Tienda"
-	pagHerreria.Visible   = nombre == "Herreria"
-	pagPase.Visible       = nombre == "Pase"
-	pagAjustes.Visible    = nombre == "Ajustes"
-	pagInventario.Visible = nombre == "Inventario"
-
-	tabTienda.BackgroundColor3 = if nombre == "Tienda" then C_ORO else C_TARJETA
-	tabTienda.TextColor3 = if nombre == "Tienda" then Color3.fromRGB(28, 20, 8) else C_TEXTO
-
-	tabHerreria.BackgroundColor3 = if nombre == "Herreria" then C_NARANJA else C_TARJETA
-	tabHerreria.TextColor3 = if nombre == "Herreria" then Color3.fromRGB(28, 18, 6) else C_TEXTO
-
-	tabPase.BackgroundColor3 = if nombre == "Pase" then C_AZUL else C_TARJETA
-	tabPase.TextColor3 = if nombre == "Pase" then Color3.fromRGB(16, 24, 38) else C_TEXTO
-
-	tabAjustes.BackgroundColor3 = if nombre == "Ajustes" then C_VERDE else C_TARJETA
-	tabAjustes.TextColor3 = if nombre == "Ajustes" then Color3.fromRGB(16, 28, 18) else C_TEXTO
-
-	tabInventario.BackgroundColor3 = if nombre == "Inventario" then C_AZUL else C_TARJETA
-	tabInventario.TextColor3 = if nombre == "Inventario" then Color3.fromRGB(16, 24, 38) else C_TEXTO
-
-	if nombre == "Tienda" then
-		lblTitulo.Text = "TIENDA DEL REINO"
-		PedirCatalogo:FireServer()
-	elseif nombre == "Herreria" then
-		lblTitulo.Text = "HERRERIA REAL"
-		PedirHerreria:FireServer()
-	elseif nombre == "Pase" then
-		lblTitulo.Text = "PASE DE BATALLA"
-		PedirPase:FireServer()
-	elseif nombre == "Inventario" then
-		lblTitulo.Text = "RECURSOS"
-		actualizarInventario()
-	else
-		lblTitulo.Text = "AJUSTES DEL JUEGO"
-	end
-end
-
-local function abrirMenu(tabInicial: string?)
-	ventana.Visible = true
-	seleccionarTab(tabInicial or "Tienda")
-end
-
-btnMenu.Activated:Connect(function()
-	if ventana.Visible then
-		ventana.Visible = false
-	else
-		abrirMenu("Tienda")
-	end
-end)
-
+local grupoMusica = asegurarSoundGroup("Musica")
+local grupoEfectos = asegurarSoundGroup("Efectos")
+
+-- ============================================================================
+-- INTERFAZ PRINCIPAL (100% SCALE)
+-- ============================================================================
+local fondo = Instance.new("Frame")
+fondo.Name = "FondoMenu"
+fondo.Size = UDim2.fromScale(1, 1)
+fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+fondo.BackgroundTransparency = 0.45
+fondo.Visible = false
+fondo.ZIndex = 40
+fondo.Parent = gui
+
+local ventana = MedievalUI.panelMadera(
+	fondo,
+	"VentanaMenuPrincipal",
+	UDim2.fromScale(0.5, 0.5),
+	UDim2.fromScale(0.62, 0.72),
+	Vector2.new(0.5, 0.5)
+)
+ventana.ZIndex = 41
+MedievalUI.limitarTamano(ventana, Vector2.new(340, 320), Vector2.new(780, 600))
+
+-- Cabecera con título y botón visible de cierre (X)
+local cabecera = Instance.new("Frame")
+cabecera.Size = UDim2.fromScale(1, 0.12)
+cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+cabecera.BorderSizePixel = 0
+cabecera.ZIndex = 42
+cabecera.Parent = ventana
+MedievalUI.redondear(cabecera, 0.12)
+
+local lblTitulo = MedievalUI.etiqueta(
+	cabecera,
+	"TituloMenu",
+	"MENÚ DEL REINO",
+	UDim2.fromScale(0.04, 0.15),
+	UDim2.fromScale(0.75, 0.7),
+	MedievalUI.Paleta.OroBrillante,
+	MedievalUI.Fuentes.Titulo,
+	Enum.TextXAlignment.Left
+)
+lblTitulo.ZIndex = 43
+
+local btnCerrar = MedievalUI.botonMedieval(
+	cabecera,
+	"BtnCerrarX",
+	"X",
+	UDim2.fromScale(0.97, 0.5),
+	UDim2.fromScale(0.085, 0.75),
+	MedievalUI.Paleta.RojoCerrar
+)
+btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
+btnCerrar.ZIndex = 43
+MedievalUI.aspecto(btnCerrar, 1)
 btnCerrar.Activated:Connect(function()
-	ventana.Visible = false
+	ControladorInputs.cerrarTodasLasVentanas()
 end)
 
-tabTienda.Activated:Connect(function()
-	seleccionarTab("Tienda")
-end)
-tabHerreria.Activated:Connect(function()
-	seleccionarTab("Herreria")
-end)
-tabPase.Activated:Connect(function()
-	seleccionarTab("Pase")
-end)
-tabAjustes.Activated:Connect(function()
-	seleccionarTab("Ajustes")
-end)
-tabInventario.Activated:Connect(function()
-	seleccionarTab("Inventario")
-end)
+-- Barra de Pestañas (Opciones, Tienda, Pases)
+local barraPestanas = Instance.new("Frame")
+barraPestanas.Position = UDim2.fromScale(0.04, 0.145)
+barraPestanas.Size = UDim2.fromScale(0.92, 0.1)
+barraPestanas.BackgroundTransparency = 1
+barraPestanas.ZIndex = 42
+barraPestanas.Parent = ventana
 
-UserInputService.InputBegan:Connect(function(input, procesado)
-	if procesado then
-		return
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tabLayout.Padding = UDim.new(0.025, 0)
+tabLayout.Parent = barraPestanas
+
+local contenedorContenido = Instance.new("Frame")
+contenedorContenido.Position = UDim2.fromScale(0.04, 0.27)
+contenedorContenido.Size = UDim2.fromScale(0.92, 0.68)
+contenedorContenido.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+contenedorContenido.BackgroundTransparency = 0.35
+contenedorContenido.BorderSizePixel = 0
+contenedorContenido.ZIndex = 42
+contenedorContenido.Parent = ventana
+MedievalUI.redondear(contenedorContenido, 0.04)
+
+local paginas: { [string]: Frame } = {}
+local botonesTab: { [string]: TextButton } = {}
+
+local function seleccionarPestana(nombre: string)
+	for id, pagina in pairs(paginas) do
+		pagina.Visible = (id == nombre)
 	end
-	if input.KeyCode == Enum.KeyCode.M then
-		if ventana.Visible then
-			ventana.Visible = false
-		else
-			abrirMenu("Tienda")
+	for id, btn in pairs(botonesTab) do
+		local activa = (id == nombre)
+		btn.BackgroundColor3 = if activa then MedievalUI.Paleta.MaderaClara else MedievalUI.Paleta.MaderaOscura
+		local stroke = btn:FindFirstChildOfClass("UIStroke") or MedievalUI.borde(btn)
+		stroke.Color = if activa then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado
+		stroke.Thickness = if activa then 2.4 else 1.5
+	end
+end
+
+local function crearPestana(orden: number, id: string, etiquetaTexto: string): Frame
+	local btn = MedievalUI.botonMedieval(barraPestanas, "Tab_" .. id, etiquetaTexto, UDim2.new(), UDim2.fromScale(0.31, 1))
+	btn.LayoutOrder = orden
+	btn.ZIndex = 43
+	botonesTab[id] = btn
+
+	local pagina = Instance.new("Frame")
+	pagina.Name = "Pagina_" .. id
+	pagina.Size = UDim2.fromScale(1, 1)
+	pagina.BackgroundTransparency = 1
+	pagina.Visible = false
+	pagina.ZIndex = 43
+	pagina.Parent = contenedorContenido
+	paginas[id] = pagina
+
+	btn.Activated:Connect(function()
+		seleccionarPestana(id)
+	end)
+	return pagina
+end
+
+-- ============================================================================
+-- PESTAÑA 1: OPCIONES
+-- ============================================================================
+local pagOpciones = crearPestana(1, "Opciones", "Opciones")
+
+local optLayout = Instance.new("UIListLayout")
+optLayout.Padding = UDim.new(0.035, 0)
+optLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+optLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+optLayout.SortOrder = Enum.SortOrder.LayoutOrder
+optLayout.Parent = pagOpciones
+
+-- Helper para crear Sliders táctiles y de ratón 100% Scale
+local function crearSliderVolumen(orden: number, tituloSlider: string, soundGroup: SoundGroup)
+	local fila = Instance.new("Frame")
+	fila.LayoutOrder = orden
+	fila.Size = UDim2.fromScale(0.92, 0.17)
+	fila.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+	fila.BorderSizePixel = 0
+	fila.ZIndex = 44
+	fila.Parent = pagOpciones
+	MedievalUI.redondear(fila, 0.18)
+
+	local lbl = MedievalUI.etiqueta(
+		fila,
+		"Lbl",
+		tituloSlider .. ": 80%",
+		UDim2.fromScale(0.04, 0.1),
+		UDim2.fromScale(0.38, 0.8),
+		MedievalUI.Paleta.TextoClaro,
+		MedievalUI.Fuentes.Cuerpo,
+		Enum.TextXAlignment.Left
+	)
+	lbl.ZIndex = 45
+
+	local pista = Instance.new("TextButton")
+	pista.Name = "PistaSlider"
+	pista.Position = UDim2.fromScale(0.44, 0.32)
+	pista.Size = UDim2.fromScale(0.52, 0.36)
+	pista.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+	pista.Text = ""
+	pista.AutoButtonColor = false
+	pista.ZIndex = 45
+	pista.Parent = fila
+	MedievalUI.redondear(pista, 0.5)
+
+	local relleno = Instance.new("Frame")
+	relleno.Size = UDim2.fromScale(soundGroup.Volume, 1)
+	relleno.BackgroundColor3 = MedievalUI.Paleta.Oro
+	relleno.BorderSizePixel = 0
+	relleno.ZIndex = 46
+	relleno.Parent = pista
+	MedievalUI.redondear(relleno, 0.5)
+
+	local arrastrando = false
+	local function actualizarDesdeX(posX: number)
+		local rel = math.clamp((posX - pista.AbsolutePosition.X) / math.max(1, pista.AbsoluteSize.X), 0, 1)
+		soundGroup.Volume = rel
+		relleno.Size = UDim2.fromScale(rel, 1)
+		lbl.Text = string.format("%s: %d%%", tituloSlider, math.floor(rel * 100 + 0.5))
+	end
+
+	pista.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			arrastrando = true
+			actualizarDesdeX(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if arrastrando and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			actualizarDesdeX(input.Position.X)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			arrastrando = false
+		end
+	end)
+end
+
+crearSliderVolumen(1, "Música", grupoMusica)
+crearSliderVolumen(2, "Efectos", grupoEfectos)
+
+-- Fila 3: Calidad Visual / Sombras (Clave para móviles)
+local filaSombras = Instance.new("Frame")
+filaSombras.LayoutOrder = 3
+filaSombras.Size = UDim2.fromScale(0.92, 0.17)
+filaSombras.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+filaSombras.BorderSizePixel = 0
+filaSombras.ZIndex = 44
+filaSombras.Parent = pagOpciones
+MedievalUI.redondear(filaSombras, 0.18)
+
+local lblSombras = MedievalUI.etiqueta(
+	filaSombras,
+	"LblSombras",
+	"Sombras y Calidad",
+	UDim2.fromScale(0.04, 0.1),
+	UDim2.fromScale(0.5, 0.8),
+	MedievalUI.Paleta.TextoClaro,
+	MedievalUI.Fuentes.Cuerpo,
+	Enum.TextXAlignment.Left
+)
+lblSombras.ZIndex = 45
+
+local btnSombras = MedievalUI.botonMedieval(
+	filaSombras,
+	"BtnSombras",
+	if Lighting.GlobalShadows then "Sombras: SÍ" else "Sombras: NO",
+	UDim2.fromScale(0.58, 0.12),
+	UDim2.fromScale(0.38, 0.76),
+	MedievalUI.Paleta.VerdeActivo
+)
+btnSombras.ZIndex = 45
+btnSombras.Activated:Connect(function()
+	Lighting.GlobalShadows = not Lighting.GlobalShadows
+	btnSombras.Text = if Lighting.GlobalShadows then "Sombras: SÍ" else "Sombras: NO"
+	btnSombras.BackgroundColor3 = if Lighting.GlobalShadows then MedievalUI.Paleta.VerdeActivo else MedievalUI.Paleta.MaderaClara
+end)
+
+-- Fila 4: Ocultar/Mostrar HUD + Botón Emergencia "Volver a la plaza"
+local filaAcciones = Instance.new("Frame")
+filaAcciones.LayoutOrder = 4
+filaAcciones.Size = UDim2.fromScale(0.92, 0.2)
+filaAcciones.BackgroundTransparency = 1
+filaAcciones.ZIndex = 44
+filaAcciones.Parent = pagOpciones
+
+local hudOculto = false
+local GUIS_HUD = { "Hotbar", "HUDMisionNivel", "RastreadorCaza", "PanelAtributos" }
+
+local btnOcultarHUD = MedievalUI.botonMedieval(
+	filaAcciones,
+	"BtnOcultarHUD",
+	"Ocultar HUD",
+	UDim2.fromScale(0, 0.05),
+	UDim2.fromScale(0.48, 0.9),
+	MedievalUI.Paleta.MaderaClara
+)
+btnOcultarHUD.ZIndex = 45
+btnOcultarHUD.Activated:Connect(function()
+	hudOculto = not hudOculto
+	btnOcultarHUD.Text = if hudOculto then "Mostrar HUD" else "Ocultar HUD"
+	for _, nombreGui in ipairs(GUIS_HUD) do
+		local g = playerGui:FindFirstChild(nombreGui)
+		if g and g:IsA("ScreenGui") then
+			g.Enabled = not hudOculto
 		end
 	end
 end)
 
-AbrirTienda.OnClientEvent:Connect(function()
-	abrirMenu("Tienda")
+local btnPlaza = MedievalUI.botonMedieval(
+	filaAcciones,
+	"BtnVolverPlaza",
+	"Volver a la plaza",
+	UDim2.fromScale(0.52, 0.05),
+	UDim2.fromScale(0.48, 0.9),
+	MedievalUI.Paleta.RojoCerrar
+)
+btnPlaza.ZIndex = 45
+btnPlaza.Activated:Connect(function()
+	VolverAPlaza:FireServer()
+	ControladorInputs.cerrarTodasLasVentanas()
 end)
 
-AbrirHerreria.OnClientEvent:Connect(function()
-	abrirMenu("Herreria")
+-- ============================================================================
+-- PESTAÑA 2: TIENDA (CONTENEDOR PREPARADO)
+-- ============================================================================
+local pagTienda = crearPestana(2, "Tienda", "Tienda")
+local lblTienda = MedievalUI.etiqueta(
+	pagTienda,
+	"ProximamenteTienda",
+	"TIENDA REAL\n\nPróximamente\n(Espacio preparado para objetos y cosméticos)",
+	UDim2.fromScale(0.1, 0.25),
+	UDim2.fromScale(0.8, 0.5),
+	MedievalUI.Paleta.OroBrillante,
+	MedievalUI.Fuentes.Titulo
+)
+lblTienda.ZIndex = 44
+
+-- ============================================================================
+-- PESTAÑA 3: PASES (CONTENEDOR PREPARADO PARA GAMEPASSES)
+-- ============================================================================
+local pagPases = crearPestana(3, "Pases", "Pases")
+local lblPases = MedievalUI.etiqueta(
+	pagPases,
+	"ProximamentePases",
+	"PASES DEL REINO\n\nPróximamente\n(Espacio listo para conectar con MarketplaceService)",
+	UDim2.fromScale(0.1, 0.25),
+	UDim2.fromScale(0.8, 0.5),
+	MedievalUI.Paleta.OroBrillante,
+	MedievalUI.Fuentes.Titulo
+)
+lblPases.ZIndex = 44
+
+seleccionarPestana("Opciones")
+
+-- ============================================================================
+-- VINCULACIÓN CON CONTROLADOR DE INPUTS ([Tab])
+-- ============================================================================
+ControladorInputs.registrarVentana("MenuJuego", function(abierta: boolean)
+	fondo.Visible = abierta
+	if blur then
+		TweenService:Create(blur, TweenInfo.new(0.2), { Size = if abierta then 14 else 0 }):Play()
+	end
 end)
 
-CatalogoTienda.OnClientEvent:Connect(renderTienda)
-CatalogoHerreria.OnClientEvent:Connect(renderHerreria)
-EstadoPase.OnClientEvent:Connect(renderPase)
+ControladorInputs.vincularAccion("AlternarMenuPrincipal", { Enum.KeyCode.Tab }, function()
+	ControladorInputs.alternarVentana("MenuJuego")
+end)
