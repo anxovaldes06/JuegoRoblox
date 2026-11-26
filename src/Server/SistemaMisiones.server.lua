@@ -117,6 +117,8 @@ HunterQuestService:Iniciar()
 
 local function obtenerContratoDestacado(player: Player): (string?, string, number, number)
 	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
+	local reciente = HunterQuestService:ObtenerUltimoEnemigo(player)
+
 	-- Prioridad 1: contrato listo para entregar
 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
 		local c = progresoCaza[enemigo]
@@ -125,7 +127,15 @@ local function obtenerContratoDestacado(player: Player): (string?, string, numbe
 			return "Cazador", string.format("Entregar caza de %s", plural), c.progreso, c.objetivo
 		end
 	end
-	-- Prioridad 2: contrato en curso
+
+	-- Prioridad 2: ultimo contrato de caza aceptado o golpeado
+	if reciente and progresoCaza[reciente] and progresoCaza[reciente].estado == "EnCurso" then
+		local c = progresoCaza[reciente]
+		local plural = PLURALES_CAZA[reciente] or reciente
+		return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
+	end
+
+	-- Prioridad 3: cualquier otro contrato en curso
 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
 		local c = progresoCaza[enemigo]
 		if c and c.estado == "EnCurso" then
@@ -133,6 +143,7 @@ local function obtenerContratoDestacado(player: Player): (string?, string, numbe
 			return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
 		end
 	end
+
 	return nil, "", 0, 0
 end
 

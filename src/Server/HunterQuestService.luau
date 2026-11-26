@@ -65,10 +65,10 @@ HunterQuestService.RECOMPENSAS = {
 	},
 } :: { [string]: { RecompensaFase } }
 
--- Hook público para conectar con SistemaEconomia / EstadisticasJugador
 HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
 
 local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
+local ultimoEnemigoJugador: { [Player]: string } = {}
 local ultimoTeleportPlaza: { [Player]: number } = {}
 
 local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
@@ -103,6 +103,71 @@ end
 local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
 local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
 local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
+
+local function esParteDeArgonTest(inst: Instance): boolean
+	local actual: Instance? = inst
+	while actual and actual ~= Workspace do
+		if string.find(string.lower(actual.Name), "argon", 1, true) then
+			return true
+		end
+		actual = actual.Parent
+	end
+	return false
+end
+
+local function desactivarSpawnsArgonTest()
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if desc:IsA("SpawnLocation") and esParteDeArgonTest(desc) then
+			desc.Enabled = false
+		end
+	end
+end
+
+local function obtenerDestinoPlaza(): CFrame
+	-- 1. Buscar un SpawnLocation real de la base (ignorando ArgonTest)
+	local spawnElegido: SpawnLocation? = nil
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if desc:IsA("SpawnLocation") and not esParteDeArgonTest(desc) then
+			local nombreLower = string.lower(desc.Name)
+			if string.find(nombreLower, "plaza", 1, true) or string.find(nombreLower, "base", 1, true) then
+				spawnElegido = desc
+				break
+			end
+			if not spawnElegido and desc.Enabled then
+				spawnElegido = desc
+			end
+		end
+	end
+	if spawnElegido then
+		return spawnElegido.CFrame + Vector3.new(0, 4, 0)
+	end
+
+	-- 2. Buscar un modelo o parte llamada Plaza / Base / Aldea
+	for _, nombreZona in ipairs({ "Plaza", "Base", "Aldea", "SpawnPlaza" }) do
+		local zona = Workspace:FindFirstChild(nombreZona, true)
+		if zona and not esParteDeArgonTest(zona) then
+			if zona:IsA("BasePart") then
+				return zona.CFrame + Vector3.new(0, 4, 0)
+			elseif zona:IsA("Model") then
+				return zona:GetPivot() + Vector3.new(0, 4, 0)
+			end
+		end
+	end
+
+	-- 3. Usar los NPCs de la aldea como referencia directa de la base
+	for _, nombreNPC in ipairs({ "NPC_Mercader", "NPC_Cazador", "NPC_Herrero" }) do
+		local npc = Workspace:FindFirstChild(nombreNPC, true)
+		if npc and not esParteDeArgonTest(npc) then
+			if npc:IsA("Model") then
+				return npc:GetPivot() * CFrame.new(0, 3, -8)
+			elseif npc:IsA("BasePart") then
+				return npc.CFrame * CFrame.new(0, 3, -8)
+			end
+		end
+	end
+
+	return CFrame.new(0, 6, 0)
+end
 
 local function normalizarEnemigo(tipo: string): string?
 	local limpio = string.lower(tipo)
@@ -139,6 +204,10 @@ function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCa
 	return progresoJugadores[player]
 end
 
+function HunterQuestService:ObtenerUltimoEnemigo(player: Player): string?
+	return ultimoEnemigoJugador[player]
+end
+
 local function notificarCliente(player: Player, extra: { [string]: any }?)
 	local payload: { [string]: any } = {
 		estado = HunterQuestService:ObtenerProgreso(player),
@@ -151,9 +220,6 @@ local function notificarCliente(player: Player, extra: { [string]: any }?)
 	SincronizarCaza:FireClient(player, payload)
 end
 
--- ============================================================================
--- ACEPTAR CONTRATO INDIVIDUAL (Lobos, Golems, Arañas o Bandidos)
--- ============================================================================
 function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
 	local enemigo = normalizarEnemigo(tipoEnemigo)
 	if not enemigo then
@@ -168,14 +234,12 @@ function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string)
 	cadena.estado = "EnCurso"
 	cadena.progreso = 0
 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
+	ultimoEnemigoJugador[player] = enemigo
 
 	notificarCliente(player, { ultimoEnemigo = enemigo })
 	return true
 end
 
--- ============================================================================
--- ENTREGAR CONTRATO COMPLETADO (5 -> pasa a 15, 15 -> pasa a 30, 30 -> Maestría)
--- ============================================================================
 function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string): boolean
 	local enemigo = normalizarEnemigo(tipoEnemigo)
 	if not enemigo then
@@ -208,16 +272,19 @@ function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string
 		end
 	end
 
-	-- Siguiente misión: 5 -> 15 -> 30 -> Completada
 	if cadena.fase < #HunterQuestService.METAS_FASE then
 		cadena.fase += 1
 		cadena.progreso = 0
 		cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
 		cadena.estado = "EnCurso"
+		ultimoEnemigoJugador[player] = enemigo
 	else
 		cadena.progreso = cadena.objetivo
 		cadena.completada = true
 		cadena.estado = "Completada"
+		if ultimoEnemigoJugador[player] == enemigo then
+			ultimoEnemigoJugador[player] = nil
+		end
 	end
 
 	notificarCliente(player, {
@@ -228,9 +295,6 @@ function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string
 	return true
 end
 
--- ============================================================================
--- REGISTRAR BAJAS EN COMBATE (solo suma si el contrato está "EnCurso")
--- ============================================================================
 function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
 	if not player or not player:IsDescendantOf(Players) then
 		return
@@ -248,6 +312,7 @@ function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
 	end
 
 	cadena.progreso = math.min(cadena.objetivo, cadena.progreso + 1)
+	ultimoEnemigoJugador[player] = enemigo
 	local listaParaEntregar = false
 
 	if cadena.progreso >= cadena.objetivo then
@@ -261,9 +326,6 @@ function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
 	})
 end
 
--- ============================================================================
--- INTEGRACIÓN CON EL MENÚ DEL CAZADOR (4 tarjetas: Lobos, Golems, Arañas, Bandidos)
--- ============================================================================
 function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: any } }
 	local estadoJugador = self:ObtenerProgreso(player)
 	local opciones: { { [string]: any } } = {}
@@ -330,12 +392,15 @@ function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string
 end
 
 function HunterQuestService:Iniciar()
+	desactivarSpawnsArgonTest()
+
 	Players.PlayerAdded:Connect(function(player: Player)
 		progresoJugadores[player] = crearEstadoInicial()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		progresoJugadores[player] = nil
+		ultimoEnemigoJugador[player] = nil
 		ultimoTeleportPlaza[player] = nil
 	end)
 
@@ -351,7 +416,7 @@ function HunterQuestService:Iniciar()
 
 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
 		local ahora = os.clock()
-		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 4 then
+		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 3 then
 			return
 		end
 		ultimoTeleportPlaza[player] = ahora
@@ -359,10 +424,8 @@ function HunterQuestService:Iniciar()
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp:IsA("BasePart") then
-			local spawnLoc = Workspace:FindFirstChildOfClass("SpawnLocation")
-			local destino = if spawnLoc then (spawnLoc.CFrame + Vector3.new(0, 4, 0)) else CFrame.new(0, 6, 0)
 			hrp.AssemblyLinearVelocity = Vector3.zero
-			hrp.CFrame = destino
+			hrp.CFrame = obtenerDestinoPlaza()
 		end
 	end)
 end
