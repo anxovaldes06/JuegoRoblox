@@ -196,6 +196,7 @@ local function crearTarjeta(orden: number, item: { [string]: any })
 	if habilitado then
 		btn.MouseButton1Click:Connect(function()
 			if tipoActual == "Cazador" and item.id == "HablarCazador" then
+				player:SetAttribute("MisionesCazadorActivas", true)
 				AceptarMision:FireServer("Cazador")
 				gui.Enabled = false
 			else

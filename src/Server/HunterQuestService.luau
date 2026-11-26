@@ -88,6 +88,7 @@ end
 local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
 local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
 local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
+local AceptarMision = asegurarRemoteEvent("AceptarMision")
 
 -- Normaliza nombres como "Arana" (usado en ConfigEnemigos.luau) -> "Araña"
 local function normalizarEnemigo(tipo: string): string?
@@ -192,6 +193,16 @@ function HunterQuestService:Iniciar()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		progresoJugadores[player] = nil
 		ultimoTeleportPlaza[player] = nil
+	end)
+
+	AceptarMision.OnServerEvent:Connect(function(player: Player, tipo: any)
+		if tipo == "Cazador" then
+			player:SetAttribute("MisionesCazadorActivas", true)
+			SincronizarCaza:FireClient(player, {
+				estado = self:ObtenerProgreso(player),
+				activa = true,
+			})
+		end
 	end)
 
 	for _, p in ipairs(Players:GetPlayers()) do
