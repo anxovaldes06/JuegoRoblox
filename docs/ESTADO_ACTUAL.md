@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-11-26
+- Ultima actualizacion: 2026-11-27
 
 ## Configuracion del plugin Argon
 
@@ -12,12 +12,13 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (35 archivos)
+## Arbol fuente (51 archivos)
 
 ```
 src/
   Client/
     AmbienteRio.client.luau
+    AnimacionCaldero.client.luau          (2026-11-27)
     AnimacionEnemigos.client.luau
     AnimacionJugadores.client.luau
     Main.client.luau
@@ -50,9 +51,11 @@ src/
     HerramientasMapa/
       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
       ConstruirMapaMedieval_Completo.lua   (lanzador)
+      CrearCalderoBrebaje.lua              (2026-11-27, Command Bar)
       EscalarEntorno.lua                   (Fase 3, Command Bar)
       IntegrarEstructuras.lua              (2026-11-26, Command Bar)
       PulirChozaMinero.lua                 (2026-11-26, Command Bar)
+      PulirZonasClave.lua                  (2026-11-27, Command Bar)
       MapaParte1_BaseYCiudad.lua
       MapaParte2_ZonasYVegetacion.lua
   Shared/
@@ -72,9 +75,9 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 |---|---|
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras`, `SistemaInventario` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero` |
 
 `ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -181,6 +184,12 @@ Cambios del 2026-11-26 (madrugada): inventario de 30 ranuras y pulido de la Choz
 - `HerramientasMapa.PulirChozaMinero` (nuevo, Command Bar) corrige todo editando las mallas: ventanas al punto medio entre postes (+-78 y +-102 grados) orientadas a su cara y a escala 0.84-0.88 sin tocar postes, cristal separado 0.02 del aro, via y carrito alineados con ruedas simetricas sobre los railes, pala y pico fuera de muro y postes (el pico girado -45 grados sobre su mango), UV de la puerta reproyectadas. Verificacion numerica antes de publicar (0 vertices/aristas en postes, 0 en el muro, 0 studs2 coplanarios). Modos `analizar`, `previsualizar`, `limpiar`, `exportar` (glTF), `aplicar` y `sinPublicar`. **Publicar no fue posible**: `AssetService:CreateAssetAsync` aun no esta disponible en Studio y la subida por Open Cloud exige aprobar una carpeta en Assistant Settings -> MCP Permissions, opcion que no aparece en este Studio. `aplicar` acepta `_G.MALLAS_PULIDAS = { Nombre = idMalla }` si se publican por otra via. Las MeshPart creadas desde EditableMesh no recentran la malla: la herramienta hace simetrica la caja (dos triangulos de 0.001) para que el CFrame no cambie.
 - **Aplicado sin publicar** (`sinPublicar`): choza subida 0.30 (atributo `DesfaseAsentamiento`, que ahora respeta `IntegrarEstructuras`): traviesas sobre la losa y railes sin Z-fighting. `Carbon` oculta (no borrada; `aplicar` la restaura) y reconstruida en `CarbonPiezas`: 4 ruedas cilindricas ancladas con buje y 2 ejes, simetricas (via +-1.60, travesia +-1.20) sobre los railes y a la misma altura, mas el carbon de la carga y el hollin de la chimenea. Farol reducido 3 % y materiales fisicos por pieza (Wood, Slate, Plaster, Metal...). Quedan pendientes de publicar: ventanas/postes, pala, pico, cristal y puerta.
 - Coinciden byte a byte `SistemaInventario` `13958|822840858`, `MedievalUI` `7454|362846653`, `Hotbar` `14150|1925127983`, `Inventario` `32927|468816233`, `PulirChozaMinero` `56437|1403807781`, `IntegrarEstructuras` `15233|1611837077`. Studio guardo la version 192.
+
+Cambios del 2026-11-27: pulido de zonas, Choza del Minero blindada y caldero
+- **PulirZonasClave** (`HerramientasMapa`, Command Bar, idempotente): reconstruye `Plaza.Fuente` (67 piezas originales + mejoras; ahora 315 `Part`) y las carpetas `Mejoras` de Plaza (80), Cascada (82) y Embarcadero (97). Se quitaron los añadidos que sobrecargaban las zonas: adoquines sueltos, macetas, bancos extra, farolillos de la fuente, canos y volutas de bronce, laminas Beam, rocas cubicas, discos de espuma, pilotes, rollos de cuerda, redes, escalera, campana y reflejos de neon. Se conservan las estructuras originales y `ChorroCascada` (ativo en `AmbienteRio`, sin tocar sus atributos `Inicio`, `Fin`, `Velocidad`, `Fase`). Cascada: chapas `CortinaAgua1/2/3` con transparencias 0.40/0.68/0.88, espuma separada del agua, `RocaPoza` y `RocaLabio` en `Rock` con tonos apagados. Embarcadero: vigas, barca con `BalanceoBarca`, un farol, cartel y cajas/barriles/sacos; se quitaron los juncos que atravesaban la barca varada. Los emisores, beams y particulas decorativas no colisionan ni proyectan sombra; los portadores invisibles usan `Transparency = 1`.
+- **Choza del Minero**: una reimportacion habia dejado sus 18 piezas sin anclar y sin `Indestructible`, y en Play se desmoronaba. `IntegrarEstructuras` la anclo y asento (base 0.45 -> -0.20 sobre la losa y = 0.15, bajada 0.65). `ProteccionEstructuras` gana `ESTRUCTURAS_FIJAS` (CasaMinero con blindaje total; ChozaGrande y MedievalHouse_1..4 respetando los farolillos colgantes): al arrancar ancla y marca `Indestructible` cualquier estructura conocida que llegue sin preparar, quita uniones en el caso blindado y avisa en consola. Verificado en Play: 31 piezas, 0 sin anclar, minY = 1.03; con `Anchored = false` el vigilante la reancla, y al borrar una pieza se restaura entera desde `ServerStorage.RespaldoEstructuras` ("CasaMinero restaurada").
+- **CrearCalderoBrebaje** (`HerramientasMapa`, Command Bar, idempotente) + **AnimacionCaldero** (`StarterPlayerScripts`, LocalScript, sin trafico de red): caldero de bruja frente a la Choza Grande, en (-197, suelo, 270.5), 8 studs frente a la puerta y al este del camino que llega por el oeste (0 solapes medidos). 167 piezas: hoguera con anillo de piedras, troncos, brasas, llamas y luz; olla torneada de 16 lados x 6 anillos con labio, asas y patas; brebaje verde de neon con brillo, burbujas, vapor, chispas, luz verde, sonido y cucharon. `Terrain:ReplaceMaterial` cambia Grass por Ground bajo el fuego (antes la hierba lo tapaba). Todo lo estructural esta anclado; fuego, brebaje, burbujas, vapor y cucharon no colisionan. El modelo lleva tag `CalderoBrebaje` y atributos `Centro`, `AlturaSuperficie`, `RadioBrebaje`. El cliente anima (a <= 140 studs de la camara) burbujas que suben y revientan, superficie que ondula, brillo que late, cucharon que remueve y luces que pulsan.
+- Verificado en Play: consola sin errores nuevos; caldero en servidor y cliente con el LocalScript activo; medida en 0.5 s: burbuja 1.56 studs, cucharon 0.50, superficie 0.02 y luz 1.50 -> 1.14. Tras borrar una pieza de la Choza del Minero, aviso `[ProteccionEstructuras] CasaMinero restaurada`. Argon no recogio las entradas nuevas de `default.project.json` sin reiniciar, asi que los dos scripts nuevos se empujaron a Studio por el servidor HTTP temporal y se compilaron/ejecutaron alli; el cliente se borro despues de la prueba para que Argon lo cree en la proxima sincronizacion. Coinciden byte a byte con el disco `PulirZonasClave` `45687|1147879031` y `ProteccionEstructuras` `6403|1647110693`. Sin duplicados en `HerramientasMapa`, `StarterPlayerScripts` ni `ServerScriptService`. Studio guardo la version 203; se elimino la carpeta duplicada vacia `PulirChozaMinero` de `HerramientasMapa`.
 
 ## Backups
 

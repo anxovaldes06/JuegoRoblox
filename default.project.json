@@ -143,6 +143,12 @@
         },
         "PulirChozaMinero": {
           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
+        },
+        "PulirZonasClave": {
+          "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
+        },
+        "CrearCalderoBrebaje": {
+          "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
         }
       }
     },
@@ -270,6 +276,9 @@
         },
         "Voltereta": {
           "$path": "src/Client/Voltereta.client.luau"
+        },
+        "AnimacionCaldero": {
+          "$path": "src/Client/AnimacionCaldero.client.luau"
         }
       }
     }

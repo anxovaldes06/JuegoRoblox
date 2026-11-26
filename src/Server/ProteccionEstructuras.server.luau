@@ -12,12 +12,66 @@
 --   * Estructura sacada de Workspace -> igual, se restaura.
 -- Solo se protegen las piezas que estan ancladas al arrancar: los farolillos colgantes de las casas
 -- (cuerda + qPerfectionWeld) siguen moviendose libremente.
+--
+-- Respaldo por NOMBRE (ESTRUCTURAS_FIJAS): si una estructura se reimporta desde Blender/Asset Manager,
+-- pierde el atributo y llega con todas sus piezas sin anclar (le paso a la Choza del Minero el
+-- 2026-11-27: en Play se desmoronaba y caia bajo el mapa). Las estructuras de la lista se anclan y se
+-- marcan Indestructible al arrancar aunque nadie haya ejecutado IntegrarEstructuras.
 
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local ATRIBUTO = "Indestructible"
 local TOLERANCIA_POSICION = 1e-3
+-- true = blindaje total (todas las piezas ancladas, sin uniones); false = respeta los farolillos colgantes.
+local ESTRUCTURAS_FIJAS: { [string]: boolean } = {
+	CasaMinero = true,
+	ChozaGrande = false,
+	MedievalHouse_1 = false,
+	MedievalHouse_2 = false,
+	MedievalHouse_3 = false,
+	MedievalHouse_4 = false,
+}
+
+-- Piezas de farolillos colgantes: las suelda qPerfectionWeld en Play y cuelgan de una cuerda.
+local function esColgante(p: BasePart): boolean
+	local actual = p.Parent
+	while actual and actual ~= Workspace do
+		local soldador = actual:FindFirstChild("qPerfectionWeld")
+		if soldador and soldador:IsA("LuaSourceContainer") then
+			return true
+		end
+		actual = actual.Parent
+	end
+	return false
+end
+
+-- Ancla una estructura conocida que ha llegado sin preparar (reimportada) y la marca Indestructible.
+local function prepararFija(modelo: Model, blindar: boolean)
+	local ancladas = 0
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if not d.Anchored and (blindar or not esColgante(d)) then
+				d.AssemblyLinearVelocity = Vector3.zero
+				d.AssemblyAngularVelocity = Vector3.zero
+				d.Anchored = true
+				ancladas += 1
+			end
+		elseif blindar and (d:IsA("JointInstance") or d:IsA("WeldConstraint")) then
+			d:Destroy()
+		end
+	end
+	if modelo:GetAttribute(ATRIBUTO) ~= true then
+		modelo:SetAttribute(ATRIBUTO, true)
+		warn(
+			string.format(
+				"[ProteccionEstructuras] %s llego sin preparar (%d piezas sin anclar): anclada y protegida. Ejecuta IntegrarEstructuras en Edit para dejarla fija en el place.",
+				modelo.Name,
+				ancladas
+			)
+		)
+	end
+end
 
 local respaldos = ServerStorage:FindFirstChild("RespaldoEstructuras")
 if not respaldos then
@@ -138,7 +192,14 @@ proteger = function(modelo: Model, respaldoPrevio: Model?)
 end
 
 local function revisar(inst: Instance)
-	if inst:IsA("Model") and inst:GetAttribute(ATRIBUTO) == true then
+	if not inst:IsA("Model") then
+		return
+	end
+	local blindar = ESTRUCTURAS_FIJAS[inst.Name]
+	if blindar ~= nil then
+		prepararFija(inst, blindar)
+	end
+	if inst:GetAttribute(ATRIBUTO) == true then
 		proteger(inst)
 	end
 end
