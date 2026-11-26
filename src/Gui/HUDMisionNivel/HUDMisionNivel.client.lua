@@ -1,5 +1,5 @@
 --!strict
--- HUD RPG: Nivel, XP, Oro, Vida, Estamina, Defensa, Fuerza, Materiales y Mision activa.
+-- HUD RPG compacto: Nivel, XP, Oro, Vida, Estamina, Defensa, Fuerza, Pociones y Mision activa.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,7 +60,7 @@ local function estiloPanel(frame: GuiObject, radio: number, colorBorde: Color3?)
 
 	local s = Instance.new("UIStroke")
 	s.Color = colorBorde or C_BORDE
-	s.Thickness = 1.6
+	s.Thickness = 1.5
 	s.Transparency = 0.25
 	s.Parent = frame
 end
@@ -80,45 +80,45 @@ local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Co
 end
 
 --------------------------------------------------------------------------------
--- Panel Principal Izquierdo (Perfil RPG)
+-- Panel Principal Izquierdo Compacto (Perfil RPG: 216x174)
 --------------------------------------------------------------------------------
 
 local panelStats = Instance.new("Frame")
 panelStats.Name = "PanelEstadisticas"
-panelStats.Position = UDim2.fromOffset(18, 18)
-panelStats.Size = UDim2.fromOffset(274, 274)
+panelStats.Position = UDim2.fromOffset(14, 14)
+panelStats.Size = UDim2.fromOffset(216, 174)
 panelStats.Parent = gui
-estiloPanel(panelStats, 14)
+estiloPanel(panelStats, 12)
 
 local pad = Instance.new("UIPadding")
-pad.PaddingLeft = UDim.new(0, 14)
-pad.PaddingRight = UDim.new(0, 14)
-pad.PaddingTop = UDim.new(0, 12)
-pad.PaddingBottom = UDim.new(0, 12)
+pad.PaddingLeft = UDim.new(0, 10)
+pad.PaddingRight = UDim.new(0, 10)
+pad.PaddingTop = UDim.new(0, 9)
+pad.PaddingBottom = UDim.new(0, 9)
 pad.Parent = panelStats
 
 -- Cabecera Nivel + Insignia
 local insignia = Instance.new("Frame")
-insignia.Size = UDim2.fromOffset(34, 34)
+insignia.Size = UDim2.fromOffset(28, 28)
 insignia.BackgroundColor3 = C_ORO
 insignia.BorderSizePixel = 0
 insignia.Parent = panelStats
 local ci = Instance.new("UICorner")
-ci.CornerRadius = UDim.new(0, 9)
+ci.CornerRadius = UDim.new(0, 7)
 ci.Parent = insignia
 local si = Instance.new("UIStroke")
 si.Color = Color3.fromRGB(255, 240, 180)
-si.Thickness = 1.5
+si.Thickness = 1.3
 si.Parent = insignia
 
 local lblNivelNum = crearTexto(insignia, "1", FUENTE_BOLD, Color3.fromRGB(30, 22, 8), UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), Enum.TextXAlignment.Center)
-local lblNivelTitulo = crearTexto(panelStats, "NIVEL 1", FUENTE_BOLD, C_TEXTO, UDim2.new(1, -44, 0, 20), UDim2.fromOffset(44, 0))
-local lblXPTexto = crearTexto(panelStats, "XP 0 / 100", FUENTE_MED, C_SUB, UDim2.new(1, -44, 0, 14), UDim2.fromOffset(44, 20))
+local lblNivelTitulo = crearTexto(panelStats, "NIVEL 1", FUENTE_BOLD, C_TEXTO, UDim2.new(1, -36, 0, 16), UDim2.fromOffset(36, 0))
+local lblXPTexto = crearTexto(panelStats, "XP 0 / 100", FUENTE_MED, C_SUB, UDim2.new(1, -36, 0, 12), UDim2.fromOffset(36, 15))
 
 -- Barra de XP
 local bgXP = Instance.new("Frame")
-bgXP.Position = UDim2.fromOffset(0, 40)
-bgXP.Size = UDim2.new(1, 0, 0, 9)
+bgXP.Position = UDim2.fromOffset(0, 32)
+bgXP.Size = UDim2.new(1, 0, 0, 7)
 bgXP.BackgroundColor3 = C_TARJETA
 bgXP.BorderSizePixel = 0
 bgXP.Parent = panelStats
@@ -141,17 +141,17 @@ gradXP.Parent = fillXP
 -- Tarjetas de Oro, Fuerza y Defensa
 local function miniTarjeta3(xScale: number, titulo: string, colorValor: Color3): TextLabel
 	local box = Instance.new("Frame")
-	box.Position = UDim2.new(xScale, 0, 0, 56)
-	box.Size = UDim2.new(0.315, 0, 0, 42)
+	box.Position = UDim2.new(xScale, 0, 0, 44)
+	box.Size = UDim2.new(0.315, 0, 0, 34)
 	box.BackgroundColor3 = C_TARJETA
 	box.BorderSizePixel = 0
 	box.Parent = panelStats
 	local cb = Instance.new("UICorner")
-	cb.CornerRadius = UDim.new(0, 8)
+	cb.CornerRadius = UDim.new(0, 7)
 	cb.Parent = box
 
-	crearTexto(box, titulo, FUENTE_MED, C_SUB, UDim2.new(1, -10, 0, 13), UDim2.fromOffset(6, 4))
-	return crearTexto(box, "0", FUENTE_BOLD, colorValor, UDim2.new(1, -10, 0, 20), UDim2.fromOffset(6, 18))
+	crearTexto(box, titulo, FUENTE_MED, C_SUB, UDim2.new(1, -8, 0, 10), UDim2.fromOffset(5, 3))
+	return crearTexto(box, "0", FUENTE_BOLD, colorValor, UDim2.new(1, -8, 0, 16), UDim2.fromOffset(5, 14))
 end
 
 local lblOro = miniTarjeta3(0, "ORO", C_ORO)
@@ -159,11 +159,11 @@ local lblFuerza = miniTarjeta3(0.342, "FUERZA", Color3.fromRGB(255, 134, 114))
 local lblDefensa = miniTarjeta3(0.684, "DEFENSA", Color3.fromRGB(116, 184, 255))
 
 -- Barra de Vida
-local lblVida = crearTexto(panelStats, "VIDA 100 / 100", FUENTE_MED, C_VIDA_1, UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 106))
+local lblVida = crearTexto(panelStats, "VIDA 100 / 100", FUENTE_MED, C_VIDA_1, UDim2.new(1, 0, 0, 12), UDim2.fromOffset(0, 84))
 
 local bgVida = Instance.new("Frame")
-bgVida.Position = UDim2.fromOffset(0, 123)
-bgVida.Size = UDim2.new(1, 0, 0, 10)
+bgVida.Position = UDim2.fromOffset(0, 97)
+bgVida.Size = UDim2.new(1, 0, 0, 8)
 bgVida.BackgroundColor3 = C_TARJETA
 bgVida.BorderSizePixel = 0
 bgVida.Parent = panelStats
@@ -184,11 +184,11 @@ gradVida.Color = ColorSequence.new(C_VIDA_1, C_VIDA_2)
 gradVida.Parent = fillVida
 
 -- Barra de Estamina
-local lblEstamina = crearTexto(panelStats, "ESTAMINA 110 / 110", FUENTE_MED, C_EST_1, UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 140))
+local lblEstamina = crearTexto(panelStats, "ESTAMINA 110 / 110", FUENTE_MED, C_EST_1, UDim2.new(1, 0, 0, 12), UDim2.fromOffset(0, 111))
 
 local bgEst = Instance.new("Frame")
-bgEst.Position = UDim2.fromOffset(0, 157)
-bgEst.Size = UDim2.new(1, 0, 0, 10)
+bgEst.Position = UDim2.fromOffset(0, 124)
+bgEst.Size = UDim2.new(1, 0, 0, 8)
 bgEst.BackgroundColor3 = C_TARJETA
 bgEst.BorderSizePixel = 0
 bgEst.Parent = panelStats
@@ -209,10 +209,10 @@ gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
 -- Indicador de controles de combate
-local lblControles = crearTexto(panelStats, "Clic: Atacar  |  F: Escudo  |  Q: Rodar", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 176), Enum.TextXAlignment.Center)
+local lblControles = crearTexto(panelStats, "Clic: Atacar | F: Escudo | Q: Rodar", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 13), UDim2.fromOffset(0, 139), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
--- Inventario rapido: Pociones de Curacion (boton en pantalla o tecla R; Q es la voltereta)
+-- Inventario rapido: Pociones de Curacion (compacto 216x44 bajo Atributos)
 --------------------------------------------------------------------------------
 
 local C_POCION = Color3.fromRGB(226, 78, 92)
@@ -221,23 +221,23 @@ local botonPocion = Instance.new("TextButton")
 botonPocion.Name = "BotonPocion"
 botonPocion.Text = ""
 botonPocion.AutoButtonColor = false
-botonPocion.Position = UDim2.fromOffset(18, 356) -- bajo el boton ATRIBUTOS (PanelAtributos, y=300)
-botonPocion.Size = UDim2.fromOffset(274, 56)
+botonPocion.Position = UDim2.fromOffset(14, 228) -- bajo BotonAtributos (y=194, h=28)
+botonPocion.Size = UDim2.fromOffset(216, 44)
 botonPocion.ClipsDescendants = true
 botonPocion.Parent = gui
-estiloPanel(botonPocion, 14, C_POCION)
+estiloPanel(botonPocion, 11, C_POCION)
 
--- Frasco dibujado con marcos: cuerpo con liquido, cuello y corcho
+-- Frasco dibujado con marcos
 local frasco = Instance.new("Frame")
 frasco.Name = "Frasco"
 frasco.BackgroundTransparency = 1
-frasco.Position = UDim2.fromOffset(12, 7)
-frasco.Size = UDim2.fromOffset(34, 42)
+frasco.Position = UDim2.fromOffset(9, 5)
+frasco.Size = UDim2.fromOffset(26, 34)
 frasco.Parent = botonPocion
 
 local cuerpoFrasco = Instance.new("Frame")
-cuerpoFrasco.Position = UDim2.fromOffset(2, 14)
-cuerpoFrasco.Size = UDim2.fromOffset(30, 28)
+cuerpoFrasco.Position = UDim2.fromOffset(1, 11)
+cuerpoFrasco.Size = UDim2.fromOffset(24, 22)
 cuerpoFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
 cuerpoFrasco.BackgroundTransparency = 0.35
 cuerpoFrasco.BorderSizePixel = 0
@@ -250,7 +250,7 @@ local liquidoFrasco = Instance.new("Frame")
 liquidoFrasco.Name = "Liquido"
 liquidoFrasco.AnchorPoint = Vector2.new(0.5, 1)
 liquidoFrasco.Position = UDim2.new(0.5, 0, 1, -2)
-liquidoFrasco.Size = UDim2.new(1, -6, 0.7, 0)
+liquidoFrasco.Size = UDim2.new(1, -4, 0.7, 0)
 liquidoFrasco.BackgroundColor3 = C_POCION
 liquidoFrasco.BorderSizePixel = 0
 liquidoFrasco.Parent = cuerpoFrasco
@@ -259,16 +259,16 @@ clf.CornerRadius = UDim.new(0.45, 0)
 clf.Parent = liquidoFrasco
 
 local cuelloFrasco = Instance.new("Frame")
-cuelloFrasco.Position = UDim2.fromOffset(11, 5)
-cuelloFrasco.Size = UDim2.fromOffset(12, 11)
+cuelloFrasco.Position = UDim2.fromOffset(8, 4)
+cuelloFrasco.Size = UDim2.fromOffset(10, 9)
 cuelloFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
 cuelloFrasco.BackgroundTransparency = 0.35
 cuelloFrasco.BorderSizePixel = 0
 cuelloFrasco.Parent = frasco
 
 local corchoFrasco = Instance.new("Frame")
-corchoFrasco.Position = UDim2.fromOffset(10, 0)
-corchoFrasco.Size = UDim2.fromOffset(14, 7)
+corchoFrasco.Position = UDim2.fromOffset(7, 0)
+corchoFrasco.Size = UDim2.fromOffset(12, 6)
 corchoFrasco.BackgroundColor3 = Color3.fromRGB(150, 106, 66)
 corchoFrasco.BorderSizePixel = 0
 corchoFrasco.Parent = frasco
@@ -276,11 +276,11 @@ local ccc = Instance.new("UICorner")
 ccc.CornerRadius = UDim.new(0, 3)
 ccc.Parent = corchoFrasco
 
-crearTexto(botonPocion, "POCIONES DE CURACION", FUENTE_MED, C_SUB, UDim2.new(1, -170, 0, 12), UDim2.fromOffset(58, 7))
-local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(70, 26), UDim2.fromOffset(58, 22))
-local lblPocionTecla = crearTexto(botonPocion, "[R] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(104, 22), UDim2.new(1, -116, 0, 17), Enum.TextXAlignment.Right)
+crearTexto(botonPocion, "POCIONES", FUENTE_MED, C_SUB, UDim2.new(1, -124, 0, 11), UDim2.fromOffset(44, 5))
+local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(56, 21), UDim2.fromOffset(44, 17))
+local lblPocionTecla = crearTexto(botonPocion, "[R] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(78, 16), UDim2.new(1, -86, 0, 14), Enum.TextXAlignment.Right)
 
--- Velo de enfriamiento: se encoge de izquierda a derecha durante el cooldown del servidor
+-- Velo de enfriamiento
 local velo = Instance.new("Frame")
 velo.Name = "VeloEnfriamiento"
 velo.AnchorPoint = Vector2.new(1, 0)
@@ -293,20 +293,20 @@ velo.ZIndex = 5
 velo.Parent = botonPocion
 
 --------------------------------------------------------------------------------
--- Panel Superior Central de Mision
+-- Panel Superior Central de Mision (compacto: 256x52)
 --------------------------------------------------------------------------------
 
 local panelMision = Instance.new("Frame")
 panelMision.Name = "PanelMision"
 panelMision.AnchorPoint = Vector2.new(0.5, 0)
-panelMision.Position = UDim2.new(0.5, 0, 0, 18)
-panelMision.Size = UDim2.fromOffset(330, 68)
+panelMision.Position = UDim2.new(0.5, 0, 0, 12)
+panelMision.Size = UDim2.fromOffset(256, 52)
 panelMision.Parent = gui
-estiloPanel(panelMision, 14, Color3.fromRGB(92, 108, 150))
+estiloPanel(panelMision, 11, Color3.fromRGB(92, 108, 150))
 
-local lblMisionTag = crearTexto(panelMision, "MISION ACTUAL", FUENTE_MED, C_ORO, UDim2.new(1, -20, 0, 14), UDim2.fromOffset(10, 7), Enum.TextXAlignment.Center)
-local lblMisionNombre = crearTexto(panelMision, "Sin mision activa", FUENTE_BOLD, C_TEXTO, UDim2.new(1, -20, 0, 20), UDim2.fromOffset(10, 22), Enum.TextXAlignment.Center)
-local lblMisionProg = crearTexto(panelMision, "Habla con el Mercader o Cazador", FUENTE_MED, C_SUB, UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 44), Enum.TextXAlignment.Center)
+local lblMisionTag = crearTexto(panelMision, "MISION ACTUAL", FUENTE_MED, C_ORO, UDim2.new(1, -16, 0, 11), UDim2.fromOffset(8, 5), Enum.TextXAlignment.Center)
+local lblMisionNombre = crearTexto(panelMision, "Sin mision activa", FUENTE_BOLD, C_TEXTO, UDim2.new(1, -16, 0, 16), UDim2.fromOffset(8, 17), Enum.TextXAlignment.Center)
+local lblMisionProg = crearTexto(panelMision, "Habla con el Mercader o Cazador", FUENTE_MED, C_SUB, UDim2.new(1, -16, 0, 13), UDim2.fromOffset(8, 34), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
 -- Avisos y Banner de Subida de Nivel
@@ -315,8 +315,8 @@ local lblMisionProg = crearTexto(panelMision, "Habla con el Mercader o Cazador",
 local lblAviso = Instance.new("TextLabel")
 lblAviso.Name = "AvisoFlotante"
 lblAviso.AnchorPoint = Vector2.new(0.5, 0)
-lblAviso.Position = UDim2.new(0.5, 0, 0, 94)
-lblAviso.Size = UDim2.fromOffset(440, 26)
+lblAviso.Position = UDim2.new(0.5, 0, 0, 70)
+lblAviso.Size = UDim2.fromOffset(400, 22)
 lblAviso.BackgroundTransparency = 1
 lblAviso.FontFace = FUENTE_BOLD
 lblAviso.Text = ""
@@ -331,7 +331,7 @@ local bannerNivel = Instance.new("TextLabel")
 bannerNivel.Name = "BannerSubidaNivel"
 bannerNivel.AnchorPoint = Vector2.new(0.5, 0.5)
 bannerNivel.Position = UDim2.new(0.5, 0, 0.34, 0)
-bannerNivel.Size = UDim2.fromOffset(460, 64)
+bannerNivel.Size = UDim2.fromOffset(440, 58)
 bannerNivel.BackgroundTransparency = 1
 bannerNivel.FontFace = FUENTE_BOLD
 bannerNivel.Text = ""
@@ -394,7 +394,7 @@ local function actualizarEstadoEscudo()
 		lblControles.Text = "ESCUDO ACTIVO (BLOQUEANDO)"
 		lblControles.TextColor3 = C_ORO
 	else
-		lblControles.Text = "Clic: Atacar  |  F: Escudo  |  Q: Rodar"
+		lblControles.Text = "Clic: Atacar | F: Escudo | Q: Rodar"
 		lblControles.TextColor3 = C_SUB
 	end
 end
@@ -492,7 +492,6 @@ Aviso.OnClientEvent:Connect(mostrarAviso)
 
 local ultimoIntentoPocion = 0
 
--- El servidor valida todo (vivo, pociones, vida no llena, cooldown); aqui solo se pide el uso
 local function intentarUsarPocion()
 	local ahora = os.clock()
 	if ahora - ultimoIntentoPocion < 0.3 then
@@ -568,19 +567,16 @@ UsarPocion.OnClientEvent:Connect(function(datos: any)
 	end
 	local curado = if type(datos.curado) == "number" then datos.curado else 0
 
-	-- Velo de enfriamiento del boton (2 s, igual que el servidor)
 	velo.Size = UDim2.fromScale(1, 1)
 	TweenService:Create(velo, TweenInfo.new(2, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 
-	-- Destello verde en pantalla
 	destelloCuracion.BackgroundTransparency = 0.78
 	TweenService:Create(destelloCuracion, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 
-	-- Texto flotante "+HP" junto a la barra de vida
-	local flotante = crearTexto(panelStats, string.format("+%d HP", curado), FUENTE_BOLD, Color3.fromRGB(110, 255, 160), UDim2.fromOffset(90, 18), UDim2.fromOffset(180, 100), Enum.TextXAlignment.Right)
+	local flotante = crearTexto(panelStats, string.format("+%d HP", curado), FUENTE_BOLD, Color3.fromRGB(110, 255, 160), UDim2.fromOffset(75, 15), UDim2.fromOffset(120, 78), Enum.TextXAlignment.Right)
 	flotante.TextStrokeTransparency = 0.35
 	TweenService:Create(flotante, TweenInfo.new(1.1, Enum.EasingStyle.Quad), {
-		Position = UDim2.fromOffset(180, 80),
+		Position = UDim2.fromOffset(120, 62),
 		TextTransparency = 1,
 		TextStrokeTransparency = 1,
 	}):Play()
@@ -594,9 +590,9 @@ SubirNivel.OnClientEvent:Connect(function(nivel: number, puntos: number?)
 	local extra = if type(puntos) == "number" and puntos > 0 then string.format(" (+%d Punto de Atributo)", puntos) else ""
 	bannerNivel.Text = string.format("SUBISTE A NIVEL %d!%s", nivel, extra)
 	bannerNivel.TextTransparency = 0
-	bannerNivel.Size = UDim2.fromOffset(340, 46)
+	bannerNivel.Size = UDim2.fromOffset(320, 42)
 	TweenService:Create(bannerNivel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Size = UDim2.fromOffset(480, 66),
+		Size = UDim2.fromOffset(440, 58),
 	}):Play()
 	task.delay(2.6, function()
 		TweenService:Create(bannerNivel, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()

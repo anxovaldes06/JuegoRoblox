@@ -1,5 +1,5 @@
 --!strict
--- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (enemigos + contratos por fases).
+-- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (4 contratos separados por fases: 5 -> 15 -> 30).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +24,8 @@ end
 local AceptarMision = asegurarRemote("AceptarMision")
 local EntregarMision = asegurarRemote("EntregarMision")
 local ProgresoActualizado = asegurarRemote("ProgresoActualizado")
+local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
+local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
 
 local META_INICIAL = 5
 local META_MAXIMA = 50
@@ -33,23 +35,25 @@ local function recompensaMercader(meta: number): (number, number)
 	return 60 + meta * 12, 40 + meta * 8
 end
 
-local function recompensaCazador(meta: number): (number, number)
-	return 50 + meta * 10, 35 + meta * 7
-end
-
 local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
 local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
 
 type EstadoMision = { estado: string, progreso: number }
-type EstadoJugador = { mercader: EstadoMision, cazador: EstadoMision, ultima: string }
+type EstadoJugador = { mercader: EstadoMision, ultima: string }
 local estados: { [Player]: EstadoJugador } = {}
+
+local PLURALES_CAZA: { [string]: string } = {
+	Lobo = "Lobos",
+	Golem = "Golems",
+	["Araña"] = "Arañas",
+	Bandido = "Bandidos",
+}
 
 local function estadoDe(player: Player): EstadoJugador
 	local e = estados[player]
 	if not e then
 		e = {
 			mercader = { estado = "inactiva", progreso = 0 },
-			cazador = { estado = "inactiva", progreso = 0 },
 			ultima = "",
 		}
 		estados[player] = e
@@ -57,10 +61,21 @@ local function estadoDe(player: Player): EstadoJugador
 	return e
 end
 
+local function tieneContratoCazadorActivo(player: Player): boolean
+	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
+	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+		local c = progresoCaza[enemigo]
+		if c and (c.estado == "EnCurso" or c.estado == "ListaParaEntregar") then
+			return true
+		end
+	end
+	return false
+end
+
 local function sincronizarAtributosMision(player: Player)
 	local e = estadoDe(player)
 	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
-	player:SetAttribute("MisionCazadorActiva", e.cazador.estado == "activa")
+	player:SetAttribute("MisionCazadorActiva", tieneContratoCazadorActivo(player))
 end
 
 local function stat(player: Player, nombre: string): IntValue?
@@ -100,6 +115,27 @@ end
 
 HunterQuestService:Iniciar()
 
+local function obtenerContratoDestacado(player: Player): (string?, string, number, number)
+	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
+	-- Prioridad 1: contrato listo para entregar
+	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+		local c = progresoCaza[enemigo]
+		if c and c.estado == "ListaParaEntregar" then
+			local plural = PLURALES_CAZA[enemigo] or enemigo
+			return "Cazador", string.format("Entregar caza de %s", plural), c.progreso, c.objetivo
+		end
+	end
+	-- Prioridad 2: contrato en curso
+	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+		local c = progresoCaza[enemigo]
+		if c and c.estado == "EnCurso" then
+			local plural = PLURALES_CAZA[enemigo] or enemigo
+			return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
+		end
+	end
+	return nil, "", 0, 0
+end
+
 local function enviarProgreso(player: Player, mensaje: string?)
 	local e = estadoDe(player)
 	sincronizarAtributosMision(player)
@@ -109,22 +145,13 @@ local function enviarProgreso(player: Player, mensaje: string?)
 	local progreso = 0
 	local meta = 0
 
-	local principal = e.ultima
-	if e[principal :: any] and e[principal :: any].estado ~= "activa" then
-		principal = ""
-	end
-	if principal == "" then
-		if e.mercader.estado == "activa" then
-			principal = "mercader"
-		elseif e.cazador.estado == "activa" then
-			principal = "cazador"
-		end
-	end
-
-	if principal == "mercader" then
-		mision, titulo, progreso, meta = "Mercader", "Recolectar Tela, Cuarzo y Savia", e.mercader.progreso, objetivo(player, "MisionMercader")
-	elseif principal == "cazador" then
-		mision, titulo, progreso, meta = "Cazador", "Derrotar criaturas y bandidos", e.cazador.progreso, objetivo(player, "MisionCazador")
+	if e.mercader.estado == "activa" then
+		mision = "Mercader"
+		titulo = "Recolectar Tela, Cuarzo y Savia"
+		progreso = e.mercader.progreso
+		meta = objetivo(player, "MisionMercader")
+	else
+		mision, titulo, progreso, meta = obtenerContratoDestacado(player)
 	end
 
 	ProgresoActualizado:FireClient(player, {
@@ -163,17 +190,10 @@ OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string,
 		return
 	end
 
-	-- Registra la baja automáticamente en los contratos de caza (Golem, Lobo, Araña, Bandido)
+	-- Registra la baja en los contratos de caza activos (Lobo, Golem, Araña, Bandido)
 	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
 
-	local st = estadoDe(player).cazador
-	local meta = objetivo(player, "MisionCazador")
 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreEnemigo, xpGanado, oroGanado)
-	if st.estado == "activa" and st.progreso < meta then
-		st.progreso += 1
-		estadoDe(player).ultima = "cazador"
-		mensaje = string.format("Caza %d/%d - +%d XP, +%d Oro", st.progreso, meta, xpGanado, oroGanado)
-	end
 	enviarProgreso(player, mensaje)
 end)
 
@@ -193,7 +213,7 @@ OnRecursoRecolectado.Event:Connect(function(player: Player, tipoRecurso: string,
 end)
 
 --------------------------------------------------------------------------------
--- Dialogo de Misiones
+-- Dialogo y Menus de Misiones
 --------------------------------------------------------------------------------
 
 local function hablarMercader(player: Player)
@@ -219,27 +239,17 @@ local function hablarMercader(player: Player)
 	end
 end
 
+local function abrirMenuCazador(player: Player)
+	AbrirMenuNPC:FireClient(player, {
+		tipo = "Cazador",
+		titulo = "CONTRATOS DEL CAZADOR",
+		resumen = "Elige una presa (5 -> 15 -> 30 bajas). Vuelve aqui para entregar y desbloquear la siguiente fase.",
+		opciones = HunterQuestService:ObtenerOpcionesMenu(player),
+	})
+end
+
 local function hablarCazador(player: Player)
-	local e = estadoDe(player)
-	local st = e.cazador
-	local meta = objetivo(player, "MisionCazador")
-	e.ultima = "cazador"
-	if st.estado == "activa" then
-		if st.progreso >= meta then
-			st.estado = "completada"
-			local oro, xp = recompensaCazador(meta)
-			sumar(player, "Oro", oro)
-			sumar(player, "XP", xp)
-			avanzarObjetivo(player, "MisionCazador")
-			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionCazador")))
-		else
-			enviarProgreso(player, string.format("Te faltan %d enemigos por derrotar.", meta - st.progreso))
-		end
-	else
-		st.estado = "activa"
-		st.progreso = 0
-		enviarProgreso(player, string.format("Mision aceptada: derrota %d criaturas o bandidos.", meta))
-	end
+	abrirMenuCazador(player)
 end
 
 local function conectarPrompt(npc: Instance?, nombrePrompt: string, accion: (Player) -> ())
@@ -262,13 +272,30 @@ local function solicitarHablar(player: Player, npcId: any)
 	end
 	if npcId == "Mercader" and npcMercader and npcMercader:IsA("Model") and cercaDe(player, npcMercader:GetPivot().Position, 18) then
 		hablarMercader(player)
-	elseif npcId == "Cazador" and npcCazador and npcCazador:IsA("Model") and cercaDe(player, npcCazador:GetPivot().Position, 18) then
-		hablarCazador(player)
+	elseif npcId == "Cazador" then
+		if not npcCazador or not npcCazador:IsA("Model") or cercaDe(player, npcCazador:GetPivot().Position, 20) then
+			abrirMenuCazador(player)
+		end
 	end
 end
 
 AceptarMision.OnServerEvent:Connect(solicitarHablar)
 EntregarMision.OnServerEvent:Connect(solicitarHablar)
+
+AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, itemId: any)
+	if tipo ~= "Cazador" or type(itemId) ~= "string" then
+		return
+	end
+	if npcCazador and npcCazador:IsA("Model") and not cercaDe(player, npcCazador:GetPivot().Position, 22) then
+		return
+	end
+
+	local procesado = HunterQuestService:ProcesarAccionCazador(player, itemId)
+	if procesado then
+		enviarProgreso(player, "Contrato de caza actualizado.")
+		abrirMenuCazador(player)
+	end
+end)
 
 --------------------------------------------------------------------------------
 -- Ciclo de vida del jugador

@@ -11,7 +11,6 @@ gui.Enabled = false
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local AbrirMenuNPC = Remotes:WaitForChild("AbrirMenuNPC") :: RemoteEvent
 local AccionMenuNPC = Remotes:WaitForChild("AccionMenuNPC") :: RemoteEvent
-local AceptarMision = Remotes:WaitForChild("AceptarMision") :: RemoteEvent
 
 local fondo = Instance.new("Frame")
 fondo.Name = "FondoOscuro"
@@ -169,7 +168,9 @@ local function crearTarjeta(orden: number, item: { [string]: any })
 	costeLbl.Position = UDim2.fromOffset(90, 58)
 	costeLbl.BackgroundTransparency = 1
 	costeLbl.Font = Enum.Font.GothamBold
-	costeLbl.Text = "Coste: " .. tostring(item.costeTexto or "Gratis") .. " | Estado: " .. tostring(item.estado or "DISPONIBLE")
+	costeLbl.Text = if item.detalleTexto ~= nil
+		then tostring(item.detalleTexto)
+		else ("Coste: " .. tostring(item.costeTexto or "Gratis") .. " | Estado: " .. tostring(item.estado or "DISPONIBLE"))
 	costeLbl.TextColor3 = Color3.fromRGB(240, 196, 78)
 	costeLbl.TextSize = 13
 	costeLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -179,14 +180,18 @@ local function crearTarjeta(orden: number, item: { [string]: any })
 	btn.Size = UDim2.fromOffset(124, 40)
 	btn.Position = UDim2.new(1, -138, 0.5, -20)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 14
+	btn.TextSize = 13
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Text = tostring(item.textoBoton or "SELECCIONAR")
 
 	local habilitado = item.habilitado ~= false
 	btn.AutoButtonColor = habilitado
 	btn.Active = habilitado
-	btn.BackgroundColor3 = if habilitado then Color3.fromRGB(54, 148, 78) else Color3.fromRGB(78, 82, 92)
+	btn.BackgroundColor3 = if not habilitado
+		then Color3.fromRGB(78, 82, 92)
+		elseif tostring(item.textoBoton) == "ENTREGAR"
+		then Color3.fromRGB(205, 146, 36)
+		else Color3.fromRGB(54, 148, 78)
 	btn.Parent = card
 
 	local cBtn = Instance.new("UICorner")
@@ -195,13 +200,7 @@ local function crearTarjeta(orden: number, item: { [string]: any })
 
 	if habilitado then
 		btn.MouseButton1Click:Connect(function()
-			if tipoActual == "Cazador" and item.id == "HablarCazador" then
-				player:SetAttribute("MisionesCazadorActivas", true)
-				AceptarMision:FireServer("Cazador")
-				gui.Enabled = false
-			else
-				AccionMenuNPC:FireServer(tipoActual, item.id)
-			end
+			AccionMenuNPC:FireServer(tipoActual, item.id)
 		end)
 	end
 end

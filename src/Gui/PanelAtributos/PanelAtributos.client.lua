@@ -1,5 +1,5 @@
 --!strict
--- Panel de Atributos: permite gastar 1 punto por nivel en Vida, Estamina, Defensa o Fuerza.
+-- Panel de Atributos compacto: permite gastar 1 punto por nivel en Vida, Estamina, Defensa o Fuerza.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,9 +11,6 @@ if gui:GetAttribute("Construido") then
 	return
 end
 gui:SetAttribute("Construido", true)
--- El ScreenGui se creaba con ZIndexBehavior.Global (valor por defecto de Instance.new) y los textos de
--- cada fila (ZIndex 1) quedaban DEBAJO de la tarjeta (ZIndex 26): el nombre del atributo no se veia.
--- Con Sibling los hijos se dibujan siempre sobre su padre; ademas cada texto lleva su ZIndex explicito.
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -44,7 +41,6 @@ local function borde(inst: Instance, color: Color3, grosor: number)
 	s.Parent = inst
 end
 
--- El texto se dibuja siempre un nivel por encima de su contenedor.
 local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Color3, size: UDim2, pos: UDim2, align: Enum.TextXAlignment?): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
@@ -61,13 +57,13 @@ local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Co
 end
 
 --------------------------------------------------------------------------------
--- Boton de acceso rapido en HUD (debajo del panel de estadisticas)
+-- Boton de acceso rapido en HUD (compacto 216x28 bajo PanelEstadisticas)
 --------------------------------------------------------------------------------
 
 local btnAbrir = Instance.new("TextButton")
 btnAbrir.Name = "BotonAtributos"
-btnAbrir.Position = UDim2.fromOffset(18, 300)
-btnAbrir.Size = UDim2.fromOffset(274, 34)
+btnAbrir.Position = UDim2.fromOffset(14, 194)
+btnAbrir.Size = UDim2.fromOffset(216, 28)
 btnAbrir.BackgroundColor3 = C_FONDO
 btnAbrir.BackgroundTransparency = 0.1
 btnAbrir.BorderSizePixel = 0
@@ -76,32 +72,32 @@ btnAbrir.Text = "ATRIBUTOS (0 PUNTOS)"
 btnAbrir.TextColor3 = C_TEXTO
 btnAbrir.TextScaled = true
 btnAbrir.Parent = gui
-redondear(btnAbrir, 10)
-borde(btnAbrir, C_BORDE, 1.6)
+redondear(btnAbrir, 9)
+borde(btnAbrir, C_BORDE, 1.5)
 
 --------------------------------------------------------------------------------
--- Ventana de Atributos
+-- Ventana de Atributos (compacta 344x344)
 --------------------------------------------------------------------------------
 
 local ventana = Instance.new("Frame")
 ventana.Name = "VentanaAtributos"
 ventana.AnchorPoint = Vector2.new(0.5, 0.5)
 ventana.Position = UDim2.fromScale(0.5, 0.5)
-ventana.Size = UDim2.fromOffset(390, 396)
+ventana.Size = UDim2.fromOffset(344, 344)
 ventana.BackgroundColor3 = C_FONDO
 ventana.BackgroundTransparency = 0.06
 ventana.BorderSizePixel = 0
 ventana.Visible = false
 ventana.ZIndex = 25
 ventana.Parent = gui
-redondear(ventana, 14)
+redondear(ventana, 12)
 borde(ventana, C_ORO, 2)
 
-crearTexto(ventana, "MEJORA DE ATRIBUTOS", FUENTE_BOLD, C_ORO, UDim2.new(1, -60, 0, 26), UDim2.fromOffset(16, 12))
+crearTexto(ventana, "MEJORA DE ATRIBUTOS", FUENTE_BOLD, C_ORO, UDim2.new(1, -54, 0, 22), UDim2.fromOffset(14, 10))
 
 local btnCerrar = Instance.new("TextButton")
-btnCerrar.Position = UDim2.new(1, -42, 0, 12)
-btnCerrar.Size = UDim2.fromOffset(30, 26)
+btnCerrar.Position = UDim2.new(1, -38, 0, 10)
+btnCerrar.Size = UDim2.fromOffset(26, 22)
 btnCerrar.BackgroundColor3 = Color3.fromRGB(205, 74, 74)
 btnCerrar.BorderSizePixel = 0
 btnCerrar.FontFace = FUENTE_BOLD
@@ -110,32 +106,32 @@ btnCerrar.TextColor3 = Color3.new(1, 1, 1)
 btnCerrar.TextScaled = true
 btnCerrar.ZIndex = 26
 btnCerrar.Parent = ventana
-redondear(btnCerrar, 7)
+redondear(btnCerrar, 6)
 
-local lblPuntos = crearTexto(ventana, "Puntos disponibles: 0 (1 por nivel)", FUENTE_MED, C_VERDE, UDim2.new(1, -32, 0, 20), UDim2.fromOffset(16, 44))
+local lblPuntos = crearTexto(ventana, "Puntos disponibles: 0 (1 por nivel)", FUENTE_MED, C_VERDE, UDim2.new(1, -28, 0, 18), UDim2.fromOffset(14, 38))
 
 local botonesMas: { [string]: TextButton } = {}
 local etiquetasValor: { [string]: TextLabel } = {}
 
 local function crearFilaAtributo(yOffset: number, id: string, titulo: string, descripcion: string, colorTema: Color3)
 	local fila = Instance.new("Frame")
-	fila.Position = UDim2.fromOffset(16, yOffset)
-	fila.Size = UDim2.new(1, -32, 0, 68)
+	fila.Position = UDim2.fromOffset(14, yOffset)
+	fila.Size = UDim2.new(1, -28, 0, 58)
 	fila.BackgroundColor3 = C_TARJETA
 	fila.BorderSizePixel = 0
 	fila.ZIndex = 26
 	fila.Parent = ventana
-	redondear(fila, 10)
+	redondear(fila, 9)
 	borde(fila, C_BORDE, 1.2)
 
-	crearTexto(fila, titulo, FUENTE_BOLD, colorTema, UDim2.new(0.65, 0, 0, 20), UDim2.fromOffset(12, 8))
-	crearTexto(fila, descripcion, FUENTE_MED, C_SUB, UDim2.new(0.68, 0, 0, 15), UDim2.fromOffset(12, 30))
-	local lblVal = crearTexto(fila, "Actual: 0", FUENTE_MED, C_TEXTO, UDim2.new(0.68, 0, 0, 16), UDim2.fromOffset(12, 47))
+	crearTexto(fila, titulo, FUENTE_BOLD, colorTema, UDim2.new(0.65, 0, 0, 17), UDim2.fromOffset(10, 6))
+	crearTexto(fila, descripcion, FUENTE_MED, C_SUB, UDim2.new(0.68, 0, 0, 13), UDim2.fromOffset(10, 25))
+	local lblVal = crearTexto(fila, "Actual: 0", FUENTE_MED, C_TEXTO, UDim2.new(0.68, 0, 0, 14), UDim2.fromOffset(10, 40))
 	etiquetasValor[id] = lblVal
 
 	local btnMas = Instance.new("TextButton")
-	btnMas.Position = UDim2.new(1, -86, 0.5, -18)
-	btnMas.Size = UDim2.fromOffset(74, 36)
+	btnMas.Position = UDim2.new(1, -74, 0.5, -16)
+	btnMas.Size = UDim2.fromOffset(64, 32)
 	btnMas.BackgroundColor3 = C_ORO
 	btnMas.BorderSizePixel = 0
 	btnMas.FontFace = FUENTE_BOLD
@@ -144,7 +140,7 @@ local function crearFilaAtributo(yOffset: number, id: string, titulo: string, de
 	btnMas.TextScaled = true
 	btnMas.ZIndex = 27
 	btnMas.Parent = fila
-	redondear(btnMas, 8)
+	redondear(btnMas, 7)
 	botonesMas[id] = btnMas
 
 	btnMas.Activated:Connect(function()
@@ -152,10 +148,10 @@ local function crearFilaAtributo(yOffset: number, id: string, titulo: string, de
 	end)
 end
 
-crearFilaAtributo(74, "Vida", "VIDA", "+25 Salud maxima", Color3.fromRGB(236, 96, 102))
-crearFilaAtributo(150, "Estamina", "ESTAMINA", "+10 Estamina maxima", Color3.fromRGB(92, 236, 152))
-crearFilaAtributo(226, "Defensa", "DEFENSA", "+1 Mitigacion de dano", Color3.fromRGB(116, 184, 255))
-crearFilaAtributo(302, "Fuerza", "FUERZA", "+3 Dano base en combate", Color3.fromRGB(255, 134, 114))
+crearFilaAtributo(64, "Vida", "VIDA", "+25 Salud maxima", Color3.fromRGB(236, 96, 102))
+crearFilaAtributo(130, "Estamina", "ESTAMINA", "+10 Estamina maxima", Color3.fromRGB(92, 236, 152))
+crearFilaAtributo(196, "Defensa", "DEFENSA", "+1 Mitigacion de dano", Color3.fromRGB(116, 184, 255))
+crearFilaAtributo(262, "Fuerza", "FUERZA", "+3 Dano base en combate", Color3.fromRGB(255, 134, 114))
 
 --------------------------------------------------------------------------------
 -- Actualizacion de estado

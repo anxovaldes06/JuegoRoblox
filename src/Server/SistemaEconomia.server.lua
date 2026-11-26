@@ -777,27 +777,8 @@ local function enviarMenuNPC(player: Player, tipo: string)
 				},
 			},
 		})
-	elseif tipo == "Cazador" then
-		local activa = player:GetAttribute("MisionCazadorActiva") == true
-		AbrirMenuNPC:FireClient(player, {
-			tipo = "Cazador",
-			titulo = "CAZADOR - CONTRATOS DE CAZA",
-			resumen = string.format("Oro: %d | Meta actual: %d enemigos", oro, valor(player, "MisionCazador")),
-			opciones = {
-				{
-					id = "HablarCazador",
-					nombre = "Mision de Caza",
-					descripcion = "Derrota criaturas y bandidos para ganar Oro y XP.",
-					iconoTexto = "CAZA",
-					colorPreview = Color3.fromRGB(145, 96, 48),
-					costeTexto = "Recompensa: Oro + XP",
-					estado = if activa then "ACTIVA" else "DISPONIBLE",
-					textoBoton = if activa then "ENTREGAR" else "ACEPTAR",
-					habilitado = true,
-				},
-			},
-		})
 	end
+	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
 end
 
 local NPCS_MENU: { [string]: string } = {
@@ -809,6 +790,9 @@ local NPCS_MENU: { [string]: string } = {
 AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
 		return
+	end
+	if tipo == "Cazador" then
+		return -- los contratos de caza los procesa SistemaMisiones
 	end
 	local ahora = os.clock()
 	if ahora - (cooldownForja[player] or 0) < 0.25 then
@@ -884,7 +868,7 @@ end
 
 conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
 conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
-conectarMenuPrompt("NPC_Cazador", "HablarCazador", "Cazador")
+-- NPC_Cazador: el prompt lo conecta SistemaMisiones para abrir los contratos de caza.
 
 Players.PlayerRemoving:Connect(function(player)
 	cooldownCompra[player] = nil

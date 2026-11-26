@@ -1,11 +1,11 @@
 --!strict
 -- RastreadorCaza (StarterGui.RastreadorCaza.RastreadorCaza)
--- Bloque compacto en el HUD que permanece oculto hasta hablar con el Cazador.
+-- Bloque compacto en el HUD que muestra las misiones activas del cazador o si no hay ninguna.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local player = Players.LocalPlayer
+local _player = Players.LocalPlayer
 local gui = script.Parent :: ScreenGui
 
 local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
@@ -15,51 +15,53 @@ local ObtenerEstadoCaza = Remotes:WaitForChild("ObtenerEstadoCaza") :: RemoteFun
 
 MedievalUI.prepararScreenGui(gui, 12)
 
-local ORDEN_ENEMIGOS = { "Lobo", "Araña", "Bandido", "Golem" }
+local ORDEN_ENEMIGOS = { "Lobo", "Golem", "Araña", "Bandido" }
 local PLURALES: { [string]: string } = {
-	Golem = "Golems",
 	Lobo = "Lobos",
+	Golem = "Golems",
 	["Araña"] = "Arañas",
 	Bandido = "Bandidos",
 }
 
 local indiceActual = 1
 local estadoCaza: { [string]: any } = {}
-local cazadorDesbloqueado = player:GetAttribute("MisionesCazadorActivas") == true
 
 -- ============================================================================
--- MINI-BLOQUE COMPACTO EN HUD (OCULTO HASTA HABLAR CON EL CAZADOR)
+-- BLOQUE COMPACTO EN HUD
 -- ============================================================================
 local panel = MedievalUI.panelMadera(
 	gui,
 	"PanelRastreadorCaza",
-	UDim2.fromScale(0.985, 0.138),
-	UDim2.fromScale(0.165, 0.048),
+	UDim2.fromScale(0.985, 0.135),
+	UDim2.fromScale(0.165, 0.056),
 	Vector2.new(1, 0)
 )
-panel.BackgroundTransparency = 0.22
-panel.Visible = cazadorDesbloqueado
-MedievalUI.limitarTamano(panel, Vector2.new(145, 36), Vector2.new(215, 46))
+panel.BackgroundTransparency = 0.18
+MedievalUI.limitarTamano(panel, Vector2.new(135, 38), Vector2.new(210, 52))
 
-local bordePanel = panel:FindFirstChildOfClass("UIStroke")
-if bordePanel then
-	bordePanel.Thickness = 1.5
-end
+local lblCabecera = MedievalUI.etiqueta(
+	panel,
+	"CabeceraCaza",
+	"MISIONES DE CAZA",
+	UDim2.fromScale(0.15, 0.08),
+	UDim2.fromScale(0.70, 0.30),
+	MedievalUI.Paleta.OroBrillante,
+	MedievalUI.Fuentes.Negrita
+)
 
 local lblProgreso = MedievalUI.etiqueta(
 	panel,
 	"ProgresoCaza",
-	"Lobos (F1): 0/5",
-	UDim2.fromScale(0.15, 0.12),
-	UDim2.fromScale(0.70, 0.52),
-	MedievalUI.Paleta.TextoClaro,
-	MedievalUI.Fuentes.Negrita
+	"Sin misiones activas",
+	UDim2.fromScale(0.15, 0.38),
+	UDim2.fromScale(0.70, 0.36),
+	MedievalUI.Paleta.TextoSecundario,
+	MedievalUI.Fuentes.Cuerpo
 )
 
--- Barra de progreso fina
 local fondoBarra = Instance.new("Frame")
-fondoBarra.Position = UDim2.fromScale(0.15, 0.72)
-fondoBarra.Size = UDim2.fromScale(0.70, 0.13)
+fondoBarra.Position = UDim2.fromScale(0.15, 0.78)
+fondoBarra.Size = UDim2.fromScale(0.70, 0.10)
 fondoBarra.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
 fondoBarra.BorderSizePixel = 0
 fondoBarra.Parent = panel
@@ -72,7 +74,7 @@ rellenoBarra.BorderSizePixel = 0
 rellenoBarra.Parent = fondoBarra
 MedievalUI.redondear(rellenoBarra, 0.5)
 
--- Botones compactos para alternar enemigo (sin el mínimo táctil de 44x44 px)
+-- Botones compactos para alternar contrato (sin el minimo tactil de 44x44 px)
 local function crearFlechaCompacta(nombre: string, texto: string, pos: UDim2): TextButton
 	local btn = MedievalUI.botonMedieval(panel, nombre, texto, pos, UDim2.fromScale(0.11, 0.68))
 	local limite = btn:FindFirstChildOfClass("UISizeConstraint")
@@ -89,72 +91,89 @@ end
 local btnPrev = crearFlechaCompacta("Prev", "<", UDim2.fromScale(0.02, 0.16))
 local btnNext = crearFlechaCompacta("Next", ">", UDim2.fromScale(0.87, 0.16))
 
--- Banner temporal al completar una fase
 local bannerLogro = MedievalUI.panelMadera(
 	gui,
 	"BannerFaseCompletada",
 	UDim2.fromScale(0.5, 0.20),
-	UDim2.fromScale(0.32, 0.068),
+	UDim2.fromScale(0.28, 0.058),
 	Vector2.new(0.5, 0)
 )
 bannerLogro.Visible = false
-MedievalUI.limitarTamano(bannerLogro, Vector2.new(210, 44), Vector2.new(380, 62))
+MedievalUI.limitarTamano(bannerLogro, Vector2.new(190, 38), Vector2.new(340, 52))
 
 local lblBanner = MedievalUI.etiqueta(
 	bannerLogro,
 	"TextoLogro",
-	"¡FASE DE CAZA COMPLETADA!",
-	UDim2.fromScale(0.05, 0.15),
-	UDim2.fromScale(0.9, 0.7),
+	"¡MISIÓN LISTA PARA ENTREGAR!",
+	UDim2.fromScale(0.05, 0.14),
+	UDim2.fromScale(0.9, 0.72),
 	MedievalUI.Paleta.OroBrillante,
 	MedievalUI.Fuentes.Titulo
 )
 
-local function actualizarHUD()
-	local enemigo = ORDEN_ENEMIGOS[indiceActual]
-	local datos = estadoCaza[enemigo]
-	local plural = PLURALES[enemigo] or enemigo
+local function obtenerActivas(): { string }
+	local activas: { string } = {}
+	for _, enemigo in ipairs(ORDEN_ENEMIGOS) do
+		local datos = estadoCaza[enemigo]
+		if datos and (datos.estado == "EnCurso" or datos.estado == "ListaParaEntregar") then
+			table.insert(activas, enemigo)
+		end
+	end
+	return activas
+end
 
-	if not datos then
-		lblProgreso.Text = string.format("%s (F1): 0/5", plural)
+local function actualizarHUD()
+	local activas = obtenerActivas()
+	local hayVarias = #activas > 1
+	btnPrev.Visible = hayVarias
+	btnNext.Visible = hayVarias
+
+	if #activas == 0 then
+		lblCabecera.Text = "MISIONES DE CAZA"
+		lblProgreso.Text = "Sin misiones activas"
+		lblProgreso.TextColor3 = MedievalUI.Paleta.TextoSecundario
 		rellenoBarra.Size = UDim2.fromScale(0, 1)
 		return
 	end
 
-	if datos.completada then
-		lblProgreso.Text = string.format("%s: ¡MAESTRÍA!", plural)
+	if indiceActual > #activas or indiceActual < 1 then
+		indiceActual = 1
+	end
+
+	local enemigo = activas[indiceActual]
+	local datos = estadoCaza[enemigo]
+	local plural = PLURALES[enemigo] or enemigo
+
+	if datos.estado == "ListaParaEntregar" then
+		lblCabecera.Text = string.format("CAZA DE %s (%d/3)", string.upper(plural), datos.fase)
+		lblProgreso.Text = string.format("¡ENTREGAR! (%d/%d)", datos.progreso, datos.objetivo)
+		lblProgreso.TextColor3 = MedievalUI.Paleta.VerdeActivo
 		rellenoBarra.Size = UDim2.fromScale(1, 1)
 		rellenoBarra.BackgroundColor3 = MedievalUI.Paleta.VerdeActivo
 	else
-		lblProgreso.Text = string.format("%s (F%d): %d/%d", plural, datos.fase, datos.progreso, datos.objetivo)
+		lblCabecera.Text = string.format("CAZA DE %s (%d/3)", string.upper(plural), datos.fase)
+		lblProgreso.Text = string.format("%s: %d/%d", plural, datos.progreso, datos.objetivo)
+		lblProgreso.TextColor3 = MedievalUI.Paleta.TextoClaro
 		local pct = math.clamp(datos.progreso / math.max(1, datos.objetivo), 0, 1)
 		rellenoBarra.Size = UDim2.fromScale(pct, 1)
 		rellenoBarra.BackgroundColor3 = MedievalUI.Paleta.Oro
 	end
 end
 
-local function desbloquearHUD()
-	if not cazadorDesbloqueado then
-		cazadorDesbloqueado = true
-	end
-	panel.Visible = true
-	actualizarHUD()
-end
-
-player:GetAttributeChangedSignal("MisionesCazadorActivas"):Connect(function()
-	if player:GetAttribute("MisionesCazadorActivas") == true then
-		desbloquearHUD()
-	end
-end)
-
 btnPrev.Activated:Connect(function()
-	indiceActual = if indiceActual <= 1 then #ORDEN_ENEMIGOS else indiceActual - 1
-	actualizarHUD()
+	local activas = obtenerActivas()
+	if #activas > 1 then
+		indiceActual = if indiceActual <= 1 then #activas else indiceActual - 1
+		actualizarHUD()
+	end
 end)
 
 btnNext.Activated:Connect(function()
-	indiceActual = if indiceActual >= #ORDEN_ENEMIGOS then 1 else indiceActual + 1
-	actualizarHUD()
+	local activas = obtenerActivas()
+	if #activas > 1 then
+		indiceActual = if indiceActual >= #activas then 1 else indiceActual + 1
+		actualizarHUD()
+	end
 end)
 
 SincronizarCaza.OnClientEvent:Connect(function(payload: any)
@@ -165,20 +184,24 @@ SincronizarCaza.OnClientEvent:Connect(function(payload: any)
 		estadoCaza = payload.estado
 	end
 	if type(payload.ultimoEnemigo) == "string" then
-		local pos = table.find(ORDEN_ENEMIGOS, payload.ultimoEnemigo)
+		local activas = obtenerActivas()
+		local pos = table.find(activas, payload.ultimoEnemigo)
 		if pos then
 			indiceActual = pos
 		end
 	end
-	if payload.activa == true then
-		desbloquearHUD()
-	else
-		actualizarHUD()
-	end
+	actualizarHUD()
 
-	if cazadorDesbloqueado and type(payload.faseCompletada) == "number" then
+	if payload.listaParaEntregar == true then
 		local nombreEnemigo = tostring(payload.ultimoEnemigo or "")
-		lblBanner.Text = string.format("¡Caza de %s (Fase %d) completada!", PLURALES[nombreEnemigo] or nombreEnemigo, payload.faseCompletada)
+		lblBanner.Text = string.format("¡%s listo! Entrega al Cazador", PLURALES[nombreEnemigo] or nombreEnemigo)
+		bannerLogro.Visible = true
+		task.delay(3, function()
+			bannerLogro.Visible = false
+		end)
+	elseif type(payload.faseEntregada) == "number" then
+		local nombreEnemigo = tostring(payload.ultimoEnemigo or "")
+		lblBanner.Text = string.format("¡Recompensa de %s cobrada!", PLURALES[nombreEnemigo] or nombreEnemigo)
 		bannerLogro.Visible = true
 		task.delay(3, function()
 			bannerLogro.Visible = false
@@ -186,7 +209,6 @@ SincronizarCaza.OnClientEvent:Connect(function(payload: any)
 	end
 end)
 
--- Carga inicial silenciosa (no muestra el panel hasta hablar con el Cazador)
 task.spawn(function()
 	local ok, inicial = pcall(function()
 		return ObtenerEstadoCaza:InvokeServer()
