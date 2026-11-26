@@ -52,7 +52,7 @@ local asignacionesHotbar: { [number]: string? } = {
 -- Ranura oculta reservada exclusivamente para la Pipa
 local ranuraOcultaPipa = {
 	idTool = "PipaDeFumar",
-	desbloqueada = false, -- Cambiar a true en el futuro o mediante atributo "PipaDesbloqueada"
+	desbloqueada = false,
 }
 
 -- Expone API global en Shared/Player para que el Inventario o futuros scripts la consulten
@@ -261,6 +261,16 @@ local function clonarVisualTool(tool: Tool): Model?
 	return modelo
 end
 
+local function obtenerGiroPreview(nombreTool: string, indice: number?): CFrame
+	if indice == 1 or nombreTool == "Espada" then
+		return CFrame.Angles(0, 0, math.rad(-45))
+	elseif nombreTool == "PipaDeFumar" then
+		-- Perfil lateral recto en diagonal (similar a la espada)
+		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+	end
+	return CFrame.Angles(0, math.rad(35), 0)
+end
+
 local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	local clave: string
 	if r.indice == 2 then
@@ -290,8 +300,7 @@ local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	elseif tool then
 		local modelo = clonarVisualTool(tool)
 		if modelo then
-			local angulo = if r.indice == 1 then CFrame.Angles(0, 0, math.rad(-45)) else CFrame.Angles(0, math.rad(35), 0)
-			encuadrarModelo(r, modelo, angulo)
+			encuadrarModelo(r, modelo, obtenerGiroPreview(tool.Name, r.indice))
 		else
 			r.vista:ClearAllChildren()
 		end
@@ -326,6 +335,23 @@ local function obtenerHumanoid(): Humanoid?
 	return nil
 end
 
+local pipaAutoAsignada = false
+
+local function asignarAPrimerHuecoLibre(nombreTool: string)
+	for idx = 3, 5 do
+		if asignacionesHotbar[idx] == nombreTool then
+			return -- Ya está en la hotbar
+		end
+	end
+	for idx = 3, 5 do
+		if not asignacionesHotbar[idx] then
+			asignacionesHotbar[idx] = nombreTool
+			sincronizarAtributosHotbar()
+			return
+		end
+	end
+end
+
 -- La pipa solo se desbloquea al comprarla (Perfil.TienePipa) o si ya está en la mochila.
 local function actualizarDesbloqueoPipa()
 	local perfil = player:FindFirstChild("Perfil")
@@ -336,6 +362,12 @@ local function actualizarDesbloqueoPipa()
 	if ranuraOcultaPipa.desbloqueada ~= desbloqueada then
 		ranuraOcultaPipa.desbloqueada = desbloqueada
 		sincronizarAtributosHotbar()
+	end
+
+	-- Al obtenerla por primera vez, pasa directamente al Hueco 3 (o primer hueco libre)
+	if desbloqueada and not pipaAutoAsignada and buscarToolPorNombre("PipaDeFumar") ~= nil then
+		pipaAutoAsignada = true
+		asignarAPrimerHuecoLibre("PipaDeFumar")
 	end
 end
 

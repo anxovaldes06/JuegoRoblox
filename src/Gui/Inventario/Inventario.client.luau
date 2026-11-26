@@ -7,7 +7,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local gui = script.Parent :: ScreenGui
@@ -239,10 +239,132 @@ slotBtnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 slotBtnLayout.Padding = UDim.new(0.025, 0)
 slotBtnLayout.Parent = contenedorBotonesSlot
 
+-- ============================================================================
+-- TOOLTIP FLOTANTE Y PREVISUALIZACIÓN 3D DE TARJETAS
+-- ============================================================================
+local NOMBRES_MOSTRAR: { [string]: string } = {
+	PipaDeFumar = "Pipa de Fumar",
+	Espada = "Espada",
+	Escudo = "Escudo",
+}
+
+local function obtenerNombreLegible(id: string): string
+	return NOMBRES_MOSTRAR[id] or id
+end
+
+local tooltip = MedievalUI.panelMadera(
+	gui,
+	"TooltipInventario",
+	UDim2.new(),
+	UDim2.fromOffset(160, 34),
+	Vector2.new(0.5, 1)
+)
+tooltip.Visible = false
+tooltip.ZIndex = 70
+tooltip.Active = false
+
+local lblTooltip = MedievalUI.etiqueta(
+	tooltip,
+	"TextoTooltip",
+	"",
+	UDim2.fromScale(0.06, 0.1),
+	UDim2.fromScale(0.88, 0.8),
+	MedievalUI.Paleta.OroBrillante,
+	MedievalUI.Fuentes.Negrita
+)
+lblTooltip.ZIndex = 71
+lblTooltip.Active = false
+
+local function mostrarTooltip(nombreObj: string)
+	local texto = obtenerNombreLegible(nombreObj)
+	lblTooltip.Text = texto
+	tooltip.Size = UDim2.fromOffset(math.max(120, #texto * 10 + 28), 34)
+	local pos = UserInputService:GetMouseLocation()
+	tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
+	tooltip.Visible = true
+end
+
+local function moverTooltip()
+	if tooltip.Visible then
+		local pos = UserInputService:GetMouseLocation()
+		tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
+	end
+end
+
+local function ocultarTooltip()
+	tooltip.Visible = false
+end
+
+local function crearVistaItem(padre: Instance, tool: Tool)
+	local visual = tool:FindFirstChild("VisualEspada")
+		or tool:FindFirstChild("VisualPipa")
+		or tool:FindFirstChild("Handle")
+	if not visual then
+		return
+	end
+
+	local vista = Instance.new("ViewportFrame")
+	vista.Name = "Vista3D"
+	vista.BackgroundTransparency = 1
+	vista.Position = UDim2.fromScale(0.1, 0.1)
+	vista.Size = UDim2.fromScale(0.8, 0.8)
+	vista.Ambient = Color3.fromRGB(190, 185, 180)
+	vista.LightColor = Color3.fromRGB(255, 244, 224)
+	vista.LightDirection = Vector3.new(-1, -1, -1)
+	vista.ZIndex = 34
+	vista.Active = false
+	vista.Parent = padre
+
+	local modelo = Instance.new("Model")
+	local copia = visual:Clone()
+	for _, d in ipairs(copia:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+			d:Destroy()
+		end
+	end
+	copia.Parent = modelo
+
+	local giro: CFrame
+	if tool.Name == "Espada" then
+		giro = CFrame.Angles(0, 0, math.rad(-45))
+	elseif tool.Name == "PipaDeFumar" then
+		-- Pipa recta en diagonal, alineada igual que la espada
+		giro = CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+	else
+		giro = CFrame.Angles(0, math.rad(35), 0)
+	end
+
+	modelo:PivotTo(giro)
+	modelo.Parent = vista
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	cam.Parent = vista
+	vista.CurrentCamera = cam
+
+	local cf, tam = modelo:GetBoundingBox()
+	local radio = tam.Magnitude / 2
+	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.12
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+end
+
 local objetoSeleccionado: string? = nil
+local reconstruirInventario: () -> ()
 
 local function obtenerHotbarData(): Folder?
 	return player:FindFirstChild("HotbarData") :: Folder?
+end
+
+local function estaEnHotbar(data: Folder?, nombreObj: string): boolean
+	if not data then
+		return false
+	end
+	for idx = 3, 5 do
+		if data:GetAttribute("Hueco" .. idx) == nombreObj then
+			return true
+		end
+	end
+	return false
 end
 
 local function asignarAHueco(hueco: number)
@@ -257,7 +379,10 @@ local function asignarAHueco(hueco: number)
 		end
 	end
 	data:SetAttribute("Hueco" .. hueco, objetoSeleccionado)
-	lblSeleccion.Text = string.format("'%s' asignado al Hueco %d", objetoSeleccionado, hueco)
+	lblSeleccion.Text = string.format("'%s' movido al Hueco %d", obtenerNombreLegible(objetoSeleccionado), hueco)
+	objetoSeleccionado = nil
+	ocultarTooltip()
+	reconstruirInventario()
 end
 
 for hueco = 3, 5 do
@@ -290,20 +415,33 @@ local btnQuitar = MedievalUI.botonMedieval(
 btnQuitar.ZIndex = 34
 btnQuitar.Activated:Connect(function()
 	local data = obtenerHotbarData()
-	if data and objetoSeleccionado then
-		for idx = 3, 5 do
-			if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
+	if not data then
+		return
+	end
+	local quitado = false
+	for idx = 3, 5 do
+		local actual = data:GetAttribute("Hueco" .. idx)
+		if type(actual) == "string" and actual ~= "" then
+			if not objetoSeleccionado or actual == objetoSeleccionado then
 				data:SetAttribute("Hueco" .. idx, "")
+				quitado = true
 			end
 		end
-		lblSeleccion.Text = string.format("'%s' retirado de la barra rápida", objetoSeleccionado)
+	end
+	if quitado then
+		lblSeleccion.Text = "Objeto devuelto a la mochila"
+		objetoSeleccionado = nil
+		reconstruirInventario()
+	else
+		mostrarAviso("No hay objetos equipados en los huecos 3-5")
 	end
 end)
 
 -- ============================================================================
 -- PINTADO DINÁMICO DE OBJETOS DEL INVENTARIO
 -- ============================================================================
-local function reconstruirInventario()
+reconstruirInventario = function()
+	ocultarTooltip()
 	for _, hijo in ipairs(scrollObjetos:GetChildren()) do
 		if hijo:IsA("TextButton") then
 			hijo:Destroy()
@@ -313,7 +451,7 @@ local function reconstruirInventario()
 	local data = obtenerHotbarData()
 	local pipaDesbloqueada = data ~= nil and data:GetAttribute("PipaDesbloqueada") == true
 
-	local itemsEncontrados: { string } = {}
+	local itemsEncontrados: { Tool } = {}
 	local vistos: { [string]: boolean } = {}
 
 	local function revisarContenedor(inst: Instance?)
@@ -322,12 +460,13 @@ local function reconstruirInventario()
 		end
 		for _, obj in ipairs(inst:GetChildren()) do
 			if obj:IsA("Tool") then
-				-- Excluimos la Espada (fija en hueco 1) y la Pipa mientras su ranura oculta esté bloqueada
+				-- Excluimos la Espada (fija en hueco 1), la Pipa bloqueada y lo que ya está en huecos 3..5
 				local esEspada = (obj.Name == "Espada")
 				local esPipaBloqueada = (obj.Name == "PipaDeFumar" and not pipaDesbloqueada)
-				if not esEspada and not esPipaBloqueada and not vistos[obj.Name] then
+				local asignadoEnBarra = estaEnHotbar(data, obj.Name)
+				if not esEspada and not esPipaBloqueada and not asignadoEnBarra and not vistos[obj.Name] then
 					vistos[obj.Name] = true
-					table.insert(itemsEncontrados, obj.Name)
+					table.insert(itemsEncontrados, obj)
 				end
 			end
 		end
@@ -336,13 +475,18 @@ local function reconstruirInventario()
 	revisarContenedor(player:FindFirstChildOfClass("Backpack"))
 	revisarContenedor(player.Character)
 
+	if objetoSeleccionado and not vistos[objetoSeleccionado] then
+		objetoSeleccionado = nil
+	end
+
 	lblVacio.Visible = (#itemsEncontrados == 0)
 
-	for orden, nombreObj in ipairs(itemsEncontrados) do
+	for orden, toolObj in ipairs(itemsEncontrados) do
+		local nombreObj = toolObj.Name
 		local tarjeta = MedievalUI.botonMedieval(
 			scrollObjetos,
 			"Item_" .. nombreObj,
-			nombreObj,
+			"",
 			UDim2.new(),
 			UDim2.fromScale(0.22, 0.3),
 			MedievalUI.Paleta.MaderaOscura
@@ -352,13 +496,37 @@ local function reconstruirInventario()
 		local esSel = (objetoSeleccionado == nombreObj)
 		MedievalUI.borde(tarjeta, if esSel then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado, if esSel then 2.5 else 1.5)
 
+		crearVistaItem(tarjeta, toolObj)
+
+		tarjeta.MouseEnter:Connect(function()
+			mostrarTooltip(nombreObj)
+		end)
+		tarjeta.MouseMoved:Connect(function()
+			moverTooltip()
+		end)
+		tarjeta.MouseLeave:Connect(function()
+			ocultarTooltip()
+		end)
+
 		tarjeta.Activated:Connect(function()
 			objetoSeleccionado = nombreObj
-			lblSeleccion.Text = "Seleccionado: " .. nombreObj .. " -> Elige hueco:"
+			lblSeleccion.Text = "Seleccionado: " .. obtenerNombreLegible(nombreObj) .. " -> Elige hueco:"
 			reconstruirInventario()
 		end)
 	end
 end
+
+-- Refrescar automáticamente si cambian los huecos de HotbarData mientras está abierto
+task.spawn(function()
+	local data = player:WaitForChild("HotbarData", 10)
+	if data then
+		data.AttributeChanged:Connect(function()
+			if fondo.Visible then
+				reconstruirInventario()
+			end
+		end)
+	end
+end)
 
 -- ============================================================================
 -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])
@@ -367,6 +535,8 @@ ControladorInputs.registrarVentana("Inventario", function(abierta: boolean)
 	fondo.Visible = abierta
 	if abierta then
 		reconstruirInventario()
+	else
+		ocultarTooltip()
 	end
 end)
 
