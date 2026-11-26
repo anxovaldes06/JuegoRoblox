@@ -983,389 +983,6 @@ This section contains the contents of the repository's files.
 275: end)
 </file>
 
-<file path="src/Gui/Inventario/Inventario.client.luau">
-  1: --!strict
-  2: -- Inventario (StarterGui.Inventario.Inventario)
-  3: -- Incluye:
-  4: --   1. Barra superior derecha del HUD (Mochila [B], Menú [Tab], y reserva comentada/lista para Mapa [M]).
-  5: --   2. Ventana de Inventario medieval con selección por clic/toque para asignar objetos a los huecos 3, 4 y 5.
-  6: --   3. Exclusión mutua con el Menú Principal (nunca se superponen).
-  7: 
-  8: local Players = game:GetService("Players")
-  9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
- 10: local TweenService = game:GetService("TweenService")
- 11: 
- 12: local player = Players.LocalPlayer
- 13: local gui = script.Parent :: ScreenGui
- 14: 
- 15: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
- 16: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
- 17: 
- 18: MedievalUI.prepararScreenGui(gui, 20)
- 19: ControladorInputs.iniciar()
- 20: 
- 21: local esTactil = MedievalUI.esTactil()
- 22: 
- 23: -- ============================================================================
- 24: -- NOTIFICACIÓN FLOTANTE (PARA RESERVA DEL MAPA [M] Y AVISOS)
- 25: -- ============================================================================
- 26: local avisoToast = MedievalUI.panelMadera(
- 27: 	gui,
- 28: 	"AvisoFlotante",
- 29: 	UDim2.fromScale(0.5, 0.14),
- 30: 	UDim2.fromScale(0.28, 0.055),
- 31: 	Vector2.new(0.5, 0)
- 32: )
- 33: avisoToast.Visible = false
- 34: avisoToast.ZIndex = 60
- 35: MedievalUI.limitarTamano(avisoToast, Vector2.new(200, 38), Vector2.new(360, 56))
- 36: 
- 37: local lblAviso = MedievalUI.etiqueta(
- 38: 	avisoToast,
- 39: 	"TextoAviso",
- 40: 	"Mapa próximamente",
- 41: 	UDim2.fromScale(0.05, 0.12),
- 42: 	UDim2.fromScale(0.9, 0.76),
- 43: 	MedievalUI.Paleta.OroBrillante,
- 44: 	MedievalUI.Fuentes.Negrita
- 45: )
- 46: lblAviso.ZIndex = 61
- 47: 
- 48: local tokenAviso = 0
- 49: local function mostrarAviso(mensaje: string)
- 50: 	tokenAviso += 1
- 51: 	local miToken = tokenAviso
- 52: 	lblAviso.Text = mensaje
- 53: 	avisoToast.Visible = true
- 54: 	task.delay(2.2, function()
- 55: 		if miToken == tokenAviso then
- 56: 			avisoToast.Visible = false
- 57: 		end
- 58: 	end)
- 59: end
- 60: 
- 61: -- ============================================================================
- 62: -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
- 63: -- ============================================================================
- 64: -- Ubicada en esquina superior derecha (PlayerList desactivada; sin conflicto con controles táctiles)
- 65: local barraHUD = Instance.new("Frame")
- 66: barraHUD.Name = "BarraAccesosHUD"
- 67: barraHUD.AnchorPoint = Vector2.new(1, 0)
- 68: barraHUD.Position = UDim2.fromScale(0.985, 0.065)
- 69: barraHUD.Size = UDim2.fromScale(0.22, 0.068)
- 70: barraHUD.BackgroundTransparency = 1
- 71: barraHUD.Parent = gui
- 72: MedievalUI.limitarTamano(barraHUD, Vector2.new(140, 46), Vector2.new(280, 62))
- 73: 
- 74: local hudLayout = Instance.new("UIListLayout")
- 75: hudLayout.FillDirection = Enum.FillDirection.Horizontal
- 76: hudLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
- 77: hudLayout.VerticalAlignment = Enum.VerticalAlignment.Center
- 78: hudLayout.Padding = UDim.new(0.04, 0)
- 79: hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
- 80: hudLayout.Parent = barraHUD
- 81: 
- 82: local function crearBotonHUD(orden: number, icono: string, teclaPC: string, callback: () -> ()): TextButton
- 83: 	local texto = if esTactil then icono else (icono .. " " .. teclaPC)
- 84: 	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, texto, UDim2.new(), UDim2.fromScale(0.46, 1))
- 85: 	btn.LayoutOrder = orden
- 86: 	btn.Activated:Connect(callback)
- 87: 	return btn
- 88: end
- 89: 
- 90: -- Botón Mochila [B]
- 91: crearBotonHUD(1, "Mochila", "[B]", function()
- 92: 	ControladorInputs.alternarVentana("Inventario")
- 93: end)
- 94: 
- 95: -- Botón Menú Principal [Tab]
- 96: crearBotonHUD(2, "Menú", "[Tab]", function()
- 97: 	ControladorInputs.alternarVentana("MenuJuego")
- 98: end)
- 99: 
-100: --[[
-101: -- [RESERVA FUTURA BOTÓN TÁCTIL DE MAPA]
-102: -- Descomenta estas líneas cuando construyas la interfaz del mapa:
-103: crearBotonHUD(3, "Mapa", "[M]", function()
-104: 	ControladorInputs.ejecutarAccion("AlternarMapa")
-105: end)
-106: ]]
-107: 
-108: -- ============================================================================
-109: -- VENTANA PRINCIPAL DE INVENTARIO (100% SCALE + INTERACCIÓN CLIC/TOQUE)
-110: -- ============================================================================
-111: local fondo = Instance.new("Frame")
-112: fondo.Name = "FondoInventario"
-113: fondo.Size = UDim2.fromScale(1, 1)
-114: fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
-115: fondo.BackgroundTransparency = 0.45
-116: fondo.Visible = false
-117: fondo.ZIndex = 30
-118: fondo.Parent = gui
-119: 
-120: local ventana = MedievalUI.panelMadera(
-121: 	fondo,
-122: 	"VentanaInventario",
-123: 	UDim2.fromScale(0.5, 0.5),
-124: 	UDim2.fromScale(0.56, 0.64),
-125: 	Vector2.new(0.5, 0.5)
-126: )
-127: ventana.ZIndex = 31
-128: MedievalUI.limitarTamano(ventana, Vector2.new(320, 300), Vector2.new(720, 560))
-129: 
-130: -- Cabecera
-131: local cabecera = Instance.new("Frame")
-132: cabecera.Name = "Cabecera"
-133: cabecera.Size = UDim2.fromScale(1, 0.13)
-134: cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-135: cabecera.BorderSizePixel = 0
-136: cabecera.ZIndex = 32
-137: cabecera.Parent = ventana
-138: MedievalUI.redondear(cabecera, 0.12)
-139: 
-140: local titulo = MedievalUI.etiqueta(
-141: 	cabecera,
-142: 	"Titulo",
-143: 	"MOCHILA DEL AVENTURERO",
-144: 	UDim2.fromScale(0.04, 0.15),
-145: 	UDim2.fromScale(0.75, 0.7),
-146: 	MedievalUI.Paleta.OroBrillante,
-147: 	MedievalUI.Fuentes.Titulo,
-148: 	Enum.TextXAlignment.Left
-149: )
-150: titulo.ZIndex = 33
-151: 
-152: local btnCerrar = MedievalUI.botonMedieval(
-153: 	cabecera,
-154: 	"BtnCerrar",
-155: 	"X",
-156: 	UDim2.fromScale(0.97, 0.5),
-157: 	UDim2.fromScale(0.09, 0.75),
-158: 	MedievalUI.Paleta.RojoCerrar
-159: )
-160: btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
-161: btnCerrar.ZIndex = 33
-162: MedievalUI.aspecto(btnCerrar, 1)
-163: btnCerrar.Activated:Connect(function()
-164: 	ControladorInputs.cerrarTodasLasVentanas()
-165: end)
-166: 
-167: -- Cuadrícula de objetos obtenidos
-168: local scrollObjetos = Instance.new("ScrollingFrame")
-169: scrollObjetos.Name = "ListaObjetos"
-170: scrollObjetos.Position = UDim2.fromScale(0.04, 0.16)
-171: scrollObjetos.Size = UDim2.fromScale(0.92, 0.56)
-172: scrollObjetos.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-173: scrollObjetos.BackgroundTransparency = 0.45
-174: scrollObjetos.BorderSizePixel = 0
-175: scrollObjetos.ScrollBarThickness = 6
-176: scrollObjetos.AutomaticCanvasSize = Enum.AutomaticSize.Y
-177: scrollObjetos.CanvasSize = UDim2.new(0, 0, 0, 0)
-178: scrollObjetos.ZIndex = 32
-179: scrollObjetos.Parent = ventana
-180: MedievalUI.redondear(scrollObjetos, 0.04)
-181: 
-182: local paddingGrid = Instance.new("UIPadding")
-183: paddingGrid.PaddingTop = UDim.new(0.03, 0)
-184: paddingGrid.PaddingBottom = UDim.new(0.03, 0)
-185: paddingGrid.PaddingLeft = UDim.new(0.02, 0)
-186: paddingGrid.PaddingRight = UDim.new(0.02, 0)
-187: paddingGrid.Parent = scrollObjetos
-188: 
-189: local grid = Instance.new("UIGridLayout")
-190: grid.CellSize = UDim2.fromScale(0.225, 0.34)
-191: grid.CellPadding = UDim2.fromScale(0.025, 0.04)
-192: grid.SortOrder = Enum.SortOrder.LayoutOrder
-193: grid.Parent = scrollObjetos
-194: 
-195: local lblVacio = MedievalUI.etiqueta(
-196: 	ventana,
-197: 	"MensajeVacio",
-198: 	"No tienes objetos adicionales en tu mochila.\n(La Espada y el Escudo ya están equipados en los huecos 1 y 2)",
-199: 	UDim2.fromScale(0.1, 0.36),
-200: 	UDim2.fromScale(0.8, 0.18),
-201: 	MedievalUI.Paleta.TextoSecundario,
-202: 	MedievalUI.Fuentes.Cuerpo
-203: )
-204: lblVacio.ZIndex = 34
-205: 
-206: -- Panel inferior de asignación rápida a Huecos 3, 4 y 5 (compatible con móvil y PC)
-207: local panelAsignar = Instance.new("Frame")
-208: panelAsignar.Name = "PanelAsignacion"
-209: panelAsignar.Position = UDim2.fromScale(0.04, 0.75)
-210: panelAsignar.Size = UDim2.fromScale(0.92, 0.21)
-211: panelAsignar.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-212: panelAsignar.BorderSizePixel = 0
-213: panelAsignar.ZIndex = 32
-214: panelAsignar.Parent = ventana
-215: MedievalUI.redondear(panelAsignar, 0.1)
-216: MedievalUI.borde(panelAsignar, MedievalUI.Paleta.OroApagado, 1.5)
-217: 
-218: local lblSeleccion = MedievalUI.etiqueta(
-219: 	panelAsignar,
-220: 	"InfoSeleccion",
-221: 	"Toca un objeto para asignarlo a la barra rápida (Huecos 3, 4 o 5)",
-222: 	UDim2.fromScale(0.03, 0.08),
-223: 	UDim2.fromScale(0.94, 0.32),
-224: 	MedievalUI.Paleta.TextoSecundario,
-225: 	MedievalUI.Fuentes.Cuerpo
-226: )
-227: lblSeleccion.ZIndex = 33
-228: 
-229: local contenedorBotonesSlot = Instance.new("Frame")
-230: contenedorBotonesSlot.Position = UDim2.fromScale(0.03, 0.44)
-231: contenedorBotonesSlot.Size = UDim2.fromScale(0.94, 0.48)
-232: contenedorBotonesSlot.BackgroundTransparency = 1
-233: contenedorBotonesSlot.ZIndex = 33
-234: contenedorBotonesSlot.Parent = panelAsignar
-235: 
-236: local slotBtnLayout = Instance.new("UIListLayout")
-237: slotBtnLayout.FillDirection = Enum.FillDirection.Horizontal
-238: slotBtnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-239: slotBtnLayout.Padding = UDim.new(0.025, 0)
-240: slotBtnLayout.Parent = contenedorBotonesSlot
-241: 
-242: local objetoSeleccionado: string? = nil
-243: 
-244: local function obtenerHotbarData(): Folder?
-245: 	return player:FindFirstChild("HotbarData") :: Folder?
-246: end
-247: 
-248: local function asignarAHueco(hueco: number)
-249: 	local data = obtenerHotbarData()
-250: 	if not data or not objetoSeleccionado then
-251: 		return
-252: 	end
-253: 	-- Evita duplicar el mismo objeto en dos huecos
-254: 	for idx = 3, 5 do
-255: 		if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
-256: 			data:SetAttribute("Hueco" .. idx, "")
-257: 		end
-258: 	end
-259: 	data:SetAttribute("Hueco" .. hueco, objetoSeleccionado)
-260: 	lblSeleccion.Text = string.format("'%s' asignado al Hueco %d", objetoSeleccionado, hueco)
-261: end
-262: 
-263: for hueco = 3, 5 do
-264: 	local btnSlot = MedievalUI.botonMedieval(
-265: 		contenedorBotonesSlot,
-266: 		"Asignar_" .. hueco,
-267: 		"Hueco " .. hueco,
-268: 		UDim2.new(),
-269: 		UDim2.fromScale(0.23, 1),
-270: 		MedievalUI.Paleta.MaderaClara
-271: 	)
-272: 	btnSlot.ZIndex = 34
-273: 	btnSlot.Activated:Connect(function()
-274: 		if objetoSeleccionado then
-275: 			asignarAHueco(hueco)
-276: 		else
-277: 			mostrarAviso("Selecciona primero un objeto")
-278: 		end
-279: 	end)
-280: end
-281: 
-282: local btnQuitar = MedievalUI.botonMedieval(
-283: 	contenedorBotonesSlot,
-284: 	"QuitarDeBarra",
-285: 	"Quitar",
-286: 	UDim2.new(),
-287: 	UDim2.fromScale(0.22, 1),
-288: 	MedievalUI.Paleta.RojoCerrar
-289: )
-290: btnQuitar.ZIndex = 34
-291: btnQuitar.Activated:Connect(function()
-292: 	local data = obtenerHotbarData()
-293: 	if data and objetoSeleccionado then
-294: 		for idx = 3, 5 do
-295: 			if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
-296: 				data:SetAttribute("Hueco" .. idx, "")
-297: 			end
-298: 		end
-299: 		lblSeleccion.Text = string.format("'%s' retirado de la barra rápida", objetoSeleccionado)
-300: 	end
-301: end)
-302: 
-303: -- ============================================================================
-304: -- PINTADO DINÁMICO DE OBJETOS DEL INVENTARIO
-305: -- ============================================================================
-306: local function reconstruirInventario()
-307: 	for _, hijo in ipairs(scrollObjetos:GetChildren()) do
-308: 		if hijo:IsA("TextButton") then
-309: 			hijo:Destroy()
-310: 		end
-311: 	end
-312: 
-313: 	local data = obtenerHotbarData()
-314: 	local pipaDesbloqueada = data ~= nil and data:GetAttribute("PipaDesbloqueada") == true
-315: 
-316: 	local itemsEncontrados: { string } = {}
-317: 	local vistos: { [string]: boolean } = {}
-318: 
-319: 	local function revisarContenedor(inst: Instance?)
-320: 		if not inst then
-321: 			return
-322: 		end
-323: 		for _, obj in ipairs(inst:GetChildren()) do
-324: 			if obj:IsA("Tool") then
-325: 				-- Excluimos la Espada (fija en hueco 1) y la Pipa mientras su ranura oculta esté bloqueada
-326: 				local esEspada = (obj.Name == "Espada")
-327: 				local esPipaBloqueada = (obj.Name == "PipaDeFumar" and not pipaDesbloqueada)
-328: 				if not esEspada and not esPipaBloqueada and not vistos[obj.Name] then
-329: 					vistos[obj.Name] = true
-330: 					table.insert(itemsEncontrados, obj.Name)
-331: 				end
-332: 			end
-333: 		end
-334: 	end
-335: 
-336: 	revisarContenedor(player:FindFirstChildOfClass("Backpack"))
-337: 	revisarContenedor(player.Character)
-338: 
-339: 	lblVacio.Visible = (#itemsEncontrados == 0)
-340: 
-341: 	for orden, nombreObj in ipairs(itemsEncontrados) do
-342: 		local tarjeta = MedievalUI.botonMedieval(
-343: 			scrollObjetos,
-344: 			"Item_" .. nombreObj,
-345: 			nombreObj,
-346: 			UDim2.new(),
-347: 			UDim2.fromScale(0.22, 0.3),
-348: 			MedievalUI.Paleta.MaderaOscura
-349: 		)
-350: 		tarjeta.LayoutOrder = orden
-351: 		tarjeta.ZIndex = 33
-352: 		local esSel = (objetoSeleccionado == nombreObj)
-353: 		MedievalUI.borde(tarjeta, if esSel then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado, if esSel then 2.5 else 1.5)
-354: 
-355: 		tarjeta.Activated:Connect(function()
-356: 			objetoSeleccionado = nombreObj
-357: 			lblSeleccion.Text = "Seleccionado: " .. nombreObj .. " -> Elige hueco:"
-358: 			reconstruirInventario()
-359: 		end)
-360: 	end
-361: end
-362: 
-363: -- ============================================================================
-364: -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])
-365: -- ============================================================================
-366: ControladorInputs.registrarVentana("Inventario", function(abierta: boolean)
-367: 	fondo.Visible = abierta
-368: 	if abierta then
-369: 		reconstruirInventario()
-370: 	end
-371: end)
-372: 
-373: ControladorInputs.vincularAccion("AlternarInventario", { Enum.KeyCode.B }, function()
-374: 	ControladorInputs.alternarVentana("Inventario")
-375: end)
-376: 
-377: -- Reserva de la tecla [M] para el futuro Mapa
-378: ControladorInputs.vincularAccion("AlternarMapa", { Enum.KeyCode.M }, function()
-379: 	mostrarAviso("Mapa próximamente")
-380: end)
-</file>
-
 <file path="src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau">
   1: --!strict
   2: -- Tienda del Alquimista (ScreenGui StarterGui.TiendaAlquimista).
@@ -3173,525 +2790,557 @@ This section contains the contents of the repository's files.
 196: end)
 </file>
 
-<file path="src/Gui/Hotbar/Hotbar.client.luau">
+<file path="src/Gui/Inventario/Inventario.client.luau">
   1: --!strict
-  2: -- Hotbar (StarterGui.Hotbar.Hotbar)
-  3: -- Barra rápida inferior de 5 huecos centrada, adaptable a PC y Móvil/Tablet:
-  4: --   [1] Espada (equipada por defecto al aparecer)
-  5: --   [2] Escudo (equipado por defecto al aparecer)
-  6: --   [3, 4, 5] Vacíos y asignables desde el Inventario
-  7: --   [Ranura Oculta] Reservada exclusivamente para "Pipa" (PipaDeFumar); no visible hasta desbloquearse.
-  8: 
-  9: local Players = game:GetService("Players")
- 10: local ReplicatedStorage = game:GetService("ReplicatedStorage")
- 11: local RunService = game:GetService("RunService")
- 12: 
- 13: local player = Players.LocalPlayer
- 14: local gui = script.Parent :: ScreenGui
- 15: 
- 16: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
- 17: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
- 18: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
- 19: 
- 20: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
- 21: local AlternarEscudo = Remotes:WaitForChild("AlternarEscudo") :: RemoteEvent
+  2: -- Inventario (StarterGui.Inventario.Inventario)
+  3: -- Incluye:
+  4: --   1. Barra superior derecha del HUD (Mochila [B], Menú [Tab], y reserva comentada/lista para Mapa [M]).
+  5: --   2. Ventana de Inventario medieval con selección por clic/toque para asignar objetos a los huecos 3, 4 y 5.
+  6: --   3. Exclusión mutua con el Menú Principal (nunca se superponen).
+  7: 
+  8: local Players = game:GetService("Players")
+  9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 10: local UserInputService = game:GetService("UserInputService")
+ 11: 
+ 12: local player = Players.LocalPlayer
+ 13: local gui = script.Parent :: ScreenGui
+ 14: 
+ 15: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 16: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+ 17: 
+ 18: MedievalUI.prepararScreenGui(gui, 20)
+ 19: ControladorInputs.iniciar()
+ 20: 
+ 21: local esTactil = MedievalUI.esTactil()
  22: 
- 23: MedievalUI.prepararScreenGui(gui, 10)
- 24: ControladorInputs.iniciar()
- 25: 
- 26: local esTactil = MedievalUI.esTactil()
- 27: 
- 28: -- ============================================================================
- 29: -- PUNTOS DE CONEXIÓN / HOOKS PARA TUS SISTEMAS ACTUALES
- 30: -- ============================================================================
- 31: local HotbarHooks = {
- 32: 	-- Se ejecuta al equipar o enfundar la Espada (Hueco 1)
- 33: 	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?)
- 34: 		-- [CONEXIÓN SISTEMA ACTUAL]: Si tu sistema de espada requiere lógica adicional, añádela aquí.
- 35: 	end,
- 36: 	-- Se ejecuta al alternar el Escudo (Hueco 2)
- 37: 	AlCambiarEscudo = function(_enMano: boolean)
- 38: 		-- [CONEXIÓN SISTEMA ACTUAL]: Ya dispara Remotes.AlternarEscudo por defecto.
- 39: 	end,
- 40: }
- 41: 
- 42: -- ============================================================================
- 43: -- ESTADO INTERNO DE RANURAS (5 VISIBLES + 1 OCULTA PARA PIPA)
- 44: -- ============================================================================
- 45: -- Ranuras 3, 4 y 5 guardan el nombre del objeto/Tool asignado desde el Inventario
- 46: local asignacionesHotbar: { [number]: string? } = {
- 47: 	[3] = nil,
- 48: 	[4] = nil,
- 49: 	[5] = nil,
- 50: }
- 51: 
- 52: -- Ranura oculta reservada exclusivamente para la Pipa
- 53: local ranuraOcultaPipa = {
- 54: 	idTool = "PipaDeFumar",
- 55: 	desbloqueada = false, -- Cambiar a true en el futuro o mediante atributo "PipaDesbloqueada"
- 56: }
- 57: 
- 58: -- Expone API global en Shared/Player para que el Inventario o futuros scripts la consulten
- 59: local apiFolder = player:FindFirstChild("HotbarData") or Instance.new("Folder")
- 60: apiFolder.Name = "HotbarData"
- 61: apiFolder.Parent = player
- 62: 
- 63: local function sincronizarAtributosHotbar()
- 64: 	for idx = 3, 5 do
- 65: 		apiFolder:SetAttribute("Hueco" .. idx, asignacionesHotbar[idx] or "")
- 66: 	end
- 67: 	apiFolder:SetAttribute("PipaDesbloqueada", ranuraOcultaPipa.desbloqueada)
- 68: end
- 69: sincronizarAtributosHotbar()
- 70: 
- 71: apiFolder.AttributeChanged:Connect(function(attr: string)
- 72: 	if attr == "PipaDesbloqueada" then
- 73: 		ranuraOcultaPipa.desbloqueada = apiFolder:GetAttribute("PipaDesbloqueada") == true
- 74: 	else
- 75: 		local num = tonumber(string.match(attr, "^Hueco(%d)$"))
- 76: 		if num and num >= 3 and num <= 5 then
- 77: 			local val = apiFolder:GetAttribute(attr)
- 78: 			asignacionesHotbar[num] = if type(val) == "string" and val ~= "" then val else nil
- 79: 		end
- 80: 	end
- 81: end)
- 82: 
- 83: -- ============================================================================
- 84: -- CONSTRUCCIÓN DE INTERFAZ RESPONSIVA (100% SCALE + ZONAS SEGURAS MÓVIL)
- 85: -- ============================================================================
- 86: -- Centrada abajo, dejando libres las esquinas inferiores izquierda (joystick) y derecha (salto/rodar)
- 87: local contenedorBarra = Instance.new("Frame")
- 88: contenedorBarra.Name = "BarraHotbar"
- 89: contenedorBarra.AnchorPoint = Vector2.new(0.5, 1)
- 90: contenedorBarra.Position = UDim2.fromScale(0.5, 0.975)
- 91: contenedorBarra.Size = UDim2.fromScale(0.36, 0.095)
- 92: contenedorBarra.BackgroundTransparency = 1
- 93: contenedorBarra.Parent = gui
+ 23: -- ============================================================================
+ 24: -- NOTIFICACIÓN FLOTANTE (PARA RESERVA DEL MAPA [M] Y AVISOS)
+ 25: -- ============================================================================
+ 26: local avisoToast = MedievalUI.panelMadera(
+ 27: 	gui,
+ 28: 	"AvisoFlotante",
+ 29: 	UDim2.fromScale(0.5, 0.14),
+ 30: 	UDim2.fromScale(0.28, 0.055),
+ 31: 	Vector2.new(0.5, 0)
+ 32: )
+ 33: avisoToast.Visible = false
+ 34: avisoToast.ZIndex = 60
+ 35: MedievalUI.limitarTamano(avisoToast, Vector2.new(200, 38), Vector2.new(360, 56))
+ 36: 
+ 37: local lblAviso = MedievalUI.etiqueta(
+ 38: 	avisoToast,
+ 39: 	"TextoAviso",
+ 40: 	"Mapa próximamente",
+ 41: 	UDim2.fromScale(0.05, 0.12),
+ 42: 	UDim2.fromScale(0.9, 0.76),
+ 43: 	MedievalUI.Paleta.OroBrillante,
+ 44: 	MedievalUI.Fuentes.Negrita
+ 45: )
+ 46: lblAviso.ZIndex = 61
+ 47: 
+ 48: local tokenAviso = 0
+ 49: local function mostrarAviso(mensaje: string)
+ 50: 	tokenAviso += 1
+ 51: 	local miToken = tokenAviso
+ 52: 	lblAviso.Text = mensaje
+ 53: 	avisoToast.Visible = true
+ 54: 	task.delay(2.2, function()
+ 55: 		if miToken == tokenAviso then
+ 56: 			avisoToast.Visible = false
+ 57: 		end
+ 58: 	end)
+ 59: end
+ 60: 
+ 61: -- ============================================================================
+ 62: -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
+ 63: -- ============================================================================
+ 64: -- Ubicada en esquina superior derecha (PlayerList desactivada; sin conflicto con controles táctiles)
+ 65: local barraHUD = Instance.new("Frame")
+ 66: barraHUD.Name = "BarraAccesosHUD"
+ 67: barraHUD.AnchorPoint = Vector2.new(1, 0)
+ 68: barraHUD.Position = UDim2.fromScale(0.985, 0.065)
+ 69: barraHUD.Size = UDim2.fromScale(0.22, 0.068)
+ 70: barraHUD.BackgroundTransparency = 1
+ 71: barraHUD.Parent = gui
+ 72: MedievalUI.limitarTamano(barraHUD, Vector2.new(140, 46), Vector2.new(280, 62))
+ 73: 
+ 74: local hudLayout = Instance.new("UIListLayout")
+ 75: hudLayout.FillDirection = Enum.FillDirection.Horizontal
+ 76: hudLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+ 77: hudLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+ 78: hudLayout.Padding = UDim.new(0.04, 0)
+ 79: hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ 80: hudLayout.Parent = barraHUD
+ 81: 
+ 82: local function crearBotonHUD(orden: number, icono: string, teclaPC: string, callback: () -> ()): TextButton
+ 83: 	local texto = if esTactil then icono else (icono .. " " .. teclaPC)
+ 84: 	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, texto, UDim2.new(), UDim2.fromScale(0.46, 1))
+ 85: 	btn.LayoutOrder = orden
+ 86: 	btn.Activated:Connect(callback)
+ 87: 	return btn
+ 88: end
+ 89: 
+ 90: -- Botón Mochila [B]
+ 91: crearBotonHUD(1, "Mochila", "[B]", function()
+ 92: 	ControladorInputs.alternarVentana("Inventario")
+ 93: end)
  94: 
- 95: MedievalUI.limitarTamano(contenedorBarra, Vector2.new(250, 52), Vector2.new(470, 86))
- 96: 
- 97: local layout = Instance.new("UIListLayout")
- 98: layout.FillDirection = Enum.FillDirection.Horizontal
- 99: layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-100: layout.VerticalAlignment = Enum.VerticalAlignment.Center
-101: layout.Padding = UDim.new(0.02, 0)
-102: layout.SortOrder = Enum.SortOrder.LayoutOrder
-103: layout.Parent = contenedorBarra
-104: 
-105: type RanuraUI = {
-106: 	indice: number,
-107: 	boton: TextButton,
-108: 	borde: UIStroke,
-109: 	lblTecla: TextLabel,
-110: 	lblNombre: TextLabel,
-111: 	lblEstado: TextLabel,
-112: 	vista: ViewportFrame,
-113: 	claveVista: string?,
-114: }
-115: 
-116: local ranurasUI: { RanuraUI } = {}
-117: 
-118: local function crearRanuraUI(indice: number): RanuraUI
-119: 	local boton = Instance.new("TextButton")
-120: 	boton.Name = "Hueco_" .. indice
-121: 	boton.LayoutOrder = indice
-122: 	boton.Size = UDim2.fromScale(0.18, 1)
-123: 	boton.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
-124: 	boton.BackgroundTransparency = 0.1
-125: 	boton.BorderSizePixel = 0
-126: 	boton.Text = ""
-127: 	boton.AutoButtonColor = true
-128: 	boton.Parent = contenedorBarra
+ 95: -- Botón Menú Principal [Tab]
+ 96: crearBotonHUD(2, "Menú", "[Tab]", function()
+ 97: 	ControladorInputs.alternarVentana("MenuJuego")
+ 98: end)
+ 99: 
+100: --[[
+101: -- [RESERVA FUTURA BOTÓN TÁCTIL DE MAPA]
+102: -- Descomenta estas líneas cuando construyas la interfaz del mapa:
+103: crearBotonHUD(3, "Mapa", "[M]", function()
+104: 	ControladorInputs.ejecutarAccion("AlternarMapa")
+105: end)
+106: ]]
+107: 
+108: -- ============================================================================
+109: -- VENTANA PRINCIPAL DE INVENTARIO (100% SCALE + INTERACCIÓN CLIC/TOQUE)
+110: -- ============================================================================
+111: local fondo = Instance.new("Frame")
+112: fondo.Name = "FondoInventario"
+113: fondo.Size = UDim2.fromScale(1, 1)
+114: fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+115: fondo.BackgroundTransparency = 0.45
+116: fondo.Visible = false
+117: fondo.ZIndex = 30
+118: fondo.Parent = gui
+119: 
+120: local ventana = MedievalUI.panelMadera(
+121: 	fondo,
+122: 	"VentanaInventario",
+123: 	UDim2.fromScale(0.5, 0.5),
+124: 	UDim2.fromScale(0.56, 0.64),
+125: 	Vector2.new(0.5, 0.5)
+126: )
+127: ventana.ZIndex = 31
+128: MedievalUI.limitarTamano(ventana, Vector2.new(320, 300), Vector2.new(720, 560))
 129: 
-130: 	MedievalUI.aspecto(boton, 1)
-131: 	MedievalUI.redondear(boton, 0.16)
-132: 	MedievalUI.limitarTamano(boton, Vector2.new(44, 44), Vector2.new(84, 84))
-133: 	local borde = MedievalUI.borde(boton, MedievalUI.Paleta.OroApagado, 2)
-134: 
-135: 	local vista = Instance.new("ViewportFrame")
-136: 	vista.Name = "Vista3D"
-137: 	vista.BackgroundTransparency = 1
-138: 	vista.Position = UDim2.fromScale(0.1, 0.12)
-139: 	vista.Size = UDim2.fromScale(0.8, 0.62)
-140: 	vista.Ambient = Color3.fromRGB(185, 180, 175)
-141: 	vista.LightColor = Color3.fromRGB(255, 244, 224)
-142: 	vista.LightDirection = Vector3.new(-1, -1, -1)
-143: 	vista.ZIndex = 2
-144: 	vista.Parent = boton
-145: 
-146: 	-- Indicador de tecla (solo visible en PC)
-147: 	local lblTecla = MedievalUI.etiqueta(
-148: 		boton,
-149: 		"Tecla",
-150: 		"[" .. tostring(indice) .. "]",
-151: 		UDim2.fromScale(0.08, 0.05),
-152: 		UDim2.fromScale(0.36, 0.22),
-153: 		MedievalUI.Paleta.OroBrillante,
-154: 		MedievalUI.Fuentes.Negrita,
-155: 		Enum.TextXAlignment.Left
-156: 	)
-157: 	lblTecla.ZIndex = 3
-158: 	lblTecla.Visible = not esTactil
-159: 
-160: 	local lblNombre = MedievalUI.etiqueta(
-161: 		boton,
-162: 		"Nombre",
-163: 		"",
-164: 		UDim2.fromScale(0.06, 0.64),
-165: 		UDim2.fromScale(0.88, 0.18),
-166: 		MedievalUI.Paleta.TextoClaro,
-167: 		MedievalUI.Fuentes.Cuerpo,
-168: 		Enum.TextXAlignment.Center
-169: 	)
-170: 	lblNombre.ZIndex = 3
-171: 
-172: 	local lblEstado = MedievalUI.etiqueta(
-173: 		boton,
-174: 		"Estado",
-175: 		"",
-176: 		UDim2.fromScale(0.06, 0.81),
-177: 		UDim2.fromScale(0.88, 0.14),
-178: 		MedievalUI.Paleta.TextoSecundario,
-179: 		MedievalUI.Fuentes.Cuerpo,
-180: 		Enum.TextXAlignment.Center
-181: 	)
-182: 	lblEstado.ZIndex = 3
-183: 
-184: 	return {
-185: 		indice = indice,
-186: 		boton = boton,
-187: 		borde = borde,
-188: 		lblTecla = lblTecla,
-189: 		lblNombre = lblNombre,
-190: 		lblEstado = lblEstado,
-191: 		vista = vista,
-192: 		claveVista = nil,
-193: 	}
-194: end
-195: 
-196: for i = 1, 5 do
-197: 	ranurasUI[i] = crearRanuraUI(i)
-198: end
-199: 
-200: -- Indicador compacto de Voltereta (Q) a la derecha de la hotbar (en PC)
-201: local indicadorRodar = Instance.new("Frame")
-202: indicadorRodar.Name = "IndicadorVoltereta"
-203: indicadorRodar.AnchorPoint = Vector2.new(0, 1)
-204: indicadorRodar.Position = UDim2.fromScale(0.695, 0.975)
-205: indicadorRodar.Size = UDim2.fromScale(0.045, 0.068)
-206: indicadorRodar.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
-207: indicadorRodar.BackgroundTransparency = 0.1
-208: indicadorRodar.ClipsDescendants = true
-209: indicadorRodar.Visible = not esTactil -- En móvil CAS ya muestra el botón táctil "Rodar"
-210: indicadorRodar.Parent = gui
-211: MedievalUI.aspecto(indicadorRodar, 1)
-212: MedievalUI.redondear(indicadorRodar, 0.18)
-213: local bordeRodar = MedievalUI.borde(indicadorRodar, MedievalUI.Paleta.Oro, 1.8)
-214: 
-215: local veloRodar = Instance.new("Frame")
-216: veloRodar.AnchorPoint = Vector2.new(0, 1)
-217: veloRodar.Position = UDim2.fromScale(0, 1)
-218: veloRodar.Size = UDim2.fromScale(1, 0)
-219: veloRodar.BackgroundColor3 = Color3.new(0, 0, 0)
-220: veloRodar.BackgroundTransparency = 0.45
-221: veloRodar.BorderSizePixel = 0
-222: veloRodar.ZIndex = 3
-223: veloRodar.Parent = indicadorRodar
-224: 
-225: MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "[Q]", UDim2.fromScale(0.1, 0.12), UDim2.fromScale(0.8, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
-226: MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
-227: 
-228: -- ============================================================================
-229: -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
-230: -- ============================================================================
-231: local function encuadrarModelo(r: RanuraUI, modelo: Model, giro: CFrame)
-232: 	r.vista:ClearAllChildren()
-233: 	local cam = Instance.new("Camera")
-234: 	cam.FieldOfView = 30
-235: 	cam.Parent = r.vista
-236: 	r.vista.CurrentCamera = cam
-237: 
-238: 	modelo:PivotTo(giro)
-239: 	modelo.Parent = r.vista
-240: 	local cf, tam = modelo:GetBoundingBox()
-241: 	local radio = tam.Magnitude / 2
-242: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.1
-243: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-244: end
-245: 
-246: local function clonarVisualTool(tool: Tool): Model?
-247: 	local visual = tool:FindFirstChild("VisualEspada")
-248: 		or tool:FindFirstChild("VisualPipa")
-249: 		or tool:FindFirstChild("Handle")
-250: 	if not visual then
-251: 		return nil
-252: 	end
-253: 	local modelo = Instance.new("Model")
-254: 	local copia = visual:Clone()
-255: 	for _, d in ipairs(copia:GetDescendants()) do
-256: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-257: 			d:Destroy()
-258: 		end
-259: 	end
-260: 	copia.Parent = modelo
-261: 	return modelo
-262: end
-263: 
-264: local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
-265: 	local clave: string
-266: 	if r.indice == 2 then
-267: 		local perfil = player:FindFirstChild("Perfil")
-268: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-269: 		clave = "escudo_" .. tostring(if nv and nv:IsA("IntValue") then nv.Value else 1)
-270: 	elseif tool then
-271: 		clave = tool.Name .. "_" .. tostring(tool:GetAttribute("NivelEspada") or 1)
-272: 	else
-273: 		clave = "vacio_" .. r.indice
-274: 	end
-275: 
-276: 	if clave == r.claveVista then
-277: 		return
-278: 	end
-279: 	r.claveVista = clave
-280: 
-281: 	if r.indice == 2 then
-282: 		local perfil = player:FindFirstChild("Perfil")
-283: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
-284: 		local modelo = ModelosEquipo.construirEscudo(if nv and nv:IsA("IntValue") then nv.Value else 1)
-285: 		local resplandor = modelo:FindFirstChild("Resplandor")
-286: 		if resplandor then
-287: 			resplandor:Destroy()
-288: 		end
-289: 		encuadrarModelo(r, modelo, CFrame.Angles(0, math.rad(200), 0))
-290: 	elseif tool then
-291: 		local modelo = clonarVisualTool(tool)
-292: 		if modelo then
-293: 			local angulo = if r.indice == 1 then CFrame.Angles(0, 0, math.rad(-45)) else CFrame.Angles(0, math.rad(35), 0)
-294: 			encuadrarModelo(r, modelo, angulo)
-295: 		else
-296: 			r.vista:ClearAllChildren()
-297: 		end
-298: 	else
-299: 		r.vista:ClearAllChildren()
-300: 	end
-301: end
-302: 
-303: -- ============================================================================
-304: -- BÚSQUEDA DE TOOLS Y EQUIPAMIENTO INICIAL
-305: -- ============================================================================
-306: local function buscarToolPorNombre(nombreTool: string): Tool?
-307: 	local char = player.Character
-308: 	local mochila = player:FindFirstChildOfClass("Backpack")
-309: 	for _, contenedor in ipairs({ char, mochila }) do
-310: 		if contenedor then
-311: 			local encontrada = contenedor:FindFirstChild(nombreTool)
-312: 			if encontrada and encontrada:IsA("Tool") then
-313: 				return encontrada
-314: 			end
-315: 		end
-316: 	end
-317: 	return nil
-318: end
-319: 
-320: local function obtenerHumanoid(): Humanoid?
-321: 	local char = player.Character
-322: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-323: 	if hum and hum.Health > 0 then
-324: 		return hum
-325: 	end
-326: 	return nil
-327: end
-328: 
-329: -- La pipa solo se desbloquea al comprarla (Perfil.TienePipa) o si ya está en la mochila.
-330: local function actualizarDesbloqueoPipa()
-331: 	local perfil = player:FindFirstChild("Perfil")
-332: 	local tienePipa = perfil and perfil:FindFirstChild("TienePipa")
-333: 	local desbloqueada = (tienePipa and tienePipa:IsA("IntValue") and tienePipa.Value >= 1)
-334: 		or buscarToolPorNombre("PipaDeFumar") ~= nil
-335: 
-336: 	if ranuraOcultaPipa.desbloqueada ~= desbloqueada then
-337: 		ranuraOcultaPipa.desbloqueada = desbloqueada
-338: 		sincronizarAtributosHotbar()
-339: 	end
-340: end
-341: 
-342: -- Equipar Espada (Hueco 1) y Escudo (Hueco 2) por defecto al aparecer
-343: local function equiparEquipoInicial(char: Model)
-344: 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
-345: 	if not hum then
-346: 		return
-347: 	end
-348: 	task.wait(0.15)
-349: 	-- Hueco 1: Espada equipada por defecto
-350: 	local espada = buscarToolPorNombre("Espada")
-351: 	if espada and espada.Parent ~= char then
-352: 		hum:EquipTool(espada)
-353: 		HotbarHooks.AlCambiarEspada(true, espada)
-354: 	end
-355: 	-- Hueco 2: Escudo activo por defecto
-356: 	if player:GetAttribute("EscudoEnMano") == false then
-357: 		AlternarEscudo:FireServer(true)
-358: 	end
-359: 	HotbarHooks.AlCambiarEscudo(true)
-360: end
-361: 
-362: if player.Character then
-363: 	task.spawn(equiparEquipoInicial, player.Character)
-364: end
-365: player.CharacterAdded:Connect(equiparEquipoInicial)
-366: 
-367: -- ============================================================================
-368: -- ACTIVACIÓN DE HUECOS (TECLADO 1-5 Y TOQUE DIRECTO)
-369: -- ============================================================================
-370: local ultimoUso = 0
-371: 
-372: local function activarHueco(indice: number)
-373: 	local ahora = os.clock()
-374: 	if ahora - ultimoUso < 0.14 then
-375: 		return
-376: 	end
-377: 	ultimoUso = ahora
-378: 
-379: 	local hum = obtenerHumanoid()
-380: 	if not hum then
-381: 		return
-382: 	end
-383: 
-384: 	-- HUECO 1: ESPADA
-385: 	if indice == 1 then
-386: 		local espada = buscarToolPorNombre("Espada")
-387: 		if not espada then
-388: 			return
-389: 		end
-390: 		if espada.Parent == player.Character then
-391: 			hum:UnequipTools()
-392: 			HotbarHooks.AlCambiarEspada(false, espada)
-393: 		else
-394: 			hum:EquipTool(espada)
-395: 			HotbarHooks.AlCambiarEspada(true, espada)
-396: 		end
-397: 		return
-398: 	end
-399: 
-400: 	-- HUECO 2: ESCUDO
-401: 	if indice == 2 then
-402: 		local nuevoEstado = player:GetAttribute("EscudoEnMano") == false
-403: 		AlternarEscudo:FireServer(nuevoEstado)
-404: 		HotbarHooks.AlCambiarEscudo(nuevoEstado)
-405: 		return
-406: 	end
-407: 
-408: 	-- HUECOS 3, 4 y 5: OBJETOS ASIGNADOS DESDE EL INVENTARIO
-409: 	local nombreAsignado = asignacionesHotbar[indice]
-410: 	if not nombreAsignado then
-411: 		return
-412: 	end
-413: 
-414: 	local tool = buscarToolPorNombre(nombreAsignado)
-415: 	if tool then
-416: 		if tool.Parent == player.Character then
-417: 			hum:UnequipTools()
-418: 		else
-419: 			hum:EquipTool(tool)
-420: 		end
-421: 	end
-422: end
-423: 
-424: -- Vincular clics/toques en botones y teclas [1..5] en ControladorInputs
-425: local TECLAS_RANURA: { [number]: { Enum.KeyCode } } = {
-426: 	[1] = { Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
-427: 	[2] = { Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
-428: 	[3] = { Enum.KeyCode.Three, Enum.KeyCode.KeypadThree },
-429: 	[4] = { Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
-430: 	[5] = { Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
-431: }
-432: 
-433: for i = 1, 5 do
-434: 	ranurasUI[i].boton.Activated:Connect(function()
-435: 		activarHueco(i)
-436: 	end)
-437: 	ControladorInputs.vincularAccion("HotbarHueco_" .. i, TECLAS_RANURA[i], function()
-438: 		activarHueco(i)
-439: 	end)
-440: end
-441: 
+130: -- Cabecera
+131: local cabecera = Instance.new("Frame")
+132: cabecera.Name = "Cabecera"
+133: cabecera.Size = UDim2.fromScale(1, 0.13)
+134: cabecera.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+135: cabecera.BorderSizePixel = 0
+136: cabecera.ZIndex = 32
+137: cabecera.Parent = ventana
+138: MedievalUI.redondear(cabecera, 0.12)
+139: 
+140: local titulo = MedievalUI.etiqueta(
+141: 	cabecera,
+142: 	"Titulo",
+143: 	"MOCHILA DEL AVENTURERO",
+144: 	UDim2.fromScale(0.04, 0.15),
+145: 	UDim2.fromScale(0.75, 0.7),
+146: 	MedievalUI.Paleta.OroBrillante,
+147: 	MedievalUI.Fuentes.Titulo,
+148: 	Enum.TextXAlignment.Left
+149: )
+150: titulo.ZIndex = 33
+151: 
+152: local btnCerrar = MedievalUI.botonMedieval(
+153: 	cabecera,
+154: 	"BtnCerrar",
+155: 	"X",
+156: 	UDim2.fromScale(0.97, 0.5),
+157: 	UDim2.fromScale(0.09, 0.75),
+158: 	MedievalUI.Paleta.RojoCerrar
+159: )
+160: btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
+161: btnCerrar.ZIndex = 33
+162: MedievalUI.aspecto(btnCerrar, 1)
+163: btnCerrar.Activated:Connect(function()
+164: 	ControladorInputs.cerrarTodasLasVentanas()
+165: end)
+166: 
+167: -- Cuadrícula de objetos obtenidos
+168: local scrollObjetos = Instance.new("ScrollingFrame")
+169: scrollObjetos.Name = "ListaObjetos"
+170: scrollObjetos.Position = UDim2.fromScale(0.04, 0.16)
+171: scrollObjetos.Size = UDim2.fromScale(0.92, 0.56)
+172: scrollObjetos.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+173: scrollObjetos.BackgroundTransparency = 0.45
+174: scrollObjetos.BorderSizePixel = 0
+175: scrollObjetos.ScrollBarThickness = 6
+176: scrollObjetos.AutomaticCanvasSize = Enum.AutomaticSize.Y
+177: scrollObjetos.CanvasSize = UDim2.new(0, 0, 0, 0)
+178: scrollObjetos.ZIndex = 32
+179: scrollObjetos.Parent = ventana
+180: MedievalUI.redondear(scrollObjetos, 0.04)
+181: 
+182: local paddingGrid = Instance.new("UIPadding")
+183: paddingGrid.PaddingTop = UDim.new(0.03, 0)
+184: paddingGrid.PaddingBottom = UDim.new(0.03, 0)
+185: paddingGrid.PaddingLeft = UDim.new(0.02, 0)
+186: paddingGrid.PaddingRight = UDim.new(0.02, 0)
+187: paddingGrid.Parent = scrollObjetos
+188: 
+189: local grid = Instance.new("UIGridLayout")
+190: grid.CellSize = UDim2.fromScale(0.225, 0.34)
+191: grid.CellPadding = UDim2.fromScale(0.025, 0.04)
+192: grid.SortOrder = Enum.SortOrder.LayoutOrder
+193: grid.Parent = scrollObjetos
+194: 
+195: local lblVacio = MedievalUI.etiqueta(
+196: 	ventana,
+197: 	"MensajeVacio",
+198: 	"No tienes objetos adicionales en tu mochila.\n(La Espada y el Escudo ya están equipados en los huecos 1 y 2)",
+199: 	UDim2.fromScale(0.1, 0.36),
+200: 	UDim2.fromScale(0.8, 0.18),
+201: 	MedievalUI.Paleta.TextoSecundario,
+202: 	MedievalUI.Fuentes.Cuerpo
+203: )
+204: lblVacio.ZIndex = 34
+205: 
+206: -- Panel inferior de asignación rápida a Huecos 3, 4 y 5 (compatible con móvil y PC)
+207: local panelAsignar = Instance.new("Frame")
+208: panelAsignar.Name = "PanelAsignacion"
+209: panelAsignar.Position = UDim2.fromScale(0.04, 0.75)
+210: panelAsignar.Size = UDim2.fromScale(0.92, 0.21)
+211: panelAsignar.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+212: panelAsignar.BorderSizePixel = 0
+213: panelAsignar.ZIndex = 32
+214: panelAsignar.Parent = ventana
+215: MedievalUI.redondear(panelAsignar, 0.1)
+216: MedievalUI.borde(panelAsignar, MedievalUI.Paleta.OroApagado, 1.5)
+217: 
+218: local lblSeleccion = MedievalUI.etiqueta(
+219: 	panelAsignar,
+220: 	"InfoSeleccion",
+221: 	"Toca un objeto para asignarlo a la barra rápida (Huecos 3, 4 o 5)",
+222: 	UDim2.fromScale(0.03, 0.08),
+223: 	UDim2.fromScale(0.94, 0.32),
+224: 	MedievalUI.Paleta.TextoSecundario,
+225: 	MedievalUI.Fuentes.Cuerpo
+226: )
+227: lblSeleccion.ZIndex = 33
+228: 
+229: local contenedorBotonesSlot = Instance.new("Frame")
+230: contenedorBotonesSlot.Position = UDim2.fromScale(0.03, 0.44)
+231: contenedorBotonesSlot.Size = UDim2.fromScale(0.94, 0.48)
+232: contenedorBotonesSlot.BackgroundTransparency = 1
+233: contenedorBotonesSlot.ZIndex = 33
+234: contenedorBotonesSlot.Parent = panelAsignar
+235: 
+236: local slotBtnLayout = Instance.new("UIListLayout")
+237: slotBtnLayout.FillDirection = Enum.FillDirection.Horizontal
+238: slotBtnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+239: slotBtnLayout.Padding = UDim.new(0.025, 0)
+240: slotBtnLayout.Parent = contenedorBotonesSlot
+241: 
+242: -- ============================================================================
+243: -- TOOLTIP FLOTANTE Y PREVISUALIZACIÓN 3D DE TARJETAS
+244: -- ============================================================================
+245: local NOMBRES_MOSTRAR: { [string]: string } = {
+246: 	PipaDeFumar = "Pipa de Fumar",
+247: 	Espada = "Espada",
+248: 	Escudo = "Escudo",
+249: }
+250: 
+251: local function obtenerNombreLegible(id: string): string
+252: 	return NOMBRES_MOSTRAR[id] or id
+253: end
+254: 
+255: local tooltip = MedievalUI.panelMadera(
+256: 	gui,
+257: 	"TooltipInventario",
+258: 	UDim2.new(),
+259: 	UDim2.fromOffset(160, 34),
+260: 	Vector2.new(0.5, 1)
+261: )
+262: tooltip.Visible = false
+263: tooltip.ZIndex = 70
+264: tooltip.Active = false
+265: 
+266: local lblTooltip = MedievalUI.etiqueta(
+267: 	tooltip,
+268: 	"TextoTooltip",
+269: 	"",
+270: 	UDim2.fromScale(0.06, 0.1),
+271: 	UDim2.fromScale(0.88, 0.8),
+272: 	MedievalUI.Paleta.OroBrillante,
+273: 	MedievalUI.Fuentes.Negrita
+274: )
+275: lblTooltip.ZIndex = 71
+276: lblTooltip.Active = false
+277: 
+278: local function mostrarTooltip(nombreObj: string)
+279: 	local texto = obtenerNombreLegible(nombreObj)
+280: 	lblTooltip.Text = texto
+281: 	tooltip.Size = UDim2.fromOffset(math.max(120, #texto * 10 + 28), 34)
+282: 	local pos = UserInputService:GetMouseLocation()
+283: 	tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
+284: 	tooltip.Visible = true
+285: end
+286: 
+287: local function moverTooltip()
+288: 	if tooltip.Visible then
+289: 		local pos = UserInputService:GetMouseLocation()
+290: 		tooltip.Position = UDim2.fromOffset(pos.X, pos.Y - 12)
+291: 	end
+292: end
+293: 
+294: local function ocultarTooltip()
+295: 	tooltip.Visible = false
+296: end
+297: 
+298: local function crearVistaItem(padre: Instance, tool: Tool)
+299: 	local visual = tool:FindFirstChild("VisualEspada")
+300: 		or tool:FindFirstChild("VisualPipa")
+301: 		or tool:FindFirstChild("Handle")
+302: 	if not visual then
+303: 		return
+304: 	end
+305: 
+306: 	local vista = Instance.new("ViewportFrame")
+307: 	vista.Name = "Vista3D"
+308: 	vista.BackgroundTransparency = 1
+309: 	vista.Position = UDim2.fromScale(0.1, 0.1)
+310: 	vista.Size = UDim2.fromScale(0.8, 0.8)
+311: 	vista.Ambient = Color3.fromRGB(190, 185, 180)
+312: 	vista.LightColor = Color3.fromRGB(255, 244, 224)
+313: 	vista.LightDirection = Vector3.new(-1, -1, -1)
+314: 	vista.ZIndex = 34
+315: 	vista.Active = false
+316: 	vista.Parent = padre
+317: 
+318: 	local modelo = Instance.new("Model")
+319: 	local copia = visual:Clone()
+320: 	for _, d in ipairs(copia:GetDescendants()) do
+321: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+322: 			d:Destroy()
+323: 		end
+324: 	end
+325: 	copia.Parent = modelo
+326: 
+327: 	local giro: CFrame
+328: 	if tool.Name == "Espada" then
+329: 		giro = CFrame.Angles(0, 0, math.rad(-45))
+330: 	elseif tool.Name == "PipaDeFumar" then
+331: 		-- Pipa recta en diagonal, alineada igual que la espada
+332: 		giro = CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+333: 	else
+334: 		giro = CFrame.Angles(0, math.rad(35), 0)
+335: 	end
+336: 
+337: 	modelo:PivotTo(giro)
+338: 	modelo.Parent = vista
+339: 
+340: 	local cam = Instance.new("Camera")
+341: 	cam.FieldOfView = 30
+342: 	cam.Parent = vista
+343: 	vista.CurrentCamera = cam
+344: 
+345: 	local cf, tam = modelo:GetBoundingBox()
+346: 	local radio = tam.Magnitude / 2
+347: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.12
+348: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+349: end
+350: 
+351: local objetoSeleccionado: string? = nil
+352: local reconstruirInventario: () -> ()
+353: 
+354: local function obtenerHotbarData(): Folder?
+355: 	return player:FindFirstChild("HotbarData") :: Folder?
+356: end
+357: 
+358: local function estaEnHotbar(data: Folder?, nombreObj: string): boolean
+359: 	if not data then
+360: 		return false
+361: 	end
+362: 	for idx = 3, 5 do
+363: 		if data:GetAttribute("Hueco" .. idx) == nombreObj then
+364: 			return true
+365: 		end
+366: 	end
+367: 	return false
+368: end
+369: 
+370: local function asignarAHueco(hueco: number)
+371: 	local data = obtenerHotbarData()
+372: 	if not data or not objetoSeleccionado then
+373: 		return
+374: 	end
+375: 	-- Evita duplicar el mismo objeto en dos huecos
+376: 	for idx = 3, 5 do
+377: 		if data:GetAttribute("Hueco" .. idx) == objetoSeleccionado then
+378: 			data:SetAttribute("Hueco" .. idx, "")
+379: 		end
+380: 	end
+381: 	data:SetAttribute("Hueco" .. hueco, objetoSeleccionado)
+382: 	lblSeleccion.Text = string.format("'%s' movido al Hueco %d", obtenerNombreLegible(objetoSeleccionado), hueco)
+383: 	objetoSeleccionado = nil
+384: 	ocultarTooltip()
+385: 	reconstruirInventario()
+386: end
+387: 
+388: for hueco = 3, 5 do
+389: 	local btnSlot = MedievalUI.botonMedieval(
+390: 		contenedorBotonesSlot,
+391: 		"Asignar_" .. hueco,
+392: 		"Hueco " .. hueco,
+393: 		UDim2.new(),
+394: 		UDim2.fromScale(0.23, 1),
+395: 		MedievalUI.Paleta.MaderaClara
+396: 	)
+397: 	btnSlot.ZIndex = 34
+398: 	btnSlot.Activated:Connect(function()
+399: 		if objetoSeleccionado then
+400: 			asignarAHueco(hueco)
+401: 		else
+402: 			mostrarAviso("Selecciona primero un objeto")
+403: 		end
+404: 	end)
+405: end
+406: 
+407: local btnQuitar = MedievalUI.botonMedieval(
+408: 	contenedorBotonesSlot,
+409: 	"QuitarDeBarra",
+410: 	"Quitar",
+411: 	UDim2.new(),
+412: 	UDim2.fromScale(0.22, 1),
+413: 	MedievalUI.Paleta.RojoCerrar
+414: )
+415: btnQuitar.ZIndex = 34
+416: btnQuitar.Activated:Connect(function()
+417: 	local data = obtenerHotbarData()
+418: 	if not data then
+419: 		return
+420: 	end
+421: 	local quitado = false
+422: 	for idx = 3, 5 do
+423: 		local actual = data:GetAttribute("Hueco" .. idx)
+424: 		if type(actual) == "string" and actual ~= "" then
+425: 			if not objetoSeleccionado or actual == objetoSeleccionado then
+426: 				data:SetAttribute("Hueco" .. idx, "")
+427: 				quitado = true
+428: 			end
+429: 		end
+430: 	end
+431: 	if quitado then
+432: 		lblSeleccion.Text = "Objeto devuelto a la mochila"
+433: 		objetoSeleccionado = nil
+434: 		reconstruirInventario()
+435: 	else
+436: 		mostrarAviso("No hay objetos equipados en los huecos 3-5")
+437: 	end
+438: end)
+439: 
+440: -- ============================================================================
+441: -- PINTADO DINÁMICO DE OBJETOS DEL INVENTARIO
 442: -- ============================================================================
-443: -- ACTUALIZACIÓN VISUAL PERIÓDICA
-444: -- ============================================================================
-445: local function refrescarHotbar()
-446: 	actualizarDesbloqueoPipa()
-447: 	local char = player.Character
-448: 
-449: 	for i = 1, 5 do
-450: 		local r = ranurasUI[i]
-451: 		local activo = false
-452: 		local nombre = "Vacío"
-453: 		local estado = ""
-454: 		local tool: Tool? = nil
-455: 
-456: 		if i == 1 then
-457: 			tool = buscarToolPorNombre("Espada")
-458: 			nombre = "Espada"
-459: 			if tool then
-460: 				activo = (char ~= nil and tool.Parent == char)
-461: 				estado = if activo then "EQUIPADA" else "ENFUNDADA"
-462: 			else
-463: 				estado = "-"
-464: 			end
-465: 		elseif i == 2 then
-466: 			nombre = "Escudo"
-467: 			activo = player:GetAttribute("EscudoEnMano") ~= false
-468: 			estado = if activo then "EN MANO" else "ESPALDA"
-469: 		else
-470: 			local asignado = asignacionesHotbar[i]
-471: 			if asignado then
-472: 				tool = buscarToolPorNombre(asignado)
-473: 				nombre = asignado
-474: 				if tool then
-475: 					activo = (char ~= nil and tool.Parent == char)
-476: 					estado = if activo then "EN USO" else "LISTO"
-477: 				else
-478: 					-- El objeto ya no está en el inventario (consumido)
-479: 					asignacionesHotbar[i] = nil
-480: 					sincronizarAtributosHotbar()
-481: 					nombre = "Vacío"
-482: 				end
-483: 			end
-484: 		end
-485: 
-486: 		r.lblNombre.Text = nombre
-487: 		r.lblEstado.Text = estado
-488: 		r.borde.Color = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado
-489: 		r.borde.Thickness = if activo then 2.8 else 1.8
-490: 		r.lblEstado.TextColor3 = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.TextoSecundario
-491: 		actualizarVistaRanura(r, tool)
-492: 	end
-493: end
-494: 
-495: local acumulado = 0
-496: RunService.Heartbeat:Connect(function(dt: number)
-497: 	acumulado += dt
-498: 	if acumulado >= 0.1 then
-499: 		acumulado = 0
-500: 		refrescarHotbar()
-501: 	end
-502: 
-503: 	-- Sincronizar indicador visual de Voltereta (Q)
-504: 	if indicadorRodar.Visible then
-505: 		local listaEn = player:GetAttribute("VolteretaListaEn")
-506: 		local total = player:GetAttribute("VolteretaCooldown")
-507: 		local resto = if type(listaEn) == "number" then listaEn - os.clock() else 0
-508: 		if resto > 0 and type(total) == "number" and total > 0 then
-509: 			veloRodar.Size = UDim2.fromScale(1, math.clamp(resto / total, 0, 1))
-510: 			bordeRodar.Color = MedievalUI.Paleta.OroApagado
-511: 		else
-512: 			veloRodar.Size = UDim2.fromScale(1, 0)
-513: 			bordeRodar.Color = MedievalUI.Paleta.OroBrillante
-514: 		end
-515: 	end
-516: end)
-517: 
-518: refrescarHotbar()
+443: reconstruirInventario = function()
+444: 	ocultarTooltip()
+445: 	for _, hijo in ipairs(scrollObjetos:GetChildren()) do
+446: 		if hijo:IsA("TextButton") then
+447: 			hijo:Destroy()
+448: 		end
+449: 	end
+450: 
+451: 	local data = obtenerHotbarData()
+452: 	local pipaDesbloqueada = data ~= nil and data:GetAttribute("PipaDesbloqueada") == true
+453: 
+454: 	local itemsEncontrados: { Tool } = {}
+455: 	local vistos: { [string]: boolean } = {}
+456: 
+457: 	local function revisarContenedor(inst: Instance?)
+458: 		if not inst then
+459: 			return
+460: 		end
+461: 		for _, obj in ipairs(inst:GetChildren()) do
+462: 			if obj:IsA("Tool") then
+463: 				-- Excluimos la Espada (fija en hueco 1), la Pipa bloqueada y lo que ya está en huecos 3..5
+464: 				local esEspada = (obj.Name == "Espada")
+465: 				local esPipaBloqueada = (obj.Name == "PipaDeFumar" and not pipaDesbloqueada)
+466: 				local asignadoEnBarra = estaEnHotbar(data, obj.Name)
+467: 				if not esEspada and not esPipaBloqueada and not asignadoEnBarra and not vistos[obj.Name] then
+468: 					vistos[obj.Name] = true
+469: 					table.insert(itemsEncontrados, obj)
+470: 				end
+471: 			end
+472: 		end
+473: 	end
+474: 
+475: 	revisarContenedor(player:FindFirstChildOfClass("Backpack"))
+476: 	revisarContenedor(player.Character)
+477: 
+478: 	if objetoSeleccionado and not vistos[objetoSeleccionado] then
+479: 		objetoSeleccionado = nil
+480: 	end
+481: 
+482: 	lblVacio.Visible = (#itemsEncontrados == 0)
+483: 
+484: 	for orden, toolObj in ipairs(itemsEncontrados) do
+485: 		local nombreObj = toolObj.Name
+486: 		local tarjeta = MedievalUI.botonMedieval(
+487: 			scrollObjetos,
+488: 			"Item_" .. nombreObj,
+489: 			"",
+490: 			UDim2.new(),
+491: 			UDim2.fromScale(0.22, 0.3),
+492: 			MedievalUI.Paleta.MaderaOscura
+493: 		)
+494: 		tarjeta.LayoutOrder = orden
+495: 		tarjeta.ZIndex = 33
+496: 		local esSel = (objetoSeleccionado == nombreObj)
+497: 		MedievalUI.borde(tarjeta, if esSel then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado, if esSel then 2.5 else 1.5)
+498: 
+499: 		crearVistaItem(tarjeta, toolObj)
+500: 
+501: 		tarjeta.MouseEnter:Connect(function()
+502: 			mostrarTooltip(nombreObj)
+503: 		end)
+504: 		tarjeta.MouseMoved:Connect(function()
+505: 			moverTooltip()
+506: 		end)
+507: 		tarjeta.MouseLeave:Connect(function()
+508: 			ocultarTooltip()
+509: 		end)
+510: 
+511: 		tarjeta.Activated:Connect(function()
+512: 			objetoSeleccionado = nombreObj
+513: 			lblSeleccion.Text = "Seleccionado: " .. obtenerNombreLegible(nombreObj) .. " -> Elige hueco:"
+514: 			reconstruirInventario()
+515: 		end)
+516: 	end
+517: end
+518: 
+519: -- Refrescar automáticamente si cambian los huecos de HotbarData mientras está abierto
+520: task.spawn(function()
+521: 	local data = player:WaitForChild("HotbarData", 10)
+522: 	if data then
+523: 		data.AttributeChanged:Connect(function()
+524: 			if fondo.Visible then
+525: 				reconstruirInventario()
+526: 			end
+527: 		end)
+528: 	end
+529: end)
+530: 
+531: -- ============================================================================
+532: -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])
+533: -- ============================================================================
+534: ControladorInputs.registrarVentana("Inventario", function(abierta: boolean)
+535: 	fondo.Visible = abierta
+536: 	if abierta then
+537: 		reconstruirInventario()
+538: 	else
+539: 		ocultarTooltip()
+540: 	end
+541: end)
+542: 
+543: ControladorInputs.vincularAccion("AlternarInventario", { Enum.KeyCode.B }, function()
+544: 	ControladorInputs.alternarVentana("Inventario")
+545: end)
+546: 
+547: -- Reserva de la tecla [M] para el futuro Mapa
+548: ControladorInputs.vincularAccion("AlternarMapa", { Enum.KeyCode.M }, function()
+549: 	mostrarAviso("Mapa próximamente")
+550: end)
 </file>
 
 <file path="src/Server/TablonClasificacion.server.luau">
@@ -6339,6 +5988,559 @@ This section contains the contents of the repository's files.
 92: 	pista = nil -- el Animator es nuevo en cada personaje
 93: 	fumandoHasta = 0
 94: end)
+</file>
+
+<file path="src/Gui/Hotbar/Hotbar.client.luau">
+  1: --!strict
+  2: -- Hotbar (StarterGui.Hotbar.Hotbar)
+  3: -- Barra rápida inferior de 5 huecos centrada, adaptable a PC y Móvil/Tablet:
+  4: --   [1] Espada (equipada por defecto al aparecer)
+  5: --   [2] Escudo (equipado por defecto al aparecer)
+  6: --   [3, 4, 5] Vacíos y asignables desde el Inventario
+  7: --   [Ranura Oculta] Reservada exclusivamente para "Pipa" (PipaDeFumar); no visible hasta desbloquearse.
+  8: 
+  9: local Players = game:GetService("Players")
+ 10: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 11: local RunService = game:GetService("RunService")
+ 12: 
+ 13: local player = Players.LocalPlayer
+ 14: local gui = script.Parent :: ScreenGui
+ 15: 
+ 16: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 17: local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+ 18: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+ 19: 
+ 20: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 21: local AlternarEscudo = Remotes:WaitForChild("AlternarEscudo") :: RemoteEvent
+ 22: 
+ 23: MedievalUI.prepararScreenGui(gui, 10)
+ 24: ControladorInputs.iniciar()
+ 25: 
+ 26: local esTactil = MedievalUI.esTactil()
+ 27: 
+ 28: -- ============================================================================
+ 29: -- PUNTOS DE CONEXIÓN / HOOKS PARA TUS SISTEMAS ACTUALES
+ 30: -- ============================================================================
+ 31: local HotbarHooks = {
+ 32: 	-- Se ejecuta al equipar o enfundar la Espada (Hueco 1)
+ 33: 	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?)
+ 34: 		-- [CONEXIÓN SISTEMA ACTUAL]: Si tu sistema de espada requiere lógica adicional, añádela aquí.
+ 35: 	end,
+ 36: 	-- Se ejecuta al alternar el Escudo (Hueco 2)
+ 37: 	AlCambiarEscudo = function(_enMano: boolean)
+ 38: 		-- [CONEXIÓN SISTEMA ACTUAL]: Ya dispara Remotes.AlternarEscudo por defecto.
+ 39: 	end,
+ 40: }
+ 41: 
+ 42: -- ============================================================================
+ 43: -- ESTADO INTERNO DE RANURAS (5 VISIBLES + 1 OCULTA PARA PIPA)
+ 44: -- ============================================================================
+ 45: -- Ranuras 3, 4 y 5 guardan el nombre del objeto/Tool asignado desde el Inventario
+ 46: local asignacionesHotbar: { [number]: string? } = {
+ 47: 	[3] = nil,
+ 48: 	[4] = nil,
+ 49: 	[5] = nil,
+ 50: }
+ 51: 
+ 52: -- Ranura oculta reservada exclusivamente para la Pipa
+ 53: local ranuraOcultaPipa = {
+ 54: 	idTool = "PipaDeFumar",
+ 55: 	desbloqueada = false,
+ 56: }
+ 57: 
+ 58: -- Expone API global en Shared/Player para que el Inventario o futuros scripts la consulten
+ 59: local apiFolder = player:FindFirstChild("HotbarData") or Instance.new("Folder")
+ 60: apiFolder.Name = "HotbarData"
+ 61: apiFolder.Parent = player
+ 62: 
+ 63: local function sincronizarAtributosHotbar()
+ 64: 	for idx = 3, 5 do
+ 65: 		apiFolder:SetAttribute("Hueco" .. idx, asignacionesHotbar[idx] or "")
+ 66: 	end
+ 67: 	apiFolder:SetAttribute("PipaDesbloqueada", ranuraOcultaPipa.desbloqueada)
+ 68: end
+ 69: sincronizarAtributosHotbar()
+ 70: 
+ 71: apiFolder.AttributeChanged:Connect(function(attr: string)
+ 72: 	if attr == "PipaDesbloqueada" then
+ 73: 		ranuraOcultaPipa.desbloqueada = apiFolder:GetAttribute("PipaDesbloqueada") == true
+ 74: 	else
+ 75: 		local num = tonumber(string.match(attr, "^Hueco(%d)$"))
+ 76: 		if num and num >= 3 and num <= 5 then
+ 77: 			local val = apiFolder:GetAttribute(attr)
+ 78: 			asignacionesHotbar[num] = if type(val) == "string" and val ~= "" then val else nil
+ 79: 		end
+ 80: 	end
+ 81: end)
+ 82: 
+ 83: -- ============================================================================
+ 84: -- CONSTRUCCIÓN DE INTERFAZ RESPONSIVA (100% SCALE + ZONAS SEGURAS MÓVIL)
+ 85: -- ============================================================================
+ 86: -- Centrada abajo, dejando libres las esquinas inferiores izquierda (joystick) y derecha (salto/rodar)
+ 87: local contenedorBarra = Instance.new("Frame")
+ 88: contenedorBarra.Name = "BarraHotbar"
+ 89: contenedorBarra.AnchorPoint = Vector2.new(0.5, 1)
+ 90: contenedorBarra.Position = UDim2.fromScale(0.5, 0.975)
+ 91: contenedorBarra.Size = UDim2.fromScale(0.36, 0.095)
+ 92: contenedorBarra.BackgroundTransparency = 1
+ 93: contenedorBarra.Parent = gui
+ 94: 
+ 95: MedievalUI.limitarTamano(contenedorBarra, Vector2.new(250, 52), Vector2.new(470, 86))
+ 96: 
+ 97: local layout = Instance.new("UIListLayout")
+ 98: layout.FillDirection = Enum.FillDirection.Horizontal
+ 99: layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+100: layout.VerticalAlignment = Enum.VerticalAlignment.Center
+101: layout.Padding = UDim.new(0.02, 0)
+102: layout.SortOrder = Enum.SortOrder.LayoutOrder
+103: layout.Parent = contenedorBarra
+104: 
+105: type RanuraUI = {
+106: 	indice: number,
+107: 	boton: TextButton,
+108: 	borde: UIStroke,
+109: 	lblTecla: TextLabel,
+110: 	lblNombre: TextLabel,
+111: 	lblEstado: TextLabel,
+112: 	vista: ViewportFrame,
+113: 	claveVista: string?,
+114: }
+115: 
+116: local ranurasUI: { RanuraUI } = {}
+117: 
+118: local function crearRanuraUI(indice: number): RanuraUI
+119: 	local boton = Instance.new("TextButton")
+120: 	boton.Name = "Hueco_" .. indice
+121: 	boton.LayoutOrder = indice
+122: 	boton.Size = UDim2.fromScale(0.18, 1)
+123: 	boton.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+124: 	boton.BackgroundTransparency = 0.1
+125: 	boton.BorderSizePixel = 0
+126: 	boton.Text = ""
+127: 	boton.AutoButtonColor = true
+128: 	boton.Parent = contenedorBarra
+129: 
+130: 	MedievalUI.aspecto(boton, 1)
+131: 	MedievalUI.redondear(boton, 0.16)
+132: 	MedievalUI.limitarTamano(boton, Vector2.new(44, 44), Vector2.new(84, 84))
+133: 	local borde = MedievalUI.borde(boton, MedievalUI.Paleta.OroApagado, 2)
+134: 
+135: 	local vista = Instance.new("ViewportFrame")
+136: 	vista.Name = "Vista3D"
+137: 	vista.BackgroundTransparency = 1
+138: 	vista.Position = UDim2.fromScale(0.1, 0.12)
+139: 	vista.Size = UDim2.fromScale(0.8, 0.62)
+140: 	vista.Ambient = Color3.fromRGB(185, 180, 175)
+141: 	vista.LightColor = Color3.fromRGB(255, 244, 224)
+142: 	vista.LightDirection = Vector3.new(-1, -1, -1)
+143: 	vista.ZIndex = 2
+144: 	vista.Parent = boton
+145: 
+146: 	-- Indicador de tecla (solo visible en PC)
+147: 	local lblTecla = MedievalUI.etiqueta(
+148: 		boton,
+149: 		"Tecla",
+150: 		"[" .. tostring(indice) .. "]",
+151: 		UDim2.fromScale(0.08, 0.05),
+152: 		UDim2.fromScale(0.36, 0.22),
+153: 		MedievalUI.Paleta.OroBrillante,
+154: 		MedievalUI.Fuentes.Negrita,
+155: 		Enum.TextXAlignment.Left
+156: 	)
+157: 	lblTecla.ZIndex = 3
+158: 	lblTecla.Visible = not esTactil
+159: 
+160: 	local lblNombre = MedievalUI.etiqueta(
+161: 		boton,
+162: 		"Nombre",
+163: 		"",
+164: 		UDim2.fromScale(0.06, 0.64),
+165: 		UDim2.fromScale(0.88, 0.18),
+166: 		MedievalUI.Paleta.TextoClaro,
+167: 		MedievalUI.Fuentes.Cuerpo,
+168: 		Enum.TextXAlignment.Center
+169: 	)
+170: 	lblNombre.ZIndex = 3
+171: 
+172: 	local lblEstado = MedievalUI.etiqueta(
+173: 		boton,
+174: 		"Estado",
+175: 		"",
+176: 		UDim2.fromScale(0.06, 0.81),
+177: 		UDim2.fromScale(0.88, 0.14),
+178: 		MedievalUI.Paleta.TextoSecundario,
+179: 		MedievalUI.Fuentes.Cuerpo,
+180: 		Enum.TextXAlignment.Center
+181: 	)
+182: 	lblEstado.ZIndex = 3
+183: 
+184: 	return {
+185: 		indice = indice,
+186: 		boton = boton,
+187: 		borde = borde,
+188: 		lblTecla = lblTecla,
+189: 		lblNombre = lblNombre,
+190: 		lblEstado = lblEstado,
+191: 		vista = vista,
+192: 		claveVista = nil,
+193: 	}
+194: end
+195: 
+196: for i = 1, 5 do
+197: 	ranurasUI[i] = crearRanuraUI(i)
+198: end
+199: 
+200: -- Indicador compacto de Voltereta (Q) a la derecha de la hotbar (en PC)
+201: local indicadorRodar = Instance.new("Frame")
+202: indicadorRodar.Name = "IndicadorVoltereta"
+203: indicadorRodar.AnchorPoint = Vector2.new(0, 1)
+204: indicadorRodar.Position = UDim2.fromScale(0.695, 0.975)
+205: indicadorRodar.Size = UDim2.fromScale(0.045, 0.068)
+206: indicadorRodar.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+207: indicadorRodar.BackgroundTransparency = 0.1
+208: indicadorRodar.ClipsDescendants = true
+209: indicadorRodar.Visible = not esTactil -- En móvil CAS ya muestra el botón táctil "Rodar"
+210: indicadorRodar.Parent = gui
+211: MedievalUI.aspecto(indicadorRodar, 1)
+212: MedievalUI.redondear(indicadorRodar, 0.18)
+213: local bordeRodar = MedievalUI.borde(indicadorRodar, MedievalUI.Paleta.Oro, 1.8)
+214: 
+215: local veloRodar = Instance.new("Frame")
+216: veloRodar.AnchorPoint = Vector2.new(0, 1)
+217: veloRodar.Position = UDim2.fromScale(0, 1)
+218: veloRodar.Size = UDim2.fromScale(1, 0)
+219: veloRodar.BackgroundColor3 = Color3.new(0, 0, 0)
+220: veloRodar.BackgroundTransparency = 0.45
+221: veloRodar.BorderSizePixel = 0
+222: veloRodar.ZIndex = 3
+223: veloRodar.Parent = indicadorRodar
+224: 
+225: MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "[Q]", UDim2.fromScale(0.1, 0.12), UDim2.fromScale(0.8, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+226: MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+227: 
+228: -- ============================================================================
+229: -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
+230: -- ============================================================================
+231: local function encuadrarModelo(r: RanuraUI, modelo: Model, giro: CFrame)
+232: 	r.vista:ClearAllChildren()
+233: 	local cam = Instance.new("Camera")
+234: 	cam.FieldOfView = 30
+235: 	cam.Parent = r.vista
+236: 	r.vista.CurrentCamera = cam
+237: 
+238: 	modelo:PivotTo(giro)
+239: 	modelo.Parent = r.vista
+240: 	local cf, tam = modelo:GetBoundingBox()
+241: 	local radio = tam.Magnitude / 2
+242: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * 1.1
+243: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+244: end
+245: 
+246: local function clonarVisualTool(tool: Tool): Model?
+247: 	local visual = tool:FindFirstChild("VisualEspada")
+248: 		or tool:FindFirstChild("VisualPipa")
+249: 		or tool:FindFirstChild("Handle")
+250: 	if not visual then
+251: 		return nil
+252: 	end
+253: 	local modelo = Instance.new("Model")
+254: 	local copia = visual:Clone()
+255: 	for _, d in ipairs(copia:GetDescendants()) do
+256: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+257: 			d:Destroy()
+258: 		end
+259: 	end
+260: 	copia.Parent = modelo
+261: 	return modelo
+262: end
+263: 
+264: local function obtenerGiroPreview(nombreTool: string, indice: number?): CFrame
+265: 	if indice == 1 or nombreTool == "Espada" then
+266: 		return CFrame.Angles(0, 0, math.rad(-45))
+267: 	elseif nombreTool == "PipaDeFumar" then
+268: 		-- Perfil lateral recto en diagonal (similar a la espada)
+269: 		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+270: 	end
+271: 	return CFrame.Angles(0, math.rad(35), 0)
+272: end
+273: 
+274: local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
+275: 	local clave: string
+276: 	if r.indice == 2 then
+277: 		local perfil = player:FindFirstChild("Perfil")
+278: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
+279: 		clave = "escudo_" .. tostring(if nv and nv:IsA("IntValue") then nv.Value else 1)
+280: 	elseif tool then
+281: 		clave = tool.Name .. "_" .. tostring(tool:GetAttribute("NivelEspada") or 1)
+282: 	else
+283: 		clave = "vacio_" .. r.indice
+284: 	end
+285: 
+286: 	if clave == r.claveVista then
+287: 		return
+288: 	end
+289: 	r.claveVista = clave
+290: 
+291: 	if r.indice == 2 then
+292: 		local perfil = player:FindFirstChild("Perfil")
+293: 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
+294: 		local modelo = ModelosEquipo.construirEscudo(if nv and nv:IsA("IntValue") then nv.Value else 1)
+295: 		local resplandor = modelo:FindFirstChild("Resplandor")
+296: 		if resplandor then
+297: 			resplandor:Destroy()
+298: 		end
+299: 		encuadrarModelo(r, modelo, CFrame.Angles(0, math.rad(200), 0))
+300: 	elseif tool then
+301: 		local modelo = clonarVisualTool(tool)
+302: 		if modelo then
+303: 			encuadrarModelo(r, modelo, obtenerGiroPreview(tool.Name, r.indice))
+304: 		else
+305: 			r.vista:ClearAllChildren()
+306: 		end
+307: 	else
+308: 		r.vista:ClearAllChildren()
+309: 	end
+310: end
+311: 
+312: -- ============================================================================
+313: -- BÚSQUEDA DE TOOLS Y EQUIPAMIENTO INICIAL
+314: -- ============================================================================
+315: local function buscarToolPorNombre(nombreTool: string): Tool?
+316: 	local char = player.Character
+317: 	local mochila = player:FindFirstChildOfClass("Backpack")
+318: 	for _, contenedor in ipairs({ char, mochila }) do
+319: 		if contenedor then
+320: 			local encontrada = contenedor:FindFirstChild(nombreTool)
+321: 			if encontrada and encontrada:IsA("Tool") then
+322: 				return encontrada
+323: 			end
+324: 		end
+325: 	end
+326: 	return nil
+327: end
+328: 
+329: local function obtenerHumanoid(): Humanoid?
+330: 	local char = player.Character
+331: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+332: 	if hum and hum.Health > 0 then
+333: 		return hum
+334: 	end
+335: 	return nil
+336: end
+337: 
+338: local pipaAutoAsignada = false
+339: 
+340: local function asignarAPrimerHuecoLibre(nombreTool: string)
+341: 	for idx = 3, 5 do
+342: 		if asignacionesHotbar[idx] == nombreTool then
+343: 			return -- Ya está en la hotbar
+344: 		end
+345: 	end
+346: 	for idx = 3, 5 do
+347: 		if not asignacionesHotbar[idx] then
+348: 			asignacionesHotbar[idx] = nombreTool
+349: 			sincronizarAtributosHotbar()
+350: 			return
+351: 		end
+352: 	end
+353: end
+354: 
+355: -- La pipa solo se desbloquea al comprarla (Perfil.TienePipa) o si ya está en la mochila.
+356: local function actualizarDesbloqueoPipa()
+357: 	local perfil = player:FindFirstChild("Perfil")
+358: 	local tienePipa = perfil and perfil:FindFirstChild("TienePipa")
+359: 	local desbloqueada = (tienePipa and tienePipa:IsA("IntValue") and tienePipa.Value >= 1)
+360: 		or buscarToolPorNombre("PipaDeFumar") ~= nil
+361: 
+362: 	if ranuraOcultaPipa.desbloqueada ~= desbloqueada then
+363: 		ranuraOcultaPipa.desbloqueada = desbloqueada
+364: 		sincronizarAtributosHotbar()
+365: 	end
+366: 
+367: 	-- Al obtenerla por primera vez, pasa directamente al Hueco 3 (o primer hueco libre)
+368: 	if desbloqueada and not pipaAutoAsignada and buscarToolPorNombre("PipaDeFumar") ~= nil then
+369: 		pipaAutoAsignada = true
+370: 		asignarAPrimerHuecoLibre("PipaDeFumar")
+371: 	end
+372: end
+373: 
+374: -- Equipar Espada (Hueco 1) y Escudo (Hueco 2) por defecto al aparecer
+375: local function equiparEquipoInicial(char: Model)
+376: 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+377: 	if not hum then
+378: 		return
+379: 	end
+380: 	task.wait(0.15)
+381: 	-- Hueco 1: Espada equipada por defecto
+382: 	local espada = buscarToolPorNombre("Espada")
+383: 	if espada and espada.Parent ~= char then
+384: 		hum:EquipTool(espada)
+385: 		HotbarHooks.AlCambiarEspada(true, espada)
+386: 	end
+387: 	-- Hueco 2: Escudo activo por defecto
+388: 	if player:GetAttribute("EscudoEnMano") == false then
+389: 		AlternarEscudo:FireServer(true)
+390: 	end
+391: 	HotbarHooks.AlCambiarEscudo(true)
+392: end
+393: 
+394: if player.Character then
+395: 	task.spawn(equiparEquipoInicial, player.Character)
+396: end
+397: player.CharacterAdded:Connect(equiparEquipoInicial)
+398: 
+399: -- ============================================================================
+400: -- ACTIVACIÓN DE HUECOS (TECLADO 1-5 Y TOQUE DIRECTO)
+401: -- ============================================================================
+402: local ultimoUso = 0
+403: 
+404: local function activarHueco(indice: number)
+405: 	local ahora = os.clock()
+406: 	if ahora - ultimoUso < 0.14 then
+407: 		return
+408: 	end
+409: 	ultimoUso = ahora
+410: 
+411: 	local hum = obtenerHumanoid()
+412: 	if not hum then
+413: 		return
+414: 	end
+415: 
+416: 	-- HUECO 1: ESPADA
+417: 	if indice == 1 then
+418: 		local espada = buscarToolPorNombre("Espada")
+419: 		if not espada then
+420: 			return
+421: 		end
+422: 		if espada.Parent == player.Character then
+423: 			hum:UnequipTools()
+424: 			HotbarHooks.AlCambiarEspada(false, espada)
+425: 		else
+426: 			hum:EquipTool(espada)
+427: 			HotbarHooks.AlCambiarEspada(true, espada)
+428: 		end
+429: 		return
+430: 	end
+431: 
+432: 	-- HUECO 2: ESCUDO
+433: 	if indice == 2 then
+434: 		local nuevoEstado = player:GetAttribute("EscudoEnMano") == false
+435: 		AlternarEscudo:FireServer(nuevoEstado)
+436: 		HotbarHooks.AlCambiarEscudo(nuevoEstado)
+437: 		return
+438: 	end
+439: 
+440: 	-- HUECOS 3, 4 y 5: OBJETOS ASIGNADOS DESDE EL INVENTARIO
+441: 	local nombreAsignado = asignacionesHotbar[indice]
+442: 	if not nombreAsignado then
+443: 		return
+444: 	end
+445: 
+446: 	local tool = buscarToolPorNombre(nombreAsignado)
+447: 	if tool then
+448: 		if tool.Parent == player.Character then
+449: 			hum:UnequipTools()
+450: 		else
+451: 			hum:EquipTool(tool)
+452: 		end
+453: 	end
+454: end
+455: 
+456: -- Vincular clics/toques en botones y teclas [1..5] en ControladorInputs
+457: local TECLAS_RANURA: { [number]: { Enum.KeyCode } } = {
+458: 	[1] = { Enum.KeyCode.One, Enum.KeyCode.KeypadOne },
+459: 	[2] = { Enum.KeyCode.Two, Enum.KeyCode.KeypadTwo },
+460: 	[3] = { Enum.KeyCode.Three, Enum.KeyCode.KeypadThree },
+461: 	[4] = { Enum.KeyCode.Four, Enum.KeyCode.KeypadFour },
+462: 	[5] = { Enum.KeyCode.Five, Enum.KeyCode.KeypadFive },
+463: }
+464: 
+465: for i = 1, 5 do
+466: 	ranurasUI[i].boton.Activated:Connect(function()
+467: 		activarHueco(i)
+468: 	end)
+469: 	ControladorInputs.vincularAccion("HotbarHueco_" .. i, TECLAS_RANURA[i], function()
+470: 		activarHueco(i)
+471: 	end)
+472: end
+473: 
+474: -- ============================================================================
+475: -- ACTUALIZACIÓN VISUAL PERIÓDICA
+476: -- ============================================================================
+477: local function refrescarHotbar()
+478: 	actualizarDesbloqueoPipa()
+479: 	local char = player.Character
+480: 
+481: 	for i = 1, 5 do
+482: 		local r = ranurasUI[i]
+483: 		local activo = false
+484: 		local nombre = "Vacío"
+485: 		local estado = ""
+486: 		local tool: Tool? = nil
+487: 
+488: 		if i == 1 then
+489: 			tool = buscarToolPorNombre("Espada")
+490: 			nombre = "Espada"
+491: 			if tool then
+492: 				activo = (char ~= nil and tool.Parent == char)
+493: 				estado = if activo then "EQUIPADA" else "ENFUNDADA"
+494: 			else
+495: 				estado = "-"
+496: 			end
+497: 		elseif i == 2 then
+498: 			nombre = "Escudo"
+499: 			activo = player:GetAttribute("EscudoEnMano") ~= false
+500: 			estado = if activo then "EN MANO" else "ESPALDA"
+501: 		else
+502: 			local asignado = asignacionesHotbar[i]
+503: 			if asignado then
+504: 				tool = buscarToolPorNombre(asignado)
+505: 				nombre = asignado
+506: 				if tool then
+507: 					activo = (char ~= nil and tool.Parent == char)
+508: 					estado = if activo then "EN USO" else "LISTO"
+509: 				else
+510: 					-- El objeto ya no está en el inventario (consumido)
+511: 					asignacionesHotbar[i] = nil
+512: 					sincronizarAtributosHotbar()
+513: 					nombre = "Vacío"
+514: 				end
+515: 			end
+516: 		end
+517: 
+518: 		r.lblNombre.Text = nombre
+519: 		r.lblEstado.Text = estado
+520: 		r.borde.Color = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.OroApagado
+521: 		r.borde.Thickness = if activo then 2.8 else 1.8
+522: 		r.lblEstado.TextColor3 = if activo then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.TextoSecundario
+523: 		actualizarVistaRanura(r, tool)
+524: 	end
+525: end
+526: 
+527: local acumulado = 0
+528: RunService.Heartbeat:Connect(function(dt: number)
+529: 	acumulado += dt
+530: 	if acumulado >= 0.1 then
+531: 		acumulado = 0
+532: 		refrescarHotbar()
+533: 	end
+534: 
+535: 	-- Sincronizar indicador visual de Voltereta (Q)
+536: 	if indicadorRodar.Visible then
+537: 		local listaEn = player:GetAttribute("VolteretaListaEn")
+538: 		local total = player:GetAttribute("VolteretaCooldown")
+539: 		local resto = if type(listaEn) == "number" then listaEn - os.clock() else 0
+540: 		if resto > 0 and type(total) == "number" and total > 0 then
+541: 			veloRodar.Size = UDim2.fromScale(1, math.clamp(resto / total, 0, 1))
+542: 			bordeRodar.Color = MedievalUI.Paleta.OroApagado
+543: 		else
+544: 			veloRodar.Size = UDim2.fromScale(1, 0)
+545: 			bordeRodar.Color = MedievalUI.Paleta.OroBrillante
+546: 		end
+547: 	end
+548: end)
+549: 
+550: refrescarHotbar()
 </file>
 
 <file path="src/Gui/MenuNPCs/MenuNPCs.client.lua">
