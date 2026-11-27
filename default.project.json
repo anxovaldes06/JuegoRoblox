@@ -2,6 +2,13 @@
   "name": "MI JUEGO",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+      "$keepUnknowns": true,
+      "PantallaCarga": {
+        "$path": "src/First/PantallaCarga.client.luau"
+      }
+    },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$keepUnknowns": true,
