@@ -76,6 +76,9 @@
       "SistemaAlquimista": {
         "$path": "src/Server/SistemaAlquimista.server.luau"
       },
+      "SistemaNPCsChozas": {
+        "$path": "src/Server/SistemaNPCsChozas.server.luau"
+      },
       "TablonClasificacion": {
         "$path": "src/Server/TablonClasificacion.server.luau"
       },
@@ -101,6 +104,12 @@
       },
       "ModeloAlquimista": {
         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+      },
+      "ModeloDemoledor": {
+        "$path": "src/ServerStorage/ModeloDemoledor.luau"
+      },
+      "ModeloMedicoBrujo": {
+        "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
       },
       "PipaDeFumar": {
         "$className": "Tool",
@@ -152,6 +161,9 @@
         },
         "ColocarNPCAlquimista": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
+        },
+        "ColocarNPCsChozas": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
         }
       }
     },

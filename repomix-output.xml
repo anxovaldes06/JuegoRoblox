@@ -88,11 +88,13 @@ src/
     SistemaEconomia.server.lua
     SistemaInventario.server.luau
     SistemaMisiones.server.lua
+    SistemaNPCsChozas.server.luau
     TablonClasificacion.server.luau
   ServerStorage/
     HerramientasMapa/
       ColocarCasaAlquimista.lua
       ColocarNPCAlquimista.lua
+      ColocarNPCsChozas.lua
       ConstruirMapaMedieval_Completo.lua
       CrearCalderoBrebaje.lua
       EscalarEntorno.lua
@@ -104,6 +106,8 @@ src/
       PulirZonasClave.lua
       RenovarFarolasYSetos.lua
     ModeloAlquimista.luau
+    ModeloDemoledor.luau
+    ModeloMedicoBrujo.luau
   Shared/
     AnimacionCombate.luau
     AnimacionesExtra.luau
@@ -136,7 +140,7 @@ This section contains the contents of the repository's files.
  12: - `Two-Way Sync = false`
  13: - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
  14: 
- 15: ## Arbol fuente (52 archivos, todos mapeados en `default.project.json`)
+ 15: ## Arbol fuente (56 archivos, todos mapeados en `default.project.json`)
  16: 
  17: ```
  18: src/
@@ -173,177 +177,184 @@ This section contains the contents of the repository's files.
  49:     SistemaEconomia.server.lua
  50:     SistemaInventario.server.luau         (2026-11-26)
  51:     SistemaMisiones.server.lua
- 52:     TablonClasificacion.server.luau
- 53:   ServerStorage/
- 54:     HerramientasMapa/
- 55:       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
- 56:       ColocarNPCAlquimista.lua             (2026-11-27, Command Bar)
- 57:       ConstruirMapaMedieval_Completo.lua   (lanzador)
- 58:       CrearCalderoBrebaje.lua              (2026-11-27, Command Bar)
- 59:       EscalarEntorno.lua                   (Fase 3, Command Bar)
- 60:       IntegrarEstructuras.lua              (2026-11-26, Command Bar)
- 61:       MapaParte1_BaseYCiudad.lua
- 62:       MapaParte2_ZonasYVegetacion.lua
- 63:       ModelosPlaza.luau
- 64:       PulirChozaMinero.lua                 (2026-11-26, Command Bar)
- 65:       PulirZonasClave.lua                  (2026-11-27, Command Bar)
- 66:       RenovarFarolasYSetos.lua
- 67:     ModeloAlquimista.luau                  (2026-11-27, compartido servidor/Edit)
- 68:   Shared/
- 69:     AnimacionCombate.luau
- 70:     AnimacionesExtra.luau
- 71:     AnimacionJugador.luau
- 72:     AnimadorEnemigos.luau
- 73:     ConfigEnemigos.luau
- 74:     ControladorInputs.luau
- 75:     Hello.luau
- 76:     MedievalUI.luau
- 77:     ModelosEquipo.luau
- 78: ```
- 79: 
- 80: Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/ServerStorage/Shared`, `src/Equipamiento/Espada` y `src/Equipamiento/Escudo` se eliminaron. `src/Server/SistemaRebirth.server.lua` tambien se elimino: no estaba mapeado y su UI ya habia sido retirada. El escudo del servidor se integro en `SistemaCombate`, por lo que `SistemaEscudo.server.lua` dejo de existir.
- 81: 
- 82: ## Mapeo en `default.project.json`
+ 52:     SistemaNPCsChozas.server.luau         (2026-11-27)
+ 53:     TablonClasificacion.server.luau
+ 54:   ServerStorage/
+ 55:     HerramientasMapa/
+ 56:       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
+ 57:       ColocarNPCAlquimista.lua             (2026-11-27, Command Bar)
+ 58:       ColocarNPCsChozas.lua                (2026-11-27, Command Bar)
+ 59:       ConstruirMapaMedieval_Completo.lua   (lanzador)
+ 60:       CrearCalderoBrebaje.lua              (2026-11-27, Command Bar)
+ 61:       EscalarEntorno.lua                   (Fase 3, Command Bar)
+ 62:       IntegrarEstructuras.lua              (2026-11-26, Command Bar)
+ 63:       MapaParte1_BaseYCiudad.lua
+ 64:       MapaParte2_ZonasYVegetacion.lua
+ 65:       ModelosPlaza.luau
+ 66:       PulirChozaMinero.lua                 (2026-11-26, Command Bar)
+ 67:       PulirZonasClave.lua                  (2026-11-27, Command Bar)
+ 68:       RenovarFarolasYSetos.lua
+ 69:     ModeloAlquimista.luau                  (2026-11-27, compartido servidor/Edit)
+ 70:     ModeloDemoledor.luau                   (2026-11-27, compartido servidor/Edit)
+ 71:     ModeloMedicoBrujo.luau                 (2026-11-27, compartido servidor/Edit)
+ 72:   Shared/
+ 73:     AnimacionCombate.luau
+ 74:     AnimacionesExtra.luau
+ 75:     AnimacionJugador.luau
+ 76:     AnimadorEnemigos.luau
+ 77:     ConfigEnemigos.luau
+ 78:     ControladorInputs.luau
+ 79:     Hello.luau
+ 80:     MedievalUI.luau
+ 81:     ModelosEquipo.luau
+ 82: ```
  83: 
- 84: | Servicio | Instancias declaradas |
- 85: |---|---|
- 86: | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
- 87: | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras`, `SistemaInventario` |
- 88: | `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista` |
- 89: | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
- 90: | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero` |
- 91: 
- 92: `ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
- 93: 
- 94: ## Sistemas
+ 84: Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/ServerStorage/Shared`, `src/Equipamiento/Espada` y `src/Equipamiento/Escudo` se eliminaron. `src/Server/SistemaRebirth.server.lua` tambien se elimino: no estaba mapeado y su UI ya habia sido retirada. El escudo del servidor se integro en `SistemaCombate`, por lo que `SistemaEscudo.server.lua` dejo de existir.
+ 85: 
+ 86: ## Mapeo en `default.project.json`
+ 87: 
+ 88: | Servicio | Instancias declaradas |
+ 89: |---|---|
+ 90: | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
+ 91: | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras`, `SistemaInventario` |
+ 92: | `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas` |
+ 93: | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
+ 94: | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero` |
  95: 
- 96: - **Combate y escudo**: `SistemaCombate` es la unica autoridad. Resuelve ataque con espada, bloqueo con escudo, estamina y mitigacion por `Defensa` de `Perfil`. `ControlEscudo` solo envia `EscudoEstado` y muestra el HUD; no hay `_G` ni remotes duplicados.
- 97: - **Escudo (Fase 1, 2026-11-25)**: se alza con **F** (o L2 del mando / boton tactil; el Click Derecho solo con el raton bloqueado en Shift-Lock o primera persona, para no chocar con el giro de camara). Alzarlo cuesta 12 de estamina **una vez** (-1 por nivel de escudo, minimo 6); sostenerlo no gasta nada y la estamina no se regenera mientras esta alzado. Bloquea el **100%** de **un** golpe y se baja solo; enfriamiento de 2.0 s tras bloquear y 1.0 s tras soltarlo o agotar la guardia (2.5 s maximo), -6% por nivel de escudo (minimo 60%). Con el escudo alzado no se ataca. `EscudoFeedback` envia `listoEn`, `cooldownTotal`, `guardiaHasta` (tiempo `GetServerTimeNow`) para la barra del HUD. Causa del bug antiguo: el escudo iba en Click Derecho (el boton con el que Roblox gira la camara) y el servidor drenaba 16 estamina/s mientras estaba alzado.
- 98: - **Animaciones de jugador replicadas**: el place usa el nuevo sistema de articulaciones de avatar (las juntas R15 son `AnimationConstraint`, no `Motor6D`). Medido en Studio: cambiar `Attachment0.CFrame` de una `AnimationConstraint` casi no mueve la extremidad (1.4 rad de giro desplazaban la mano 0.1 studs), por eso los brazos no se movian y el escudo "flotaba". `AnimacionJugador` aplica ahora la rotacion sobre `Transform` en `RunService.PreSimulation`, justo despues del Animator (`Transform = extra * TransformDelAnimator`, reutilizando el ultimo valor del Animator si no reescribe la junta para que no se acumule); en `Motor6D` sigue usando `C0`. `anularAnimador(personaje, fuente, junta, peso)` atenua la animacion de reposo/andar en una junta (la usa el brazo del escudo en guardia). Guardia del escudo: hombro 0.45 rad, giro -0.75, codo 0.85 (calculado con la cinematica del rig: la mano queda delante del pecho) y el asa `AsaMano` del escudo se coloca exactamente en la palma; en reposo el escudo vuelve al antebrazo. El giro de cintura/cadera de los tajos se atenua (x0.55 / x0.4, unos 30 grados maximo). `AnimacionCombate` (Shared, solo cliente) contiene las poses: los tajos de espada (ver "Espada y tajos") con sonido `swordslash`, guardia del escudo con muelle y retroceso + chispas + sonido metalico (`rbxassetid://9119072660`) al bloquear. El jugador local se anima al instante desde `ControlArma`/`ControlEscudo`; `SistemaCombate` publica en atributos del Player `AnimTajo` (Vector2 seq, variante, tras validar el remote `AnimacionCombate`), `Bloqueando` y `AnimBloqueo`, y `AnimacionJugadores` reproduce las animaciones de los demas jugadores (hasta 220 studs).
- 99: - **Espada y tajos (2026-11-25)**: la espada se genera al 68% (`ModelosEquipo.ESCALA_ESPADA`, unos 3.8 studs) y lleva un `Trail` `EstelaEspada` que `AnimacionCombate` enciende solo durante el corte. 4 tajos alternos (diagonal, reves, vertical y estocada) de cuerpo completo: hombro, codo y muneca derechos, contrapeso del brazo izquierdo, cintura, cabeza, giro y zancada de la raiz (`Root`) y flexion de caderas, rodillas y tobillos. La guardia flexiona las rodillas y el bloqueo empuja el cuerpo hacia atras con una onda de choque. `AnimacionCombate.previsualizar(personaje, variante, u)` congela una pose para ajustarla.
-100: - **Reacciones de los enemigos**: `SistemaCombate` envia `ReaccionCombate` (`tipo = "golpe"`) a todos los clientes en cada espadazo, empuja al enemigo (16 studs/s) y lo aturde 0.22 s (el Golem no). `IAEnemigos`, cuando el escudo detiene un golpe, rebota al enemigo, lo aturde 1.1 s (Golem 0.7 s), retrasa su siguiente ataque y envia `tipo = "bloqueado"`. La IA respeta el atributo `AturdidoHasta` (estado `Aturdido`). `ReaccionesCombate` (cliente) muestra, para cualquier tipo de enemigo: destello, tajo luminoso, chispas, fragmentos del color del enemigo, numero de dano, sonido (`rbxassetid://9119747138`) y la sacudida del cuerpo (`AnimadorEnemigos.reaccionar`); al bloquear, estrellas de aturdimiento y tambaleo. El Goblin usa ahora las poses del Bandido (antes no se animaba).
-101: - **Panel de Atributos**: el ScreenGui tenia `ZIndexBehavior.Global` y los textos de cada fila (ZIndex 1) quedaban debajo de la tarjeta (ZIndex 26), por eso no se veia el nombre del atributo. Ahora es `Sibling` y cada texto lleva ZIndex = padre + 1.
-102: - **IA y animacion de enemigos**: `IAEnemigos` detecta Arana, Golem, Lobo y Bandido en `MapaMedieval` y `EnemigosMision` (por nombre o atributo `TipoEnemigo`), cambia las `WeldConstraint` de sus extremidades por `Motor6D` (una sola vez, atributo `RigProcedural`), desancla las piezas y los mueve con `Humanoid:MoveTo` (aggro 35, desaggro 55, regreso al spawn). Los ataques se sincronizan con los atributos `EstadoIA` y `AtaqueSeq`; el dano se pide a `SistemaCombate` mediante `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` (escudo + Defensa). Con `IAControlada = true` el contraataque periodico antiguo de `SistemaCombate` queda inactivo. `AnimacionEnemigos` anima los `Motor6D` en cliente con `AnimadorEnemigos` (sin AnimationIds). `FeedbackDano` (remote `FeedbackDano`) muestra destello rojo de 0.4 s, sonido, sacudida de camara y retroceso con `LinearVelocity`.
-103: - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
-104: - **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). Las animaciones de espada y escudo estan descritas en "Animaciones de jugador replicadas" (el golpe se envia al servidor en el instante del tajo, sincronizado con el cooldown de 0.45 s).
-105: - **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
-106: - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
-107: - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
-108:   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
-109: - **Mapa v13 (Fase 2)**: ejes +X este, -Z norte.
-110:   - *Terreno*: Terrain de 1760 x 1760 studs escrito con `WriteVoxelChannels` (solido + agua en el mismo voxel para orillas suaves); suelo de hierba con decoracion en y = 0. Medido en Studio: la superficie queda en `y0 + ocupacion * 4 + 2`, asi que la ocupacion se calcula con medio voxel menos (`MEDIO_VOXEL`); sin esa correccion el suelo quedaba 2 studs alto y enterraba bancos, setos, losas y plataformas. Bajo plaza, calles, parcelas y puestos el terreno es adoquin/tierra (la hierba decorativa asomaba por las losas), pintado con `FillBlock` en y -6..-2 (`FillCylinder` llena el voxel superior entero y volvia a subir el suelo; los circulos se hacen con 4 cuadrados girados). Muros invisibles en +-700.
-111:   - *Cordillera perimetral*: superelipse (exponente 6) con pie en r = 640; ruido "ridged" de 5 octavas (picos hasta ~230 studs), nieve por encima de ~150, roca/pizarra en pendientes, colinas al pie, ~340 rocas y ~150 pinos en las faldas. Se eliminaron las montanas interiores.
-112:   - *Rio*: polilinea con meandros (`RIO.puntos`) de la cascada (60, -640) al desfiladero sur; agua de Terrain a y = -1.5, 7.5 de profundidad, orillas en talud de 9 studs con barro/arena, tramo recto y estrecho en z -40..40 bajo el puente de piedra (x = 70). Juncos con espadanas, nenufares con flor, rocas, pasaderas (z = -300), tronco caido (z = -205), embarcadero con barca (z = 160), 18 peces (trucha, carpa, perca, salmon) y sonidos de agua.
-113:   - *Cascada*: macizo rocoso con canal superior a y = 45.5 y cortina en abanico (16 a 26 studs) con chorros animados, particulas de caida, niebla y salpicaduras, espuma en la poza y sonido (`rbxassetid://9116496581`). Un sendero de tierra llega desde la Calle Norte hasta la orilla oeste de la poza (0, -598).
-114:   - *Ciudad*: plaza de radio 34 en (-160, 0) con Herreria (NO), Mercader (NE), Cazador (SO) y el Tablon de los Heroes con pozo (SE) a su alrededor, farolas y jardineras.
-115:   - *Tablon de los Heroes*: pizarra `TablonPlaza.PizarraClasificacion` (cara +Z hacia la plaza) con marco, fronton, tejadillo y farolillos; avisos en la cara trasera. `TablonClasificacion` (ServerScriptService) dibuja en ella los 8 jugadores de mas nivel (medalla, retrato `rbxthumb`, nombre, nivel y punto verde si estan en linea). Mezcla el `OrderedDataStore` `ClasificacionNivel_v1` (valor `Nivel * 100000 + XP`; se escribe al subir de nivel, cada 2 min y al salir; se lee cada minuto) con los jugadores conectados en vivo. En Studio sin acceso a APIs avisa una vez y muestra solo a los conectados. Calles peatonales de losas en cruz (la Calle Mayor llega al puente) y dos travesias (z = +-120). 54 parcelas vacias y niveladas (`MapaMedieval.Parcelas.Parcela_NN`, atributos `Numero`, `Uso` sugerido, `Ancho`, `Fondo`, `Libre`; `Suelo` es el solar y su -Z local mira a la calle).
-116:   - *Zonas*: Lobos y savia (NO, -500, -500), Golems + Cuarzo fusionados (NE, 520, -520), Goblins (SO, -525, 525), Bandidos (SE, 525, 525) y Aranas (E, 562, 30), unidas por caminos de tierra. Golems: 3 golems junto a "nidos" de roca con vetas y cristales de cuarzo integrados (`VetaCuarzo_N`, `TipoRecurso = "Cuarzo"`), geoda central, arco de roca y pilares; `SistemaEconomia` busca el cuarzo en `ZonaGolems` y en la antigua `ZonaCuarzo`. Goblins: campamento nuevo con empalizada de troncos afilados, torres de vigia, puerta con craneo, barricadas de pinchos, 5 chozas de paja (la del jefe con cuernos), caldero con guiso burbujeante, totem, secadero, botin, jaula, antorchas y setas. Los 10 arboles del antiguo puesto del Cazador se reparten entre Goblins y Bandidos.
-117:   - `AmbienteRio` (cliente) anima los peces y los chorros de la cascada; no se anima nada a mas de 160 / 320 studs.
-118:   - Piezas: 24.548 (antes 54.472, de ellas 41.331 de vegetacion).
-119: - **Hotbar y enfundado (Fase 3, 2026-11-25)**: `Hotbar` sustituye a la Backpack de Roblox (`SetCoreGuiEnabled(Backpack, false)` con reintentos). 3 ranuras (teclas 1/2/3, clic o cruceta del mando) con vista 3D (`ViewportFrame`) de cada objeto: [1] Tool `Espada`, [2] escudo, [3] Tool `PipaDeFumar`; las Tools se asignan por el atributo `Ranura` (o por nombre). La ranura 3 esta oculta (y la tecla 3 no hace nada) hasta que la pipa esta en la Backpack o en el personaje; la barra se recentra con las ranuras visibles. El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 envia `AlternarEscudo` y `SistemaCombate` publica `EscudoEnMano` en el Player (true por defecto); con el escudo en la espalda F no lo alza (servidor y cliente) y `ControlEscudo` muestra "A LA ESPALDA [2]". Enfundado con `Motor6D` de nombre propio: `EspadaEnfundada` (copia sin scripts de `Handle` + `VisualEspada`, `ModelosEquipo.crearEspadaEnfundada`) en `LowerTorso.WaistBackAttachment` mientras la Tool esta en la Backpack; `EscudoEnfundado` en `UpperTorso.BodyBackAttachment`. Se recalcula con `ChildAdded/ChildRemoved` del personaje y de la Backpack. La espada entregada tiene `CanBeDropped = false`. Indicador "Q RODAR" con el enfriamiento de la voltereta a la derecha de la barra. El HUD del escudo sube a y = -142 para no tapar la barra.
-120: - **Voltereta (Fase 3)**: `Voltereta` (cliente) en Q / boton B del mando con `ContextActionService`, cooldown 1.5 s, solo en el suelo. Direccion: `Humanoid.MoveDirection` frente a los ejes horizontales de la camara (Adelante/Atras/Izquierda/Derecha; quieto = Adelante); el personaje mira a la camara durante la voltereta (`AutoRotate` desactivado) para que cada animacion direccional cuadre. Impulso `LinearVelocity` en modo `Plane` (X/Z, la gravedad sigue actuando) de 44 a 12 studs/s en 0.5 s (medido: 10.7 studs). `ANIMACIONES` (4 AnimationId vacios) al principio del script; sin Id se usa una voltereta procedural (giro de `Root` + cuerpo encogido) que solo ve el jugador local. La pocion paso de Q a **R** (HUD y textos de `SistemaEconomia`).
-121: - **Alquimista y Pipa (Fase 3)**: `Workspace.CasaAlquimista` (modelo importado a escala 0.06, 25 MeshPart) tenia todas las piezas **sin anclar** y sin PrimaryPart; `ColocarCasaAlquimista` (Command Bar, Ctrl+Z) las ancla, pone `PrimaryPart = Plane366` (lamina del suelo, girada: por eso la caja se calcula en ejes del mundo), quita la colision a la decoracion (plantas, hiedra, alfombra, tuberia) y la apoya en `Parcela_29` (y = 0.15, centrada en X, fachada en z = -113; atributos `Libre = false`, `Uso = Alquimista`). La casa no tiene interior (volumen cerrado), asi que el NPC esta delante de la puerta, en la Part invisible `CasaAlquimista.PuntoAlquimista` (se recoloca con la casa; posicion vigente en la entrada del 2026-11-27). `SistemaAlquimista` adopta `Workspace.NPC_Alquimista` si ya esta colocado en Edit (lo deja `ColocarNPCAlquimista` con `ModeloAlquimista`: 158 piezas ancladas, estilo steampunk) y solo lo construye en runtime si no existe; el prompt es `HablarAlquimista` (E). Tienda: `AbrirTiendaAlquimista` (servidor -> cliente) y `ComprarAlquimista` (cliente -> servidor: datos cargados, a <= 18 studs del NPC, sin pipa y Oro >= 100; descuenta 100 de `leaderstats.Oro`, `Perfil.TienePipa = 1` en el DataStore y clona la Tool a la Backpack con `Ranura = 3`; se vuelve a entregar al reaparecer). `UsoPipa` (LocalScript en la Tool): `Tool.Activated` -> AnimationTrack `ANIMACION_FUMAR_ID` (vacio = brazo procedural a la boca, angulos buscados midiendo `Boquilla` respecto a la cabeza) + `UsarPipa`; el servidor valida que este equipada y el enfriamiento (4.5 s) y enciende 4 s los `ParticleEmitter` `Humo` (Attachment `Boquilla`) y `HumoCazoleta` y la brasa. Modelo de la pipa por codigo en `ModelosEquipo.aplicarPipa`.
-122: - **EscalarEntorno (Fase 3, APLICADO x1.6)**: herramienta de Command Bar con una lista `OBJETIVOS`. Modo `grupo` (la carpeta o modelo entero como un bloque, piezas sueltas incluidas: se mete en un Model temporal con el pivote en el centro de su base, `ScaleTo` y vuelta a su sitio; los NPC de `NPCS` dentro del grupo se recolocan sin escalarlos) para `CasaAlquimista`, `Herreria`, `TiendaMercader`, `ZonaCazador` y `TablonPlaza`. Modo `modelos` (cada Model en su sitio, reapoyado en su cota) para `Plaza.Farolas` (8), `Caminos.Farolas` (66), `Vegetacion.Arboledas` (160), `Terreno.PinosCordillera` (150) y los `Arboles` de ZonaBosque/ZonaTela/ZonaGoblins/ZonaBandidos (22/10/13/5). Atributo `EscaladoEntorno` = 1.6 (repetirlo no hace nada) y registro en `ChangeHistoryService`. No separa los objetos entre si porque el Terrain no se escala. No se escalan rio, puente, calles, parcelas, plaza, fuente, bancos ni los campamentos de las zonas. Medidas: Herreria 11.9 -> 19.1 studs de alto, casa 35.9 -> 57.5, arboles ~6 -> ~9.6, farolas 8 -> 12.8. Despues `ColocarCasaAlquimista` la reencaja: ahora se aparta en X de los solares vecinos (`MARGEN_VECINOS`), asi que la casa queda pegada a la Parcela_30 sin invadirla (fachada en z = -113). El NPC del Alquimista (ya estatico en `Workspace`, ver entrada del 2026-11-27) sigue el marcador `PuntoAlquimista` escalado con la casa; la posicion vigente se midio en (-308.42, 3.00, -109.69) de pivot. `TablonClasificacion` divide `PixelsPerStud` (60) entre `EscaladoEntorno` del tablon para que la pizarra se vea igual (37.5). Si se reconstruye `MapaMedieval`, hay que volver a ejecutar `EscalarEntorno`, `ColocarCasaAlquimista` y `ColocarNPCAlquimista`. La version 148 del historial es la ultima sin escalar.
-123: - **Duplicados creados por Argon (2026-11-25)**: con `argon serve` en marcha se aplico un diff que creo una segunda copia de todo lo nuevo de la Fase 3 (4 remotes, `SistemaAlquimista`, la Tool `PipaDeFumar`, `Voltereta`, las ScreenGuis `Hotbar` y `TiendaAlquimista`, `EscalarEntorno` y `ColocarCasaAlquimista`), algunas con contenido antiguo. Efectos: una `Hotbar` intermedia lanzaba "attempt to compare number < nil" en cada frame y, con dos `AbrirTiendaAlquimista`, el servidor disparaba uno y el cliente escuchaba el otro, asi que la tienda no se abria. Se conservaron las copias de Argon (las mas recientes, para que sus proximas sincronizaciones las actualicen), se actualizo su codigo al del disco y se borraron las otras. Los 35 scripts mapeados en ese momento coincidian con el disco y ya no habia duplicados; el inventario vigente es de 52 (ver arbol y auditoria del 2026-11-27). **Regla**: con Argon conectado, no crear en Studio instancias que esten declaradas en `default.project.json`; dejar que las cree Argon.
-124: - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
-125: 
-126: ## Verificacion de sincronizacion
-127: 
-128: Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19 y 35 scripts son los inventarios de esos dias, no el actual (52). El estado vigente es el de la ultima entrada (2026-11-27) y el arbol del principio.
+ 96: `ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
+ 97: 
+ 98: ## Sistemas
+ 99: 
+100: - **Combate y escudo**: `SistemaCombate` es la unica autoridad. Resuelve ataque con espada, bloqueo con escudo, estamina y mitigacion por `Defensa` de `Perfil`. `ControlEscudo` solo envia `EscudoEstado` y muestra el HUD; no hay `_G` ni remotes duplicados.
+101: - **Escudo (Fase 1, 2026-11-25)**: se alza con **F** (o L2 del mando / boton tactil; el Click Derecho solo con el raton bloqueado en Shift-Lock o primera persona, para no chocar con el giro de camara). Alzarlo cuesta 12 de estamina **una vez** (-1 por nivel de escudo, minimo 6); sostenerlo no gasta nada y la estamina no se regenera mientras esta alzado. Bloquea el **100%** de **un** golpe y se baja solo; enfriamiento de 2.0 s tras bloquear y 1.0 s tras soltarlo o agotar la guardia (2.5 s maximo), -6% por nivel de escudo (minimo 60%). Con el escudo alzado no se ataca. `EscudoFeedback` envia `listoEn`, `cooldownTotal`, `guardiaHasta` (tiempo `GetServerTimeNow`) para la barra del HUD. Causa del bug antiguo: el escudo iba en Click Derecho (el boton con el que Roblox gira la camara) y el servidor drenaba 16 estamina/s mientras estaba alzado.
+102: - **Animaciones de jugador replicadas**: el place usa el nuevo sistema de articulaciones de avatar (las juntas R15 son `AnimationConstraint`, no `Motor6D`). Medido en Studio: cambiar `Attachment0.CFrame` de una `AnimationConstraint` casi no mueve la extremidad (1.4 rad de giro desplazaban la mano 0.1 studs), por eso los brazos no se movian y el escudo "flotaba". `AnimacionJugador` aplica ahora la rotacion sobre `Transform` en `RunService.PreSimulation`, justo despues del Animator (`Transform = extra * TransformDelAnimator`, reutilizando el ultimo valor del Animator si no reescribe la junta para que no se acumule); en `Motor6D` sigue usando `C0`. `anularAnimador(personaje, fuente, junta, peso)` atenua la animacion de reposo/andar en una junta (la usa el brazo del escudo en guardia). Guardia del escudo: hombro 0.45 rad, giro -0.75, codo 0.85 (calculado con la cinematica del rig: la mano queda delante del pecho) y el asa `AsaMano` del escudo se coloca exactamente en la palma; en reposo el escudo vuelve al antebrazo. El giro de cintura/cadera de los tajos se atenua (x0.55 / x0.4, unos 30 grados maximo). `AnimacionCombate` (Shared, solo cliente) contiene las poses: los tajos de espada (ver "Espada y tajos") con sonido `swordslash`, guardia del escudo con muelle y retroceso + chispas + sonido metalico (`rbxassetid://9119072660`) al bloquear. El jugador local se anima al instante desde `ControlArma`/`ControlEscudo`; `SistemaCombate` publica en atributos del Player `AnimTajo` (Vector2 seq, variante, tras validar el remote `AnimacionCombate`), `Bloqueando` y `AnimBloqueo`, y `AnimacionJugadores` reproduce las animaciones de los demas jugadores (hasta 220 studs).
+103: - **Espada y tajos (2026-11-25)**: la espada se genera al 68% (`ModelosEquipo.ESCALA_ESPADA`, unos 3.8 studs) y lleva un `Trail` `EstelaEspada` que `AnimacionCombate` enciende solo durante el corte. 4 tajos alternos (diagonal, reves, vertical y estocada) de cuerpo completo: hombro, codo y muneca derechos, contrapeso del brazo izquierdo, cintura, cabeza, giro y zancada de la raiz (`Root`) y flexion de caderas, rodillas y tobillos. La guardia flexiona las rodillas y el bloqueo empuja el cuerpo hacia atras con una onda de choque. `AnimacionCombate.previsualizar(personaje, variante, u)` congela una pose para ajustarla.
+104: - **Reacciones de los enemigos**: `SistemaCombate` envia `ReaccionCombate` (`tipo = "golpe"`) a todos los clientes en cada espadazo, empuja al enemigo (16 studs/s) y lo aturde 0.22 s (el Golem no). `IAEnemigos`, cuando el escudo detiene un golpe, rebota al enemigo, lo aturde 1.1 s (Golem 0.7 s), retrasa su siguiente ataque y envia `tipo = "bloqueado"`. La IA respeta el atributo `AturdidoHasta` (estado `Aturdido`). `ReaccionesCombate` (cliente) muestra, para cualquier tipo de enemigo: destello, tajo luminoso, chispas, fragmentos del color del enemigo, numero de dano, sonido (`rbxassetid://9119747138`) y la sacudida del cuerpo (`AnimadorEnemigos.reaccionar`); al bloquear, estrellas de aturdimiento y tambaleo. El Goblin usa ahora las poses del Bandido (antes no se animaba).
+105: - **Panel de Atributos**: el ScreenGui tenia `ZIndexBehavior.Global` y los textos de cada fila (ZIndex 1) quedaban debajo de la tarjeta (ZIndex 26), por eso no se veia el nombre del atributo. Ahora es `Sibling` y cada texto lleva ZIndex = padre + 1.
+106: - **IA y animacion de enemigos**: `IAEnemigos` detecta Arana, Golem, Lobo y Bandido en `MapaMedieval` y `EnemigosMision` (por nombre o atributo `TipoEnemigo`), cambia las `WeldConstraint` de sus extremidades por `Motor6D` (una sola vez, atributo `RigProcedural`), desancla las piezas y los mueve con `Humanoid:MoveTo` (aggro 35, desaggro 55, regreso al spawn). Los ataques se sincronizan con los atributos `EstadoIA` y `AtaqueSeq`; el dano se pide a `SistemaCombate` mediante `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` (escudo + Defensa). Con `IAControlada = true` el contraataque periodico antiguo de `SistemaCombate` queda inactivo. `AnimacionEnemigos` anima los `Motor6D` en cliente con `AnimadorEnemigos` (sin AnimationIds). `FeedbackDano` (remote `FeedbackDano`) muestra destello rojo de 0.4 s, sonido, sacudida de camara y retroceso con `LinearVelocity`.
+107: - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
+108: - **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). Las animaciones de espada y escudo estan descritas en "Animaciones de jugador replicadas" (el golpe se envia al servidor en el instante del tajo, sincronizado con el cooldown de 0.45 s).
+109: - **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
+110: - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
+111: - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
+112:   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
+113: - **Mapa v13 (Fase 2)**: ejes +X este, -Z norte.
+114:   - *Terreno*: Terrain de 1760 x 1760 studs escrito con `WriteVoxelChannels` (solido + agua en el mismo voxel para orillas suaves); suelo de hierba con decoracion en y = 0. Medido en Studio: la superficie queda en `y0 + ocupacion * 4 + 2`, asi que la ocupacion se calcula con medio voxel menos (`MEDIO_VOXEL`); sin esa correccion el suelo quedaba 2 studs alto y enterraba bancos, setos, losas y plataformas. Bajo plaza, calles, parcelas y puestos el terreno es adoquin/tierra (la hierba decorativa asomaba por las losas), pintado con `FillBlock` en y -6..-2 (`FillCylinder` llena el voxel superior entero y volvia a subir el suelo; los circulos se hacen con 4 cuadrados girados). Muros invisibles en +-700.
+115:   - *Cordillera perimetral*: superelipse (exponente 6) con pie en r = 640; ruido "ridged" de 5 octavas (picos hasta ~230 studs), nieve por encima de ~150, roca/pizarra en pendientes, colinas al pie, ~340 rocas y ~150 pinos en las faldas. Se eliminaron las montanas interiores.
+116:   - *Rio*: polilinea con meandros (`RIO.puntos`) de la cascada (60, -640) al desfiladero sur; agua de Terrain a y = -1.5, 7.5 de profundidad, orillas en talud de 9 studs con barro/arena, tramo recto y estrecho en z -40..40 bajo el puente de piedra (x = 70). Juncos con espadanas, nenufares con flor, rocas, pasaderas (z = -300), tronco caido (z = -205), embarcadero con barca (z = 160), 18 peces (trucha, carpa, perca, salmon) y sonidos de agua.
+117:   - *Cascada*: macizo rocoso con canal superior a y = 45.5 y cortina en abanico (16 a 26 studs) con chorros animados, particulas de caida, niebla y salpicaduras, espuma en la poza y sonido (`rbxassetid://9116496581`). Un sendero de tierra llega desde la Calle Norte hasta la orilla oeste de la poza (0, -598).
+118:   - *Ciudad*: plaza de radio 34 en (-160, 0) con Herreria (NO), Mercader (NE), Cazador (SO) y el Tablon de los Heroes con pozo (SE) a su alrededor, farolas y jardineras.
+119:   - *Tablon de los Heroes*: pizarra `TablonPlaza.PizarraClasificacion` (cara +Z hacia la plaza) con marco, fronton, tejadillo y farolillos; avisos en la cara trasera. `TablonClasificacion` (ServerScriptService) dibuja en ella los 8 jugadores de mas nivel (medalla, retrato `rbxthumb`, nombre, nivel y punto verde si estan en linea). Mezcla el `OrderedDataStore` `ClasificacionNivel_v1` (valor `Nivel * 100000 + XP`; se escribe al subir de nivel, cada 2 min y al salir; se lee cada minuto) con los jugadores conectados en vivo. En Studio sin acceso a APIs avisa una vez y muestra solo a los conectados. Calles peatonales de losas en cruz (la Calle Mayor llega al puente) y dos travesias (z = +-120). 54 parcelas vacias y niveladas (`MapaMedieval.Parcelas.Parcela_NN`, atributos `Numero`, `Uso` sugerido, `Ancho`, `Fondo`, `Libre`; `Suelo` es el solar y su -Z local mira a la calle).
+120:   - *Zonas*: Lobos y savia (NO, -500, -500), Golems + Cuarzo fusionados (NE, 520, -520), Goblins (SO, -525, 525), Bandidos (SE, 525, 525) y Aranas (E, 562, 30), unidas por caminos de tierra. Golems: 3 golems junto a "nidos" de roca con vetas y cristales de cuarzo integrados (`VetaCuarzo_N`, `TipoRecurso = "Cuarzo"`), geoda central, arco de roca y pilares; `SistemaEconomia` busca el cuarzo en `ZonaGolems` y en la antigua `ZonaCuarzo`. Goblins: campamento nuevo con empalizada de troncos afilados, torres de vigia, puerta con craneo, barricadas de pinchos, 5 chozas de paja (la del jefe con cuernos), caldero con guiso burbujeante, totem, secadero, botin, jaula, antorchas y setas. Los 10 arboles del antiguo puesto del Cazador se reparten entre Goblins y Bandidos.
+121:   - `AmbienteRio` (cliente) anima los peces y los chorros de la cascada; no se anima nada a mas de 160 / 320 studs.
+122:   - Piezas: 24.548 (antes 54.472, de ellas 41.331 de vegetacion).
+123: - **Hotbar y enfundado (Fase 3, 2026-11-25)**: `Hotbar` sustituye a la Backpack de Roblox (`SetCoreGuiEnabled(Backpack, false)` con reintentos). 3 ranuras (teclas 1/2/3, clic o cruceta del mando) con vista 3D (`ViewportFrame`) de cada objeto: [1] Tool `Espada`, [2] escudo, [3] Tool `PipaDeFumar`; las Tools se asignan por el atributo `Ranura` (o por nombre). La ranura 3 esta oculta (y la tecla 3 no hace nada) hasta que la pipa esta en la Backpack o en el personaje; la barra se recentra con las ranuras visibles. El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 envia `AlternarEscudo` y `SistemaCombate` publica `EscudoEnMano` en el Player (true por defecto); con el escudo en la espalda F no lo alza (servidor y cliente) y `ControlEscudo` muestra "A LA ESPALDA [2]". Enfundado con `Motor6D` de nombre propio: `EspadaEnfundada` (copia sin scripts de `Handle` + `VisualEspada`, `ModelosEquipo.crearEspadaEnfundada`) en `LowerTorso.WaistBackAttachment` mientras la Tool esta en la Backpack; `EscudoEnfundado` en `UpperTorso.BodyBackAttachment`. Se recalcula con `ChildAdded/ChildRemoved` del personaje y de la Backpack. La espada entregada tiene `CanBeDropped = false`. Indicador "Q RODAR" con el enfriamiento de la voltereta a la derecha de la barra. El HUD del escudo sube a y = -142 para no tapar la barra.
+124: - **Voltereta (Fase 3)**: `Voltereta` (cliente) en Q / boton B del mando con `ContextActionService`, cooldown 1.5 s, solo en el suelo. Direccion: `Humanoid.MoveDirection` frente a los ejes horizontales de la camara (Adelante/Atras/Izquierda/Derecha; quieto = Adelante); el personaje mira a la camara durante la voltereta (`AutoRotate` desactivado) para que cada animacion direccional cuadre. Impulso `LinearVelocity` en modo `Plane` (X/Z, la gravedad sigue actuando) de 44 a 12 studs/s en 0.5 s (medido: 10.7 studs). `ANIMACIONES` (4 AnimationId vacios) al principio del script; sin Id se usa una voltereta procedural (giro de `Root` + cuerpo encogido) que solo ve el jugador local. La pocion paso de Q a **R** (HUD y textos de `SistemaEconomia`).
+125: - **Alquimista y Pipa (Fase 3)**: `Workspace.CasaAlquimista` (modelo importado a escala 0.06, 25 MeshPart) tenia todas las piezas **sin anclar** y sin PrimaryPart; `ColocarCasaAlquimista` (Command Bar, Ctrl+Z) las ancla, pone `PrimaryPart = Plane366` (lamina del suelo, girada: por eso la caja se calcula en ejes del mundo), quita la colision a la decoracion (plantas, hiedra, alfombra, tuberia) y la apoya en `Parcela_29` (y = 0.15, centrada en X, fachada en z = -113; atributos `Libre = false`, `Uso = Alquimista`). La casa no tiene interior (volumen cerrado), asi que el NPC esta delante de la puerta, en la Part invisible `CasaAlquimista.PuntoAlquimista` (se recoloca con la casa; posicion vigente en la entrada del 2026-11-27). `SistemaAlquimista` adopta `Workspace.NPC_Alquimista` si ya esta colocado en Edit (lo deja `ColocarNPCAlquimista` con `ModeloAlquimista`: 158 piezas ancladas, estilo steampunk) y solo lo construye en runtime si no existe; el prompt es `HablarAlquimista` (E). Tienda: `AbrirTiendaAlquimista` (servidor -> cliente) y `ComprarAlquimista` (cliente -> servidor: datos cargados, a <= 18 studs del NPC, sin pipa y Oro >= 100; descuenta 100 de `leaderstats.Oro`, `Perfil.TienePipa = 1` en el DataStore y clona la Tool a la Backpack con `Ranura = 3`; se vuelve a entregar al reaparecer). `UsoPipa` (LocalScript en la Tool): `Tool.Activated` -> AnimationTrack `ANIMACION_FUMAR_ID` (vacio = brazo procedural a la boca, angulos buscados midiendo `Boquilla` respecto a la cabeza) + `UsarPipa`; el servidor valida que este equipada y el enfriamiento (4.5 s) y enciende 4 s los `ParticleEmitter` `Humo` (Attachment `Boquilla`) y `HumoCazoleta` y la brasa. Modelo de la pipa por codigo en `ModelosEquipo.aplicarPipa`.
+126: - **EscalarEntorno (Fase 3, APLICADO x1.6)**: herramienta de Command Bar con una lista `OBJETIVOS`. Modo `grupo` (la carpeta o modelo entero como un bloque, piezas sueltas incluidas: se mete en un Model temporal con el pivote en el centro de su base, `ScaleTo` y vuelta a su sitio; los NPC de `NPCS` dentro del grupo se recolocan sin escalarlos) para `CasaAlquimista`, `Herreria`, `TiendaMercader`, `ZonaCazador` y `TablonPlaza`. Modo `modelos` (cada Model en su sitio, reapoyado en su cota) para `Plaza.Farolas` (8), `Caminos.Farolas` (66), `Vegetacion.Arboledas` (160), `Terreno.PinosCordillera` (150) y los `Arboles` de ZonaBosque/ZonaTela/ZonaGoblins/ZonaBandidos (22/10/13/5). Atributo `EscaladoEntorno` = 1.6 (repetirlo no hace nada) y registro en `ChangeHistoryService`. No separa los objetos entre si porque el Terrain no se escala. No se escalan rio, puente, calles, parcelas, plaza, fuente, bancos ni los campamentos de las zonas. Medidas: Herreria 11.9 -> 19.1 studs de alto, casa 35.9 -> 57.5, arboles ~6 -> ~9.6, farolas 8 -> 12.8. Despues `ColocarCasaAlquimista` la reencaja: ahora se aparta en X de los solares vecinos (`MARGEN_VECINOS`), asi que la casa queda pegada a la Parcela_30 sin invadirla (fachada en z = -113). El NPC del Alquimista (ya estatico en `Workspace`, ver entrada del 2026-11-27) sigue el marcador `PuntoAlquimista` escalado con la casa; la posicion vigente se midio en (-308.42, 3.00, -109.69) de pivot. `TablonClasificacion` divide `PixelsPerStud` (60) entre `EscaladoEntorno` del tablon para que la pizarra se vea igual (37.5). Si se reconstruye `MapaMedieval`, hay que volver a ejecutar `EscalarEntorno`, `ColocarCasaAlquimista` y `ColocarNPCAlquimista`. La version 148 del historial es la ultima sin escalar.
+127: - **Duplicados creados por Argon (2026-11-25)**: con `argon serve` en marcha se aplico un diff que creo una segunda copia de todo lo nuevo de la Fase 3 (4 remotes, `SistemaAlquimista`, la Tool `PipaDeFumar`, `Voltereta`, las ScreenGuis `Hotbar` y `TiendaAlquimista`, `EscalarEntorno` y `ColocarCasaAlquimista`), algunas con contenido antiguo. Efectos: una `Hotbar` intermedia lanzaba "attempt to compare number < nil" en cada frame y, con dos `AbrirTiendaAlquimista`, el servidor disparaba uno y el cliente escuchaba el otro, asi que la tienda no se abria. Se conservaron las copias de Argon (las mas recientes, para que sus proximas sincronizaciones las actualicen), se actualizo su codigo al del disco y se borraron las otras. Los 35 scripts mapeados en ese momento coincidian con el disco y ya no habia duplicados; el inventario vigente es de 56 (ver arbol y auditoria del 2026-11-27). **Regla**: con Argon conectado, no crear en Studio instancias que esten declaradas en `default.project.json`; dejar que las cree Argon.
+128: - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
 129: 
-130: Los 19 scripts mapeados en ese momento se comparaban byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts de entonces: todos coincidieron. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
+130: ## Verificacion de sincronizacion
 131: 
-132: Prueba de ejecucion en Studio (Play, servidor + cliente): 14 enemigos con tag `EnemigoIA`, 131 `Motor6D` creados, `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` disponible, remoto `FeedbackDano` en `ReplicatedStorage.Remotes`, `FeedbackDano` en `PlayerGui` y `AnimacionEnemigos` corriendo en `PlayerScripts`. Unico mensaje en consola fue el aviso ya conocido de `DataStoreService` al ejecutar dentro de Studio. Se detuvo la prueba y Studio guardo la version 94 del place; Argon sigue sirviendo en `localhost:8000`.
+132: Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19 y 35 scripts son los inventarios de esos dias, no el actual (56). El estado vigente es el de la ultima entrada (2026-11-27) y el arbol del principio.
 133: 
-134: Version 85 (registro previo): se eliminaron un ScreenGui `MenuNPCs` vacio duplicado y la carpeta obsoleta `Workspace.RecursosNodos` con 12 nodos viejos que ya no usa ningun sistema; los 6 `NodoSavia` dentro de los arboles del mapa si se conservan. `MenuNPCs.client.lua` y `ControlEscudo.client.lua` se guardaron con LF en disco porque Argon los crea con ese formato (`ignore_line_endings = true`).
+134: Los 19 scripts mapeados en ese momento se comparaban byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts de entonces: todos coincidieron. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
 135: 
-136: Sincronizacion del 2026-11-25: los scripts modificados (ModelosEquipo `18482|759331334`, AnimacionJugador `4445|255965695`, AnimadorEnemigos `13889|596615181`, ControlArma `5798|1469949204`, ControlEscudo `9088|702711503`, SistemaCombate `24678|661926712`, SistemaEconomia `28426|581237687`, EstadisticasJugador `11390|1147317546`, IAEnemigos `37878|2106232310`, HUDMisionNivel `23198|38535174`, ConstruirMapaMedieval_Completo `153632|2147219952`) coinciden byte a byte con Studio. Se elimino de `ServerScriptService` un segundo `IAEnemigos` obsoleto (34866 bytes) que corria en paralelo con el vigente. Prueba en Play: rig de los 4 Bandidos con `GiroFrontal=0` y `ConArma` en el brazo derecho, el Bandido mira al jugador (producto escalar 1.00) y ataca de frente; `UsarPocion` cura +60 HP, descuenta 1 y rechaza el segundo uso por cooldown. `ConfigEnemigos`, `AnimacionEnemigos` y `FeedbackDano` solo difieren de Studio en CRLF/LF (no se tocaron).
+136: Prueba de ejecucion en Studio (Play, servidor + cliente): 14 enemigos con tag `EnemigoIA`, 131 `Motor6D` creados, `ServerStorage.EventosCombate.DanarJugadorPorEnemigo` disponible, remoto `FeedbackDano` en `ReplicatedStorage.Remotes`, `FeedbackDano` en `PlayerGui` y `AnimacionEnemigos` corriendo en `PlayerScripts`. Unico mensaje en consola fue el aviso ya conocido de `DataStoreService` al ejecutar dentro de Studio. Se detuvo la prueba y Studio guardo la version 94 del place; Argon sigue sirviendo en `localhost:8000`.
 137: 
-138: Sincronizacion Fase 1 (2026-11-25): Argon no estaba en ejecucion, asi que los scripts se escribieron en Studio directamente (servidor HTTP local temporal + `execute_luau`) y se verificaron con el mismo hash: `AnimacionCombate` `13646|1913102521` (nuevo), `AnimacionJugador` `5404|221536275`, `AnimacionJugadores` `3494|1796894414` (nuevo), `ControlArma` `3099|1018315356`, `ControlEscudo` `9376|1737917589`, `HUDMisionNivel` `22464|2126868703`, `PanelAtributos` `8836|910258276`, `IAEnemigos` `37841|976070388` (CRLF), `SistemaCombate` `28010|1363471146`, `SistemaEconomia` `29030|1953410429`. Prueba en Play: F alza el escudo (estamina 110 -> 98 y se mantiene), se baja solo a los 2.5 s; golpe de Bandido con escudo = 0 de dano y escudo bajado, segundo golpe = 14 de dano; re-alzar durante el enfriamiento se rechaza ("RECARGANDO 0.6s"); arrastrar con Click Derecho no alza el escudo ni gasta estamina; el tajo rota el hombro derecho (1.11 rad) y publica `AnimTajo`; el panel de atributos muestra los nombres y +1 Fuerza sube 10 -> 13. Studio guardo la version 114.
+138: Version 85 (registro previo): se eliminaron un ScreenGui `MenuNPCs` vacio duplicado y la carpeta obsoleta `Workspace.RecursosNodos` con 12 nodos viejos que ya no usa ningun sistema; los 6 `NodoSavia` dentro de los arboles del mapa si se conservan. `MenuNPCs.client.lua` y `ControlEscudo.client.lua` se guardaron con LF en disco porque Argon los crea con ese formato (`ignore_line_endings = true`).
 139: 
-140: Sincronizacion Fase 2 (2026-11-25): mismo metodo (servidor HTTP local temporal + `execute_luau`). Coinciden byte a byte: `ModelosEquipo` `20078|1922494164`, `AnimacionJugador` `6224|1728693674`, `AnimacionCombate` `19950|1339875558`, `AnimadorEnemigos` `16967|632251604`, `ReaccionesCombate` `11960|683271583` (nuevo), `AmbienteRio` `5167|604286915` (nuevo), `SistemaCombate` `29950|1723063325`, `IAEnemigos` `39774|905472261`, `SistemaEconomia` `29162|817450029`, `ConstruirMapaMedieval_Completo` `1313|20986494`, `MapaParte1_BaseYCiudad` `140924|1101921533` (nuevo), `MapaParte2_ZonasYVegetacion` `73637|600044217` (nuevo). Mapa v13 reconstruido en Edit (7-8 s, 24.548 piezas). Prueba en Play: el jugador aparece en la plaza, 20 enemigos con tag `EnemigoIA` (3 golems, 4 goblins, 5 lobos, 4 aranas, 4 bandidos), nodos de recoleccion Tela 14 / Cuarzo 9 / Savia 6, prompts de los 3 NPC, peces y chorros de la cascada animados en el cliente; espadazo a un Bandido con numero de dano, destello y tajo luminoso; golpe bloqueado con el Bandido aturdido 1.1 s y estrellas. Consola sin errores (solo los avisos de DataStore en Studio). Studio guardo la version 123. La version 117 es el ultimo guardado con el mapa v12 (restaurable desde el historial de versiones). En `ServerStorage.MapaAnterior_Backup` se conservaban los NPC y `EnemigosMision` del mapa v12 (sufijo `_1795618308_N`); las copias con sufijo se borraron en la auditoria del 2026-11-27 y quedan las 7 copias base.
+140: Sincronizacion del 2026-11-25: los scripts modificados (ModelosEquipo `18482|759331334`, AnimacionJugador `4445|255965695`, AnimadorEnemigos `13889|596615181`, ControlArma `5798|1469949204`, ControlEscudo `9088|702711503`, SistemaCombate `24678|661926712`, SistemaEconomia `28426|581237687`, EstadisticasJugador `11390|1147317546`, IAEnemigos `37878|2106232310`, HUDMisionNivel `23198|38535174`, ConstruirMapaMedieval_Completo `153632|2147219952`) coinciden byte a byte con Studio. Se elimino de `ServerScriptService` un segundo `IAEnemigos` obsoleto (34866 bytes) que corria en paralelo con el vigente. Prueba en Play: rig de los 4 Bandidos con `GiroFrontal=0` y `ConArma` en el brazo derecho, el Bandido mira al jugador (producto escalar 1.00) y ataca de frente; `UsarPocion` cura +60 HP, descuenta 1 y rechaza el segundo uso por cooldown. `ConfigEnemigos`, `AnimacionEnemigos` y `FeedbackDano` solo difieren de Studio en CRLF/LF (no se tocaron).
 141: 
-142: Correcciones del 2026-11-25 (tarde): coinciden byte a byte `AnimacionCombate` `21387|153987611`, `AnimacionJugador` `8927|91067305`, `TablonClasificacion` `13117|1203709245` (nuevo), `MapaParte1_BaseYCiudad` `143832|451908036` y `MapaParte2_ZonasYVegetacion` `74213|1225945830`. Mapa reconstruido: el terreno mide y = 0.00 en plaza, calles, puestos, Goblins y Bandidos. Prueba en Play: en guardia la mano queda en (-0.07, 0.32, -1.55) respecto al torso y el asa del escudo a 0.00 studs de la palma; los tajos giran el torso unos 30 grados como maximo; el tablon muestra al jugador conectado y se actualiza al subir de nivel. Studio guardo la version 130.
+142: Sincronizacion Fase 1 (2026-11-25): Argon no estaba en ejecucion, asi que los scripts se escribieron en Studio directamente (servidor HTTP local temporal + `execute_luau`) y se verificaron con el mismo hash: `AnimacionCombate` `13646|1913102521` (nuevo), `AnimacionJugador` `5404|221536275`, `AnimacionJugadores` `3494|1796894414` (nuevo), `ControlArma` `3099|1018315356`, `ControlEscudo` `9376|1737917589`, `HUDMisionNivel` `22464|2126868703`, `PanelAtributos` `8836|910258276`, `IAEnemigos` `37841|976070388` (CRLF), `SistemaCombate` `28010|1363471146`, `SistemaEconomia` `29030|1953410429`. Prueba en Play: F alza el escudo (estamina 110 -> 98 y se mantiene), se baja solo a los 2.5 s; golpe de Bandido con escudo = 0 de dano y escudo bajado, segundo golpe = 14 de dano; re-alzar durante el enfriamiento se rechaza ("RECARGANDO 0.6s"); arrastrar con Click Derecho no alza el escudo ni gasta estamina; el tajo rota el hombro derecho (1.11 rad) y publica `AnimTajo`; el panel de atributos muestra los nombres y +1 Fuerza sube 10 -> 13. Studio guardo la version 114.
 143: 
-144: Sincronizacion Fase 3 (2026-11-25): Studio no puede leer `localhost` (lista blanca de HTTP del asistente), asi que el runtime del agente lee los archivos de un servidor HTTP local temporal y los envia embebidos a `execute_luau` (`ScriptEditorService:UpdateSourceAsync`). Antes se compilo cada script con `loadstring` en Studio. Coinciden byte a byte: `ModelosEquipo` `27305|437045847`, `AnimacionJugador` `9042|807902953`, `SistemaCombate` `37871|1464817128`, `EstadisticasJugador` `11494|1364459848`, `SistemaEconomia` `29162|922052682`, `SistemaAlquimista` `16634|1072258954` (nuevo), `UsoPipa` `4272|596187536` (nuevo), `ControlEscudo` `9888|23305008`, `Voltereta` `8230|1542745333` (nuevo), `Hotbar` `13182|1876503218` (nuevo), `TiendaAlquimista` `9331|351891480` (nuevo), `HUDMisionNivel` `22499|1488516706`, `EscalarEntorno` `6397|43746846` (nuevo), `ColocarCasaAlquimista` `6135|702915898` (nuevo). Prueba en Play: Backpack de Roblox desactivada y Hotbar con 3 vistas; tecla 1 -> `EspadaEnfundada` soldada a `LowerTorso` (0 scripts); tecla 2 -> `EscudoEnfundado` en `UpperTorso` y F rechazado (Bloqueando false, estamina 110); tecla 2 de nuevo -> F alza el escudo (estamina 110 -> 98); E junto al NPC abre la tienda; compra: Oro 100 -> 0, `TienePipa = 1`, `PipaDeFumar` con `Ranura = 3`; rechazadas sin oro, con id falso y lejos del NPC; la tienda se cierra al alejarse; tecla 3 + clic -> humo y brasa en el servidor, apagados a los 4 s, boquilla a (0.22, -0.23, -0.91) de la cabeza; Q quieto -> 10.7 studs hacia delante (31 -> 14 studs/s), segunda Q a los 0.25 s ignorada; D + Q -> todo el desplazamiento a la derecha de la camara y giro completo del torso; al reaparecer vuelven la pipa (Backpack), la espada (equipada) y el escudo. Consola sin errores (solo avisos de DataStore en Studio). Studio guardo la version 146. Despues se oculto la ranura 3 hasta comprar la pipa: en Play la barra tiene 2 ranuras centradas (158 px), la tecla 3 no equipa nada, y tras la compra aparece la tercera (242 px). Studio guardo la version 147. Se busco cualquier instancia duplicada (mismo padre, nombre y clase) en ReplicatedStorage, ServerScriptService, ServerStorage, StarterGui, StarterPlayer, StarterPack y Workspace: solo habia dos `Remotes.UsarPocion` identicos y se borro el segundo; en Play la tecla R cura (40 -> 100 HP, pociones 1 -> 0). Studio guardo la version 148.
+144: Sincronizacion Fase 2 (2026-11-25): mismo metodo (servidor HTTP local temporal + `execute_luau`). Coinciden byte a byte: `ModelosEquipo` `20078|1922494164`, `AnimacionJugador` `6224|1728693674`, `AnimacionCombate` `19950|1339875558`, `AnimadorEnemigos` `16967|632251604`, `ReaccionesCombate` `11960|683271583` (nuevo), `AmbienteRio` `5167|604286915` (nuevo), `SistemaCombate` `29950|1723063325`, `IAEnemigos` `39774|905472261`, `SistemaEconomia` `29162|817450029`, `ConstruirMapaMedieval_Completo` `1313|20986494`, `MapaParte1_BaseYCiudad` `140924|1101921533` (nuevo), `MapaParte2_ZonasYVegetacion` `73637|600044217` (nuevo). Mapa v13 reconstruido en Edit (7-8 s, 24.548 piezas). Prueba en Play: el jugador aparece en la plaza, 20 enemigos con tag `EnemigoIA` (3 golems, 4 goblins, 5 lobos, 4 aranas, 4 bandidos), nodos de recoleccion Tela 14 / Cuarzo 9 / Savia 6, prompts de los 3 NPC, peces y chorros de la cascada animados en el cliente; espadazo a un Bandido con numero de dano, destello y tajo luminoso; golpe bloqueado con el Bandido aturdido 1.1 s y estrellas. Consola sin errores (solo los avisos de DataStore en Studio). Studio guardo la version 123. La version 117 es el ultimo guardado con el mapa v12 (restaurable desde el historial de versiones). En `ServerStorage.MapaAnterior_Backup` se conservaban los NPC y `EnemigosMision` del mapa v12 (sufijo `_1795618308_N`); las copias con sufijo se borraron en la auditoria del 2026-11-27 y quedan las 7 copias base.
 145: 
-146: Escalado x1.6 (2026-11-25): coinciden byte a byte `EscalarEntorno` `7936|1526072221`, `ColocarCasaAlquimista` `7207|91329763` y `TablonClasificacion` `13419|760284073`. Prueba en Play tras quitar los duplicados de Argon: un solo `NPC_Alquimista`, la E (prompt) abre la tienda, compra Oro 100 -> 0 y `TienePipa = 1`, aparece la ranura 3, prompts de los 3 NPC de la plaza presentes y 0 errores en el cliente. Studio guardo la version 152.
+146: Correcciones del 2026-11-25 (tarde): coinciden byte a byte `AnimacionCombate` `21387|153987611`, `AnimacionJugador` `8927|91067305`, `TablonClasificacion` `13117|1203709245` (nuevo), `MapaParte1_BaseYCiudad` `143832|451908036` y `MapaParte2_ZonasYVegetacion` `74213|1225945830`. Mapa reconstruido: el terreno mide y = 0.00 en plaza, calles, puestos, Goblins y Bandidos. Prueba en Play: en guardia la mano queda en (-0.07, 0.32, -1.55) respecto al torso y el asa del escudo a 0.00 studs de la palma; los tajos giran el torso unos 30 grados como maximo; el tablon muestra al jugador conectado y se actualiza al subir de nivel. Studio guardo la version 130.
 147: 
-148: Ajustes del 2026-11-25 (noche), probados en Play:
-149: - **Pipa**: el humo sale solo del extremo (un unico `ParticleEmitter` `Humo` en el Attachment `Cazoleta`, orientado hacia fuera de la abertura); `Boquilla` queda solo como referencia. `UsoPipa` usa fotogramas clave (REPOSO -> BOCA -> CALADA -> APARTADA -> BOCA -> CALADA -> REPOSO en 4 s, con suavizado): boquilla en la boca (a 0.35 de la referencia boca) de 0.5 a 1.4 s y de 2.7 a 3.3 s, pipa apartada delante del pecho de 1.6 a 2.4 s, cabeza y pecho se elevan en las caladas. `SistemaAlquimista` aviva la brasa en cada calada y suelta bocanadas con `Emit(10)` sincronizadas (`MOMENTOS_BOCANADA`).
-150: - **Alquimista steampunk**: sin accesorios por defecto (el pelo tapaba el sombrero); chistera con banda de cuero, hebilla, engranaje y gafas de laton con lentes ambar, monoculo con cadena, bigote de manillar y barba canosos, abrigo de cuero (BodyColors) con chaleco burdeos, solapas, botones y engranaje de laton, correas, hombrera de cobre con remaches, mochila con dos tanques, manometro, tuberia y chimenea que echa vapor, cinturon con hebilla y tres viales de neon, faldones, guantelete de laton con tubo luminoso y matraz brillante en la mano. El NPC se apoya en el suelo con un rayo bajo `PuntoAlquimista` (pies a y = 0.00).
-151: - **Casa**: el "suelo" que fallaba era `Plane366`, una lamina del propio modelo (59 x 55, 0.03 de grosor) a y = 1.4, por encima del terreno, que la hierba atravesaba. `ColocarCasaAlquimista` (`QUITAR_LAMINA_SUELO`) la borra, usa el zocalo `Object168` como PrimaryPart y lo apoya en el punto mas alto del Terrain bajo el (rejilla 5 x 5, solo Terrain) hundido `ENTERRAR` = 0.35: base del zocalo en y = -0.33.
-152: - **Espada enfundada**: ahora en el costado izquierdo (`WaistCenterAttachment`, empunadura en x = -1.05 de la cadera), inclinada 148 grados hacia atras y 12 hacia fuera: no atraviesa la pierna y la punta queda 0.13 studs sobre el suelo.
-153: - Coinciden byte a byte `ModelosEquipo` `27699|1763022550`, `UsoPipa` `5713|147659500`, `SistemaAlquimista` `30145|385405548`, `SistemaCombate` `38064|1875898798`, `ColocarCasaAlquimista` `9134|1171773533`. Sin duplicados ni errores (solo avisos de DataStore). Studio guardo la version 155.
-154: 
-155: Correcciones del 2026-11-26:
-156: - **Alquimista con el estilo de los otros NPC**: el Mercader, el Cazador y el Herrero no son avatares R15 sino figuras de piezas ancladas (sin Humanoid, ~90-140 Part, Fabric/Leather/Metal/SmoothPlastic, cara de piezas) creadas por `construirNPC` del constructor del mapa. El Alquimista era un avatar R15 con piezas pegadas y desentonaba. `ServerStorage.ModeloAlquimista` (nuevo) lo construye con el mismo esqueleto (piernas y botas, torso, hombros, brazos articulados rigidos, `caraNPC` completa, etiqueta dorada `ALQUIMISTA`, prompt `HablarAlquimista` en el Torso) y estilo steampunk con las mismas piezas: abrigo largo de cuero con faldones, chaleco burdeos, pajarita, reloj, engranajes, hombrera de cobre, viales, mochila de tanques con chimenea de vapor, chistera con gafas de laton, monoculo, patillas y bigote canosos, guantes, guantelete y un matraz brillante en la mano. `SistemaAlquimista` lo planta con `ModeloAlquimista.construir(puntoNPC(casa))`.
-157: - **Casa (lateral)**: (1) `Object159` es una copia interior casi identica de `Object155` (cajas a < 1.5 studs): sus superficies superpuestas parpadeaban (z-fighting en las paredes). Queda invisible como colision y `Object155` (la visible, con colision de caja enorme) deja de colisionar. (2) Tras escalarla, la casa sobresale de su parcela sobre terreno de hierba (48 de 81 muestras) y la hierba decorativa atravesaba el zocalo y la base de las paredes. `ColocarCasaAlquimista` (pasos 5 y 6) aplica ambos arreglos; el 6 hace `Terrain:ReplaceMaterial` (Grass/LeafyGrass -> Ground) bajo la casa + 2 studs, sin tocar la altura.
-158: - **Espada con varios jugadores**: en un servidor real la apariencia del avatar carga de forma asincrona y Roblox sustituye la Backpack justo despues de `CharacterAdded`; la Tool dada en ese instante se perdia (en Play en solitario no pasa). `SistemaCombate.asegurarEspada` comprueba cada 0.5 s durante 12 s tras cada aparicion que la espada exista y si no la vuelve a dar (y equipar); la funda escucha cualquier Backpack nueva (`player.ChildAdded`). `SistemaAlquimista` hace lo mismo con la pipa comprada.
-159: - **Animaciones visibles para todos**: `ReplicatedStorage.AnimacionesExtra` (nuevo) contiene la voltereta y la pipa procedurales para cualquier personaje. El jugador local las reproduce al instante; el servidor publica `AnimVoltereta` = Vector2(seq, tipo 1..4) (remote `AnimacionCombate` "Voltereta", enfriamiento 1.5 s, en `SistemaCombate`) y `AnimPipa` = seq (`UsarPipa(procedural)`, en `SistemaAlquimista`), y `AnimacionJugadores` las reproduce en los demas jugadores (como `AnimTajo`). Con AnimationIds reales se usa el Animator (ya replica) y no se publica nada.
-160: - **Farolas y setos de la plaza**: `ServerStorage.HerramientasMapa.ModelosPlaza` (nuevo) con los modelos `farola` (37 piezas: zocalo y base de piedra con moldura, poste con falda y anillos de bronce, volutas, linterna abierta hacia arriba con cristales ambar, vela con llama Neon y PointLight, tejadillo escalonado con remate) y `jardinera` (muro octogonal con zocalo y albardilla de pizarra, tierra, seto topiario de esferas LeafyGrass en tres verdes con florecillas, flores con tallo y hoja, hiedra colgando). Pivote en el suelo y atributo `ModeloVersion = 2`. El constructor del mapa (`farola()` y las jardineras de `construirPlaza`) los usa, y `RenovarFarolasYSetos` (Command Bar) sustituye en su sitio los ya colocados conservando la escala x1.6: 74 farolas (8 de la plaza + 66 de calles y caminos) y 4 jardineras. Las piezas viejas de las jardineras median la cota con `Size.Y` en cilindros tumbados; ahora se usa la cota real (las 4 jardineras se subieron de y = -1.70 a 0.00).
-161: - **Humo al alzar la cabeza**: la animacion de la pipa tiene dos exhalaciones con la cabeza alzada y la pipa apartada (`EXHALACIONES_PIPA` = 0.34-0.55 y 0.79-0.95 de 4 s). En esas ventanas el servidor enciende el emisor `Exhalacion` del Attachment `BocaHumo` de la cabeza del jugador (hacia delante y arriba); la brasa se aviva en `CALADAS_PIPA`. El humo suave del extremo de la pipa sigue durante toda la calada.
-162: - Verificado en Play: NPC de 158 piezas sin Humanoid con los pies en y = 0.00 y prompt operativo; terreno bajo la casa 81/81 Ground; tras borrar la espada y sustituir la Backpack al reaparecer, a los 1.5 s vuelve a estar en la mano; `AnimVoltereta` se publica (2, 3) y la segunda dentro del enfriamiento se ignora; `AnimPipa` = 1 y la exhalacion se enciende al alzar la cabeza y se apaga con la pipa en la boca; 66 farolas de caminos con luz; 0 errores en servidor y cliente; sin duplicados. Coinciden byte a byte `AnimacionesExtra` `7605|1837071501`, `ModeloAlquimista` `18045|721501748`, `UsoPipa` `2956|1100037575`, `Voltereta` `7224|2073639300`, `AnimacionJugadores` `4516|416321735`, `SistemaCombate` `40660|394847210`, `SistemaAlquimista` `17174|1935181426`, `ColocarCasaAlquimista` `11096|1420620977`, `ModelosPlaza` `9499|205491755`, `RenovarFarolasYSetos` `4327|428238147`, `MapaParte1_BaseYCiudad` `142804|1302975570` (el constructor completo sigue compilando). Studio guardo la version 161.
-163: - **Prueba con 2 jugadores**: no se puede lanzar desde el MCP (solo hay Play en solitario). Pendiente de repetirla en Test > Clients and Servers.
-164: - Correcciones del 2026-11-25 (2 jugadores y casa):
-165:   - **Espada con 2 jugadores**: el vigilante de `SistemaCombate` ya no caduca a los 12 s: dura mientras el personaje siga vivo (cada 0.25 s los primeros 15 s y luego cada 1 s), cada intento va en `pcall` para que un fallo puntual no lo mate, y `Player.CharacterAppearanceLoaded` devuelve la espada en el momento exacto en que Roblox sustituye la Backpack. `darArma` no hace nada si ya la tiene y usa el atributo `DandoEspada` como cerrojo para no clonar dos espadas cuando coinciden las dos llamadas. Verificado en Play: 1 espada equipada, 0 en la mochila, 0 errores.
-166:   - **Casa, suelo negro**: el parche de terreno bajo la casa vuelve a `Enum.Material.Grass` (con `Ground` se veia negro); `ColocarCasaAlquimista` tambien convierte Ground/Mud/LeafyGrass -> Grass por si se coloco antes.
-167:   - **Casa, pared transparente**: los 24 `MeshPart` del modelo tenian `DoubleSided = false`, asi que desde dentro no se dibujaban las caras y la pared parecia transparente. Ahora todos son de doble cara.
-168:   - Coinciden byte a byte `SistemaCombate` `41993|567784775` y `ColocarCasaAlquimista` `11875|1909432163`. Studio guardo la version 165.
-169: 
-170: Cambios del 2026-11-26 (noche): estructuras nuevas, curva de dificultad y mision del Duende
-171: - **Estructuras nuevas en Workspace** (no mapeadas en Argon; viven en el place): `MedievalHouse_1..4` (Parcelas 54, 42, 07 y 36), `CasaMinero` = Choza del Minero (Parcela_22, 18 MeshPart por material) y `ChozaGrande` (1 MeshPart, en la hierba al sur, (-204, 290)). `HerramientasMapa.IntegrarEstructuras` (Command Bar, Ctrl+Z) las integra:
-172:   - *Anclaje*: `CasaMinero` y `ChozaGrande` estaban **sin anclar**; ahora todo anclado. En las casas solo quedan sueltos los farolillos colgantes (cuerda + `qPerfectionWeld` de Quenty, revisado: sin `require`/`getfenv`/HTTP).
-173:   - *Blindaje de la Choza del Minero*: todo anclado y con colision, salvo `LuzFaroles` (cristal del farol); colision `PreciseConvexDecomposition` en las 18 mallas; `Locked = true`; sin uniones. Medido: `Yeso` es un volumen **macizo** y la hoja de la puerta es una losa de 2 studs dentro de la malla `Madera`, asi que **no hay interior** y la puerta es decorativa. El acceso hasta la puerta es un camino de piedra plano (escalon maximo 0.26 studs).
-174:   - *Asentamiento*: la base se mide con 48 rayos horizontales hacia el centro (base = primera altura con >= 70% de impactos) y se deja 0.2 studs por debajo del suelo (losa de la parcela, y = 0.15, o el terreno). Flotaban: casa 1 +0.35, casa 2 +1.30, casa 3 +0.25, casa 4 +1.15, choza del minero +0.60, choza grande +1.20 studs. Despues: 45-48 de 48 rayos tocan a +0.05 studs del suelo. El terreno bajo las 6 es plano (+-0.02): el relleno con Grass no fue necesario.
-175:   - *Carteles*: borrados `CartelParcela` + `PosteCartel` de las Parcelas 54, 42, 07, 36 y 22 (estaban dentro de la planta o delante de la fachada). Esas parcelas quedan `Libre = false`, `Estructura = <nombre>`. La Choza Grande no tenia carteles. No se toco ningun NPC, prompt, farola ni el tablon.
-176:   - Todas reciben `Indestructible = true`. `ProteccionEstructuras` (servidor) copia cada una a `ServerStorage.RespaldoEstructuras` al arrancar y, para las piezas ancladas, re-ancla, devuelve a su sitio cualquier movimiento por codigo y restaura la estructura entera si se borra una pieza o se saca de Workspace.
-177: - **Curva de dificultad** (`ConfigEnemigos` es ahora la unica fuente de vida, dano, resistencia, XP y Oro; `SistemaCombate` aplica `MaxHealth` al registrar cada enemigo, antes de clonar el prototipo, y rotula la barra "Nombre · Nv N"):
-178: 
-179:   | Nv | Enemigo (modelo) | Vida | Dano | Cadencia | Velocidad | Resist. | XP / Oro |
-180:   |---|---|---|---|---|---|---|---|
-181:   | 1 | Duende (`Goblin`) | 90 | 15 | 1.40 s | 14 | 0 | 30 / 20 |
-182:   | 2 | Bandido | 160 | 22 | 1.15 s | 16 | 0 | 55 / 38 |
-183:   | 3 | Arana | 240 | 28 | 1.10 s | 18 | 0 | 85 / 60 |
-184:   | 4 | Lobo | 360 | 36 | 0.95 s | 21 | 10% | 140 / 95 |
-185:   | 5 | Golem de Cuarzo | 900 | 60 | 2.40 s | 9 | 30% | 350 / 250 |
-186: 
-187:   Antes: Goblin 25 HP / 13, Bandido 35 / 14, Arana 80 / 12, Lobo 100 / 16, Golem 220 / 28 (el Goblin daba mas XP que el Bandido). La resistencia reduce cada tajo del jugador (`aplicarGolpeEnemigo`). `ConfigEnemigos.tipoDeNombre` reconoce tambien "duende" y "araña".
-188: - **Mision del Duende**: el Duende no tenia contrato. `HunterQuestService.ENEMIGOS` = Duende, Bandido, Araña, Lobo, Golem (orden de dificultad), id `Caza_Duende`, mismas fases 5 / 15 / 30. Recompensas por fase reescaladas: Duende 40/60, 110/170, 260/400; Bandido 70/100, 200/290, 460/680; Araña 100/150, 290/430, 680/1000; Lobo 150/220, 430/640, 1000/1500; Golem 260/380, 750/1100, 1750/2600 (Oro/XP). Los avisos usan el nombre visible ("Duende derrotado").
-189: - Verificado en Play: 20 enemigos con vida, nivel y barra nuevos; dano recibido Duende 15, Bandido 22, Arana 28, Lobo 36, Golem 60; un tajo de 14 al Golem quita 10; menu del Cazador con 5 contratos, aceptar Duende -> HUD "Cazar Duendes (Fase 1/3) 0/5"; baja de un Duende -> +30 XP, +20 Oro, 1/5. Blindaje: `Anchored = false`, mover 30 studs y una explosion de radio 30 no la mueven; borrar `Madera` o sacarla de Workspace la restaura entera y sigue protegida. Consola: solo avisos de DataStore. Coinciden byte a byte `ConfigEnemigos` `7253|904488841`, `SistemaCombate` `43562|425069724`, `HunterQuestService` `13839|329747146`, `SistemaMisiones` `11886|952561832`, `RastreadorCaza` `1887|395282886`, `ProteccionEstructuras` `4293|1366643729` (nuevo), `IntegrarEstructuras` `14935|214993955` (nuevo). Studio guardo la version 186. Las capturas de pantalla del MCP daban timeout: falta revisar a ojo las 6 estructuras.
+148: Sincronizacion Fase 3 (2026-11-25): Studio no puede leer `localhost` (lista blanca de HTTP del asistente), asi que el runtime del agente lee los archivos de un servidor HTTP local temporal y los envia embebidos a `execute_luau` (`ScriptEditorService:UpdateSourceAsync`). Antes se compilo cada script con `loadstring` en Studio. Coinciden byte a byte: `ModelosEquipo` `27305|437045847`, `AnimacionJugador` `9042|807902953`, `SistemaCombate` `37871|1464817128`, `EstadisticasJugador` `11494|1364459848`, `SistemaEconomia` `29162|922052682`, `SistemaAlquimista` `16634|1072258954` (nuevo), `UsoPipa` `4272|596187536` (nuevo), `ControlEscudo` `9888|23305008`, `Voltereta` `8230|1542745333` (nuevo), `Hotbar` `13182|1876503218` (nuevo), `TiendaAlquimista` `9331|351891480` (nuevo), `HUDMisionNivel` `22499|1488516706`, `EscalarEntorno` `6397|43746846` (nuevo), `ColocarCasaAlquimista` `6135|702915898` (nuevo). Prueba en Play: Backpack de Roblox desactivada y Hotbar con 3 vistas; tecla 1 -> `EspadaEnfundada` soldada a `LowerTorso` (0 scripts); tecla 2 -> `EscudoEnfundado` en `UpperTorso` y F rechazado (Bloqueando false, estamina 110); tecla 2 de nuevo -> F alza el escudo (estamina 110 -> 98); E junto al NPC abre la tienda; compra: Oro 100 -> 0, `TienePipa = 1`, `PipaDeFumar` con `Ranura = 3`; rechazadas sin oro, con id falso y lejos del NPC; la tienda se cierra al alejarse; tecla 3 + clic -> humo y brasa en el servidor, apagados a los 4 s, boquilla a (0.22, -0.23, -0.91) de la cabeza; Q quieto -> 10.7 studs hacia delante (31 -> 14 studs/s), segunda Q a los 0.25 s ignorada; D + Q -> todo el desplazamiento a la derecha de la camara y giro completo del torso; al reaparecer vuelven la pipa (Backpack), la espada (equipada) y el escudo. Consola sin errores (solo avisos de DataStore en Studio). Studio guardo la version 146. Despues se oculto la ranura 3 hasta comprar la pipa: en Play la barra tiene 2 ranuras centradas (158 px), la tecla 3 no equipa nada, y tras la compra aparece la tercera (242 px). Studio guardo la version 147. Se busco cualquier instancia duplicada (mismo padre, nombre y clase) en ReplicatedStorage, ServerScriptService, ServerStorage, StarterGui, StarterPlayer, StarterPack y Workspace: solo habia dos `Remotes.UsarPocion` identicos y se borro el segundo; en Play la tecla R cura (40 -> 100 HP, pociones 1 -> 0). Studio guardo la version 148.
+149: 
+150: Escalado x1.6 (2026-11-25): coinciden byte a byte `EscalarEntorno` `7936|1526072221`, `ColocarCasaAlquimista` `7207|91329763` y `TablonClasificacion` `13419|760284073`. Prueba en Play tras quitar los duplicados de Argon: un solo `NPC_Alquimista`, la E (prompt) abre la tienda, compra Oro 100 -> 0 y `TienePipa = 1`, aparece la ranura 3, prompts de los 3 NPC de la plaza presentes y 0 errores en el cliente. Studio guardo la version 152.
+151: 
+152: Ajustes del 2026-11-25 (noche), probados en Play:
+153: - **Pipa**: el humo sale solo del extremo (un unico `ParticleEmitter` `Humo` en el Attachment `Cazoleta`, orientado hacia fuera de la abertura); `Boquilla` queda solo como referencia. `UsoPipa` usa fotogramas clave (REPOSO -> BOCA -> CALADA -> APARTADA -> BOCA -> CALADA -> REPOSO en 4 s, con suavizado): boquilla en la boca (a 0.35 de la referencia boca) de 0.5 a 1.4 s y de 2.7 a 3.3 s, pipa apartada delante del pecho de 1.6 a 2.4 s, cabeza y pecho se elevan en las caladas. `SistemaAlquimista` aviva la brasa en cada calada y suelta bocanadas con `Emit(10)` sincronizadas (`MOMENTOS_BOCANADA`).
+154: - **Alquimista steampunk**: sin accesorios por defecto (el pelo tapaba el sombrero); chistera con banda de cuero, hebilla, engranaje y gafas de laton con lentes ambar, monoculo con cadena, bigote de manillar y barba canosos, abrigo de cuero (BodyColors) con chaleco burdeos, solapas, botones y engranaje de laton, correas, hombrera de cobre con remaches, mochila con dos tanques, manometro, tuberia y chimenea que echa vapor, cinturon con hebilla y tres viales de neon, faldones, guantelete de laton con tubo luminoso y matraz brillante en la mano. El NPC se apoya en el suelo con un rayo bajo `PuntoAlquimista` (pies a y = 0.00).
+155: - **Casa**: el "suelo" que fallaba era `Plane366`, una lamina del propio modelo (59 x 55, 0.03 de grosor) a y = 1.4, por encima del terreno, que la hierba atravesaba. `ColocarCasaAlquimista` (`QUITAR_LAMINA_SUELO`) la borra, usa el zocalo `Object168` como PrimaryPart y lo apoya en el punto mas alto del Terrain bajo el (rejilla 5 x 5, solo Terrain) hundido `ENTERRAR` = 0.35: base del zocalo en y = -0.33.
+156: - **Espada enfundada**: ahora en el costado izquierdo (`WaistCenterAttachment`, empunadura en x = -1.05 de la cadera), inclinada 148 grados hacia atras y 12 hacia fuera: no atraviesa la pierna y la punta queda 0.13 studs sobre el suelo.
+157: - Coinciden byte a byte `ModelosEquipo` `27699|1763022550`, `UsoPipa` `5713|147659500`, `SistemaAlquimista` `30145|385405548`, `SistemaCombate` `38064|1875898798`, `ColocarCasaAlquimista` `9134|1171773533`. Sin duplicados ni errores (solo avisos de DataStore). Studio guardo la version 155.
+158: 
+159: Correcciones del 2026-11-26:
+160: - **Alquimista con el estilo de los otros NPC**: el Mercader, el Cazador y el Herrero no son avatares R15 sino figuras de piezas ancladas (sin Humanoid, ~90-140 Part, Fabric/Leather/Metal/SmoothPlastic, cara de piezas) creadas por `construirNPC` del constructor del mapa. El Alquimista era un avatar R15 con piezas pegadas y desentonaba. `ServerStorage.ModeloAlquimista` (nuevo) lo construye con el mismo esqueleto (piernas y botas, torso, hombros, brazos articulados rigidos, `caraNPC` completa, etiqueta dorada `ALQUIMISTA`, prompt `HablarAlquimista` en el Torso) y estilo steampunk con las mismas piezas: abrigo largo de cuero con faldones, chaleco burdeos, pajarita, reloj, engranajes, hombrera de cobre, viales, mochila de tanques con chimenea de vapor, chistera con gafas de laton, monoculo, patillas y bigote canosos, guantes, guantelete y un matraz brillante en la mano. `SistemaAlquimista` lo planta con `ModeloAlquimista.construir(puntoNPC(casa))`.
+161: - **Casa (lateral)**: (1) `Object159` es una copia interior casi identica de `Object155` (cajas a < 1.5 studs): sus superficies superpuestas parpadeaban (z-fighting en las paredes). Queda invisible como colision y `Object155` (la visible, con colision de caja enorme) deja de colisionar. (2) Tras escalarla, la casa sobresale de su parcela sobre terreno de hierba (48 de 81 muestras) y la hierba decorativa atravesaba el zocalo y la base de las paredes. `ColocarCasaAlquimista` (pasos 5 y 6) aplica ambos arreglos; el 6 hace `Terrain:ReplaceMaterial` (Grass/LeafyGrass -> Ground) bajo la casa + 2 studs, sin tocar la altura.
+162: - **Espada con varios jugadores**: en un servidor real la apariencia del avatar carga de forma asincrona y Roblox sustituye la Backpack justo despues de `CharacterAdded`; la Tool dada en ese instante se perdia (en Play en solitario no pasa). `SistemaCombate.asegurarEspada` comprueba cada 0.5 s durante 12 s tras cada aparicion que la espada exista y si no la vuelve a dar (y equipar); la funda escucha cualquier Backpack nueva (`player.ChildAdded`). `SistemaAlquimista` hace lo mismo con la pipa comprada.
+163: - **Animaciones visibles para todos**: `ReplicatedStorage.AnimacionesExtra` (nuevo) contiene la voltereta y la pipa procedurales para cualquier personaje. El jugador local las reproduce al instante; el servidor publica `AnimVoltereta` = Vector2(seq, tipo 1..4) (remote `AnimacionCombate` "Voltereta", enfriamiento 1.5 s, en `SistemaCombate`) y `AnimPipa` = seq (`UsarPipa(procedural)`, en `SistemaAlquimista`), y `AnimacionJugadores` las reproduce en los demas jugadores (como `AnimTajo`). Con AnimationIds reales se usa el Animator (ya replica) y no se publica nada.
+164: - **Farolas y setos de la plaza**: `ServerStorage.HerramientasMapa.ModelosPlaza` (nuevo) con los modelos `farola` (37 piezas: zocalo y base de piedra con moldura, poste con falda y anillos de bronce, volutas, linterna abierta hacia arriba con cristales ambar, vela con llama Neon y PointLight, tejadillo escalonado con remate) y `jardinera` (muro octogonal con zocalo y albardilla de pizarra, tierra, seto topiario de esferas LeafyGrass en tres verdes con florecillas, flores con tallo y hoja, hiedra colgando). Pivote en el suelo y atributo `ModeloVersion = 2`. El constructor del mapa (`farola()` y las jardineras de `construirPlaza`) los usa, y `RenovarFarolasYSetos` (Command Bar) sustituye en su sitio los ya colocados conservando la escala x1.6: 74 farolas (8 de la plaza + 66 de calles y caminos) y 4 jardineras. Las piezas viejas de las jardineras median la cota con `Size.Y` en cilindros tumbados; ahora se usa la cota real (las 4 jardineras se subieron de y = -1.70 a 0.00).
+165: - **Humo al alzar la cabeza**: la animacion de la pipa tiene dos exhalaciones con la cabeza alzada y la pipa apartada (`EXHALACIONES_PIPA` = 0.34-0.55 y 0.79-0.95 de 4 s). En esas ventanas el servidor enciende el emisor `Exhalacion` del Attachment `BocaHumo` de la cabeza del jugador (hacia delante y arriba); la brasa se aviva en `CALADAS_PIPA`. El humo suave del extremo de la pipa sigue durante toda la calada.
+166: - Verificado en Play: NPC de 158 piezas sin Humanoid con los pies en y = 0.00 y prompt operativo; terreno bajo la casa 81/81 Ground; tras borrar la espada y sustituir la Backpack al reaparecer, a los 1.5 s vuelve a estar en la mano; `AnimVoltereta` se publica (2, 3) y la segunda dentro del enfriamiento se ignora; `AnimPipa` = 1 y la exhalacion se enciende al alzar la cabeza y se apaga con la pipa en la boca; 66 farolas de caminos con luz; 0 errores en servidor y cliente; sin duplicados. Coinciden byte a byte `AnimacionesExtra` `7605|1837071501`, `ModeloAlquimista` `18045|721501748`, `UsoPipa` `2956|1100037575`, `Voltereta` `7224|2073639300`, `AnimacionJugadores` `4516|416321735`, `SistemaCombate` `40660|394847210`, `SistemaAlquimista` `17174|1935181426`, `ColocarCasaAlquimista` `11096|1420620977`, `ModelosPlaza` `9499|205491755`, `RenovarFarolasYSetos` `4327|428238147`, `MapaParte1_BaseYCiudad` `142804|1302975570` (el constructor completo sigue compilando). Studio guardo la version 161.
+167: - **Prueba con 2 jugadores**: no se puede lanzar desde el MCP (solo hay Play en solitario). Pendiente de repetirla en Test > Clients and Servers.
+168: - Correcciones del 2026-11-25 (2 jugadores y casa):
+169:   - **Espada con 2 jugadores**: el vigilante de `SistemaCombate` ya no caduca a los 12 s: dura mientras el personaje siga vivo (cada 0.25 s los primeros 15 s y luego cada 1 s), cada intento va en `pcall` para que un fallo puntual no lo mate, y `Player.CharacterAppearanceLoaded` devuelve la espada en el momento exacto en que Roblox sustituye la Backpack. `darArma` no hace nada si ya la tiene y usa el atributo `DandoEspada` como cerrojo para no clonar dos espadas cuando coinciden las dos llamadas. Verificado en Play: 1 espada equipada, 0 en la mochila, 0 errores.
+170:   - **Casa, suelo negro**: el parche de terreno bajo la casa vuelve a `Enum.Material.Grass` (con `Ground` se veia negro); `ColocarCasaAlquimista` tambien convierte Ground/Mud/LeafyGrass -> Grass por si se coloco antes.
+171:   - **Casa, pared transparente**: los 24 `MeshPart` del modelo tenian `DoubleSided = false`, asi que desde dentro no se dibujaban las caras y la pared parecia transparente. Ahora todos son de doble cara.
+172:   - Coinciden byte a byte `SistemaCombate` `41993|567784775` y `ColocarCasaAlquimista` `11875|1909432163`. Studio guardo la version 165.
+173: 
+174: Cambios del 2026-11-26 (noche): estructuras nuevas, curva de dificultad y mision del Duende
+175: - **Estructuras nuevas en Workspace** (no mapeadas en Argon; viven en el place): `MedievalHouse_1..4` (Parcelas 54, 42, 07 y 36), `CasaMinero` = Choza del Minero (Parcela_22, 18 MeshPart por material) y `ChozaGrande` (1 MeshPart, en la hierba al sur, (-204, 290)). `HerramientasMapa.IntegrarEstructuras` (Command Bar, Ctrl+Z) las integra:
+176:   - *Anclaje*: `CasaMinero` y `ChozaGrande` estaban **sin anclar**; ahora todo anclado. En las casas solo quedan sueltos los farolillos colgantes (cuerda + `qPerfectionWeld` de Quenty, revisado: sin `require`/`getfenv`/HTTP).
+177:   - *Blindaje de la Choza del Minero*: todo anclado y con colision, salvo `LuzFaroles` (cristal del farol); colision `PreciseConvexDecomposition` en las 18 mallas; `Locked = true`; sin uniones. Medido: `Yeso` es un volumen **macizo** y la hoja de la puerta es una losa de 2 studs dentro de la malla `Madera`, asi que **no hay interior** y la puerta es decorativa. El acceso hasta la puerta es un camino de piedra plano (escalon maximo 0.26 studs).
+178:   - *Asentamiento*: la base se mide con 48 rayos horizontales hacia el centro (base = primera altura con >= 70% de impactos) y se deja 0.2 studs por debajo del suelo (losa de la parcela, y = 0.15, o el terreno). Flotaban: casa 1 +0.35, casa 2 +1.30, casa 3 +0.25, casa 4 +1.15, choza del minero +0.60, choza grande +1.20 studs. Despues: 45-48 de 48 rayos tocan a +0.05 studs del suelo. El terreno bajo las 6 es plano (+-0.02): el relleno con Grass no fue necesario.
+179:   - *Carteles*: borrados `CartelParcela` + `PosteCartel` de las Parcelas 54, 42, 07, 36 y 22 (estaban dentro de la planta o delante de la fachada). Esas parcelas quedan `Libre = false`, `Estructura = <nombre>`. La Choza Grande no tenia carteles. No se toco ningun NPC, prompt, farola ni el tablon.
+180:   - Todas reciben `Indestructible = true`. `ProteccionEstructuras` (servidor) copia cada una a `ServerStorage.RespaldoEstructuras` al arrancar y, para las piezas ancladas, re-ancla, devuelve a su sitio cualquier movimiento por codigo y restaura la estructura entera si se borra una pieza o se saca de Workspace.
+181: - **Curva de dificultad** (`ConfigEnemigos` es ahora la unica fuente de vida, dano, resistencia, XP y Oro; `SistemaCombate` aplica `MaxHealth` al registrar cada enemigo, antes de clonar el prototipo, y rotula la barra "Nombre · Nv N"):
+182: 
+183:   | Nv | Enemigo (modelo) | Vida | Dano | Cadencia | Velocidad | Resist. | XP / Oro |
+184:   |---|---|---|---|---|---|---|---|
+185:   | 1 | Duende (`Goblin`) | 90 | 15 | 1.40 s | 14 | 0 | 30 / 20 |
+186:   | 2 | Bandido | 160 | 22 | 1.15 s | 16 | 0 | 55 / 38 |
+187:   | 3 | Arana | 240 | 28 | 1.10 s | 18 | 0 | 85 / 60 |
+188:   | 4 | Lobo | 360 | 36 | 0.95 s | 21 | 10% | 140 / 95 |
+189:   | 5 | Golem de Cuarzo | 900 | 60 | 2.40 s | 9 | 30% | 350 / 250 |
 190: 
-191: Cambios del 2026-11-26 (madrugada): inventario de 30 ranuras y pulido de la Choza del Minero
-192: - **Inventario (autoridad en servidor)**: `SistemaInventario` (ServerScriptService, nuevo) guarda la posicion de cada objeto (Tool de la Backpack/personaje, por nombre) en 30 ranuras de mochila `M1..M30` y los huecos `H3..H5` de la barra; la publica en los atributos de `Player.InventarioDatos` y la persiste en el DataStore `InventarioJugador_v1` (al salir, `BindToClose` y cada 90 s si cambio). Remotes `MoverObjetoInventario(origen, destino)` (mueve o intercambia) y `EliminarObjetoInventario(ranura)` (destruye la Tool en Backpack y personaje; para `PipaDeFumar` pone `Perfil.TienePipa = 0`, asi no se vuelve a entregar y se puede recomprar). Los huecos 1 (Espada) y 2 (Escudo) son fijos: se rechazan con aviso. Los objetos nuevos van al hueco de su atributo `Ranura` si esta libre (la pipa al 3) o a la primera ranura libre; los que desaparecen con el personaje vivo y estable se liberan a los 3 s. **Solo se puede tener en la mano un objeto de un hueco 3-5**: si se equipa uno de la mochila, o se mueve a la mochila mientras esta en la mano, vuelve a la Backpack con aviso.
-193: - **Interfaz**: `Inventario` (cliente) reescrito: rejilla de 6 x 5 ranuras cuadradas (`UIGridLayout` + `UIAspectRatioConstraint` 1, todo en Scale), vista 3D por ranura, panel de detalle, tooltip al pasar el raton o manteniendo pulsado (tactil, 0.45 s), Papelera en la esquina inferior con confirmacion ("¿Eliminar X permanentemente?" Confirmar / Cancelar). Arrastrar y soltar con fantasma semitransparente y resalte del destino (verde, rojo en papelera/huecos fijos) y respaldo clic-origen -> clic-destino; intercambio si el destino esta ocupado. Se quitaron los botones "Hueco 3/4/5" y "Quitar" y la carpeta `HotbarData` del cliente. `Hotbar` lee `H3..H5` del servidor; con el inventario abierto sube su DisplayOrder a 25 (encima del velo), sus clics no equipan (los usa el inventario) y los huecos 1-2 muestran FIJO. `MedievalUI` gana `nombreObjeto`, `giroVista`, `modeloDeTool`, `encuadrarVista`, `vistaTool` y `buscarTool` (compartidas por ambos). Nota: `AbsolutePosition` se mide sin la barra superior aunque la ScreenGui tenga `IgnoreGuiInset`; el puntero se toma de `InputObject.Position` (con `GetMouseLocation` el acierto fallaba 58 px).
-194: - Verificado en Play con la pipa: entra en H3; equipada y movida a M1 se guarda en la Backpack; equiparla desde la mochila se revierte con aviso; M1 -> M7 -> H5 y equipar funciona; H1/H2 rechazados; arrastre H3 -> ranura 8 con fantasma; clic M18 -> clic H4; arrastrar a la papelera abre la confirmacion, Cancelar la conserva, Confirmar la destruye y deja `TienePipa = 0`; tras `LoadCharacter` no reaparece; arrastrar la Espada a la papelera solo avisa. Sin errores de scripts.
-195: - **Choza del Minero (analisis con EditableMesh)**: es una importacion con 1 MeshPart por material (18), textura en mosaico por `TextureID`, sin Texture/Decal/SurfaceAppearance ni caras invertidas. Medido: 4 postes atravesaban las 4 ventanas (los postes van cada 30 grados y las ventanas caian sobre 4 de ellos); ruedas del carrito (malla `Carbon`) asimetricas (1.95 / 1.55 del eje), fuera de los railes y hundidas 0.2; chasis girado 11 grados; 9 traviesas enterradas bajo la losa y railes a 0.01 de ella (Z-fighting, causado por el asentamiento anterior); cristal/aro coplanarios (7.7 studs2); farol/hierro coplanarios; pala clavada en un poste; cabeza del pico metida 1.6 studs en el muro; canto de la puerta con UV estiradas (36 caras).
-196: - `HerramientasMapa.PulirChozaMinero` (nuevo, Command Bar) corrige todo editando las mallas: ventanas al punto medio entre postes (+-78 y +-102 grados) orientadas a su cara y a escala 0.84-0.88 sin tocar postes, cristal separado 0.02 del aro, via y carrito alineados con ruedas simetricas sobre los railes, pala y pico fuera de muro y postes (el pico girado -45 grados sobre su mango), UV de la puerta reproyectadas. Verificacion numerica antes de publicar (0 vertices/aristas en postes, 0 en el muro, 0 studs2 coplanarios). Modos `analizar`, `previsualizar`, `limpiar`, `exportar` (glTF), `aplicar` y `sinPublicar`. **Publicar no fue posible**: `AssetService:CreateAssetAsync` aun no esta disponible en Studio y la subida por Open Cloud exige aprobar una carpeta en Assistant Settings -> MCP Permissions, opcion que no aparece en este Studio. `aplicar` acepta `_G.MALLAS_PULIDAS = { Nombre = idMalla }` si se publican por otra via. Las MeshPart creadas desde EditableMesh no recentran la malla: la herramienta hace simetrica la caja (dos triangulos de 0.001) para que el CFrame no cambie.
-197: - **Aplicado sin publicar** (`sinPublicar`): choza subida 0.30 (atributo `DesfaseAsentamiento`, que ahora respeta `IntegrarEstructuras`): traviesas sobre la losa y railes sin Z-fighting. `Carbon` oculta (no borrada; `aplicar` la restaura) y reconstruida en `CarbonPiezas`: 4 ruedas cilindricas ancladas con buje y 2 ejes, simetricas (via +-1.60, travesia +-1.20) sobre los railes y a la misma altura, mas el carbon de la carga y el hollin de la chimenea. Farol reducido 3 % y materiales fisicos por pieza (Wood, Slate, Plaster, Metal...). Quedan pendientes de publicar: ventanas/postes, pala, pico, cristal y puerta.
-198: - Coinciden byte a byte `SistemaInventario` `13958|822840858`, `MedievalUI` `7454|362846653`, `Hotbar` `14150|1925127983`, `Inventario` `32927|468816233`, `PulirChozaMinero` `56437|1403807781`, `IntegrarEstructuras` `15233|1611837077`. Studio guardo la version 192.
-199: 
-200: Cambios del 2026-11-27: pulido de zonas, Choza del Minero blindada y caldero
-201: - **PulirZonasClave** (`HerramientasMapa`, Command Bar, idempotente): reconstruye `Plaza.Fuente` (67 piezas originales + mejoras; ahora 315 `Part`) y las carpetas `Mejoras` de Plaza (80), Cascada (82) y Embarcadero (97). Se quitaron los añadidos que sobrecargaban las zonas: adoquines sueltos, macetas, bancos extra, farolillos de la fuente, canos y volutas de bronce, laminas Beam, rocas cubicas, discos de espuma, pilotes, rollos de cuerda, redes, escalera, campana y reflejos de neon. Se conservan las estructuras originales y `ChorroCascada` (ativo en `AmbienteRio`, sin tocar sus atributos `Inicio`, `Fin`, `Velocidad`, `Fase`). Cascada: chapas `CortinaAgua1/2/3` con transparencias 0.40/0.68/0.88, espuma separada del agua, `RocaPoza` y `RocaLabio` en `Rock` con tonos apagados. Embarcadero: vigas, barca con `BalanceoBarca`, un farol, cartel y cajas/barriles/sacos; se quitaron los juncos que atravesaban la barca varada. Los emisores, beams y particulas decorativas no colisionan ni proyectan sombra; los portadores invisibles usan `Transparency = 1`.
-202: - **Choza del Minero**: una reimportacion habia dejado sus 18 piezas sin anclar y sin `Indestructible`, y en Play se desmoronaba. `IntegrarEstructuras` la anclo y asento (base 0.45 -> -0.20 sobre la losa y = 0.15, bajada 0.65). `ProteccionEstructuras` gana `ESTRUCTURAS_FIJAS` (CasaMinero con blindaje total; ChozaGrande y MedievalHouse_1..4 respetando los farolillos colgantes): al arrancar ancla y marca `Indestructible` cualquier estructura conocida que llegue sin preparar, quita uniones en el caso blindado y avisa en consola. Verificado en Play: 31 piezas, 0 sin anclar, minY = 1.03; con `Anchored = false` el vigilante la reancla, y al borrar una pieza se restaura entera desde `ServerStorage.RespaldoEstructuras` ("CasaMinero restaurada").
-203: - **CrearCalderoBrebaje** (`HerramientasMapa`, Command Bar, idempotente) + **AnimacionCaldero** (`StarterPlayerScripts`, LocalScript, sin trafico de red): caldero de bruja frente a la Choza Grande, en (-197, suelo, 270.5), 8 studs frente a la puerta y al este del camino que llega por el oeste (0 solapes medidos). 167 piezas: hoguera con anillo de piedras, troncos, brasas, llamas y luz; olla torneada de 16 lados x 6 anillos con labio, asas y patas; brebaje verde de neon con brillo, burbujas, vapor, chispas, luz verde, sonido y cucharon. `Terrain:ReplaceMaterial` cambia Grass por Ground bajo el fuego (antes la hierba lo tapaba). Todo lo estructural esta anclado; fuego, brebaje, burbujas, vapor y cucharon no colisionan. El modelo lleva tag `CalderoBrebaje` y atributos `Centro`, `AlturaSuperficie`, `RadioBrebaje`. El cliente anima (a <= 140 studs de la camara) burbujas que suben y revientan, superficie que ondula, brillo que late, cucharon que remueve y luces que pulsan.
-204: - Verificado en Play: consola sin errores nuevos; caldero en servidor y cliente con el LocalScript activo; medida en 0.5 s: burbuja 1.56 studs, cucharon 0.50, superficie 0.02 y luz 1.50 -> 1.14. Tras borrar una pieza de la Choza del Minero, aviso `[ProteccionEstructuras] CasaMinero restaurada`. Argon no recogio las entradas nuevas de `default.project.json` sin reiniciar, asi que los dos scripts nuevos se empujaron a Studio por el servidor HTTP temporal y se compilaron/ejecutaron alli; el cliente se borro despues de la prueba para que Argon lo cree en la proxima sincronizacion. Coinciden byte a byte con el disco `PulirZonasClave` `45687|1147879031` y `ProteccionEstructuras` `6403|1647110693`. Sin duplicados en `HerramientasMapa`, `StarterPlayerScripts` ni `ServerScriptService`. Studio guardo la version 203; se elimino la carpeta duplicada vacia `PulirChozaMinero` de `HerramientasMapa`.
-205: 
-206: - **NPC Alquimista estatico en el explorador (2026-11-27)**: antes solo existia en Play (`SistemaAlquimista` lo creaba en runtime), mientras Herrero, Mercader y Cazador ya eran modelos en `Workspace`. `HerramientasMapa.ColocarNPCAlquimista` (Command Bar, idempotente, Ctrl+Z) deja `Workspace.NPC_Alquimista` como hermano de los otros tres, construido con el mismo `ServerStorage.ModeloAlquimista` que usa el servidor. `ModeloAlquimista.punto(casa)` concentra la posicion comun (marcador invisible `CasaAlquimista.PuntoAlquimista` + rayo al suelo, o el offset de respaldo) y `SistemaAlquimista` lo llama cuando no hay copia estatica; cuando la hay, la adopta y conecta su `HablarAlquimista` sin crear otra. `EscalarEntorno` incluye ahora `NPC_Alquimista` en su lista de NPC recolocados sin escalar, y el constructor del mapa lo mueve a `ServerStorage.MapaAnterior_Backup` al reconstruir, igual que a los otros tres. Tras reconstruir el mapa o recolocar la casa hay que volver a ejecutar `ColocarNPCAlquimista`.
-207: - Verificado: en Edit el modelo esta en `Workspace.NPC_Alquimista` (no anidado), 158 piezas todas ancladas, 3 con colision, `ProximityPrompt` presente, pivot (-308.42, 3.00, -109.69) mirando -Z, junto a la puerta de la casa; en Play hay exactamente 1 NPC adoptado (`Workspace.NPC_Alquimista`), sin errores de scripts, y la consola no muestra mensajes nuevos aparte de los avisos conocidos de DataStore. Coinciden byte a byte con el disco `ModeloAlquimista` `19900|1762024226`, `SistemaAlquimista` `15345|345712718`, `EscalarEntorno` `7954|1844725024`, `MapaParte1_BaseYCiudad` `142827|981416939` y `ColocarNPCAlquimista` `2427|384415653`. Studio guardo la version 206.
-208: 
-209: - **Auditoria de duplicados y sobrantes (2026-11-27)**: revision del repo y de Studio sin borrar codigo util. En el repo no hay archivos con contenido identico, `$path` duplicados ni paths rotos: los 52 archivos de `src/` estan mapeados una sola vez en `default.project.json`; `sourcemap.json` sigue siendo generado e ignorado y `repomix-output.xml` se regenera deliberadamente. Se corrigio este documento: arbol completo (43 -> 52 entradas), cifras 19/35 marcadas como historicas y posicion del NPC actualizada. En Studio se borraron las 2 copias de `ServerStorage.HerramientasMapa.PulirChozaMinero` y, al tocar el archivo, Argon recreo una sola (source `56437|1403807781`, identico al disco). Tambien se borraron 10 copias con sufijo de fecha en `ServerStorage.MapaAnterior_Backup`; quedan las 7 copias base. Se conservan deliberadamente las 11 copias de `qPerfectionWeld` de los farolillos colgantes, las 4 animaciones de `ServerStorage.RBX_ANIMSAVES`, las 16 anclas invisibles `*Ancla` de la fuente (portadoras de Attachments para los Beams, todas en (0,0,0)) y los 7 respaldos base. No hay otro script con source repetido ni carpetas vacias en los servicios principales. Opcional, no eliminado: `Hello.luau` y `Main.server.luau` son plantillas minimas mapeadas; `asegurarRemote` se repite en 7 servidores y `redondear` en 4 clientes/shared, pero son helpers pequenos, no codigo sobrante. Studio guardo la version 207.
-210: 
-211: ## Backups
+191:   Antes: Goblin 25 HP / 13, Bandido 35 / 14, Arana 80 / 12, Lobo 100 / 16, Golem 220 / 28 (el Goblin daba mas XP que el Bandido). La resistencia reduce cada tajo del jugador (`aplicarGolpeEnemigo`). `ConfigEnemigos.tipoDeNombre` reconoce tambien "duende" y "araña".
+192: - **Mision del Duende**: el Duende no tenia contrato. `HunterQuestService.ENEMIGOS` = Duende, Bandido, Araña, Lobo, Golem (orden de dificultad), id `Caza_Duende`, mismas fases 5 / 15 / 30. Recompensas por fase reescaladas: Duende 40/60, 110/170, 260/400; Bandido 70/100, 200/290, 460/680; Araña 100/150, 290/430, 680/1000; Lobo 150/220, 430/640, 1000/1500; Golem 260/380, 750/1100, 1750/2600 (Oro/XP). Los avisos usan el nombre visible ("Duende derrotado").
+193: - Verificado en Play: 20 enemigos con vida, nivel y barra nuevos; dano recibido Duende 15, Bandido 22, Arana 28, Lobo 36, Golem 60; un tajo de 14 al Golem quita 10; menu del Cazador con 5 contratos, aceptar Duende -> HUD "Cazar Duendes (Fase 1/3) 0/5"; baja de un Duende -> +30 XP, +20 Oro, 1/5. Blindaje: `Anchored = false`, mover 30 studs y una explosion de radio 30 no la mueven; borrar `Madera` o sacarla de Workspace la restaura entera y sigue protegida. Consola: solo avisos de DataStore. Coinciden byte a byte `ConfigEnemigos` `7253|904488841`, `SistemaCombate` `43562|425069724`, `HunterQuestService` `13839|329747146`, `SistemaMisiones` `11886|952561832`, `RastreadorCaza` `1887|395282886`, `ProteccionEstructuras` `4293|1366643729` (nuevo), `IntegrarEstructuras` `14935|214993955` (nuevo). Studio guardo la version 186. Las capturas de pantalla del MCP daban timeout: falta revisar a ojo las 6 estructuras.
+194: 
+195: Cambios del 2026-11-26 (madrugada): inventario de 30 ranuras y pulido de la Choza del Minero
+196: - **Inventario (autoridad en servidor)**: `SistemaInventario` (ServerScriptService, nuevo) guarda la posicion de cada objeto (Tool de la Backpack/personaje, por nombre) en 30 ranuras de mochila `M1..M30` y los huecos `H3..H5` de la barra; la publica en los atributos de `Player.InventarioDatos` y la persiste en el DataStore `InventarioJugador_v1` (al salir, `BindToClose` y cada 90 s si cambio). Remotes `MoverObjetoInventario(origen, destino)` (mueve o intercambia) y `EliminarObjetoInventario(ranura)` (destruye la Tool en Backpack y personaje; para `PipaDeFumar` pone `Perfil.TienePipa = 0`, asi no se vuelve a entregar y se puede recomprar). Los huecos 1 (Espada) y 2 (Escudo) son fijos: se rechazan con aviso. Los objetos nuevos van al hueco de su atributo `Ranura` si esta libre (la pipa al 3) o a la primera ranura libre; los que desaparecen con el personaje vivo y estable se liberan a los 3 s. **Solo se puede tener en la mano un objeto de un hueco 3-5**: si se equipa uno de la mochila, o se mueve a la mochila mientras esta en la mano, vuelve a la Backpack con aviso.
+197: - **Interfaz**: `Inventario` (cliente) reescrito: rejilla de 6 x 5 ranuras cuadradas (`UIGridLayout` + `UIAspectRatioConstraint` 1, todo en Scale), vista 3D por ranura, panel de detalle, tooltip al pasar el raton o manteniendo pulsado (tactil, 0.45 s), Papelera en la esquina inferior con confirmacion ("¿Eliminar X permanentemente?" Confirmar / Cancelar). Arrastrar y soltar con fantasma semitransparente y resalte del destino (verde, rojo en papelera/huecos fijos) y respaldo clic-origen -> clic-destino; intercambio si el destino esta ocupado. Se quitaron los botones "Hueco 3/4/5" y "Quitar" y la carpeta `HotbarData` del cliente. `Hotbar` lee `H3..H5` del servidor; con el inventario abierto sube su DisplayOrder a 25 (encima del velo), sus clics no equipan (los usa el inventario) y los huecos 1-2 muestran FIJO. `MedievalUI` gana `nombreObjeto`, `giroVista`, `modeloDeTool`, `encuadrarVista`, `vistaTool` y `buscarTool` (compartidas por ambos). Nota: `AbsolutePosition` se mide sin la barra superior aunque la ScreenGui tenga `IgnoreGuiInset`; el puntero se toma de `InputObject.Position` (con `GetMouseLocation` el acierto fallaba 58 px).
+198: - Verificado en Play con la pipa: entra en H3; equipada y movida a M1 se guarda en la Backpack; equiparla desde la mochila se revierte con aviso; M1 -> M7 -> H5 y equipar funciona; H1/H2 rechazados; arrastre H3 -> ranura 8 con fantasma; clic M18 -> clic H4; arrastrar a la papelera abre la confirmacion, Cancelar la conserva, Confirmar la destruye y deja `TienePipa = 0`; tras `LoadCharacter` no reaparece; arrastrar la Espada a la papelera solo avisa. Sin errores de scripts.
+199: - **Choza del Minero (analisis con EditableMesh)**: es una importacion con 1 MeshPart por material (18), textura en mosaico por `TextureID`, sin Texture/Decal/SurfaceAppearance ni caras invertidas. Medido: 4 postes atravesaban las 4 ventanas (los postes van cada 30 grados y las ventanas caian sobre 4 de ellos); ruedas del carrito (malla `Carbon`) asimetricas (1.95 / 1.55 del eje), fuera de los railes y hundidas 0.2; chasis girado 11 grados; 9 traviesas enterradas bajo la losa y railes a 0.01 de ella (Z-fighting, causado por el asentamiento anterior); cristal/aro coplanarios (7.7 studs2); farol/hierro coplanarios; pala clavada en un poste; cabeza del pico metida 1.6 studs en el muro; canto de la puerta con UV estiradas (36 caras).
+200: - `HerramientasMapa.PulirChozaMinero` (nuevo, Command Bar) corrige todo editando las mallas: ventanas al punto medio entre postes (+-78 y +-102 grados) orientadas a su cara y a escala 0.84-0.88 sin tocar postes, cristal separado 0.02 del aro, via y carrito alineados con ruedas simetricas sobre los railes, pala y pico fuera de muro y postes (el pico girado -45 grados sobre su mango), UV de la puerta reproyectadas. Verificacion numerica antes de publicar (0 vertices/aristas en postes, 0 en el muro, 0 studs2 coplanarios). Modos `analizar`, `previsualizar`, `limpiar`, `exportar` (glTF), `aplicar` y `sinPublicar`. **Publicar no fue posible**: `AssetService:CreateAssetAsync` aun no esta disponible en Studio y la subida por Open Cloud exige aprobar una carpeta en Assistant Settings -> MCP Permissions, opcion que no aparece en este Studio. `aplicar` acepta `_G.MALLAS_PULIDAS = { Nombre = idMalla }` si se publican por otra via. Las MeshPart creadas desde EditableMesh no recentran la malla: la herramienta hace simetrica la caja (dos triangulos de 0.001) para que el CFrame no cambie.
+201: - **Aplicado sin publicar** (`sinPublicar`): choza subida 0.30 (atributo `DesfaseAsentamiento`, que ahora respeta `IntegrarEstructuras`): traviesas sobre la losa y railes sin Z-fighting. `Carbon` oculta (no borrada; `aplicar` la restaura) y reconstruida en `CarbonPiezas`: 4 ruedas cilindricas ancladas con buje y 2 ejes, simetricas (via +-1.60, travesia +-1.20) sobre los railes y a la misma altura, mas el carbon de la carga y el hollin de la chimenea. Farol reducido 3 % y materiales fisicos por pieza (Wood, Slate, Plaster, Metal...). Quedan pendientes de publicar: ventanas/postes, pala, pico, cristal y puerta.
+202: - Coinciden byte a byte `SistemaInventario` `13958|822840858`, `MedievalUI` `7454|362846653`, `Hotbar` `14150|1925127983`, `Inventario` `32927|468816233`, `PulirChozaMinero` `56437|1403807781`, `IntegrarEstructuras` `15233|1611837077`. Studio guardo la version 192.
+203: 
+204: Cambios del 2026-11-27: pulido de zonas, Choza del Minero blindada y caldero
+205: - **PulirZonasClave** (`HerramientasMapa`, Command Bar, idempotente): reconstruye `Plaza.Fuente` (67 piezas originales + mejoras; ahora 315 `Part`) y las carpetas `Mejoras` de Plaza (80), Cascada (82) y Embarcadero (97). Se quitaron los añadidos que sobrecargaban las zonas: adoquines sueltos, macetas, bancos extra, farolillos de la fuente, canos y volutas de bronce, laminas Beam, rocas cubicas, discos de espuma, pilotes, rollos de cuerda, redes, escalera, campana y reflejos de neon. Se conservan las estructuras originales y `ChorroCascada` (ativo en `AmbienteRio`, sin tocar sus atributos `Inicio`, `Fin`, `Velocidad`, `Fase`). Cascada: chapas `CortinaAgua1/2/3` con transparencias 0.40/0.68/0.88, espuma separada del agua, `RocaPoza` y `RocaLabio` en `Rock` con tonos apagados. Embarcadero: vigas, barca con `BalanceoBarca`, un farol, cartel y cajas/barriles/sacos; se quitaron los juncos que atravesaban la barca varada. Los emisores, beams y particulas decorativas no colisionan ni proyectan sombra; los portadores invisibles usan `Transparency = 1`.
+206: - **Choza del Minero**: una reimportacion habia dejado sus 18 piezas sin anclar y sin `Indestructible`, y en Play se desmoronaba. `IntegrarEstructuras` la anclo y asento (base 0.45 -> -0.20 sobre la losa y = 0.15, bajada 0.65). `ProteccionEstructuras` gana `ESTRUCTURAS_FIJAS` (CasaMinero con blindaje total; ChozaGrande y MedievalHouse_1..4 respetando los farolillos colgantes): al arrancar ancla y marca `Indestructible` cualquier estructura conocida que llegue sin preparar, quita uniones en el caso blindado y avisa en consola. Verificado en Play: 31 piezas, 0 sin anclar, minY = 1.03; con `Anchored = false` el vigilante la reancla, y al borrar una pieza se restaura entera desde `ServerStorage.RespaldoEstructuras` ("CasaMinero restaurada").
+207: - **CrearCalderoBrebaje** (`HerramientasMapa`, Command Bar, idempotente) + **AnimacionCaldero** (`StarterPlayerScripts`, LocalScript, sin trafico de red): caldero de bruja frente a la Choza Grande, en (-197, suelo, 270.5), 8 studs frente a la puerta y al este del camino que llega por el oeste (0 solapes medidos). 167 piezas: hoguera con anillo de piedras, troncos, brasas, llamas y luz; olla torneada de 16 lados x 6 anillos con labio, asas y patas; brebaje verde de neon con brillo, burbujas, vapor, chispas, luz verde, sonido y cucharon. `Terrain:ReplaceMaterial` cambia Grass por Ground bajo el fuego (antes la hierba lo tapaba). Todo lo estructural esta anclado; fuego, brebaje, burbujas, vapor y cucharon no colisionan. El modelo lleva tag `CalderoBrebaje` y atributos `Centro`, `AlturaSuperficie`, `RadioBrebaje`. El cliente anima (a <= 140 studs de la camara) burbujas que suben y revientan, superficie que ondula, brillo que late, cucharon que remueve y luces que pulsan.
+208: - Verificado en Play: consola sin errores nuevos; caldero en servidor y cliente con el LocalScript activo; medida en 0.5 s: burbuja 1.56 studs, cucharon 0.50, superficie 0.02 y luz 1.50 -> 1.14. Tras borrar una pieza de la Choza del Minero, aviso `[ProteccionEstructuras] CasaMinero restaurada`. Argon no recogio las entradas nuevas de `default.project.json` sin reiniciar, asi que los dos scripts nuevos se empujaron a Studio por el servidor HTTP temporal y se compilaron/ejecutaron alli; el cliente se borro despues de la prueba para que Argon lo cree en la proxima sincronizacion. Coinciden byte a byte con el disco `PulirZonasClave` `45687|1147879031` y `ProteccionEstructuras` `6403|1647110693`. Sin duplicados en `HerramientasMapa`, `StarterPlayerScripts` ni `ServerScriptService`. Studio guardo la version 203; se elimino la carpeta duplicada vacia `PulirChozaMinero` de `HerramientasMapa`.
+209: 
+210: - **NPC Alquimista estatico en el explorador (2026-11-27)**: antes solo existia en Play (`SistemaAlquimista` lo creaba en runtime), mientras Herrero, Mercader y Cazador ya eran modelos en `Workspace`. `HerramientasMapa.ColocarNPCAlquimista` (Command Bar, idempotente, Ctrl+Z) deja `Workspace.NPC_Alquimista` como hermano de los otros tres, construido con el mismo `ServerStorage.ModeloAlquimista` que usa el servidor. `ModeloAlquimista.punto(casa)` concentra la posicion comun (marcador invisible `CasaAlquimista.PuntoAlquimista` + rayo al suelo, o el offset de respaldo) y `SistemaAlquimista` lo llama cuando no hay copia estatica; cuando la hay, la adopta y conecta su `HablarAlquimista` sin crear otra. `EscalarEntorno` incluye ahora `NPC_Alquimista` en su lista de NPC recolocados sin escalar, y el constructor del mapa lo mueve a `ServerStorage.MapaAnterior_Backup` al reconstruir, igual que a los otros tres. Tras reconstruir el mapa o recolocar la casa hay que volver a ejecutar `ColocarNPCAlquimista`.
+211: - Verificado: en Edit el modelo esta en `Workspace.NPC_Alquimista` (no anidado), 158 piezas todas ancladas, 3 con colision, `ProximityPrompt` presente, pivot (-308.42, 3.00, -109.69) mirando -Z, junto a la puerta de la casa; en Play hay exactamente 1 NPC adoptado (`Workspace.NPC_Alquimista`), sin errores de scripts, y la consola no muestra mensajes nuevos aparte de los avisos conocidos de DataStore. Coinciden byte a byte con el disco `ModeloAlquimista` `19900|1762024226`, `SistemaAlquimista` `15345|345712718`, `EscalarEntorno` `7954|1844725024`, `MapaParte1_BaseYCiudad` `142827|981416939` y `ColocarNPCAlquimista` `2427|384415653`. Studio guardo la version 206.
 212: 
-213: | Archivo | Fecha |
-214: |---|---|
-215: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-216: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+213: - **NPC Medico Brujo y Demoledor en sus chozas (2026-11-27)**: `ServerStorage.ModeloMedicoBrujo` y `ModeloDemoledor` ya existian como modulos sueltos; ahora estan mapeados y colocados. `HerramientasMapa.ColocarNPCsChozas` (Command Bar, idempotente, Ctrl+Z) deja `Workspace.NPC_MedicoBrujo` delante de la Choza Grande y `Workspace.NPC_Demoledor` fuera de la puerta de la Choza del Minero, como hermanos de los otros NPC. `SistemaNPCsChozas` (servidor) adopta esas copias o las construye al arrancar si faltan. Los dos llevan la etiqueta BillboardGui con el nombre encima (`MÉDICO BRUJO` / `DEMOLEDOR`, mismo estilo dorado que Herrero/Mercader/Cazador/Alquimista) y su ProximityPrompt; sin Humanoid, el combate y la IA los ignoran.
+214: - **Sitios medidos en el backup del 2026-11-27**: Choza Grande (una malla, centro -204, 290, fachada -Z) -> Medico Brujo en (-207.5, suelo, 274.5), 3.5 studs delante de la fachada y 3.5 a la izquierda de la puerta, mirando -Z; queda a 11 studs del caldero (-197, 270.5). Choza del Minero: la puerta es `PuertaVerde` en (-182.2, 4.95, -168), cara +X -> Demoledor en (-176.2, suelo, -168), 6 studs fuera de la puerta, mirando +X hacia la vagoneta; 2.5 studs libre del muro `Yeso`. `ModeloMedicoBrujo.punto` y `ModeloDemoledor.punto` calculan ambos sitios (marcador `PuntoMedicoBrujo` / `PuntoDemoledor` si existe, si no geometria) y el servidor usa la misma funcion, asi que la copia de Edit y la de Play coinciden.
+215: - **Verificacion**: los 4 archivos nuevos compilan con el compilador Luau y `argon build` construye el proyecto. Studio estaba cerrado (place no abierto), asi que queda pendiente la comprobacion visual y la sincronizacion Argon. Para dejarlos ya en el explorador: `loadstring(game.ServerStorage.HerramientasMapa.ColocarNPCsChozas.Source)()`; en Play se crean solos.
+216: - **Auditoria de duplicados y sobrantes (2026-11-27)**: revision del repo y de Studio sin borrar codigo util. En el repo no hay archivos con contenido identico, `$path` duplicados ni paths rotos: los 52 archivos de `src/` que habia entonces estan mapeados una sola vez en `default.project.json`; `sourcemap.json` sigue siendo generado e ignorado y `repomix-output.xml` se regenera deliberadamente. Se corrigio este documento: arbol completo (43 -> 52 entradas), cifras 19/35 marcadas como historicas y posicion del NPC actualizada. En Studio se borraron las 2 copias de `ServerStorage.HerramientasMapa.PulirChozaMinero` y, al tocar el archivo, Argon recreo una sola (source `56437|1403807781`, identico al disco). Tambien se borraron 10 copias con sufijo de fecha en `ServerStorage.MapaAnterior_Backup`; quedan las 7 copias base. Se conservan deliberadamente las 11 copias de `qPerfectionWeld` de los farolillos colgantes, las 4 animaciones de `ServerStorage.RBX_ANIMSAVES`, las 16 anclas invisibles `*Ancla` de la fuente (portadoras de Attachments para los Beams, todas en (0,0,0)) y los 7 respaldos base. No hay otro script con source repetido ni carpetas vacias en los servicios principales. Opcional, no eliminado: `Hello.luau` y `Main.server.luau` son plantillas minimas mapeadas; `asegurarRemote` se repite en 7 servidores y `redondear` en 4 clientes/shared, pero son helpers pequenos, no codigo sobrante. Studio guardo la version 207.
 217: 
-218: No hay copias `.rbxl` dentro del repositorio.
+218: ## Backups
 219: 
-220: ## Historico
-221: 
-222: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+220: | Archivo | Fecha |
+221: |---|---|
+222: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+223: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+224: 
+225: No hay copias `.rbxl` dentro del repositorio.
+226: 
+227: ## Historico
+228: 
+229: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -11400,6 +11411,75 @@ This section contains the contents of the repository's files.
 345: end)
 </file>
 
+<file path="src/Server/SistemaNPCsChozas.server.luau">
+ 1: --!strict
+ 2: -- SistemaNPCsChozas: deja en el mapa los NPC Medico Brujo (Choza Grande) y Demoledor (Choza del
+ 3: -- Minero). Si existen en Workspace (los crea ColocarNPCsChozas en Edit) los adopta; si no, los
+ 4: -- construye al arrancar con ServerStorage.ModeloMedicoBrujo / ModeloDemoledor. Ambos modelos ya
+ 5: -- incluyen la etiqueta BillboardGui con el nombre sobre la cabeza y su ProximityPrompt, igual que
+ 6: -- el Alquimista y los NPC de la plaza. No tienen Humanoid, asi que el combate y la IA los ignoran.
+ 7: 
+ 8: local ServerStorage = game:GetService("ServerStorage")
+ 9: local Workspace = game:GetService("Workspace")
+10: 
+11: type Entrada = {
+12: 	npc: string,
+13: 	casa: string,
+14: 	modelo: string,
+15: 	prompt: string,
+16: }
+17: 
+18: local NPCS: { Entrada } = {
+19: 	{ npc = "NPC_MedicoBrujo", casa = "ChozaGrande", modelo = "ModeloMedicoBrujo", prompt = "HablarMedicoBrujo" },
+20: 	{ npc = "NPC_Demoledor", casa = "CasaMinero", modelo = "ModeloDemoledor", prompt = "HablarDemoledor" },
+21: }
+22: 
+23: local function preparar(entrada: Entrada): Model?
+24: 	local existente = Workspace:FindFirstChild(entrada.npc, true)
+25: 	if existente and existente:IsA("Model") then
+26: 		if existente.Parent ~= Workspace then
+27: 			existente.Parent = Workspace -- las copias antiguas podian quedar dentro de la choza
+28: 		end
+29: 		if not existente:FindFirstChild(entrada.prompt, true) then
+30: 			warn(string.format("[SistemaNPCsChozas] %s no tiene el ProximityPrompt %s", entrada.npc, entrada.prompt))
+31: 		end
+32: 		return existente
+33: 	end
+34: 
+35: 	local casa = Workspace:FindFirstChild(entrada.casa)
+36: 	if not casa or not casa:IsA("Model") then
+37: 		warn(string.format("[SistemaNPCsChozas] No existe Workspace.%s ni %s", entrada.casa, entrada.npc))
+38: 		return nil
+39: 	end
+40: 
+41: 	local modulo = ServerStorage:FindFirstChild(entrada.modelo)
+42: 	if not modulo or not modulo:IsA("ModuleScript") then
+43: 		warn("[SistemaNPCsChozas] No existe ServerStorage." .. entrada.modelo)
+44: 		return nil
+45: 	end
+46: 
+47: 	local Modelo = require(modulo) :: any
+48: 	local modelo = Modelo.construir(Modelo.punto(casa)) :: Model
+49: 	modelo.Parent = Workspace
+50: 	local cf = modelo:GetPivot()
+51: 	print(
+52: 		string.format(
+53: 			"[SistemaNPCsChozas] %s construido en (%.2f, %.2f, %.2f) junto a %s",
+54: 			entrada.npc,
+55: 			cf.Position.X,
+56: 			cf.Position.Y,
+57: 			cf.Position.Z,
+58: 			entrada.casa
+59: 		)
+60: 	)
+61: 	return modelo
+62: end
+63: 
+64: for _, entrada in ipairs(NPCS) do
+65: 	preparar(entrada)
+66: end
+</file>
+
 <file path="src/Server/TablonClasificacion.server.luau">
   1: --!strict
   2: -- TablonClasificacion: dibuja en el tablon de la plaza (MapaMedieval.TablonPlaza.PizarraClasificacion)
@@ -12178,6 +12258,101 @@ This section contains the contents of the repository's files.
 65: )
 66: print(mensaje)
 67: return mensaje
+</file>
+
+<file path="src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua">
+ 1: --!strict
+ 2: --[[
+ 3: ColocarNPCsChozas: deja en modo Edit los NPC Medico Brujo y Demoledor en sus casas, como el
+ 4: Herrero, el Mercader, el Cazador y el Alquimista (directamente en Workspace, para verlos en el
+ 5: explorador y en la vista 3D sin dar Play).
+ 6: 
+ 7: USO (Command Bar, Edit):
+ 8:   loadstring(game.ServerStorage.HerramientasMapa.ColocarNPCsChozas.Source)()
+ 9: Se puede deshacer con Ctrl+Z. Es idempotente: si ya existe Workspace.NPC_MedicoBrujo o
+10: Workspace.NPC_Demoledor lo sustituye.
+11: 
+12: Sitios:
+13:   * Medico Brujo -> delante de la Choza Grande (fachada -Z), a la izquierda de la puerta.
+14:   * Demoledor    -> fuera de la puerta de la Choza del Minero (malla PuertaVerde), mirando al camino.
+15: Los calcula ModeloMedicoBrujo.punto(casa) / ModeloDemoledor.punto(casa), los mismos que usa el
+16: servidor cuando no hay copia estatica. El servidor (SistemaNPCsChozas) adopta estos modelos tal cual.
+17: Tras reconstruir el mapa o mover las chozas, vuelve a ejecutarla.
+18: ]]
+19: 
+20: local ChangeHistoryService = game:GetService("ChangeHistoryService")
+21: local ServerStorage = game:GetService("ServerStorage")
+22: local Workspace = game:GetService("Workspace")
+23: 
+24: type Entrada = {
+25: 	npc: string,
+26: 	casa: string,
+27: 	modelo: string,
+28: }
+29: 
+30: local NPCS: { Entrada } = {
+31: 	{ npc = "NPC_MedicoBrujo", casa = "ChozaGrande", modelo = "ModeloMedicoBrujo" },
+32: 	{ npc = "NPC_Demoledor", casa = "CasaMinero", modelo = "ModeloDemoledor" },
+33: }
+34: 
+35: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarNPCsChozas")
+36: local resumen: { string } = {}
+37: 
+38: for _, entrada in ipairs(NPCS) do
+39: 	local casa = Workspace:FindFirstChild(entrada.casa)
+40: 	if not casa or not casa:IsA("Model") then
+41: 		warn("[ColocarNPCsChozas] No existe Workspace." .. entrada.casa)
+42: 		table.insert(resumen, string.format("%s: falta Workspace.%s", entrada.npc, entrada.casa))
+43: 		continue
+44: 	end
+45: 
+46: 	local modulo = ServerStorage:FindFirstChild(entrada.modelo)
+47: 	if not modulo or not modulo:IsA("ModuleScript") then
+48: 		warn("[ColocarNPCsChozas] No existe ServerStorage." .. entrada.modelo)
+49: 		table.insert(resumen, string.format("%s: falta ServerStorage.%s", entrada.npc, entrada.modelo))
+50: 		continue
+51: 	end
+52: 
+53: 	-- Quitar la copia anterior, este en Workspace o anidada en la casa.
+54: 	local anterior = Workspace:FindFirstChild(entrada.npc)
+55: 	if anterior then
+56: 		anterior:Destroy()
+57: 	end
+58: 	local anidado = casa:FindFirstChild(entrada.npc, true)
+59: 	if anidado then
+60: 		anidado:Destroy()
+61: 	end
+62: 
+63: 	local Modelo = require(modulo) :: any
+64: 	local modelo = Modelo.construir(Modelo.punto(casa :: Model)) :: Model
+65: 	modelo.Parent = Workspace
+66: 
+67: 	local piezas = 0
+68: 	for _, d in ipairs(modelo:GetDescendants()) do
+69: 		if d:IsA("BasePart") then
+70: 			piezas += 1
+71: 		end
+72: 	end
+73: 	local cf = modelo:GetPivot()
+74: 	local mensaje = string.format(
+75: 		"[ColocarNPCsChozas] %s en Workspace (%.2f, %.2f, %.2f): %d piezas, etiqueta=%s",
+76: 		entrada.npc,
+77: 		cf.Position.X,
+78: 		cf.Position.Y,
+79: 		cf.Position.Z,
+80: 		piezas,
+81: 		tostring(modelo:FindFirstChildWhichIsA("BillboardGui", true) ~= nil)
+82: 	)
+83: 	print(mensaje)
+84: 	table.insert(resumen, mensaje)
+85: end
+86: 
+87: if grabacion then
+88: 	ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+89: end
+90: 
+91: local texto = table.concat(resumen, "\n")
+92: return texto
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua">
@@ -21591,6 +21766,803 @@ This section contains the contents of the repository's files.
 377: return ModeloAlquimista
 </file>
 
+<file path="src/ServerStorage/ModeloDemoledor.luau">
+  1: --!strict
+  2: -- ModeloDemoledor (ModuleScript en ServerStorage)
+  3: -- Contrato identico a ModeloAlquimista: Model con HumanoidRootPart (PrimaryPart, transparente) a 3 studs
+  4: -- del suelo mirando hacia -Z, y Torso con ProximityPrompt "HablarDemoledor".
+  5: 
+  6: local ModeloDemoledor = {}
+  7: 
+  8: local Workspace = game:GetService("Workspace")
+  9: 
+ 10: local V3, CF = Vector3.new, CFrame.new
+ 11: local rad, PI = math.rad, math.pi
+ 12: local MAT = Enum.Material
+ 13: 
+ 14: local OFFSET_NPC = V3(0, 0, -19)
+ 15: local ESCALA_REFERENCIA_CASA = 0.06
+ 16: 
+ 17: -- Altura del suelo bajo un punto, ignorando la propia casa (y cualquier NPC que se le pase).
+ 18: local function sueloBajo(x: number, z: number, excluir: { Instance }): number
+ 19: 	local params = RaycastParams.new()
+ 20: 	params.FilterType = Enum.RaycastFilterType.Exclude
+ 21: 	params.FilterDescendantsInstances = excluir
+ 22: 	local r = Workspace:Raycast(V3(x, 400, z), V3(0, -800, 0), params)
+ 23: 	return if r then r.Position.Y else 0
+ 24: end
+ 25: 
+ 26: function ModeloDemoledor.punto(casa: Model): CFrame
+ 27: 	local marcador = casa:FindFirstChild("PuntoDemoledor", true)
+ 28: 	if marcador and marcador:IsA("BasePart") then
+ 29: 		local cf = marcador.CFrame
+ 30: 		local params = RaycastParams.new()
+ 31: 		params.FilterType = Enum.RaycastFilterType.Exclude
+ 32: 		params.FilterDescendantsInstances = { marcador }
+ 33: 		local r = Workspace:Raycast(cf.Position + V3(0, 3, 0), V3(0, -12, 0), params)
+ 34: 		local suelo = if r then r.Position.Y else cf.Position.Y - marcador.Size.Y / 2
+ 35: 		return cf.Rotation + V3(cf.Position.X, suelo, cf.Position.Z)
+ 36: 	end
+ 37: 
+ 38: 	-- Choza del Minero: la puerta es la malla PuertaVerde, en la cara este. El NPC se planta
+ 39: 	-- 6 studs fuera de la puerta, sobre el suelo, mirando hacia el camino de la vagoneta.
+ 40: 	local puerta = casa:FindFirstChild("PuertaVerde", true)
+ 41: 	if puerta and puerta:IsA("BasePart") then
+ 42: 		local referencia = casa:FindFirstChild("Yeso", true)
+ 43: 		local centro = if referencia and referencia:IsA("BasePart") then referencia.Position else casa:GetPivot().Position
+ 44: 		local haciaFuera = (puerta.Position - centro) * V3(1, 0, 1)
+ 45: 		if haciaFuera.Magnitude < 0.1 then
+ 46: 			haciaFuera = casa:GetPivot().LookVector * V3(1, 0, 1)
+ 47: 		end
+ 48: 		if haciaFuera.Magnitude < 0.1 then
+ 49: 			haciaFuera = -Vector3.zAxis
+ 50: 		end
+ 51: 		haciaFuera = haciaFuera.Unit
+ 52: 		local xz = puerta.Position + haciaFuera * 6
+ 53: 		local pos = V3(xz.X, sueloBajo(xz.X, xz.Z, { casa }), xz.Z)
+ 54: 		return CFrame.lookAt(pos, pos + haciaFuera)
+ 55: 	end
+ 56: 
+ 57: 	local pivote = casa:GetPivot().Position
+ 58: 	local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
+ 59: 	local base = pivote + OFFSET_NPC * factor
+ 60: 	local params = RaycastParams.new()
+ 61: 	params.FilterType = Enum.RaycastFilterType.Exclude
+ 62: 	params.FilterDescendantsInstances = { casa }
+ 63: 	local r = Workspace:Raycast(V3(base.X, pivote.Y + 40, base.Z), V3(0, -120, 0), params)
+ 64: 	local pos = V3(base.X, if r then r.Position.Y else pivote.Y, base.Z)
+ 65: 	return CFrame.lookAt(pos, pos - Vector3.zAxis)
+ 66: end
+ 67: 
+ 68: local function rgb(r: number, g: number, b: number): Color3
+ 69: 	return Color3.fromRGB(r, g, b)
+ 70: end
+ 71: 
+ 72: local function oscurecer(c: Color3, f: number): Color3
+ 73: 	return Color3.new(math.clamp(c.R * f, 0, 1), math.clamp(c.G * f, 0, 1), math.clamp(c.B * f, 0, 1))
+ 74: end
+ 75: 
+ 76: local DORADO = rgb(220, 170, 60)
+ 77: local HIERRO = rgb(46, 48, 54)
+ 78: local LATON = rgb(206, 160, 74)
+ 79: 
+ 80: local C = {
+ 81: 	piel = rgb(226, 178, 146),
+ 82: 	barba = rgb(196, 68, 24), -- barba roja cobriza
+ 83: 	ojo = rgb(62, 110, 148),
+ 84: 	ceja = 10,
+ 85: 	camisa = rgb(156, 142, 122),
+ 86: 	chaleco = rgb(64, 52, 46),
+ 87: 	pantalon = rgb(48, 54, 66),
+ 88: 	bota = rgb(52, 34, 24),
+ 89: 	cinto = rgb(62, 40, 26),
+ 90: 	guante = rgb(58, 38, 26),
+ 91: 	casco = rgb(86, 92, 102),
+ 92: 	dinamita = rgb(198, 36, 32),
+ 93: 	luz = rgb(255, 214, 112),
+ 94: }
+ 95: 
+ 96: type Extra = { [string]: any }
+ 97: 
+ 98: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+ 99: 	local p = Instance.new("Part")
+100: 	p.Name = nombre
+101: 	p.Anchored = true
+102: 	p.CanCollide = false
+103: 	p.TopSurface = Enum.SurfaceType.Smooth
+104: 	p.BottomSurface = Enum.SurfaceType.Smooth
+105: 	if extra and extra.Shape then
+106: 		p.Shape = extra.Shape
+107: 	end
+108: 	p.Size = tam
+109: 	p.CFrame = cf
+110: 	p.Material = mat
+111: 	p.Color = color
+112: 	if extra then
+113: 		for k, v in pairs(extra) do
+114: 			if k ~= "Shape" then
+115: 				(p :: any)[k] = v
+116: 			end
+117: 		end
+118: 	end
+119: 	p.Parent = padre
+120: 	return p
+121: end
+122: 
+123: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+124: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
+125: 	if extra then
+126: 		for k, v in pairs(extra) do
+127: 			e[k] = v
+128: 		end
+129: 	end
+130: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
+131: end
+132: 
+133: local function etiqueta(hrp: BasePart)
+134: 	local bb = Instance.new("BillboardGui")
+135: 	bb.Name = "EtiquetaDemoledor"
+136: 	bb.Adornee = hrp
+137: 	bb.Size = UDim2.fromOffset(180, 42)
+138: 	bb.StudsOffset = V3(0, 4.5, 0)
+139: 	bb.MaxDistance = 60
+140: 	bb.Parent = hrp
+141: 	local lbl = Instance.new("TextLabel")
+142: 	lbl.Size = UDim2.fromScale(1, 1)
+143: 	lbl.BackgroundColor3 = rgb(20, 20, 26)
+144: 	lbl.BackgroundTransparency = 0.25
+145: 	lbl.Font = Enum.Font.GothamBold
+146: 	lbl.Text = "DEMOLEDOR"
+147: 	lbl.TextColor3 = DORADO
+148: 	lbl.TextScaled = true
+149: 	lbl.Parent = bb
+150: 	local cn = Instance.new("UICorner")
+151: 	cn.CornerRadius = UDim.new(0, 8)
+152: 	cn.Parent = lbl
+153: end
+154: 
+155: local function chispasMecha(padre: BasePart)
+156: 	local a = Instance.new("Attachment")
+157: 	a.Name = "ChispasMecha"
+158: 	a.Parent = padre
+159: 	local e = Instance.new("ParticleEmitter")
+160: 	e.Name = "Chispas"
+161: 	e.Rate = 18
+162: 	e.Lifetime = NumberRange.new(0.2, 0.45)
+163: 	e.Speed = NumberRange.new(1.5, 3.2)
+164: 	e.SpreadAngle = Vector2.new(70, 70)
+165: 	e.EmissionDirection = Enum.NormalId.Top
+166: 	e.Acceleration = V3(0, -5, 0)
+167: 	e.LightEmission = 1
+168: 	e.Color = ColorSequence.new({
+169: 		ColorSequenceKeypoint.new(0, rgb(255, 245, 160)),
+170: 		ColorSequenceKeypoint.new(0.5, rgb(255, 145, 30)),
+171: 		ColorSequenceKeypoint.new(1, rgb(220, 45, 20)),
+172: 	})
+173: 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.14), NumberSequenceKeypoint.new(1, 0.02) })
+174: 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+175: 	e.Parent = a
+176: end
+177: 
+178: function ModeloDemoledor.construir(cfSuelo: CFrame): Model
+179: 	local m = Instance.new("Model")
+180: 	m.Name = "NPC_Demoledor"
+181: 	local base = cfSuelo * CF(0, 3, 0)
+182: 	local c = C
+183: 
+184: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
+185: 		return parte(m, n, tam, cf, mat, col, ex)
+186: 	end
+187: 
+188: 	local hrp = P("HumanoidRootPart", V3(2, 2, 1), base, MAT.SmoothPlastic, rgb(120, 120, 120), { Transparency = 1 })
+189: 	m.PrimaryPart = hrp
+190: 
+191: 	-- Postura robusta de minero
+192: 	local tb = base * CF(0, -1, 0) * CFrame.Angles(rad(-4), rad(4), rad(-1)) * CF(0, 1, 0)
+193: 	local cab = tb * CF(0, 1.8, 0)
+194: 
+195: 	-- PIERNAS ROBUSTAS Y BOTAS DE MINERO CON PUNTERA DE HIERRO
+196: 	for _, s in ipairs({ -1, 1 }) do
+197: 		local n = s < 0 and "Izq" or "Der"
+198: 		P("Pierna" .. n, V3(0.94, 2.0, 0.94), base * CF(s * 0.52, -2.0, 0), MAT.Fabric, c.pantalon, { CanCollide = true })
+199: 		P("Bota" .. n, V3(1.04, 0.52, 1.28), base * CF(s * 0.52, -2.67, -0.12), MAT.Leather, c.bota)
+200: 		P("SuelaBota" .. n, V3(1.08, 0.14, 1.32), base * CF(s * 0.52, -2.93, -0.12), MAT.Slate, rgb(26, 22, 20))
+201: 		P("PunteraHierro" .. n, V3(1.06, 0.26, 0.36), base * CF(s * 0.52, -2.76, -0.6), MAT.Metal, HIERRO)
+202: 		P("VueltaBota" .. n, V3(1.08, 0.22, 1.08), base * CF(s * 0.52, -2.38, 0), MAT.Leather, oscurecer(c.bota, 1.2))
+203: 		P("Rodillera" .. n, V3(0.56, 0.44, 0.08), base * CF(s * 0.52, -1.62, -0.49), MAT.Leather, c.cinto)
+204: 	end
+205: 
+206: 	-- TORSO, ROPA DE MINERO (CAMISA + CHALECO + TIRANTES)
+207: 	local torso = P("Torso", V3(2.08, 2.0, 1.06), tb, MAT.Fabric, c.camisa, { CanCollide = true })
+208: 	for _, s in ipairs({ -1, 1 }) do
+209: 		P("Hombro", V3(1.04, 1.04, 1.04), tb * CF(s * 1.34, 0.84, 0), MAT.Fabric, c.camisa, { Shape = Enum.PartType.Ball })
+210: 		P("ChalecoFrente" .. (s < 0 and "I" or "D"), V3(0.82, 1.88, 0.12), tb * CF(s * 0.62, 0.04, -0.56), MAT.Leather, c.chaleco)
+211: 		P("Tirante" .. (s < 0 and "I" or "D"), V3(0.22, 1.92, 0.15), tb * CF(s * 0.52, 0.04, -0.58), MAT.Leather, c.cinto)
+212: 		P("HebillaTirante" .. (s < 0 and "I" or "D"), V3(0.26, 0.16, 0.18), tb * CF(s * 0.52, -0.48, -0.59), MAT.Metal, LATON)
+213: 	end
+214: 	P("ChalecoEspalda", V3(2.12, 1.88, 0.12), tb * CF(0, 0.04, 0.56), MAT.Leather, c.chaleco)
+215: 	P("CuelloCamisa", V3(0.95, 0.24, 0.78), tb * CF(0, 0.98, -0.1), MAT.Fabric, oscurecer(c.camisa, 0.9))
+216: 
+217: 	-- CINTURON DE DEMOLEDOR CON CARTUCHOS DE DINAMITA Y BOLSA DE POLVORA
+218: 	P("Cinturon", V3(2.18, 0.34, 1.16), tb * CF(0, -0.82, 0), MAT.Leather, c.cinto)
+219: 	P("Hebilla", V3(0.46, 0.34, 0.12), tb * CF(0, -0.82, -0.6), MAT.Metal, LATON)
+220: 	P("HebillaCentro", V3(0.24, 0.18, 0.14), tb * CF(0, -0.82, -0.61), MAT.Leather, c.cinto)
+221: 	-- 3 cartuchos de dinamita en la cadera derecha
+222: 	for i, x in ipairs({ 0.48, 0.68, 0.88 }) do
+223: 		local df = tb * CF(x, -0.86, -0.64) * CFrame.Angles(0, 0, rad(-6))
+224: 		cilindroCF(m, "DinamitaCinto" .. i, df, 0.09, 0.62, MAT.SmoothPlastic, c.dinamita)
+225: 		cilindroCF(m, "DinamitaMecha" .. i, df * CF(0, 0.38, 0), 0.025, 0.16, MAT.Fabric, rgb(235, 228, 206))
+226: 	end
+227: 	-- Bolsa de polvora / bombas en la cadera izquierda
+228: 	P("BolsaPolvora", V3(0.62, 0.66, 0.44), tb * CF(-0.82, -1.02, -0.46), MAT.Leather, oscurecer(c.cinto, 0.85))
+229: 	P("BolsaTapa", V3(0.64, 0.22, 0.48), tb * CF(-0.82, -0.76, -0.46), MAT.Leather, c.cinto)
+230: 	P("BolsaBroche", V3(0.14, 0.14, 0.08), tb * CF(-0.82, -0.86, -0.7), MAT.Metal, LATON)
+231: 
+232: 	-- MOCHILA DE EXPLOSIVOS EN LA ESPALDA (barrilito de polvora + correas)
+233: 	cilindroCF(m, "BarrilPolvora", tb * CF(0, 0.1, 1.02), 0.56, 1.35, MAT.Wood, rgb(108, 66, 38))
+234: 	cilindroCF(m, "BarrilAroSup", tb * CF(0, 0.52, 1.02), 0.58, 0.1, MAT.Metal, HIERRO)
+235: 	cilindroCF(m, "BarrilAroInf", tb * CF(0, -0.32, 1.02), 0.58, 0.1, MAT.Metal, HIERRO)
+236: 	P("BarrilEtiqueta", V3(0.45, 0.32, 0.05), tb * CF(0, 0.1, 1.59), MAT.SmoothPlastic, c.dinamita)
+237: 	for _, s in ipairs({ -1, 1 }) do
+238: 		P("CorreaBarril", V3(0.2, 0.08, 1.15), tb * CF(s * 0.54, 1.02, 0.04), MAT.Leather, c.cinto)
+239: 	end
+240: 
+241: 	-- CARA Y GRAN BARBA ROJA DE DEMOLEDOR
+242: 	P("Cabeza", V3(1.22, 1.24, 1.22), cab, MAT.SmoothPlastic, c.piel)
+243: 	P("Cuello", V3(0.58, 0.4, 0.58), tb * CF(0, 1.1, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
+244: 	for _, s in ipairs({ -1, 1 }) do
+245: 		local n = s < 0 and "I" or "D"
+246: 		P("OjoBlanco" .. n, V3(0.3, 0.2, 0.06), cab * CF(s * 0.28, 0.1, -0.61), MAT.SmoothPlastic, rgb(244, 242, 236))
+247: 		P("Iris" .. n, V3(0.16, 0.18, 0.06), cab * CF(s * 0.28, 0.1, -0.645), MAT.SmoothPlastic, c.ojo)
+248: 		P("Pupila" .. n, V3(0.08, 0.1, 0.06), cab * CF(s * 0.28, 0.1, -0.675), MAT.SmoothPlastic, rgb(10, 10, 12))
+249: 		P("Parpado" .. n, V3(0.34, 0.07, 0.08), cab * CF(s * 0.28, 0.22, -0.61), MAT.SmoothPlastic, oscurecer(c.piel, 0.84))
+250: 		P("Ceja" .. n, V3(0.46, 0.16, 0.12), cab * CF(s * 0.28, 0.35, -0.63) * CFrame.Angles(0, 0, rad(s * -c.ceja)), MAT.SmoothPlastic, c.barba)
+251: 		P("Oreja" .. n, V3(0.14, 0.32, 0.22), cab * CF(s * 0.67, -0.02, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.95))
+252: 		P("Mejilla" .. n, V3(0.24, 0.14, 0.04), cab * CF(s * 0.42, -0.1, -0.62), MAT.SmoothPlastic, rgb(218, 122, 108), { Transparency = 0.45 })
+253: 		P("Patilla" .. n, V3(0.22, 0.64, 0.36), cab * CF(s * 0.62, -0.18, -0.26), MAT.SmoothPlastic, c.barba)
+254: 	end
+255: 	P("Nariz", V3(0.28, 0.34, 0.3), cab * CF(0, -0.04, -0.7), MAT.SmoothPlastic, rgb(222, 154, 130))
+256: 	P("NarizPunta", V3(0.28, 0.22, 0.22), cab * CF(0, -0.14, -0.78), MAT.SmoothPlastic, rgb(218, 136, 118), { Shape = Enum.PartType.Ball })
+257: 	P("HollinMejilla", V3(0.26, 0.14, 0.03), cab * CF(-0.36, -0.08, -0.63), MAT.SmoothPlastic, rgb(30, 28, 28), { Transparency = 0.35 })
+258: 
+259: 	-- BIGOTE Y BARBA ROJA ESPESA EN CAPAS CON ANILLAS DE LATON
+260: 	P("BigoteCentro", V3(0.84, 0.22, 0.24), cab * CF(0, -0.24, -0.72), MAT.SmoothPlastic, c.barba)
+261: 	for _, s in ipairs({ -1, 1 }) do
+262: 		P("BigoteAla", V3(0.42, 0.18, 0.2), cab * CF(s * 0.44, -0.32, -0.7) * CFrame.Angles(0, 0, rad(s * 24)), MAT.SmoothPlastic, oscurecer(c.barba, 0.94))
+263: 	end
+264: 	P("BarbaSup", V3(1.24, 0.66, 0.56), cab * CF(0, -0.46, -0.46), MAT.SmoothPlastic, c.barba)
+265: 	P("BarbaMedia", V3(1.06, 0.62, 0.44), cab * CF(0, -0.92, -0.58) * CFrame.Angles(rad(-6), 0, 0), MAT.SmoothPlastic, oscurecer(c.barba, 0.93))
+266: 	P("BarbaPunta", V3(0.68, 0.46, 0.34), cab * CF(0, -1.32, -0.62) * CFrame.Angles(rad(-8), 0, 0), MAT.SmoothPlastic, oscurecer(c.barba, 0.86))
+267: 	P("BarbaAnilla", V3(0.46, 0.14, 0.38), cab * CF(0, -1.24, -0.62), MAT.Metal, LATON)
+268: 	P("PeloAtras", V3(1.26, 0.72, 0.26), cab * CF(0, 0.04, 0.62), MAT.SmoothPlastic, oscurecer(c.barba, 0.9))
+269: 
+270: 	-- CASCO DE MINERO CON FOCO LUMINOSO
+271: 	local hc = cab * CFrame.Angles(rad(-3), 0, rad(-2))
+272: 	P("CascoCopa", V3(1.42, 0.72, 1.44), hc * CF(0, 0.68, 0), MAT.Metal, c.casco, { Shape = Enum.PartType.Ball })
+273: 	cilindroCF(m, "CascoAla", hc * CF(0, 0.54, -0.04), 0.82, 0.09, MAT.Metal, oscurecer(c.casco, 0.84))
+274: 	P("CascoCresta", V3(0.18, 0.24, 1.3), hc * CF(0, 0.96, 0), MAT.Metal, LATON)
+275: 	P("CascoBanda", V3(1.36, 0.12, 1.38), hc * CF(0, 0.62, 0), MAT.Leather, c.cinto)
+276: 	local focoCasco = cilindroCF(m, "CascoFoco", hc * CF(0, 0.78, -0.7) * CFrame.Angles(rad(90), 0, 0), 0.22, 0.22, MAT.Metal, LATON)
+277: 	cilindroCF(m, "CascoFocoCristal", hc * CF(0, 0.78, -0.8) * CFrame.Angles(rad(90), 0, 0), 0.16, 0.04, MAT.Neon, c.luz)
+278: 	local luzCasco = Instance.new("PointLight")
+279: 	luzCasco.Color = c.luz
+280: 	luzCasco.Brightness = 1.15
+281: 	luzCasco.Range = 10
+282: 	luzCasco.Shadows = false
+283: 	luzCasco.Parent = focoCasco
+284: 
+285: 	-- BRAZOS CON MANGAS ARREMANGADAS Y GUANTES DE CUERO
+286: 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
+287: 		local n = lado < 0 and "Izq" or "Der"
+288: 		local sh = tb * CF(lado * 1.48, 0.82, 0) * CFrame.Angles(p1, 0, r1)
+289: 		P("BrazoSup" .. n, V3(0.92, 1.12, 0.92), sh * CF(0, -0.54, 0), MAT.Fabric, c.camisa)
+290: 		P("Remango" .. n, V3(0.96, 0.22, 0.96), sh * CF(0, -1.04, 0), MAT.Fabric, oscurecer(c.camisa, 0.84))
+291: 		local codo = sh * CF(0, -1.2, 0)
+292: 		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
+293: 		local el = codo * CFrame.Angles(p2, 0, 0)
+294: 		P("Antebrazo" .. n, V3(0.76, 1.12, 0.76), el * CF(0, -0.54, 0), MAT.SmoothPlastic, c.piel)
+295: 		P("GuantePuno" .. n, V3(0.84, 0.26, 0.84), el * CF(0, -1.0, 0), MAT.Leather, oscurecer(c.guante, 0.85))
+296: 		P("Mano" .. n, V3(0.64, 0.6, 0.52), el * CF(0, -1.34, 0), MAT.Leather, c.guante)
+297: 		P("Dedos" .. n, V3(0.6, 0.28, 0.48), el * CF(0, -1.68, -0.02), MAT.Leather, oscurecer(c.guante, 0.9))
+298: 		P("Pulgar" .. n, V3(0.16, 0.34, 0.2), el * CF(-lado * 0.32, -1.38, -0.1), MAT.Leather, oscurecer(c.guante, 0.9))
+299: 		return el * CF(0, -1.44, 0)
+300: 	end
+301: 
+302: 	-- Mano derecha: fajo de dinamita con mecha encendida; mano izquierda: linterna de minero
+303: 	local manoD = brazo(1, rad(28), rad(6), rad(58))
+304: 	local manoI = brazo(-1, rad(18), rad(-6), rad(48))
+305: 
+306: 	-- FAJO DE DINAMITA EN MANO DERECHA
+307: 	local df = CF(manoD.Position) * (base - base.Position) * CFrame.Angles(rad(-18), 0, rad(-12))
+308: 	local offsetsDin = { V3(-0.11, 0, -0.06), V3(0.11, 0, -0.06), V3(0, 0, 0.1) }
+309: 	for i, off in ipairs(offsetsDin) do
+310: 		cilindroCF(m, "DinamitaMano" .. i, df * CF(off.X, 0.22 + off.Y, -0.18 + off.Z), 0.1, 0.95, MAT.SmoothPlastic, c.dinamita)
+311: 	end
+312: 	cilindroCF(m, "DinamitaCintaInf", df * CF(0, -0.02, -0.18), 0.22, 0.1, MAT.Leather, HIERRO)
+313: 	cilindroCF(m, "DinamitaCintaSup", df * CF(0, 0.46, -0.18), 0.22, 0.1, MAT.Leather, HIERRO)
+314: 	cilindroCF(m, "Mecha", df * CF(0, 0.82, -0.18) * CFrame.Angles(rad(-18), 0, 0), 0.035, 0.36, MAT.Fabric, rgb(235, 228, 206))
+315: 	local puntaMecha = P("ChispaPunta", V3(0.14, 0.14, 0.14), df * CF(0, 1.0, -0.24), MAT.Neon, rgb(255, 190, 60), { Shape = Enum.PartType.Ball })
+316: 	chispasMecha(puntaMecha)
+317: 
+318: 	-- LINTERNA DE MINERO ENCENDIDA EN MANO IZQUIERDA
+319: 	local lf = CF(manoI.Position) * (base - base.Position)
+320: 	P("LinternaAsa", V3(0.32, 0.08, 0.08), lf * CF(0, -0.06, -0.18), MAT.Metal, HIERRO)
+321: 	for _, s in ipairs({ -1, 1 }) do
+322: 		P("LinternaAsaLado", V3(0.07, 0.24, 0.07), lf * CF(s * 0.16, -0.18, -0.18), MAT.Metal, HIERRO)
+323: 	end
+324: 	cilindroCF(m, "LinternaTecho", lf * CF(0, -0.34, -0.18), 0.34, 0.14, MAT.Metal, HIERRO)
+325: 	cilindroCF(m, "LinternaTapaLaton", lf * CF(0, -0.26, -0.18), 0.2, 0.1, MAT.Metal, LATON)
+326: 	local cristal = cilindroCF(m, "LinternaCristal", lf * CF(0, -0.68, -0.18), 0.25, 0.56, MAT.Neon, c.luz, { Transparency = 0.12 })
+327: 	-- Barras protectoras de la jaula
+328: 	for _, sx in ipairs({ -1, 1 }) do
+329: 		for _, sz in ipairs({ -1, 1 }) do
+330: 			P("LinternaBarra", V3(0.05, 0.6, 0.05), lf * CF(sx * 0.25, -0.68, -0.18 + sz * 0.25), MAT.Metal, HIERRO)
+331: 		end
+332: 	end
+333: 	cilindroCF(m, "LinternaBase", lf * CF(0, -1.0, -0.18), 0.34, 0.16, MAT.Metal, HIERRO)
+334: 	cilindroCF(m, "LinternaAroBase", lf * CF(0, -0.92, -0.18), 0.3, 0.06, MAT.Metal, LATON)
+335: 
+336: 	local luzLinterna = Instance.new("PointLight")
+337: 	luzLinterna.Color = c.luz
+338: 	luzLinterna.Brightness = 1.4
+339: 	luzLinterna.Range = 12
+340: 	luzLinterna.Shadows = false
+341: 	luzLinterna.Parent = cristal
+342: 
+343: 	etiqueta(hrp)
+344: 	local pr = Instance.new("ProximityPrompt")
+345: 	pr.Name = "HablarDemoledor"
+346: 	pr.KeyboardKeyCode = Enum.KeyCode.E
+347: 	pr.ActionText = "Comerciar"
+348: 	pr.ObjectText = "Demoledor"
+349: 	pr.HoldDuration = 0
+350: 	pr.MaxActivationDistance = 14
+351: 	pr.RequiresLineOfSight = false
+352: 	pr.Parent = torso
+353: 
+354: 	return m
+355: end
+356: 
+357: return ModeloDemoledor
+</file>
+
+<file path="src/ServerStorage/ModeloMedicoBrujo.luau">
+  1: --!strict
+  2: -- ModeloMedicoBrujo (ModuleScript en ServerStorage)
+  3: -- Contrato identico a ModeloAlquimista: Model con HumanoidRootPart (PrimaryPart, transparente) a 3 studs
+  4: -- del suelo mirando hacia -Z, y Torso con ProximityPrompt "HablarMedicoBrujo".
+  5: 
+  6: local ModeloMedicoBrujo = {}
+  7: 
+  8: local Workspace = game:GetService("Workspace")
+  9: 
+ 10: local V3, CF = Vector3.new, CFrame.new
+ 11: local rad, cos, sin, PI = math.rad, math.cos, math.sin, math.pi
+ 12: local MAT = Enum.Material
+ 13: 
+ 14: local OFFSET_NPC = V3(8.3, 0, -19)
+ 15: local ESCALA_REFERENCIA_CASA = 0.06
+ 16: 
+ 17: -- Caja envolvente en ejes del mundo (la Choza Grande es una unica malla importada).
+ 18: local function cajaMundo(modelo: Model): (Vector3, Vector3)
+ 19: 	local minV = V3(math.huge, math.huge, math.huge)
+ 20: 	local maxV = -minV
+ 21: 	for _, d in ipairs(modelo:GetDescendants()) do
+ 22: 		if d:IsA("BasePart") then
+ 23: 			local cf, s = d.CFrame, d.Size / 2
+ 24: 			for _, sx in ipairs({ -1, 1 }) do
+ 25: 				for _, sy in ipairs({ -1, 1 }) do
+ 26: 					for _, sz in ipairs({ -1, 1 }) do
+ 27: 						local p = cf:PointToWorldSpace(V3(s.X * sx, s.Y * sy, s.Z * sz))
+ 28: 						minV = minV:Min(p)
+ 29: 						maxV = maxV:Max(p)
+ 30: 					end
+ 31: 				end
+ 32: 			end
+ 33: 		end
+ 34: 	end
+ 35: 	return minV, maxV
+ 36: end
+ 37: 
+ 38: -- Altura del suelo bajo un punto, ignorando la propia casa.
+ 39: local function sueloBajo(x: number, z: number, excluir: { Instance }): number
+ 40: 	local params = RaycastParams.new()
+ 41: 	params.FilterType = Enum.RaycastFilterType.Exclude
+ 42: 	params.FilterDescendantsInstances = excluir
+ 43: 	local r = Workspace:Raycast(V3(x, 400, z), V3(0, -800, 0), params)
+ 44: 	return if r then r.Position.Y else 0
+ 45: end
+ 46: 
+ 47: function ModeloMedicoBrujo.punto(casa: Model): CFrame
+ 48: 	local marcador = casa:FindFirstChild("PuntoMedicoBrujo", true)
+ 49: 	if marcador and marcador:IsA("BasePart") then
+ 50: 		local cf = marcador.CFrame
+ 51: 		local params = RaycastParams.new()
+ 52: 		params.FilterType = Enum.RaycastFilterType.Exclude
+ 53: 		params.FilterDescendantsInstances = { marcador }
+ 54: 		local r = Workspace:Raycast(cf.Position + V3(0, 3, 0), V3(0, -12, 0), params)
+ 55: 		local suelo = if r then r.Position.Y else cf.Position.Y - marcador.Size.Y / 2
+ 56: 		return cf.Rotation + V3(cf.Position.X, suelo, cf.Position.Z)
+ 57: 	end
+ 58: 
+ 59: 	-- Choza Grande: no tiene puerta separada. La fachada mira a -Z (la del caldero), asi que el
+ 60: 	-- NPC se planta delante, 3.5 studs a la izquierda de la entrada para no tapar la puerta.
+ 61: 	local minV, maxV = cajaMundo(casa)
+ 62: 	if maxV.X > minV.X and maxV.Z > minV.Z then
+ 63: 		local centro = (minV + maxV) / 2
+ 64: 		local frente = casa:GetPivot().LookVector * V3(1, 0, 1)
+ 65: 		if frente.Magnitude < 0.1 then
+ 66: 			frente = -Vector3.zAxis
+ 67: 		end
+ 68: 		frente = frente.Unit
+ 69: 		local derecha = frente:Cross(Vector3.yAxis)
+ 70: 		local profundidad = 0
+ 71: 		for _, d in ipairs(casa:GetDescendants()) do
+ 72: 			if d:IsA("BasePart") then
+ 73: 				local cf, s = d.CFrame, d.Size / 2
+ 74: 				for _, sx in ipairs({ -1, 1 }) do
+ 75: 					for _, sy in ipairs({ -1, 1 }) do
+ 76: 						for _, sz in ipairs({ -1, 1 }) do
+ 77: 							local p = cf:PointToWorldSpace(V3(s.X * sx, s.Y * sy, s.Z * sz))
+ 78: 							profundidad = math.max(profundidad, (p - centro):Dot(frente))
+ 79: 						end
+ 80: 					end
+ 81: 				end
+ 82: 			end
+ 83: 		end
+ 84: 		local xz = centro + frente * (profundidad + 3.5) - derecha * 3.5
+ 85: 		local pos = V3(xz.X, sueloBajo(xz.X, xz.Z, { casa }), xz.Z)
+ 86: 		return CFrame.lookAt(pos, pos + frente)
+ 87: 	end
+ 88: 
+ 89: 	local pivote = casa:GetPivot().Position
+ 90: 	local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
+ 91: 	local base = pivote + OFFSET_NPC * factor
+ 92: 	local params = RaycastParams.new()
+ 93: 	params.FilterType = Enum.RaycastFilterType.Exclude
+ 94: 	params.FilterDescendantsInstances = { casa }
+ 95: 	local r = Workspace:Raycast(V3(base.X, pivote.Y + 40, base.Z), V3(0, -120, 0), params)
+ 96: 	local pos = V3(base.X, if r then r.Position.Y else pivote.Y, base.Z)
+ 97: 	return CFrame.lookAt(pos, pos - Vector3.zAxis)
+ 98: end
+ 99: 
+100: local function rgb(r: number, g: number, b: number): Color3
+101: 	return Color3.fromRGB(r, g, b)
+102: end
+103: 
+104: local function oscurecer(c: Color3, f: number): Color3
+105: 	return Color3.new(math.clamp(c.R * f, 0, 1), math.clamp(c.G * f, 0, 1), math.clamp(c.B * f, 0, 1))
+106: end
+107: 
+108: local DORADO = rgb(220, 170, 60)
+109: local ORO_BRILLO = rgb(242, 194, 58)
+110: 
+111: local C = {
+112: 	piel = rgb(94, 146, 68),
+113: 	ojo = rgb(255, 206, 44),
+114: 	ceja = 10,
+115: 	hueso = rgb(232, 224, 202),
+116: 	huesoOscuro = rgb(186, 176, 154),
+117: 	tela = rgb(94, 42, 112),
+118: 	telaSec = rgb(148, 36, 54),
+119: 	cuero = rgb(72, 46, 30),
+120: 	madera = rgb(84, 52, 32),
+121: 	pintura = rgb(52, 218, 194),
+122: 	vudu = rgb(92, 255, 146),
+123: }
+124: 
+125: type Extra = { [string]: any }
+126: 
+127: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+128: 	local p = Instance.new("Part")
+129: 	p.Name = nombre
+130: 	p.Anchored = true
+131: 	p.CanCollide = false
+132: 	p.TopSurface = Enum.SurfaceType.Smooth
+133: 	p.BottomSurface = Enum.SurfaceType.Smooth
+134: 	if extra and extra.Shape then
+135: 		p.Shape = extra.Shape
+136: 	end
+137: 	p.Size = tam
+138: 	p.CFrame = cf
+139: 	p.Material = mat
+140: 	p.Color = color
+141: 	if extra then
+142: 		for k, v in pairs(extra) do
+143: 			if k ~= "Shape" then
+144: 				(p :: any)[k] = v
+145: 			end
+146: 		end
+147: 	end
+148: 	p.Parent = padre
+149: 	return p
+150: end
+151: 
+152: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+153: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
+154: 	if extra then
+155: 		for k, v in pairs(extra) do
+156: 			e[k] = v
+157: 		end
+158: 	end
+159: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
+160: end
+161: 
+162: local function segmento(padre: Instance, nombre: string, a: Vector3, b: Vector3, sx: number, sy: number, mat: Enum.Material, color: Color3): BasePart
+163: 	local cf = CFrame.lookAt((a + b) / 2, b)
+164: 	return parte(padre, nombre, V3(sx, sy, (b - a).Magnitude + 0.04), cf, mat, color)
+165: end
+166: 
+167: local function etiqueta(hrp: BasePart)
+168: 	local bb = Instance.new("BillboardGui")
+169: 	bb.Name = "EtiquetaMedicoBrujo"
+170: 	bb.Adornee = hrp
+171: 	bb.Size = UDim2.fromOffset(195, 42)
+172: 	bb.StudsOffset = V3(0, 5.1, 0) -- altura extra por la calavera y el penacho de plumas
+173: 	bb.MaxDistance = 60
+174: 	bb.Parent = hrp
+175: 	local lbl = Instance.new("TextLabel")
+176: 	lbl.Size = UDim2.fromScale(1, 1)
+177: 	lbl.BackgroundColor3 = rgb(20, 20, 26)
+178: 	lbl.BackgroundTransparency = 0.25
+179: 	lbl.Font = Enum.Font.GothamBold
+180: 	lbl.Text = "MÉDICO BRUJO"
+181: 	lbl.TextColor3 = DORADO
+182: 	lbl.TextScaled = true
+183: 	lbl.Parent = bb
+184: 	local cn = Instance.new("UICorner")
+185: 	cn.CornerRadius = UDim.new(0, 8)
+186: 	cn.Parent = lbl
+187: end
+188: 
+189: local function auraVudu(padre: BasePart)
+190: 	local a = Instance.new("Attachment")
+191: 	a.Name = "AuraVudu"
+192: 	a.Parent = padre
+193: 	local e = Instance.new("ParticleEmitter")
+194: 	e.Name = "EspirituVudu"
+195: 	e.Rate = 7
+196: 	e.Lifetime = NumberRange.new(0.8, 1.5)
+197: 	e.Speed = NumberRange.new(0.6, 1.4)
+198: 	e.SpreadAngle = Vector2.new(35, 35)
+199: 	e.EmissionDirection = Enum.NormalId.Top
+200: 	e.Drag = 1.5
+201: 	e.Color = ColorSequence.new({
+202: 		ColorSequenceKeypoint.new(0, rgb(92, 255, 146)),
+203: 		ColorSequenceKeypoint.new(1, rgb(60, 210, 235)),
+204: 	})
+205: 	e.LightEmission = 0.8
+206: 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0.04) })
+207: 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+208: 	e.Parent = a
+209: end
+210: 
+211: -- Dibuja una cadena curva de oro con cuentas entre el lado izquierdo y derecho del pecho
+212: local function cadenaPecho(m: Model, tb: CFrame, nombre: string, ancho: number, yArriba: number, yAbajo: number, z: number, grosor: number)
+213: 	local pasos = 6
+214: 	local puntos: { Vector3 } = {}
+215: 	for i = 0, pasos do
+216: 		local t = i / pasos
+217: 		local x = -ancho + t * (ancho * 2)
+218: 		local u = (t - 0.5) * 2
+219: 		local y = yAbajo + (yArriba - yAbajo) * (u * u)
+220: 		local p = (tb * CF(x, y, z)).Position
+221: 		table.insert(puntos, p)
+222: 	end
+223: 	for i = 1, #puntos - 1 do
+224: 		segmento(m, nombre .. "Eslabon", puntos[i], puntos[i + 1], grosor, grosor, MAT.Metal, ORO_BRILLO)
+225: 		parte(m, nombre .. "Cuenta", V3(grosor * 1.45, grosor * 1.45, grosor * 1.45), CF(puntos[i]), MAT.Metal, DORADO, { Shape = Enum.PartType.Ball })
+226: 	end
+227: end
+228: 
+229: function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
+230: 	local m = Instance.new("Model")
+231: 	m.Name = "NPC_MedicoBrujo"
+232: 	local base = cfSuelo * CF(0, 3, 0)
+233: 	local c = C
+234: 
+235: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
+236: 		return parte(m, n, tam, cf, mat, col, ex)
+237: 	end
+238: 
+239: 	local hrp = P("HumanoidRootPart", V3(2, 2, 1), base, MAT.SmoothPlastic, rgb(120, 120, 120), { Transparency = 1 })
+240: 	m.PrimaryPart = hrp
+241: 
+242: 	-- Postura ligeramente encorvada de chaman goblin
+243: 	local tb = base * CF(0, -1, 0) * CFrame.Angles(rad(-6), rad(-4), rad(1)) * CF(0, 1, 0)
+244: 	local cab = tb * CF(0, 1.78, -0.05)
+245: 
+246: 	-- PIERNAS DESNUDAS DE GOBLIN, SANDALIAS TRIBALES Y TOBILLERAS DE ORO
+247: 	for _, s in ipairs({ -1, 1 }) do
+248: 		local n = s < 0 and "Izq" or "Der"
+249: 		P("Pierna" .. n, V3(0.86, 2.0, 0.86), base * CF(s * 0.5, -2.0, 0), MAT.SmoothPlastic, c.piel, { CanCollide = true })
+250: 		P("Pie" .. n, V3(0.92, 0.36, 1.2), base * CF(s * 0.5, -2.76, -0.14), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
+251: 		P("Suela" .. n, V3(0.98, 0.12, 1.26), base * CF(s * 0.5, -2.94, -0.14), MAT.Leather, c.cuero)
+252: 		P("TiraSandalia" .. n, V3(0.96, 0.1, 0.22), base * CF(s * 0.5, -2.62, -0.35), MAT.Leather, c.cuero)
+253: 		P("TobilleraOro" .. n, V3(0.96, 0.2, 0.96), base * CF(s * 0.5, -2.42, 0), MAT.Metal, ORO_BRILLO)
+254: 		P("MarcaPierna" .. n, V3(0.42, 0.12, 0.05), base * CF(s * 0.5, -1.7, -0.45), MAT.SmoothPlastic, c.pintura)
+255: 	end
+256: 
+257: 	-- TORSO DESNUDO VERDE, PINTURAS TRIBALES Y TAPARRABOS
+258: 	local torso = P("Torso", V3(1.96, 2.0, 0.98), tb, MAT.SmoothPlastic, c.piel, { CanCollide = true })
+259: 	for _, s in ipairs({ -1, 1 }) do
+260: 		P("Hombro", V3(0.98, 0.98, 0.98), tb * CF(s * 1.28, 0.82, 0), MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
+261: 		P("AroHombroOro", V3(1.04, 0.16, 1.04), tb * CF(s * 1.28, 0.62, 0), MAT.Metal, ORO_BRILLO)
+262: 		P("PinturaPecho" .. (s < 0 and "I" or "D"), V3(0.5, 0.1, 0.04), tb * CF(s * 0.52, 0.45, -0.51) * CFrame.Angles(0, 0, rad(s * -18)), MAT.SmoothPlastic, c.pintura)
+263: 		P("PinturaCostilla" .. (s < 0 and "I" or "D"), V3(0.45, 0.08, 0.04), tb * CF(s * 0.58, 0.05, -0.51) * CFrame.Angles(0, 0, rad(s * 12)), MAT.SmoothPlastic, c.pintura)
+264: 	end
+265: 
+266: 	-- TAPARRABOS MORADO Y CINTURON DE HUESO/ORO
+267: 	P("CinturonTribal", V3(2.1, 0.34, 1.12), tb * CF(0, -0.84, 0), MAT.Leather, c.cuero)
+268: 	P("CinturonOro", V3(2.14, 0.12, 1.15), tb * CF(0, -0.84, 0), MAT.Metal, ORO_BRILLO)
+269: 	P("TaparrabosFrente", V3(0.92, 1.28, 0.12), tb * CF(0, -1.55, -0.54) * CFrame.Angles(rad(-5), 0, 0), MAT.Fabric, c.tela)
+270: 	P("TaparrabosRibete", V3(0.96, 0.14, 0.14), tb * CF(0, -2.16, -0.6) * CFrame.Angles(rad(-5), 0, 0), MAT.Metal, ORO_BRILLO)
+271: 	P("TaparrabosFranja", V3(0.28, 1.15, 0.14), tb * CF(0, -1.52, -0.55) * CFrame.Angles(rad(-5), 0, 0), MAT.Fabric, c.telaSec)
+272: 	P("TaparrabosAtras", V3(1.1, 1.2, 0.12), tb * CF(0, -1.5, 0.54) * CFrame.Angles(rad(6), 0, 0), MAT.Fabric, c.tela)
+273: 	for _, s in ipairs({ -1, 1 }) do
+274: 		P("FaldillaLado" .. (s < 0 and "I" or "D"), V3(0.14, 0.95, 0.96), tb * CF(s * 1.04, -1.36, 0), MAT.Fabric, c.telaSec)
+275: 		P("ColmilloCinto" .. (s < 0 and "I" or "D"), V3(0.14, 0.36, 0.14), tb * CF(s * 0.58, -1.12, -0.58) * CFrame.Angles(0, 0, rad(s * -18)), MAT.SmoothPlastic, c.hueso)
+276: 	end
+277: 	-- Mini calavera en la hebilla
+278: 	P("HebillaCalavera", V3(0.36, 0.34, 0.2), tb * CF(0, -0.84, -0.62), MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+279: 	for _, s in ipairs({ -1, 1 }) do
+280: 		P("HebillaOjo", V3(0.08, 0.08, 0.06), tb * CF(s * 0.08, -0.82, -0.71), MAT.SmoothPlastic, rgb(18, 16, 20))
+281: 	end
+282: 
+283: 	-- CADENAS DE ORO Y AMULETO EN EL PECHO
+284: 	P("CollarBase", V3(1.12, 0.18, 0.98), tb * CF(0, 0.94, -0.02), MAT.Metal, ORO_BRILLO)
+285: 	cadenaPecho(m, tb, "CadenaSup", 0.62, 0.9, 0.34, -0.54, 0.08)
+286: 	cadenaPecho(m, tb, "CadenaMed", 0.74, 0.88, -0.02, -0.57, 0.09)
+287: 	cadenaPecho(m, tb, "CadenaInf", 0.82, 0.82, -0.38, -0.59, 0.07)
+288: 	-- Medallon central de oro con gema turquesa
+289: 	cilindroCF(m, "MedallonOro", tb * CF(0, 0.02, -0.61) * CFrame.Angles(rad(90), 0, 0), 0.24, 0.08, MAT.Metal, ORO_BRILLO)
+290: 	P("MedallonGema", V3(0.2, 0.2, 0.1), tb * CF(0, 0.02, -0.64) * CFrame.Angles(0, 0, rad(45)), MAT.Neon, c.pintura)
+291: 
+292: 	-- ABANICO DE PLUMAS DE COLORES DETRAS DE LA CABEZA Y ESPALDA
+293: 	local coloresPluma = {
+294: 		rgb(218, 44, 48),   -- rojo
+295: 		rgb(245, 132, 36),  -- naranja
+296: 		rgb(250, 212, 52),  -- amarillo
+297: 		rgb(46, 206, 178),  -- turquesa
+298: 		rgb(138, 66, 214),  -- morado
+299: 		rgb(242, 68, 72),   -- carmesi central
+300: 		rgb(138, 66, 214),  -- morado
+301: 		rgb(46, 206, 178),  -- turquesa
+302: 		rgb(250, 212, 52),  -- amarillo
+303: 		rgb(245, 132, 36),  -- naranja
+304: 		rgb(218, 44, 48),   -- rojo
+305: 	}
+306: 	local centroPenacho = tb * CF(0, 1.48, 0.66) * CFrame.Angles(rad(14), 0, 0)
+307: 	P("SoportePlumas", V3(1.1, 0.72, 0.24), centroPenacho * CF(0, -0.1, 0), MAT.Leather, c.cuero)
+308: 	P("AroSoporteOro", V3(0.7, 0.45, 0.28), centroPenacho * CF(0, -0.1, 0), MAT.Metal, DORADO)
+309: 
+310: 	local totalPlumas = #coloresPluma
+311: 	for i = 1, totalPlumas do
+312: 		local t = (i - 1) / (totalPlumas - 1) -- 0..1
+313: 		local ang = rad(-76 + t * 152)
+314: 		local largo = 2.05 + (1 - math.abs(t - 0.5) * 2) * 0.75
+315: 		local pf = centroPenacho * CFrame.Angles(0, 0, ang) * CF(0, largo * 0.52, (i % 2 == 0) and 0.06 or -0.02)
+316: 		local col = coloresPluma[i]
+317: 		P("Pluma" .. i, V3(0.36, largo, 0.08), pf, MAT.Fabric, col)
+318: 		P("PlumaPunta" .. i, V3(0.24, 0.42, 0.09), pf * CF(0, largo * 0.48, 0), MAT.Fabric, oscurecer(col, 0.72))
+319: 		P("PlumaTallo" .. i, V3(0.06, largo * 0.92, 0.1), pf, MAT.SmoothPlastic, c.hueso)
+320: 	end
+321: 
+322: 	-- CARA DE GOBLIN (orejas largas puntiagudas, colmillos, ojos brillantes)
+323: 	P("Cabeza", V3(1.18, 1.22, 1.18), cab, MAT.SmoothPlastic, c.piel)
+324: 	P("Cuello", V3(0.54, 0.4, 0.54), tb * CF(0, 1.1, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.9))
+325: 	for _, s in ipairs({ -1, 1 }) do
+326: 		local n = s < 0 and "I" or "D"
+327: 		P("OjoBlanco" .. n, V3(0.3, 0.2, 0.06), cab * CF(s * 0.28, 0.08, -0.59), MAT.SmoothPlastic, rgb(28, 22, 24))
+328: 		P("Iris" .. n, V3(0.18, 0.16, 0.06), cab * CF(s * 0.28, 0.08, -0.625), MAT.Neon, c.ojo)
+329: 		P("Pupila" .. n, V3(0.06, 0.12, 0.06), cab * CF(s * 0.28, 0.08, -0.655), MAT.SmoothPlastic, rgb(12, 8, 8))
+330: 		P("Parpado" .. n, V3(0.34, 0.07, 0.08), cab * CF(s * 0.28, 0.2, -0.59), MAT.SmoothPlastic, oscurecer(c.piel, 0.8))
+331: 		P("Ceja" .. n, V3(0.4, 0.11, 0.09), cab * CF(s * 0.28, 0.32, -0.6) * CFrame.Angles(0, 0, rad(s * -c.ceja)), MAT.SmoothPlastic, oscurecer(c.piel, 0.65))
+332: 		-- Orejas largas de goblin hacia afuera con aro de oro
+333: 		local oreja = cab * CF(s * 0.82, 0.06, 0.04) * CFrame.Angles(0, rad(s * -14), rad(s * 18))
+334: 		P("Oreja" .. n, V3(0.68, 0.26, 0.16), oreja, MAT.SmoothPlastic, oscurecer(c.piel, 0.95))
+335: 		P("OrejaPunta" .. n, V3(0.32, 0.15, 0.12), oreja * CF(s * 0.42, 0.04, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.88))
+336: 		cilindroCF(m, "PendienteOro" .. n, oreja * CF(s * 0.12, -0.18, 0) * CFrame.Angles(rad(90), 0, 0), 0.11, 0.05, MAT.Metal, ORO_BRILLO)
+337: 		-- Pintura facial en mejillas
+338: 		P("PinturaMejilla" .. n, V3(0.28, 0.08, 0.04), cab * CF(s * 0.4, -0.15, -0.6), MAT.SmoothPlastic, c.pintura)
+339: 		P("Colmillo" .. n, V3(0.08, 0.15, 0.08), cab * CF(s * 0.16, -0.32, -0.66), MAT.SmoothPlastic, c.hueso)
+340: 	end
+341: 	P("Nariz", V3(0.24, 0.34, 0.34), cab * CF(0, -0.08, -0.69) * CFrame.Angles(rad(-12), 0, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.9))
+342: 	P("NarizPunta", V3(0.2, 0.16, 0.2), cab * CF(0, -0.2, -0.82), MAT.SmoothPlastic, oscurecer(c.piel, 0.85))
+343: 	P("Boca", V3(0.46, 0.09, 0.05), cab * CF(0, -0.36, -0.63), MAT.SmoothPlastic, rgb(48, 22, 24))
+344: 	P("Labio", V3(0.38, 0.05, 0.04), cab * CF(0, -0.42, -0.63), MAT.SmoothPlastic, oscurecer(c.piel, 0.82))
+345: 
+346: 	-- CALAVERA CEREMONIAL EN LA CABEZA (estilo casco/mascara chamanica)
+347: 	local cal = cab * CF(0, 0.56, -0.08) * CFrame.Angles(rad(-8), 0, 0)
+348: 	P("CalaveraCraneo", V3(1.32, 0.88, 1.38), cal * CF(0, 0.32, 0.06), MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+349: 	P("CalaveraFrente", V3(1.16, 0.46, 0.54), cal * CF(0, 0.12, -0.44), MAT.SmoothPlastic, c.hueso)
+350: 	P("CalaveraPomuloI", V3(0.36, 0.26, 0.34), cal * CF(-0.44, -0.12, -0.52), MAT.SmoothPlastic, c.huesoOscuro)
+351: 	P("CalaveraPomuloD", V3(0.36, 0.26, 0.34), cal * CF(0.44, -0.12, -0.52), MAT.SmoothPlastic, c.huesoOscuro)
+352: 	P("CalaveraHocico", V3(0.68, 0.26, 0.38), cal * CF(0, -0.14, -0.62), MAT.SmoothPlastic, c.hueso)
+353: 	for _, s in ipairs({ -1, 1 }) do
+354: 		P("CalaveraCuenca" .. (s < 0 and "I" or "D"), V3(0.3, 0.26, 0.12), cal * CF(s * 0.28, 0.08, -0.68), MAT.SmoothPlastic, rgb(20, 18, 22))
+355: 		P("CalaveraBrillo" .. (s < 0 and "I" or "D"), V3(0.1, 0.1, 0.06), cal * CF(s * 0.28, 0.08, -0.73), MAT.Neon, c.vudu)
+356: 		-- Cuernos/huesos laterales en la calavera
+357: 		local cuerno = cal * CF(s * 0.68, 0.45, -0.05) * CFrame.Angles(rad(10), 0, rad(s * -38))
+358: 		cilindroCF(m, "CalaveraCuerno" .. (s < 0 and "I" or "D"), cuerno, 0.11, 0.55, MAT.SmoothPlastic, c.huesoOscuro)
+359: 		cilindroCF(m, "CalaveraCuernoAro" .. (s < 0 and "I" or "D"), cuerno * CF(0, -0.14, 0), 0.13, 0.08, MAT.Metal, ORO_BRILLO)
+360: 	end
+361: 	P("CalaveraFosaNasal", V3(0.14, 0.16, 0.1), cal * CF(0, -0.04, -0.78), MAT.SmoothPlastic, rgb(22, 18, 22))
+362: 	for i = -2, 2 do
+363: 		P("CalaveraDiente", V3(0.1, 0.14, 0.08), cal * CF(i * 0.13, -0.28, -0.76), MAT.SmoothPlastic, c.hueso)
+364: 	end
+365: 	-- Diadema de oro alrededor de la calavera
+366: 	P("DiademaOro", V3(1.24, 0.1, 1.32), cal * CF(0, 0.28, 0), MAT.Metal, ORO_BRILLO)
+367: 
+368: 	-- BRAZOS DESNUDOS CON BRAZALETES Y MUNECAS DE ORO
+369: 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
+370: 		local n = lado < 0 and "Izq" or "Der"
+371: 		local sh = tb * CF(lado * 1.38, 0.8, 0) * CFrame.Angles(p1, 0, r1)
+372: 		P("BrazoSup" .. n, V3(0.8, 1.22, 0.8), sh * CF(0, -0.58, 0), MAT.SmoothPlastic, c.piel)
+373: 		P("BrazaleteSup" .. n, V3(0.88, 0.22, 0.88), sh * CF(0, -0.55, 0), MAT.Metal, ORO_BRILLO)
+374: 		local codo = sh * CF(0, -1.18, 0)
+375: 		P("Codo" .. n, V3(0.74, 0.74, 0.74), codo, MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
+376: 		local el = codo * CFrame.Angles(p2, 0, 0)
+377: 		P("Antebrazo" .. n, V3(0.7, 1.12, 0.7), el * CF(0, -0.54, 0), MAT.SmoothPlastic, c.piel)
+378: 		P("MunequeraOro" .. n, V3(0.78, 0.26, 0.78), el * CF(0, -0.96, 0), MAT.Metal, ORO_BRILLO)
+379: 		P("Mano" .. n, V3(0.58, 0.56, 0.46), el * CF(0, -1.32, 0), MAT.SmoothPlastic, c.piel)
+380: 		P("Dedos" .. n, V3(0.54, 0.26, 0.42), el * CF(0, -1.64, -0.02), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
+381: 		P("Pulgar" .. n, V3(0.15, 0.32, 0.18), el * CF(-lado * 0.28, -1.36, -0.1), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
+382: 		return el * CF(0, -1.42, 0)
+383: 	end
+384: 
+385: 	-- Mano derecha sosteniendo el cetro; mano izquierda sosteniendo una pocima/totem brillante
+386: 	local manoD = brazo(1, rad(24), rad(6), rad(52))
+387: 	local manoI = brazo(-1, rad(18), rad(-7), rad(42))
+388: 
+389: 	-- CETRO CEREMONIAL (madera, anillos de oro, calavera, plumas y orbe vudu)
+390: 	local cfCetro = CF(manoD.Position) * (base - base.Position) * CFrame.Angles(rad(-12), 0, rad(5))
+391: 	cilindroCF(m, "CetroPalo", cfCetro * CF(0, 0.55, -0.22), 0.11, 4.7, MAT.Wood, c.madera)
+392: 	for _, y in ipairs({ -1.35, -0.1, 1.25, 2.35 }) do
+393: 		cilindroCF(m, "CetroAroOro", cfCetro * CF(0, y, -0.22), 0.15, 0.14, MAT.Metal, ORO_BRILLO)
+394: 	end
+395: 	-- Calavera en lo alto del cetro
+396: 	local cabezaCetro = cfCetro * CF(0, 2.75, -0.22)
+397: 	P("CetroCalavera", V3(0.62, 0.62, 0.68), cabezaCetro, MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+398: 	P("CetroMandibula", V3(0.38, 0.2, 0.36), cabezaCetro * CF(0, -0.24, -0.18), MAT.SmoothPlastic, c.huesoOscuro)
+399: 	for _, s in ipairs({ -1, 1 }) do
+400: 		P("CetroOjo", V3(0.14, 0.14, 0.08), cabezaCetro * CF(s * 0.14, 0.04, -0.32), MAT.Neon, c.vudu)
+401: 		-- Plumas laterales del cetro
+402: 		P("CetroPluma" .. (s < 0 and "I" or "D"), V3(0.18, 0.85, 0.06), cabezaCetro * CF(s * 0.42, -0.22, 0.06) * CFrame.Angles(0, 0, rad(s * -24)), MAT.Fabric, s < 0 and rgb(245, 132, 36) or rgb(46, 206, 178))
+403: 	end
+404: 	-- Orbe vudu flotante sobre el cetro
+405: 	local orbe = P("CetroOrbe", V3(0.42, 0.42, 0.42), cabezaCetro * CF(0, 0.62, 0), MAT.Neon, c.vudu, { Shape = Enum.PartType.Ball, Transparency = 0.1 })
+406: 	local luz = Instance.new("PointLight")
+407: 	luz.Color = c.vudu
+408: 	luz.Brightness = 1.2
+409: 	luz.Range = 9
+410: 	luz.Shadows = false
+411: 	luz.Parent = orbe
+412: 	auraVudu(orbe)
+413: 
+414: 	-- FRASCO TOTEMICO VUDU EN LA MANO IZQUIERDA
+415: 	local cfTotem = CF(manoI.Position) * (base - base.Position)
+416: 	P("TotemCuerpo", V3(0.46, 0.56, 0.46), cfTotem * CF(0, 0.28, -0.2), MAT.Wood, c.cuero, { Shape = Enum.PartType.Ball })
+417: 	cilindroCF(m, "TotemAroOro", cfTotem * CF(0, 0.28, -0.2), 0.25, 0.08, MAT.Metal, ORO_BRILLO)
+418: 	P("TotemGema", V3(0.18, 0.18, 0.18), cfTotem * CF(0, 0.58, -0.2), MAT.Neon, rgb(180, 90, 255), { Shape = Enum.PartType.Ball })
+419: 
+420: 	etiqueta(hrp)
+421: 	local pr = Instance.new("ProximityPrompt")
+422: 	pr.Name = "HablarMedicoBrujo"
+423: 	pr.KeyboardKeyCode = Enum.KeyCode.E
+424: 	pr.ActionText = "Hablar"
+425: 	pr.ObjectText = "Médico Brujo"
+426: 	pr.HoldDuration = 0
+427: 	pr.MaxActivationDistance = 14
+428: 	pr.RequiresLineOfSight = false
+429: 	pr.Parent = torso
+430: 
+431: 	return m
+432: end
+433: 
+434: return ModeloMedicoBrujo
+</file>
+
 <file path="src/Shared/AnimacionCombate.luau">
   1: --!strict
   2: -- AnimacionCombate (solo cliente): animaciones procedurales de Espada y Escudo para CUALQUIER personaje.
@@ -24621,217 +25593,229 @@ This section contains the contents of the repository's files.
  76:       "SistemaAlquimista": {
  77:         "$path": "src/Server/SistemaAlquimista.server.luau"
  78:       },
- 79:       "TablonClasificacion": {
- 80:         "$path": "src/Server/TablonClasificacion.server.luau"
+ 79:       "SistemaNPCsChozas": {
+ 80:         "$path": "src/Server/SistemaNPCsChozas.server.luau"
  81:       },
- 82:       "HunterQuestService": {
- 83:         "$path": "src/Server/HunterQuestService.luau"
+ 82:       "TablonClasificacion": {
+ 83:         "$path": "src/Server/TablonClasificacion.server.luau"
  84:       },
- 85:       "ProteccionEstructuras": {
- 86:         "$path": "src/Server/ProteccionEstructuras.server.luau"
+ 85:       "HunterQuestService": {
+ 86:         "$path": "src/Server/HunterQuestService.luau"
  87:       },
- 88:       "SistemaInventario": {
- 89:         "$path": "src/Server/SistemaInventario.server.luau"
- 90:       }
- 91:     },
- 92:     "ServerStorage": {
- 93:       "$className": "ServerStorage",
- 94:       "$keepUnknowns": true,
- 95:       "Espada": {
- 96:         "$className": "Tool",
- 97:         "$keepUnknowns": true,
- 98:         "ControlArma": {
- 99:           "$path": "src/Equipamiento/ControlArma.client.lua"
-100:         }
-101:       },
-102:       "ModeloAlquimista": {
-103:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+ 88:       "ProteccionEstructuras": {
+ 89:         "$path": "src/Server/ProteccionEstructuras.server.luau"
+ 90:       },
+ 91:       "SistemaInventario": {
+ 92:         "$path": "src/Server/SistemaInventario.server.luau"
+ 93:       }
+ 94:     },
+ 95:     "ServerStorage": {
+ 96:       "$className": "ServerStorage",
+ 97:       "$keepUnknowns": true,
+ 98:       "Espada": {
+ 99:         "$className": "Tool",
+100:         "$keepUnknowns": true,
+101:         "ControlArma": {
+102:           "$path": "src/Equipamiento/ControlArma.client.lua"
+103:         }
 104:       },
-105:       "PipaDeFumar": {
-106:         "$className": "Tool",
-107:         "$keepUnknowns": true,
-108:         "$properties": {
-109:           "CanBeDropped": false,
-110:           "RequiresHandle": true,
-111:           "ToolTip": "Pipa de fumar"
-112:         },
-113:         "UsoPipa": {
-114:           "$path": "src/Equipamiento/UsoPipa.client.luau"
-115:         }
-116:       },
-117:       "HerramientasMapa": {
-118:         "$className": "Folder",
-119:         "$keepUnknowns": true,
-120:         "ConstruirMapaMedieval_Completo": {
-121:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
-122:         },
-123:         "MapaParte1_BaseYCiudad": {
-124:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
-125:         },
-126:         "MapaParte2_ZonasYVegetacion": {
-127:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
-128:         },
-129:         "EscalarEntorno": {
-130:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+105:       "ModeloAlquimista": {
+106:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+107:       },
+108:       "ModeloDemoledor": {
+109:         "$path": "src/ServerStorage/ModeloDemoledor.luau"
+110:       },
+111:       "ModeloMedicoBrujo": {
+112:         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
+113:       },
+114:       "PipaDeFumar": {
+115:         "$className": "Tool",
+116:         "$keepUnknowns": true,
+117:         "$properties": {
+118:           "CanBeDropped": false,
+119:           "RequiresHandle": true,
+120:           "ToolTip": "Pipa de fumar"
+121:         },
+122:         "UsoPipa": {
+123:           "$path": "src/Equipamiento/UsoPipa.client.luau"
+124:         }
+125:       },
+126:       "HerramientasMapa": {
+127:         "$className": "Folder",
+128:         "$keepUnknowns": true,
+129:         "ConstruirMapaMedieval_Completo": {
+130:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
 131:         },
-132:         "ColocarCasaAlquimista": {
-133:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+132:         "MapaParte1_BaseYCiudad": {
+133:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
 134:         },
-135:         "ModelosPlaza": {
-136:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+135:         "MapaParte2_ZonasYVegetacion": {
+136:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
 137:         },
-138:         "RenovarFarolasYSetos": {
-139:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
+138:         "EscalarEntorno": {
+139:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
 140:         },
-141:         "IntegrarEstructuras": {
-142:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
+141:         "ColocarCasaAlquimista": {
+142:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
 143:         },
-144:         "PulirChozaMinero": {
-145:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
+144:         "ModelosPlaza": {
+145:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
 146:         },
-147:         "PulirZonasClave": {
-148:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
+147:         "RenovarFarolasYSetos": {
+148:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
 149:         },
-150:         "CrearCalderoBrebaje": {
-151:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
+150:         "IntegrarEstructuras": {
+151:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
 152:         },
-153:         "ColocarNPCAlquimista": {
-154:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
-155:         }
-156:       }
-157:     },
-158:     "StarterGui": {
-159:       "$className": "StarterGui",
-160:       "$keepUnknowns": true,
-161:       "FeedbackDano": {
-162:         "$className": "ScreenGui",
-163:         "$properties": {
-164:           "DisplayOrder": 20,
-165:           "ResetOnSpawn": false,
-166:           "IgnoreGuiInset": true
-167:         },
-168:         "FeedbackDano": {
-169:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
-170:         }
-171:       },
-172:       "HUDMisionNivel": {
-173:         "$className": "ScreenGui",
-174:         "$properties": {
-175:           "DisplayOrder": 5,
-176:           "ResetOnSpawn": false
-177:         },
-178:         "HUDMisionNivel": {
-179:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
-180:         }
-181:       },
-182:       "MenuJuego": {
-183:         "$className": "ScreenGui",
-184:         "$properties": {
-185:           "DisplayOrder": 10,
-186:           "ResetOnSpawn": false
-187:         },
-188:         "MenuJuego": {
-189:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
-190:         }
-191:       },
-192:       "MenuNPCs": {
-193:         "$className": "ScreenGui",
-194:         "$properties": {
-195:           "DisplayOrder": 12,
-196:           "ResetOnSpawn": false
-197:         },
-198:         "MenuNPCs": {
-199:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
-200:         }
-201:       },
-202:       "PanelAtributos": {
-203:         "$className": "ScreenGui",
-204:         "$properties": {
-205:           "DisplayOrder": 8,
-206:           "ResetOnSpawn": false,
-207:           "ZIndexBehavior": "Sibling"
-208:         },
-209:         "PanelAtributos": {
-210:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
-211:         }
-212:       },
-213:       "Hotbar": {
-214:         "$className": "ScreenGui",
-215:         "$properties": {
-216:           "DisplayOrder": 6,
-217:           "ResetOnSpawn": false,
-218:           "ZIndexBehavior": "Sibling"
-219:         },
-220:         "Hotbar": {
-221:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
-222:         }
-223:       },
-224:       "TiendaAlquimista": {
-225:         "$className": "ScreenGui",
-226:         "$properties": {
-227:           "DisplayOrder": 13,
-228:           "ResetOnSpawn": false,
-229:           "Enabled": false
-230:         },
-231:         "TiendaAlquimista": {
-232:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
-233:         }
-234:       },
-235:       "Inventario": {
-236:         "$className": "ScreenGui",
-237:         "$properties": {
-238:           "DisplayOrder": 20,
-239:           "ResetOnSpawn": false
-240:         },
-241:         "Inventario": {
-242:           "$path": "src/Gui/Inventario/Inventario.client.luau"
-243:         }
-244:       },
-245:       "RastreadorCaza": {
-246:         "$className": "ScreenGui",
-247:         "$properties": {
-248:           "DisplayOrder": 12,
-249:           "ResetOnSpawn": false
-250:         },
-251:         "RastreadorCaza": {
-252:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
-253:         }
-254:       }
-255:     },
-256:     "StarterPlayer": {
-257:       "$className": "StarterPlayer",
-258:       "$keepUnknowns": true,
-259:       "StarterPlayerScripts": {
-260:         "$className": "StarterPlayerScripts",
-261:         "$keepUnknowns": true,
-262:         "Main": {
-263:           "$path": "src/Client/Main.client.luau"
-264:         },
-265:         "ControlEscudo": {
-266:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
-267:         },
-268:         "AnimacionEnemigos": {
-269:           "$path": "src/Client/AnimacionEnemigos.client.luau"
-270:         },
-271:         "AnimacionJugadores": {
-272:           "$path": "src/Client/AnimacionJugadores.client.luau"
-273:         },
-274:         "ReaccionesCombate": {
-275:           "$path": "src/Client/ReaccionesCombate.client.luau"
+153:         "PulirChozaMinero": {
+154:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
+155:         },
+156:         "PulirZonasClave": {
+157:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
+158:         },
+159:         "CrearCalderoBrebaje": {
+160:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
+161:         },
+162:         "ColocarNPCAlquimista": {
+163:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
+164:         },
+165:         "ColocarNPCsChozas": {
+166:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
+167:         }
+168:       }
+169:     },
+170:     "StarterGui": {
+171:       "$className": "StarterGui",
+172:       "$keepUnknowns": true,
+173:       "FeedbackDano": {
+174:         "$className": "ScreenGui",
+175:         "$properties": {
+176:           "DisplayOrder": 20,
+177:           "ResetOnSpawn": false,
+178:           "IgnoreGuiInset": true
+179:         },
+180:         "FeedbackDano": {
+181:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
+182:         }
+183:       },
+184:       "HUDMisionNivel": {
+185:         "$className": "ScreenGui",
+186:         "$properties": {
+187:           "DisplayOrder": 5,
+188:           "ResetOnSpawn": false
+189:         },
+190:         "HUDMisionNivel": {
+191:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
+192:         }
+193:       },
+194:       "MenuJuego": {
+195:         "$className": "ScreenGui",
+196:         "$properties": {
+197:           "DisplayOrder": 10,
+198:           "ResetOnSpawn": false
+199:         },
+200:         "MenuJuego": {
+201:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
+202:         }
+203:       },
+204:       "MenuNPCs": {
+205:         "$className": "ScreenGui",
+206:         "$properties": {
+207:           "DisplayOrder": 12,
+208:           "ResetOnSpawn": false
+209:         },
+210:         "MenuNPCs": {
+211:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+212:         }
+213:       },
+214:       "PanelAtributos": {
+215:         "$className": "ScreenGui",
+216:         "$properties": {
+217:           "DisplayOrder": 8,
+218:           "ResetOnSpawn": false,
+219:           "ZIndexBehavior": "Sibling"
+220:         },
+221:         "PanelAtributos": {
+222:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+223:         }
+224:       },
+225:       "Hotbar": {
+226:         "$className": "ScreenGui",
+227:         "$properties": {
+228:           "DisplayOrder": 6,
+229:           "ResetOnSpawn": false,
+230:           "ZIndexBehavior": "Sibling"
+231:         },
+232:         "Hotbar": {
+233:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
+234:         }
+235:       },
+236:       "TiendaAlquimista": {
+237:         "$className": "ScreenGui",
+238:         "$properties": {
+239:           "DisplayOrder": 13,
+240:           "ResetOnSpawn": false,
+241:           "Enabled": false
+242:         },
+243:         "TiendaAlquimista": {
+244:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+245:         }
+246:       },
+247:       "Inventario": {
+248:         "$className": "ScreenGui",
+249:         "$properties": {
+250:           "DisplayOrder": 20,
+251:           "ResetOnSpawn": false
+252:         },
+253:         "Inventario": {
+254:           "$path": "src/Gui/Inventario/Inventario.client.luau"
+255:         }
+256:       },
+257:       "RastreadorCaza": {
+258:         "$className": "ScreenGui",
+259:         "$properties": {
+260:           "DisplayOrder": 12,
+261:           "ResetOnSpawn": false
+262:         },
+263:         "RastreadorCaza": {
+264:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
+265:         }
+266:       }
+267:     },
+268:     "StarterPlayer": {
+269:       "$className": "StarterPlayer",
+270:       "$keepUnknowns": true,
+271:       "StarterPlayerScripts": {
+272:         "$className": "StarterPlayerScripts",
+273:         "$keepUnknowns": true,
+274:         "Main": {
+275:           "$path": "src/Client/Main.client.luau"
 276:         },
-277:         "AmbienteRio": {
-278:           "$path": "src/Client/AmbienteRio.client.luau"
+277:         "ControlEscudo": {
+278:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
 279:         },
-280:         "Voltereta": {
-281:           "$path": "src/Client/Voltereta.client.luau"
+280:         "AnimacionEnemigos": {
+281:           "$path": "src/Client/AnimacionEnemigos.client.luau"
 282:         },
-283:         "AnimacionCaldero": {
-284:           "$path": "src/Client/AnimacionCaldero.client.luau"
-285:         }
-286:       }
-287:     }
-288:   }
-289: }
+283:         "AnimacionJugadores": {
+284:           "$path": "src/Client/AnimacionJugadores.client.luau"
+285:         },
+286:         "ReaccionesCombate": {
+287:           "$path": "src/Client/ReaccionesCombate.client.luau"
+288:         },
+289:         "AmbienteRio": {
+290:           "$path": "src/Client/AmbienteRio.client.luau"
+291:         },
+292:         "Voltereta": {
+293:           "$path": "src/Client/Voltereta.client.luau"
+294:         },
+295:         "AnimacionCaldero": {
+296:           "$path": "src/Client/AnimacionCaldero.client.luau"
+297:         }
+298:       }
+299:     }
+300:   }
+301: }
 </file>
 
 <file path="README.md">
