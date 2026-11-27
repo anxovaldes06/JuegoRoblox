@@ -61,6 +61,8 @@ src/
     UsoFlautaPan.client.luau
     UsoPico.client.luau
     UsoPipa.client.luau
+  First/
+    PantallaCarga.client.luau
   Gui/
     FeedbackDano/
       FeedbackDano.client.lua
@@ -2638,6 +2640,673 @@ This section contains the contents of the repository's files.
 92: 	pista = nil -- el Animator es nuevo en cada personaje
 93: 	fumandoHasta = 0
 94: end)
+</file>
+
+<file path="src/First/PantallaCarga.client.luau">
+  1: --!strict
+  2: -- PantallaCarga (ReplicatedFirst): pantalla de carga medieval con titulo
+  3: -- en dos lineas ("THE KINGDOM'S" / "STRONGEST"), "LOADING..." animado letra
+  4: -- por letra, reflejo metalico dorado, barra ornamentada y chispas de antorcha.
+  5: 
+  6: local ContentProvider = game:GetService("ContentProvider")
+  7: local Players = game:GetService("Players")
+  8: local ReplicatedFirst = game:GetService("ReplicatedFirst")
+  9: local RunService = game:GetService("RunService")
+ 10: local TweenService = game:GetService("TweenService")
+ 11: 
+ 12: -- Pega aqui el AssetId de tu imagen subida a Roblox:
+ 13: local IMAGEN_FONDO_ID = "rbxassetid://113495058300715"
+ 14: 
+ 15: local TIEMPO_MINIMO_CARGA = 8.0
+ 16: local TIEMPO_MAXIMO_ESPERA_DATOS = 8.0
+ 17: 
+ 18: ReplicatedFirst:RemoveDefaultLoadingScreen()
+ 19: 
+ 20: local player = Players.LocalPlayer
+ 21: local playerGui = player:WaitForChild("PlayerGui")
+ 22: 
+ 23: --------------------------------------------------------------------------------
+ 24: -- Paleta y tipografia medieval
+ 25: --------------------------------------------------------------------------------
+ 26: 
+ 27: local PALETA = {
+ 28: 	NocheFondo = Color3.fromRGB(12, 17, 28),
+ 29: 	HierroOscuro = Color3.fromRGB(24, 19, 16),
+ 30: 	OroBrillo = Color3.fromRGB(255, 250, 220),
+ 31: 	OroClaro = Color3.fromRGB(255, 228, 138),
+ 32: 	OroMedio = Color3.fromRGB(224, 172, 64),
+ 33: 	Bronce = Color3.fromRGB(138, 90, 26),
+ 34: 	TextoMarfil = Color3.fromRGB(245, 236, 216),
+ 35: 	ChispaNaranja = Color3.fromRGB(255, 145, 48),
+ 36: 	ChispaDorada = Color3.fromRGB(255, 216, 110),
+ 37: }
+ 38: 
+ 39: local FUENTE_MEDIEVAL = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
+ 40: local FUENTE_CUERPO = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
+ 41: 
+ 42: local COLOR_ORO_BRILLO = ColorSequence.new({
+ 43: 	ColorSequenceKeypoint.new(0.00, PALETA.Bronce),
+ 44: 	ColorSequenceKeypoint.new(0.28, PALETA.OroMedio),
+ 45: 	ColorSequenceKeypoint.new(0.50, PALETA.OroBrillo),
+ 46: 	ColorSequenceKeypoint.new(0.72, PALETA.OroClaro),
+ 47: 	ColorSequenceKeypoint.new(1.00, PALETA.Bronce),
+ 48: })
+ 49: 
+ 50: --------------------------------------------------------------------------------
+ 51: -- Construccion de la interfaz
+ 52: --------------------------------------------------------------------------------
+ 53: 
+ 54: local gui = Instance.new("ScreenGui")
+ 55: gui.Name = "PantallaCargaMedieval"
+ 56: gui.IgnoreGuiInset = true
+ 57: gui.ResetOnSpawn = false
+ 58: gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 59: gui.DisplayOrder = 100
+ 60: gui.Parent = playerGui
+ 61: 
+ 62: local base = Instance.new("Frame")
+ 63: base.Name = "Base"
+ 64: base.Size = UDim2.fromScale(1, 1)
+ 65: base.BackgroundColor3 = PALETA.NocheFondo
+ 66: base.BorderSizePixel = 0
+ 67: base.Parent = gui
+ 68: 
+ 69: local fondoRelleno = Instance.new("ImageLabel")
+ 70: fondoRelleno.Name = "FondoRelleno"
+ 71: fondoRelleno.Size = UDim2.fromScale(1, 1)
+ 72: fondoRelleno.BackgroundTransparency = 1
+ 73: fondoRelleno.Image = IMAGEN_FONDO_ID
+ 74: fondoRelleno.ImageColor3 = Color3.fromRGB(115, 125, 145)
+ 75: fondoRelleno.ScaleType = Enum.ScaleType.Crop
+ 76: fondoRelleno.ZIndex = 1
+ 77: fondoRelleno.Parent = base
+ 78: 
+ 79: local lienzoArte = Instance.new("Frame")
+ 80: lienzoArte.Name = "LienzoArte"
+ 81: lienzoArte.AnchorPoint = Vector2.new(0.5, 0.5)
+ 82: lienzoArte.Position = UDim2.fromScale(0.5, 0.5)
+ 83: lienzoArte.Size = UDim2.fromScale(1, 1)
+ 84: lienzoArte.BackgroundTransparency = 1
+ 85: lienzoArte.ZIndex = 2
+ 86: lienzoArte.Parent = base
+ 87: 
+ 88: local aspectoArte = Instance.new("UIAspectRatioConstraint")
+ 89: aspectoArte.AspectRatio = 1.79
+ 90: aspectoArte.AspectType = Enum.AspectType.FitWithinMaxSize
+ 91: aspectoArte.Parent = lienzoArte
+ 92: 
+ 93: local imagenPrincipal = Instance.new("ImageLabel")
+ 94: imagenPrincipal.Name = "EmblemaReino"
+ 95: imagenPrincipal.Size = UDim2.fromScale(1, 1)
+ 96: imagenPrincipal.BackgroundTransparency = 1
+ 97: imagenPrincipal.Image = IMAGEN_FONDO_ID
+ 98: imagenPrincipal.ScaleType = Enum.ScaleType.Stretch
+ 99: imagenPrincipal.ZIndex = 2
+100: imagenPrincipal.Parent = lienzoArte
+101: 
+102: -- Viñeta superior sutil para resaltar el titulo del juego
+103: local vinetaSuperior = Instance.new("Frame")
+104: vinetaSuperior.Name = "VinetaSuperior"
+105: vinetaSuperior.AnchorPoint = Vector2.new(0.5, 0)
+106: vinetaSuperior.Position = UDim2.fromScale(0.5, 0)
+107: vinetaSuperior.Size = UDim2.fromScale(1, 0.32)
+108: vinetaSuperior.BackgroundColor3 = Color3.new(0, 0, 0)
+109: vinetaSuperior.BorderSizePixel = 0
+110: vinetaSuperior.ZIndex = 3
+111: vinetaSuperior.Parent = base
+112: 
+113: local gradVinetaSup = Instance.new("UIGradient")
+114: gradVinetaSup.Rotation = 90
+115: gradVinetaSup.Transparency = NumberSequence.new({
+116: 	NumberSequenceKeypoint.new(0, 0.22),
+117: 	NumberSequenceKeypoint.new(0.55, 0.72),
+118: 	NumberSequenceKeypoint.new(1, 1),
+119: })
+120: gradVinetaSup.Parent = vinetaSuperior
+121: 
+122: -- Viñeta inferior sutil para resaltar la barra de progreso
+123: local vinetaInferior = Instance.new("Frame")
+124: vinetaInferior.Name = "VinetaInferior"
+125: vinetaInferior.AnchorPoint = Vector2.new(0.5, 1)
+126: vinetaInferior.Position = UDim2.fromScale(0.5, 1)
+127: vinetaInferior.Size = UDim2.fromScale(1, 0.28)
+128: vinetaInferior.BackgroundColor3 = Color3.new(0, 0, 0)
+129: vinetaInferior.BorderSizePixel = 0
+130: vinetaInferior.ZIndex = 3
+131: vinetaInferior.Parent = base
+132: 
+133: local gradVinetaInf = Instance.new("UIGradient")
+134: gradVinetaInf.Rotation = -90
+135: gradVinetaInf.Transparency = NumberSequence.new({
+136: 	NumberSequenceKeypoint.new(0, 0.25),
+137: 	NumberSequenceKeypoint.new(0.55, 0.72),
+138: 	NumberSequenceKeypoint.new(1, 1),
+139: })
+140: gradVinetaInf.Parent = vinetaInferior
+141: 
+142: --------------------------------------------------------------------------------
+143: -- Titulo en dos lineas: "THE KINGDOM'S" arriba y "STRONGEST" mas grande debajo
+144: --------------------------------------------------------------------------------
+145: 
+146: local POS_Y_TITULO = 0.145
+147: 
+148: local contenedorTitulo = Instance.new("Frame")
+149: contenedorTitulo.Name = "TituloJuego"
+150: contenedorTitulo.AnchorPoint = Vector2.new(0.5, 0.5)
+151: contenedorTitulo.Position = UDim2.fromScale(0.5, POS_Y_TITULO)
+152: contenedorTitulo.Size = UDim2.fromScale(0.76, 0.21)
+153: contenedorTitulo.BackgroundTransparency = 1
+154: contenedorTitulo.ZIndex = 6
+155: contenedorTitulo.Parent = base
+156: 
+157: local escalaTitulo = Instance.new("UIScale")
+158: escalaTitulo.Scale = 0.86
+159: escalaTitulo.Parent = contenedorTitulo
+160: 
+161: -- Linea 1: THE KINGDOM'S
+162: local lblTituloSup = Instance.new("TextLabel")
+163: lblTituloSup.Name = "TituloSuperior"
+164: lblTituloSup.AnchorPoint = Vector2.new(0.5, 0.5)
+165: lblTituloSup.Position = UDim2.fromScale(0.5, 0.20)
+166: lblTituloSup.Size = UDim2.fromScale(0.72, 0.26)
+167: lblTituloSup.BackgroundTransparency = 1
+168: lblTituloSup.Text = "THE KINGDOM'S"
+169: lblTituloSup.TextColor3 = Color3.new(1, 1, 1)
+170: lblTituloSup.TextTransparency = 1
+171: lblTituloSup.FontFace = FUENTE_MEDIEVAL
+172: lblTituloSup.TextScaled = true
+173: lblTituloSup.ZIndex = 7
+174: lblTituloSup.Parent = contenedorTitulo
+175: 
+176: local tamMaxSup = Instance.new("UITextSizeConstraint")
+177: tamMaxSup.MaxTextSize = 32
+178: tamMaxSup.MinTextSize = 14
+179: tamMaxSup.Parent = lblTituloSup
+180: 
+181: local gradTituloSup = Instance.new("UIGradient")
+182: gradTituloSup.Rotation = 25
+183: gradTituloSup.Color = COLOR_ORO_BRILLO
+184: gradTituloSup.Offset = Vector2.new(-1, 0)
+185: gradTituloSup.Parent = lblTituloSup
+186: 
+187: local bordeTituloSup = Instance.new("UIStroke")
+188: bordeTituloSup.Color = PALETA.HierroOscuro
+189: bordeTituloSup.Thickness = 2.4
+190: bordeTituloSup.Transparency = 1
+191: bordeTituloSup.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+192: bordeTituloSup.Parent = lblTituloSup
+193: 
+194: -- Linea 2: STRONGEST (mas grande e imponente)
+195: local lblTituloInf = Instance.new("TextLabel")
+196: lblTituloInf.Name = "TituloPrincipal"
+197: lblTituloInf.AnchorPoint = Vector2.new(0.5, 0.5)
+198: lblTituloInf.Position = UDim2.fromScale(0.5, 0.56)
+199: lblTituloInf.Size = UDim2.fromScale(1, 0.52)
+200: lblTituloInf.BackgroundTransparency = 1
+201: lblTituloInf.Text = "STRONGEST"
+202: lblTituloInf.TextColor3 = Color3.new(1, 1, 1)
+203: lblTituloInf.TextTransparency = 1
+204: lblTituloInf.FontFace = FUENTE_MEDIEVAL
+205: lblTituloInf.TextScaled = true
+206: lblTituloInf.ZIndex = 7
+207: lblTituloInf.Parent = contenedorTitulo
+208: 
+209: local tamMaxInf = Instance.new("UITextSizeConstraint")
+210: tamMaxInf.MaxTextSize = 74
+211: tamMaxInf.MinTextSize = 24
+212: tamMaxInf.Parent = lblTituloInf
+213: 
+214: local gradTituloInf = Instance.new("UIGradient")
+215: gradTituloInf.Rotation = 25
+216: gradTituloInf.Color = COLOR_ORO_BRILLO
+217: gradTituloInf.Offset = Vector2.new(-1, 0)
+218: gradTituloInf.Parent = lblTituloInf
+219: 
+220: local bordeTituloInf = Instance.new("UIStroke")
+221: bordeTituloInf.Color = PALETA.HierroOscuro
+222: bordeTituloInf.Thickness = 3.8
+223: bordeTituloInf.Transparency = 1
+224: bordeTituloInf.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+225: bordeTituloInf.Parent = lblTituloInf
+226: 
+227: -- Adorno inferior del titulo (dos lineas doradas + rombo central)
+228: local adornoTitulo = Instance.new("Frame")
+229: adornoTitulo.Name = "AdornoTitulo"
+230: adornoTitulo.AnchorPoint = Vector2.new(0.5, 0.5)
+231: adornoTitulo.Position = UDim2.fromScale(0.5, 0.90)
+232: adornoTitulo.Size = UDim2.fromScale(0.48, 0.12)
+233: adornoTitulo.BackgroundTransparency = 1
+234: adornoTitulo.ZIndex = 7
+235: adornoTitulo.Parent = contenedorTitulo
+236: 
+237: local lineaIzq = Instance.new("Frame")
+238: lineaIzq.Name = "LineaIzq"
+239: lineaIzq.AnchorPoint = Vector2.new(1, 0.5)
+240: lineaIzq.Position = UDim2.fromScale(0.47, 0.5)
+241: lineaIzq.Size = UDim2.new(0.47, 0, 0, 2)
+242: lineaIzq.BackgroundColor3 = PALETA.OroClaro
+243: lineaIzq.BackgroundTransparency = 1
+244: lineaIzq.BorderSizePixel = 0
+245: lineaIzq.ZIndex = 7
+246: lineaIzq.Parent = adornoTitulo
+247: 
+248: local gradLineaIzq = Instance.new("UIGradient")
+249: gradLineaIzq.Transparency = NumberSequence.new({
+250: 	NumberSequenceKeypoint.new(0, 1),
+251: 	NumberSequenceKeypoint.new(0.35, 0.15),
+252: 	NumberSequenceKeypoint.new(1, 0),
+253: })
+254: gradLineaIzq.Parent = lineaIzq
+255: 
+256: local lineaDer = Instance.new("Frame")
+257: lineaDer.Name = "LineaDer"
+258: lineaDer.AnchorPoint = Vector2.new(0, 0.5)
+259: lineaDer.Position = UDim2.fromScale(0.53, 0.5)
+260: lineaDer.Size = UDim2.new(0.47, 0, 0, 2)
+261: lineaDer.BackgroundColor3 = PALETA.OroClaro
+262: lineaDer.BackgroundTransparency = 1
+263: lineaDer.BorderSizePixel = 0
+264: lineaDer.ZIndex = 7
+265: lineaDer.Parent = adornoTitulo
+266: 
+267: local gradLineaDer = Instance.new("UIGradient")
+268: gradLineaDer.Transparency = NumberSequence.new({
+269: 	NumberSequenceKeypoint.new(0, 0),
+270: 	NumberSequenceKeypoint.new(0.65, 0.15),
+271: 	NumberSequenceKeypoint.new(1, 1),
+272: })
+273: gradLineaDer.Parent = lineaDer
+274: 
+275: local gemaTitulo = Instance.new("Frame")
+276: gemaTitulo.Name = "GemaCentral"
+277: gemaTitulo.AnchorPoint = Vector2.new(0.5, 0.5)
+278: gemaTitulo.Position = UDim2.fromScale(0.5, 0.5)
+279: gemaTitulo.Size = UDim2.fromOffset(10, 10)
+280: gemaTitulo.Rotation = 45
+281: gemaTitulo.BackgroundColor3 = PALETA.OroBrillo
+282: gemaTitulo.BackgroundTransparency = 1
+283: gemaTitulo.BorderSizePixel = 0
+284: gemaTitulo.ZIndex = 8
+285: gemaTitulo.Parent = adornoTitulo
+286: 
+287: local bordeGema = Instance.new("UIStroke")
+288: bordeGema.Color = PALETA.HierroOscuro
+289: bordeGema.Thickness = 1.6
+290: bordeGema.Transparency = 1
+291: bordeGema.Parent = gemaTitulo
+292: 
+293: -- Animacion inicial del titulo
+294: TweenService:Create(escalaTitulo, TweenInfo.new(0.9, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+295: TweenService:Create(lblTituloSup, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0 }):Play()
+296: TweenService:Create(bordeTituloSup, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0 }):Play()
+297: TweenService:Create(lblTituloInf, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0 }):Play()
+298: TweenService:Create(bordeTituloInf, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0 }):Play()
+299: TweenService:Create(lineaIzq, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+300: TweenService:Create(lineaDer, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+301: TweenService:Create(gemaTitulo, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+302: TweenService:Create(bordeGema, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0 }):Play()
+303: 
+304: --------------------------------------------------------------------------------
+305: -- Texto "LOADING..." animado letra por letra
+306: --------------------------------------------------------------------------------
+307: 
+308: local contenedorCinta = Instance.new("Frame")
+309: contenedorCinta.Name = "CintaLoading"
+310: contenedorCinta.AnchorPoint = Vector2.new(0.5, 0.5)
+311: contenedorCinta.Position = UDim2.fromScale(0.5, 0.72) -- Ajusta Y si deseas subirlo o bajarlo
+312: contenedorCinta.Size = UDim2.fromScale(0.28, 0.058)
+313: contenedorCinta.BackgroundTransparency = 1
+314: contenedorCinta.ZIndex = 5
+315: contenedorCinta.Parent = lienzoArte
+316: 
+317: type LetraAnimada = {
+318: 	label: TextLabel,
+319: 	stroke: UIStroke,
+320: 	gradiente: UIGradient,
+321: 	xBase: number,
+322: 	indice: number,
+323: 	esPunto: boolean,
+324: 	indicePunto: number,
+325: }
+326: 
+327: local CARACTERES = { "L", "O", "A", "D", "I", "N", "G", ".", ".", "." }
+328: local POSICIONES_X = { 0.08, 0.19, 0.30, 0.41, 0.50, 0.59, 0.70, 0.80, 0.86, 0.92 }
+329: 
+330: local letras: { LetraAnimada } = {}
+331: 
+332: for i, char in ipairs(CARACTERES) do
+333: 	local esPunto = char == "."
+334: 	local lbl = Instance.new("TextLabel")
+335: 	lbl.Name = "Letra_" .. i
+336: 	lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+337: 	lbl.Position = UDim2.fromScale(POSICIONES_X[i], 0.5)
+338: 	lbl.Size = UDim2.fromScale(if esPunto then 0.08 else 0.14, 1)
+339: 	lbl.BackgroundTransparency = 1
+340: 	lbl.Text = char
+341: 	lbl.TextColor3 = Color3.new(1, 1, 1)
+342: 	lbl.TextTransparency = 1
+343: 	lbl.FontFace = FUENTE_MEDIEVAL
+344: 	lbl.TextScaled = true
+345: 	lbl.ZIndex = 6
+346: 	lbl.Parent = contenedorCinta
+347: 
+348: 	local grad = Instance.new("UIGradient")
+349: 	grad.Rotation = 35
+350: 	grad.Color = COLOR_ORO_BRILLO
+351: 	grad.Offset = Vector2.new(-1, 0)
+352: 	grad.Parent = lbl
+353: 
+354: 	local stroke = Instance.new("UIStroke")
+355: 	stroke.Color = PALETA.HierroOscuro
+356: 	stroke.Thickness = 2.4
+357: 	stroke.Transparency = 1
+358: 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+359: 	stroke.Parent = lbl
+360: 
+361: 	table.insert(letras, {
+362: 		label = lbl,
+363: 		stroke = stroke,
+364: 		gradiente = grad,
+365: 		xBase = POSICIONES_X[i],
+366: 		indice = i,
+367: 		esPunto = esPunto,
+368: 		indicePunto = if esPunto then i - 7 else 0,
+369: 	})
+370: end
+371: 
+372: --------------------------------------------------------------------------------
+373: -- Barra de progreso medieval ornamentada
+374: --------------------------------------------------------------------------------
+375: 
+376: local marcoBarra = Instance.new("Frame")
+377: marcoBarra.Name = "MarcoBarraMedieval"
+378: marcoBarra.AnchorPoint = Vector2.new(0.5, 0.5)
+379: marcoBarra.Position = UDim2.fromScale(0.5, 0.895)
+380: marcoBarra.Size = UDim2.fromScale(0.36, 0.026)
+381: marcoBarra.BackgroundColor3 = PALETA.HierroOscuro
+382: marcoBarra.BackgroundTransparency = 0.12
+383: marcoBarra.BorderSizePixel = 0
+384: marcoBarra.ZIndex = 6
+385: marcoBarra.Parent = base
+386: 
+387: local tamBarra = Instance.new("UISizeConstraint")
+388: tamBarra.MinSize = Vector2.new(240, 14)
+389: tamBarra.MaxSize = Vector2.new(540, 24)
+390: tamBarra.Parent = marcoBarra
+391: 
+392: local esquinaBarra = Instance.new("UICorner")
+393: esquinaBarra.CornerRadius = UDim.new(0.25, 0)
+394: esquinaBarra.Parent = marcoBarra
+395: 
+396: local bordeExteriorBarra = Instance.new("UIStroke")
+397: bordeExteriorBarra.Color = PALETA.OroMedio
+398: bordeExteriorBarra.Thickness = 2
+399: bordeExteriorBarra.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+400: bordeExteriorBarra.Parent = marcoBarra
+401: 
+402: local rellenoBarra = Instance.new("Frame")
+403: rellenoBarra.Name = "Relleno"
+404: rellenoBarra.AnchorPoint = Vector2.new(0, 0.5)
+405: rellenoBarra.Position = UDim2.fromScale(0.012, 0.5)
+406: rellenoBarra.Size = UDim2.fromScale(0.02, 0.68)
+407: rellenoBarra.BackgroundColor3 = Color3.new(1, 1, 1)
+408: rellenoBarra.BorderSizePixel = 0
+409: rellenoBarra.ZIndex = 7
+410: rellenoBarra.Parent = marcoBarra
+411: 
+412: local esquinaRelleno = Instance.new("UICorner")
+413: esquinaRelleno.CornerRadius = UDim.new(0.25, 0)
+414: esquinaRelleno.Parent = rellenoBarra
+415: 
+416: local gradRelleno = Instance.new("UIGradient")
+417: gradRelleno.Color = ColorSequence.new({
+418: 	ColorSequenceKeypoint.new(0, PALETA.Bronce),
+419: 	ColorSequenceKeypoint.new(0.5, PALETA.OroMedio),
+420: 	ColorSequenceKeypoint.new(1, PALETA.OroClaro),
+421: })
+422: gradRelleno.Parent = rellenoBarra
+423: 
+424: local remaches: { { frame: Frame, stroke: UIStroke } } = {}
+425: for _, xPos in ipairs({ 0, 1 }) do
+426: 	local rombo = Instance.new("Frame")
+427: 	rombo.Name = "RemacheDorado"
+428: 	rombo.AnchorPoint = Vector2.new(0.5, 0.5)
+429: 	rombo.Position = UDim2.fromScale(xPos, 0.5)
+430: 	rombo.Size = UDim2.fromScale(0.032, 1.35)
+431: 	rombo.Rotation = 45
+432: 	rombo.BackgroundColor3 = PALETA.OroClaro
+433: 	rombo.BorderSizePixel = 0
+434: 	rombo.ZIndex = 8
+435: 	rombo.Parent = marcoBarra
+436: 
+437: 	local aspRombo = Instance.new("UIAspectRatioConstraint")
+438: 	aspRombo.AspectRatio = 1
+439: 	aspRombo.Parent = rombo
+440: 
+441: 	local bordeRombo = Instance.new("UIStroke")
+442: 	bordeRombo.Color = PALETA.HierroOscuro
+443: 	bordeRombo.Thickness = 1.6
+444: 	bordeRombo.Parent = rombo
+445: 
+446: 	table.insert(remaches, { frame = rombo, stroke = bordeRombo })
+447: end
+448: 
+449: local lblEstado = Instance.new("TextLabel")
+450: lblEstado.Name = "EstadoCarga"
+451: lblEstado.AnchorPoint = Vector2.new(0.5, 0)
+452: lblEstado.Position = UDim2.fromScale(0.5, 0.922)
+453: lblEstado.Size = UDim2.fromScale(0.45, 0.026)
+454: lblEstado.BackgroundTransparency = 1
+455: lblEstado.Text = "Forjando el reino...  0%"
+456: lblEstado.TextColor3 = PALETA.TextoMarfil
+457: lblEstado.FontFace = FUENTE_CUERPO
+458: lblEstado.TextScaled = true
+459: lblEstado.ZIndex = 6
+460: lblEstado.Parent = base
+461: 
+462: local bordeEstado = Instance.new("UIStroke")
+463: bordeEstado.Color = PALETA.HierroOscuro
+464: bordeEstado.Thickness = 1.4
+465: bordeEstado.Parent = lblEstado
+466: 
+467: local progresoActual = 0
+468: local progresoObjetivo = 0.15
+469: local textoFase = "Preparando armadura..."
+470: 
+471: local function cambiarFase(nuevoTexto: string, objetivo: number)
+472: 	progresoObjetivo = objetivo
+473: 	textoFase = nuevoTexto
+474: 	lblEstado.TextTransparency = 0.55
+475: 	TweenService:Create(
+476: 		lblEstado,
+477: 		TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+478: 		{ TextTransparency = 0 }
+479: 	):Play()
+480: end
+481: 
+482: --------------------------------------------------------------------------------
+483: -- Chispas flotantes de antorcha
+484: --------------------------------------------------------------------------------
+485: 
+486: local capaChispas = Instance.new("Frame")
+487: capaChispas.Name = "CapaChispas"
+488: capaChispas.Size = UDim2.fromScale(1, 1)
+489: capaChispas.BackgroundTransparency = 1
+490: capaChispas.ZIndex = 4
+491: capaChispas.Parent = base
+492: 
+493: type Chispa = {
+494: 	frame: Frame,
+495: 	vx: number,
+496: 	vy: number,
+497: 	fase: number,
+498: }
+499: 
+500: local chispas: { Chispa } = {}
+501: local rng = Random.new()
+502: 
+503: for i = 1, 22 do
+504: 	local p = Instance.new("Frame")
+505: 	p.Name = "Chispa" .. i
+506: 	local tamPx = rng:NextInteger(3, 6)
+507: 	p.Size = UDim2.fromOffset(tamPx, tamPx)
+508: 	p.Position = UDim2.fromScale(rng:NextNumber(0.05, 0.95), rng:NextNumber(0.1, 1.0))
+509: 	p.BackgroundColor3 = if i % 2 == 0 then PALETA.ChispaNaranja else PALETA.ChispaDorada
+510: 	p.BackgroundTransparency = rng:NextNumber(0.2, 0.6)
+511: 	p.BorderSizePixel = 0
+512: 	p.ZIndex = 4
+513: 	p.Parent = capaChispas
+514: 
+515: 	local c = Instance.new("UICorner")
+516: 	c.CornerRadius = UDim.new(1, 0)
+517: 	c.Parent = p
+518: 
+519: 	table.insert(chispas, {
+520: 		frame = p,
+521: 		vx = rng:NextNumber(-0.015, 0.015),
+522: 		vy = rng:NextNumber(0.05, 0.13),
+523: 		fase = rng:NextNumber(0, math.pi * 2),
+524: 	})
+525: end
+526: 
+527: --------------------------------------------------------------------------------
+528: -- Bucle de animacion y progreso real de carga
+529: --------------------------------------------------------------------------------
+530: 
+531: local terminado = false
+532: local inicio = os.clock()
+533: 
+534: local conexionRender = RunService.RenderStepped:Connect(function(dt: number)
+535: 	if terminado then
+536: 		return
+537: 	end
+538: 	local t = os.clock() - inicio
+539: 
+540: 	-- Flotacion sutil + reflejo dorado escalonado en las dos lineas del titulo
+541: 	contenedorTitulo.Position = UDim2.fromScale(0.5, POS_Y_TITULO + math.sin(t * 1.8) * 0.006)
+542: 
+543: 	local cicloSup = (t % 3.2) / 1.35
+544: 	local offsetSup = if cicloSup <= 1 then (-1 + cicloSup * 2) else 1
+545: 	gradTituloSup.Offset = Vector2.new(offsetSup, 0)
+546: 
+547: 	local cicloInf = ((t - 0.18) % 3.2) / 1.35
+548: 	local offsetInf = if cicloInf >= 0 and cicloInf <= 1 then (-1 + cicloInf * 2) else 1
+549: 	gradTituloInf.Offset = Vector2.new(offsetInf, 0)
+550: 
+551: 	-- Barrido de brillo dorado en "LOADING..." cada 2.4 segundos
+552: 	local cicloBrillo = (t % 2.4) / 1.15
+553: 	local posBrillo = if cicloBrillo <= 1 then (-0.4 + cicloBrillo * 1.8) else 2.0
+554: 	local puntosActivos = math.floor(t * 2.5) % 4
+555: 
+556: 	for _, letra in ipairs(letras) do
+557: 		local retardo = 0.25 + (letra.indice - 1) * 0.07
+558: 		local entrada = math.clamp((t - retardo) / 0.35, 0, 1)
+559: 		local entradaSuave = 1 - (1 - entrada) * (1 - entrada)
+560: 		local desplazamientoEntrada = (1 - entradaSuave) * -0.45
+561: 
+562: 		local onda = math.sin(t * 4.4 - letra.indice * 0.48)
+563: 		local amplitud = if letra.esPunto then 0.14 else 0.11
+564: 		local yFinal = 0.5 + desplazamientoEntrada + onda * amplitud * entradaSuave
+565: 
+566: 		letra.label.Position = UDim2.fromScale(letra.xBase, yFinal)
+567: 		letra.label.Rotation = if letra.esPunto then 0 else math.cos(t * 4.4 - letra.indice * 0.48) * 3.2 * entradaSuave
+568: 
+569: 		local transp = 1 - entradaSuave
+570: 		if letra.esPunto and entrada >= 1 then
+571: 			transp = if letra.indicePunto <= puntosActivos then 0 else 0.82
+572: 		end
+573: 		letra.label.TextTransparency = transp
+574: 		letra.stroke.Transparency = transp
+575: 
+576: 		local offsetGrad = math.clamp((posBrillo - letra.xBase) * 1.4, -1, 1)
+577: 		letra.gradiente.Offset = Vector2.new(offsetGrad, 0)
+578: 	end
+579: 
+580: 	-- Barra de progreso suavizada
+581: 	progresoActual += (progresoObjetivo - progresoActual) * math.min(1, dt * 6)
+582: 	local anchoRelleno = math.clamp(progresoActual * 0.976, 0.02, 0.976)
+583: 	rellenoBarra.Size = UDim2.fromScale(anchoRelleno, 0.68)
+584: 	lblEstado.Text = string.format("%s  %d%%", textoFase, math.floor(progresoActual * 100 + 0.5))
+585: 
+586: 	-- Movimiento ascendente de chispas
+587: 	for _, ch in ipairs(chispas) do
+588: 		local pos = ch.frame.Position
+589: 		local nx = pos.X.Scale + (ch.vx + math.sin(t * 2 + ch.fase) * 0.012) * dt
+590: 		local ny = pos.Y.Scale - ch.vy * dt
+591: 		if ny < -0.03 then
+592: 			ny = 1.03
+593: 			nx = rng:NextNumber(0.05, 0.95)
+594: 		end
+595: 		ch.frame.Position = UDim2.fromScale(nx, ny)
+596: 	end
+597: end)
+598: 
+599: task.spawn(function()
+600: 	if IMAGEN_FONDO_ID ~= "" and IMAGEN_FONDO_ID ~= "rbxassetid://0" then
+601: 		pcall(function()
+602: 			ContentProvider:PreloadAsync({ imagenPrincipal })
+603: 		end)
+604: 	end
+605: 	cambiarFase("Cargando tierras del reino...", 0.45)
+606: 
+607: 	if not game:IsLoaded() then
+608: 		game.Loaded:Wait()
+609: 	end
+610: 	cambiarFase("Invocando al guerrero...", 0.78)
+611: 
+612: 	local limiteDatos = os.clock() + TIEMPO_MAXIMO_ESPERA_DATOS
+613: 	while player:GetAttribute("DatosCargados") ~= true and os.clock() < limiteDatos do
+614: 		task.wait(0.1)
+615: 	end
+616: 	cambiarFase("¡Listo para la batalla!", 1.0)
+617: 
+618: 	local restante = TIEMPO_MINIMO_CARGA - (os.clock() - inicio)
+619: 	if restante > 0 then
+620: 		task.wait(restante)
+621: 	end
+622: 	task.wait(0.35)
+623: 
+624: 	-- Desvanecimiento final completo
+625: 	terminado = true
+626: 	conexionRender:Disconnect()
+627: 
+628: 	local infoFade = TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+629: 	TweenService:Create(base, infoFade, { BackgroundTransparency = 1 }):Play()
+630: 	TweenService:Create(fondoRelleno, infoFade, { ImageTransparency = 1 }):Play()
+631: 	TweenService:Create(imagenPrincipal, infoFade, { ImageTransparency = 1 }):Play()
+632: 	TweenService:Create(vinetaSuperior, infoFade, { BackgroundTransparency = 1 }):Play()
+633: 	TweenService:Create(vinetaInferior, infoFade, { BackgroundTransparency = 1 }):Play()
+634: 
+635: 	TweenService:Create(lblTituloSup, infoFade, { TextTransparency = 1 }):Play()
+636: 	TweenService:Create(bordeTituloSup, infoFade, { Transparency = 1 }):Play()
+637: 	TweenService:Create(lblTituloInf, infoFade, { TextTransparency = 1 }):Play()
+638: 	TweenService:Create(bordeTituloInf, infoFade, { Transparency = 1 }):Play()
+639: 	TweenService:Create(lineaIzq, infoFade, { BackgroundTransparency = 1 }):Play()
+640: 	TweenService:Create(lineaDer, infoFade, { BackgroundTransparency = 1 }):Play()
+641: 	TweenService:Create(gemaTitulo, infoFade, { BackgroundTransparency = 1 }):Play()
+642: 	TweenService:Create(bordeGema, infoFade, { Transparency = 1 }):Play()
+643: 
+644: 	TweenService:Create(marcoBarra, infoFade, { BackgroundTransparency = 1 }):Play()
+645: 	TweenService:Create(bordeExteriorBarra, infoFade, { Transparency = 1 }):Play()
+646: 	TweenService:Create(rellenoBarra, infoFade, { BackgroundTransparency = 1 }):Play()
+647: 	TweenService:Create(lblEstado, infoFade, { TextTransparency = 1 }):Play()
+648: 	TweenService:Create(bordeEstado, infoFade, { Transparency = 1 }):Play()
+649: 
+650: 	for _, letra in ipairs(letras) do
+651: 		TweenService:Create(letra.label, infoFade, { TextTransparency = 1 }):Play()
+652: 		TweenService:Create(letra.stroke, infoFade, { Transparency = 1 }):Play()
+653: 	end
+654: 	for _, r in ipairs(remaches) do
+655: 		TweenService:Create(r.frame, infoFade, { BackgroundTransparency = 1 }):Play()
+656: 		TweenService:Create(r.stroke, infoFade, { Transparency = 1 }):Play()
+657: 	end
+658: 	for _, ch in ipairs(chispas) do
+659: 		TweenService:Create(ch.frame, infoFade, { BackgroundTransparency = 1 }):Play()
+660: 	end
+661: 
+662: 	task.wait(0.8)
+663: 	gui:Destroy()
+664: end)
 </file>
 
 <file path="src/Gui/FeedbackDano/FeedbackDano.client.lua">
@@ -29594,350 +30263,357 @@ This section contains the contents of the repository's files.
   2:   "name": "MI JUEGO",
   3:   "tree": {
   4:     "$className": "DataModel",
-  5:     "ReplicatedStorage": {
-  6:       "$className": "ReplicatedStorage",
+  5:     "ReplicatedFirst": {
+  6:       "$className": "ReplicatedFirst",
   7:       "$keepUnknowns": true,
-  8:       "Hello": {
-  9:         "$path": "src/Shared/Hello.luau"
- 10:       },
- 11:       "ConfigEnemigos": {
- 12:         "$path": "src/Shared/ConfigEnemigos.luau"
- 13:       },
- 14:       "AnimadorEnemigos": {
- 15:         "$path": "src/Shared/AnimadorEnemigos.luau"
- 16:       },
- 17:       "ModelosEquipo": {
- 18:         "$path": "src/Shared/ModelosEquipo.luau"
- 19:       },
- 20:       "AnimacionJugador": {
- 21:         "$path": "src/Shared/AnimacionJugador.luau"
- 22:       },
- 23:       "AnimacionCombate": {
- 24:         "$path": "src/Shared/AnimacionCombate.luau"
- 25:       },
- 26:       "AnimacionesExtra": {
- 27:         "$path": "src/Shared/AnimacionesExtra.luau"
- 28:       },
- 29:       "ControladorInputs": {
- 30:         "$path": "src/Shared/ControladorInputs.luau"
- 31:       },
- 32:       "MedievalUI": {
- 33:         "$path": "src/Shared/MedievalUI.luau"
- 34:       },
- 35:       "Remotes": {
- 36:         "$className": "Folder",
- 37:         "$keepUnknowns": true,
- 38:         "UsarPocion": {
- 39:           "$className": "RemoteEvent"
- 40:         },
- 41:         "AlternarEscudo": {
- 42:           "$className": "RemoteEvent"
- 43:         },
- 44:         "AbrirTiendaAlquimista": {
- 45:           "$className": "RemoteEvent"
- 46:         },
- 47:         "ComprarAlquimista": {
- 48:           "$className": "RemoteEvent"
- 49:         },
- 50:         "UsarPipa": {
- 51:           "$className": "RemoteEvent"
- 52:         },
- 53:         "AbrirTiendaDemoledor": {
- 54:           "$className": "RemoteEvent"
- 55:         },
- 56:         "ComprarDemoledor": {
- 57:           "$className": "RemoteEvent"
- 58:         },
- 59:         "AbrirTiendaMedicoBrujo": {
- 60:           "$className": "RemoteEvent"
- 61:         },
- 62:         "ComprarMedicoBrujo": {
- 63:           "$className": "RemoteEvent"
- 64:         },
- 65:         "UsarPico": {
- 66:           "$className": "RemoteEvent"
- 67:         },
- 68:         "UsarFlautaPan": {
- 69:           "$className": "RemoteEvent"
- 70:         }
- 71:       }
- 72:     },
- 73:     "ServerScriptService": {
- 74:       "$className": "ServerScriptService",
- 75:       "$keepUnknowns": true,
- 76:       "EstadisticasJugador": {
- 77:         "$path": "src/Server/EstadisticasJugador.server.lua"
- 78:       },
- 79:       "IAEnemigos": {
- 80:         "$path": "src/Server/IAEnemigos.server.luau"
- 81:       },
- 82:       "Main": {
- 83:         "$path": "src/Server/Main.server.luau"
- 84:       },
- 85:       "SistemaCombate": {
- 86:         "$path": "src/Server/SistemaCombate.server.lua"
- 87:       },
- 88:       "SistemaEconomia": {
- 89:         "$path": "src/Server/SistemaEconomia.server.lua"
- 90:       },
- 91:       "SistemaMisiones": {
- 92:         "$path": "src/Server/SistemaMisiones.server.lua"
- 93:       },
- 94:       "SistemaAlquimista": {
- 95:         "$path": "src/Server/SistemaAlquimista.server.luau"
- 96:       },
- 97:       "SistemaNPCsChozas": {
- 98:         "$path": "src/Server/SistemaNPCsChozas.server.luau"
- 99:       },
-100:       "TablonClasificacion": {
-101:         "$path": "src/Server/TablonClasificacion.server.luau"
-102:       },
-103:       "HunterQuestService": {
-104:         "$path": "src/Server/HunterQuestService.luau"
-105:       },
-106:       "ProteccionEstructuras": {
-107:         "$path": "src/Server/ProteccionEstructuras.server.luau"
-108:       },
-109:       "SistemaInventario": {
-110:         "$path": "src/Server/SistemaInventario.server.luau"
-111:       },
-112:       "ObjetosUnicos": {
-113:         "$path": "src/Server/ObjetosUnicos.luau"
-114:       },
-115:       "Mineria": {
-116:         "$path": "src/Server/Mineria.luau"
-117:       }
-118:     },
-119:     "ServerStorage": {
-120:       "$className": "ServerStorage",
-121:       "$keepUnknowns": true,
-122:       "Espada": {
-123:         "$className": "Tool",
-124:         "$keepUnknowns": true,
-125:         "ControlArma": {
-126:           "$path": "src/Equipamiento/ControlArma.client.lua"
-127:         }
-128:       },
-129:       "ModeloAlquimista": {
-130:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
-131:       },
-132:       "ModeloDemoledor": {
-133:         "$path": "src/ServerStorage/ModeloDemoledor.luau"
-134:       },
-135:       "ModeloMedicoBrujo": {
-136:         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
-137:       },
-138:       "Pico": {
-139:         "$className": "Tool",
-140:         "$keepUnknowns": true,
-141:         "UsoPico": {
-142:           "$path": "src/Equipamiento/UsoPico.client.luau"
-143:         }
+  8:       "PantallaCarga": {
+  9:         "$path": "src/First/PantallaCarga.client.luau"
+ 10:       }
+ 11:     },
+ 12:     "ReplicatedStorage": {
+ 13:       "$className": "ReplicatedStorage",
+ 14:       "$keepUnknowns": true,
+ 15:       "Hello": {
+ 16:         "$path": "src/Shared/Hello.luau"
+ 17:       },
+ 18:       "ConfigEnemigos": {
+ 19:         "$path": "src/Shared/ConfigEnemigos.luau"
+ 20:       },
+ 21:       "AnimadorEnemigos": {
+ 22:         "$path": "src/Shared/AnimadorEnemigos.luau"
+ 23:       },
+ 24:       "ModelosEquipo": {
+ 25:         "$path": "src/Shared/ModelosEquipo.luau"
+ 26:       },
+ 27:       "AnimacionJugador": {
+ 28:         "$path": "src/Shared/AnimacionJugador.luau"
+ 29:       },
+ 30:       "AnimacionCombate": {
+ 31:         "$path": "src/Shared/AnimacionCombate.luau"
+ 32:       },
+ 33:       "AnimacionesExtra": {
+ 34:         "$path": "src/Shared/AnimacionesExtra.luau"
+ 35:       },
+ 36:       "ControladorInputs": {
+ 37:         "$path": "src/Shared/ControladorInputs.luau"
+ 38:       },
+ 39:       "MedievalUI": {
+ 40:         "$path": "src/Shared/MedievalUI.luau"
+ 41:       },
+ 42:       "Remotes": {
+ 43:         "$className": "Folder",
+ 44:         "$keepUnknowns": true,
+ 45:         "UsarPocion": {
+ 46:           "$className": "RemoteEvent"
+ 47:         },
+ 48:         "AlternarEscudo": {
+ 49:           "$className": "RemoteEvent"
+ 50:         },
+ 51:         "AbrirTiendaAlquimista": {
+ 52:           "$className": "RemoteEvent"
+ 53:         },
+ 54:         "ComprarAlquimista": {
+ 55:           "$className": "RemoteEvent"
+ 56:         },
+ 57:         "UsarPipa": {
+ 58:           "$className": "RemoteEvent"
+ 59:         },
+ 60:         "AbrirTiendaDemoledor": {
+ 61:           "$className": "RemoteEvent"
+ 62:         },
+ 63:         "ComprarDemoledor": {
+ 64:           "$className": "RemoteEvent"
+ 65:         },
+ 66:         "AbrirTiendaMedicoBrujo": {
+ 67:           "$className": "RemoteEvent"
+ 68:         },
+ 69:         "ComprarMedicoBrujo": {
+ 70:           "$className": "RemoteEvent"
+ 71:         },
+ 72:         "UsarPico": {
+ 73:           "$className": "RemoteEvent"
+ 74:         },
+ 75:         "UsarFlautaPan": {
+ 76:           "$className": "RemoteEvent"
+ 77:         }
+ 78:       }
+ 79:     },
+ 80:     "ServerScriptService": {
+ 81:       "$className": "ServerScriptService",
+ 82:       "$keepUnknowns": true,
+ 83:       "EstadisticasJugador": {
+ 84:         "$path": "src/Server/EstadisticasJugador.server.lua"
+ 85:       },
+ 86:       "IAEnemigos": {
+ 87:         "$path": "src/Server/IAEnemigos.server.luau"
+ 88:       },
+ 89:       "Main": {
+ 90:         "$path": "src/Server/Main.server.luau"
+ 91:       },
+ 92:       "SistemaCombate": {
+ 93:         "$path": "src/Server/SistemaCombate.server.lua"
+ 94:       },
+ 95:       "SistemaEconomia": {
+ 96:         "$path": "src/Server/SistemaEconomia.server.lua"
+ 97:       },
+ 98:       "SistemaMisiones": {
+ 99:         "$path": "src/Server/SistemaMisiones.server.lua"
+100:       },
+101:       "SistemaAlquimista": {
+102:         "$path": "src/Server/SistemaAlquimista.server.luau"
+103:       },
+104:       "SistemaNPCsChozas": {
+105:         "$path": "src/Server/SistemaNPCsChozas.server.luau"
+106:       },
+107:       "TablonClasificacion": {
+108:         "$path": "src/Server/TablonClasificacion.server.luau"
+109:       },
+110:       "HunterQuestService": {
+111:         "$path": "src/Server/HunterQuestService.luau"
+112:       },
+113:       "ProteccionEstructuras": {
+114:         "$path": "src/Server/ProteccionEstructuras.server.luau"
+115:       },
+116:       "SistemaInventario": {
+117:         "$path": "src/Server/SistemaInventario.server.luau"
+118:       },
+119:       "ObjetosUnicos": {
+120:         "$path": "src/Server/ObjetosUnicos.luau"
+121:       },
+122:       "Mineria": {
+123:         "$path": "src/Server/Mineria.luau"
+124:       }
+125:     },
+126:     "ServerStorage": {
+127:       "$className": "ServerStorage",
+128:       "$keepUnknowns": true,
+129:       "Espada": {
+130:         "$className": "Tool",
+131:         "$keepUnknowns": true,
+132:         "ControlArma": {
+133:           "$path": "src/Equipamiento/ControlArma.client.lua"
+134:         }
+135:       },
+136:       "ModeloAlquimista": {
+137:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+138:       },
+139:       "ModeloDemoledor": {
+140:         "$path": "src/ServerStorage/ModeloDemoledor.luau"
+141:       },
+142:       "ModeloMedicoBrujo": {
+143:         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
 144:       },
-145:       "FlautaDePan": {
+145:       "Pico": {
 146:         "$className": "Tool",
 147:         "$keepUnknowns": true,
-148:         "UsoFlautaPan": {
-149:           "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
+148:         "UsoPico": {
+149:           "$path": "src/Equipamiento/UsoPico.client.luau"
 150:         }
 151:       },
-152:       "PipaDeFumar": {
+152:       "FlautaDePan": {
 153:         "$className": "Tool",
 154:         "$keepUnknowns": true,
-155:         "$properties": {
-156:           "CanBeDropped": false,
-157:           "RequiresHandle": true,
-158:           "ToolTip": "Pipa de fumar"
-159:         },
-160:         "UsoPipa": {
-161:           "$path": "src/Equipamiento/UsoPipa.client.luau"
-162:         }
-163:       },
-164:       "HerramientasMapa": {
-165:         "$className": "Folder",
-166:         "$keepUnknowns": true,
-167:         "ConstruirMapaMedieval_Completo": {
-168:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
-169:         },
-170:         "MapaParte1_BaseYCiudad": {
-171:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
-172:         },
-173:         "MapaParte2_ZonasYVegetacion": {
-174:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
-175:         },
-176:         "EscalarEntorno": {
-177:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
-178:         },
-179:         "ColocarCasaAlquimista": {
-180:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
-181:         },
-182:         "ModelosPlaza": {
-183:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
-184:         },
-185:         "RenovarFarolasYSetos": {
-186:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
-187:         },
-188:         "IntegrarEstructuras": {
-189:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
-190:         },
-191:         "PulirChozaMinero": {
-192:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
-193:         },
-194:         "PulirZonasClave": {
-195:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
-196:         },
-197:         "CrearCalderoBrebaje": {
-198:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
-199:         },
-200:         "ColocarNPCAlquimista": {
-201:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
-202:         },
-203:         "ColocarNPCsChozas": {
-204:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
-205:         },
-206:         "ZonaCarbon": {
-207:           "$path": "src/ServerStorage/HerramientasMapa/ZonaCarbon.luau"
-208:         },
-209:         "CrearZonaCarbon": {
-210:           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
-211:         }
-212:       }
-213:     },
-214:     "StarterGui": {
-215:       "$className": "StarterGui",
-216:       "$keepUnknowns": true,
-217:       "FeedbackDano": {
-218:         "$className": "ScreenGui",
-219:         "$properties": {
-220:           "DisplayOrder": 20,
-221:           "ResetOnSpawn": false,
-222:           "IgnoreGuiInset": true
-223:         },
-224:         "FeedbackDano": {
-225:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
-226:         }
-227:       },
-228:       "HUDMisionNivel": {
-229:         "$className": "ScreenGui",
-230:         "$properties": {
-231:           "DisplayOrder": 5,
-232:           "ResetOnSpawn": false
-233:         },
-234:         "HUDMisionNivel": {
-235:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
-236:         }
-237:       },
-238:       "MenuJuego": {
-239:         "$className": "ScreenGui",
-240:         "$properties": {
-241:           "DisplayOrder": 10,
-242:           "ResetOnSpawn": false
-243:         },
-244:         "MenuJuego": {
-245:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
-246:         }
-247:       },
-248:       "MenuNPCs": {
-249:         "$className": "ScreenGui",
-250:         "$properties": {
-251:           "DisplayOrder": 12,
-252:           "ResetOnSpawn": false
-253:         },
-254:         "MenuNPCs": {
-255:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
-256:         }
-257:       },
-258:       "PanelAtributos": {
-259:         "$className": "ScreenGui",
-260:         "$properties": {
-261:           "DisplayOrder": 8,
-262:           "ResetOnSpawn": false,
-263:           "ZIndexBehavior": "Sibling"
-264:         },
-265:         "PanelAtributos": {
-266:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
-267:         }
-268:       },
-269:       "Hotbar": {
-270:         "$className": "ScreenGui",
-271:         "$properties": {
-272:           "DisplayOrder": 6,
-273:           "ResetOnSpawn": false,
-274:           "ZIndexBehavior": "Sibling"
-275:         },
-276:         "Hotbar": {
-277:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
-278:         }
-279:       },
-280:       "TiendaAlquimista": {
-281:         "$className": "ScreenGui",
-282:         "$properties": {
-283:           "DisplayOrder": 13,
-284:           "ResetOnSpawn": false,
-285:           "Enabled": false
-286:         },
-287:         "TiendaAlquimista": {
-288:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
-289:         }
-290:       },
-291:       "Inventario": {
-292:         "$className": "ScreenGui",
-293:         "$properties": {
-294:           "DisplayOrder": 20,
-295:           "ResetOnSpawn": false
-296:         },
-297:         "Inventario": {
-298:           "$path": "src/Gui/Inventario/Inventario.client.luau"
-299:         }
-300:       },
-301:       "RastreadorCaza": {
-302:         "$className": "ScreenGui",
-303:         "$properties": {
-304:           "DisplayOrder": 12,
-305:           "ResetOnSpawn": false
-306:         },
-307:         "RastreadorCaza": {
-308:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
-309:         }
-310:       }
-311:     },
-312:     "StarterPlayer": {
-313:       "$className": "StarterPlayer",
-314:       "$keepUnknowns": true,
-315:       "StarterPlayerScripts": {
-316:         "$className": "StarterPlayerScripts",
-317:         "$keepUnknowns": true,
-318:         "Main": {
-319:           "$path": "src/Client/Main.client.luau"
-320:         },
-321:         "ControlEscudo": {
-322:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
-323:         },
-324:         "AnimacionEnemigos": {
-325:           "$path": "src/Client/AnimacionEnemigos.client.luau"
-326:         },
-327:         "AnimacionJugadores": {
-328:           "$path": "src/Client/AnimacionJugadores.client.luau"
-329:         },
-330:         "ReaccionesCombate": {
-331:           "$path": "src/Client/ReaccionesCombate.client.luau"
-332:         },
-333:         "AmbienteRio": {
-334:           "$path": "src/Client/AmbienteRio.client.luau"
-335:         },
-336:         "Voltereta": {
-337:           "$path": "src/Client/Voltereta.client.luau"
-338:         },
-339:         "AnimacionCaldero": {
-340:           "$path": "src/Client/AnimacionCaldero.client.luau"
-341:         },
-342:         "TiendaChozas": {
-343:           "$path": "src/Client/TiendaChozas.client.luau"
-344:         }
-345:       }
-346:     }
-347:   }
-348: }
+155:         "UsoFlautaPan": {
+156:           "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
+157:         }
+158:       },
+159:       "PipaDeFumar": {
+160:         "$className": "Tool",
+161:         "$keepUnknowns": true,
+162:         "$properties": {
+163:           "CanBeDropped": false,
+164:           "RequiresHandle": true,
+165:           "ToolTip": "Pipa de fumar"
+166:         },
+167:         "UsoPipa": {
+168:           "$path": "src/Equipamiento/UsoPipa.client.luau"
+169:         }
+170:       },
+171:       "HerramientasMapa": {
+172:         "$className": "Folder",
+173:         "$keepUnknowns": true,
+174:         "ConstruirMapaMedieval_Completo": {
+175:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
+176:         },
+177:         "MapaParte1_BaseYCiudad": {
+178:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
+179:         },
+180:         "MapaParte2_ZonasYVegetacion": {
+181:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
+182:         },
+183:         "EscalarEntorno": {
+184:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+185:         },
+186:         "ColocarCasaAlquimista": {
+187:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+188:         },
+189:         "ModelosPlaza": {
+190:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+191:         },
+192:         "RenovarFarolasYSetos": {
+193:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
+194:         },
+195:         "IntegrarEstructuras": {
+196:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
+197:         },
+198:         "PulirChozaMinero": {
+199:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
+200:         },
+201:         "PulirZonasClave": {
+202:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
+203:         },
+204:         "CrearCalderoBrebaje": {
+205:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
+206:         },
+207:         "ColocarNPCAlquimista": {
+208:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
+209:         },
+210:         "ColocarNPCsChozas": {
+211:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
+212:         },
+213:         "ZonaCarbon": {
+214:           "$path": "src/ServerStorage/HerramientasMapa/ZonaCarbon.luau"
+215:         },
+216:         "CrearZonaCarbon": {
+217:           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
+218:         }
+219:       }
+220:     },
+221:     "StarterGui": {
+222:       "$className": "StarterGui",
+223:       "$keepUnknowns": true,
+224:       "FeedbackDano": {
+225:         "$className": "ScreenGui",
+226:         "$properties": {
+227:           "DisplayOrder": 20,
+228:           "ResetOnSpawn": false,
+229:           "IgnoreGuiInset": true
+230:         },
+231:         "FeedbackDano": {
+232:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
+233:         }
+234:       },
+235:       "HUDMisionNivel": {
+236:         "$className": "ScreenGui",
+237:         "$properties": {
+238:           "DisplayOrder": 5,
+239:           "ResetOnSpawn": false
+240:         },
+241:         "HUDMisionNivel": {
+242:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
+243:         }
+244:       },
+245:       "MenuJuego": {
+246:         "$className": "ScreenGui",
+247:         "$properties": {
+248:           "DisplayOrder": 10,
+249:           "ResetOnSpawn": false
+250:         },
+251:         "MenuJuego": {
+252:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
+253:         }
+254:       },
+255:       "MenuNPCs": {
+256:         "$className": "ScreenGui",
+257:         "$properties": {
+258:           "DisplayOrder": 12,
+259:           "ResetOnSpawn": false
+260:         },
+261:         "MenuNPCs": {
+262:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+263:         }
+264:       },
+265:       "PanelAtributos": {
+266:         "$className": "ScreenGui",
+267:         "$properties": {
+268:           "DisplayOrder": 8,
+269:           "ResetOnSpawn": false,
+270:           "ZIndexBehavior": "Sibling"
+271:         },
+272:         "PanelAtributos": {
+273:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+274:         }
+275:       },
+276:       "Hotbar": {
+277:         "$className": "ScreenGui",
+278:         "$properties": {
+279:           "DisplayOrder": 6,
+280:           "ResetOnSpawn": false,
+281:           "ZIndexBehavior": "Sibling"
+282:         },
+283:         "Hotbar": {
+284:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
+285:         }
+286:       },
+287:       "TiendaAlquimista": {
+288:         "$className": "ScreenGui",
+289:         "$properties": {
+290:           "DisplayOrder": 13,
+291:           "ResetOnSpawn": false,
+292:           "Enabled": false
+293:         },
+294:         "TiendaAlquimista": {
+295:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+296:         }
+297:       },
+298:       "Inventario": {
+299:         "$className": "ScreenGui",
+300:         "$properties": {
+301:           "DisplayOrder": 20,
+302:           "ResetOnSpawn": false
+303:         },
+304:         "Inventario": {
+305:           "$path": "src/Gui/Inventario/Inventario.client.luau"
+306:         }
+307:       },
+308:       "RastreadorCaza": {
+309:         "$className": "ScreenGui",
+310:         "$properties": {
+311:           "DisplayOrder": 12,
+312:           "ResetOnSpawn": false
+313:         },
+314:         "RastreadorCaza": {
+315:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
+316:         }
+317:       }
+318:     },
+319:     "StarterPlayer": {
+320:       "$className": "StarterPlayer",
+321:       "$keepUnknowns": true,
+322:       "StarterPlayerScripts": {
+323:         "$className": "StarterPlayerScripts",
+324:         "$keepUnknowns": true,
+325:         "Main": {
+326:           "$path": "src/Client/Main.client.luau"
+327:         },
+328:         "ControlEscudo": {
+329:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
+330:         },
+331:         "AnimacionEnemigos": {
+332:           "$path": "src/Client/AnimacionEnemigos.client.luau"
+333:         },
+334:         "AnimacionJugadores": {
+335:           "$path": "src/Client/AnimacionJugadores.client.luau"
+336:         },
+337:         "ReaccionesCombate": {
+338:           "$path": "src/Client/ReaccionesCombate.client.luau"
+339:         },
+340:         "AmbienteRio": {
+341:           "$path": "src/Client/AmbienteRio.client.luau"
+342:         },
+343:         "Voltereta": {
+344:           "$path": "src/Client/Voltereta.client.luau"
+345:         },
+346:         "AnimacionCaldero": {
+347:           "$path": "src/Client/AnimacionCaldero.client.luau"
+348:         },
+349:         "TiendaChozas": {
+350:           "$path": "src/Client/TiendaChozas.client.luau"
+351:         }
+352:       }
+353:     }
+354:   }
+355: }
 </file>
 
 <file path="README.md">

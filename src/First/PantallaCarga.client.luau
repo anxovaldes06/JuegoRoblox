@@ -12,7 +12,7 @@ local TweenService = game:GetService("TweenService")
 -- Pega aqui el AssetId de tu imagen subida a Roblox:
 local IMAGEN_FONDO_ID = "rbxassetid://113495058300715"
 
-local TIEMPO_MINIMO_CARGA = 5.5
+local TIEMPO_MINIMO_CARGA = 8.0
 local TIEMPO_MAXIMO_ESPERA_DATOS = 8.0
 
 ReplicatedFirst:RemoveDefaultLoadingScreen()
