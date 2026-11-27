@@ -16,6 +16,8 @@ src/
   Shared/       ModuleScripts de ReplicatedStorage
 ```
 
+El arbol de arriba es un resumen; el inventario completo de los 52 archivos esta en `docs/ESTADO_ACTUAL.md`.
+
 ## Comandos
 
 ```bash
