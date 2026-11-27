@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (56 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (59 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -23,10 +23,13 @@ src/
     AnimacionJugadores.client.luau
     Main.client.luau
     ReaccionesCombate.client.luau
+    TiendaChozas.client.luau              (2026-11-27)
     Voltereta.client.luau                 (Fase 3)
   Equipamiento/
     ControlArma.client.lua
     ControlEscudo.client.lua
+    UsoFlautaPan.client.luau              (2026-11-27, dentro de la Tool FlautaDePan)
+    UsoPico.client.luau                   (2026-11-27, dentro de la Tool Pico)
     UsoPipa.client.luau                   (Fase 3, dentro de la Tool PipaDeFumar)
   Gui/
     FeedbackDano/FeedbackDano.client.lua
@@ -87,13 +90,13 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 | Servicio | Instancias declaradas |
 |---|---|
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras`, `SistemaInventario` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `Pico` (Tool) > `UsoPico`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas` |
 
-`ReplicatedStorage.Remotes` se declara vacia con `$keepUnknowns`; los eventos se crean en runtime con `asegurarRemote` y los ya existentes en Studio se conservan. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
+`ReplicatedStorage.Remotes` se declara con `$keepUnknowns`; los eventos de tienda/herramienta ya estan declarados (y `asegurarRemote` los reutiliza), los demas se crean en runtime. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
 ## Sistemas
 
@@ -212,7 +215,7 @@ Cambios del 2026-11-27: pulido de zonas, Choza del Minero blindada y caldero
 
 - **NPC Medico Brujo y Demoledor en sus chozas (2026-11-27)**: `ServerStorage.ModeloMedicoBrujo` y `ModeloDemoledor` ya existian como modulos sueltos; ahora estan mapeados y colocados. `HerramientasMapa.ColocarNPCsChozas` (Command Bar, idempotente, Ctrl+Z) deja `Workspace.NPC_MedicoBrujo` delante de la Choza Grande y `Workspace.NPC_Demoledor` fuera de la puerta de la Choza del Minero, como hermanos de los otros NPC. `SistemaNPCsChozas` (servidor) adopta esas copias o las construye al arrancar si faltan. Los dos llevan la etiqueta BillboardGui con el nombre encima (`MÉDICO BRUJO` / `DEMOLEDOR`, mismo estilo dorado que Herrero/Mercader/Cazador/Alquimista) y su ProximityPrompt; sin Humanoid, el combate y la IA los ignoran.
 - **Sitios medidos en el backup del 2026-11-27**: Choza Grande (una malla, centro -204, 290, fachada -Z) -> Medico Brujo en (-207.5, suelo, 274.5), 3.5 studs delante de la fachada y 3.5 a la izquierda de la puerta, mirando -Z; queda a 11 studs del caldero (-197, 270.5). Choza del Minero: la puerta es `PuertaVerde` en (-182.2, 4.95, -168), cara +X -> Demoledor en (-176.2, suelo, -168), 6 studs fuera de la puerta, mirando +X hacia la vagoneta; 2.5 studs libre del muro `Yeso`. `ModeloMedicoBrujo.punto` y `ModeloDemoledor.punto` calculan ambos sitios (marcador `PuntoMedicoBrujo` / `PuntoDemoledor` si existe, si no geometria) y el servidor usa la misma funcion, asi que la copia de Edit y la de Play coinciden.
-- **Verificacion**: los 4 archivos nuevos compilan con el compilador Luau y `argon build` construye el proyecto. Studio estaba cerrado (place no abierto), asi que queda pendiente la comprobacion visual y la sincronizacion Argon. Para dejarlos ya en el explorador: `loadstring(game.ServerStorage.HerramientasMapa.ColocarNPCsChozas.Source)()`; en Play se crean solos.
+- **Verificacion (2026-11-27)**: los 4 archivos nuevos compilan con Luau y `argon build` construye el proyecto. El commit de las tiendas no habia actualizado `default.project.json`, asi que Argon nunca sincronizo `TiendaChozas`, `UsoPico` ni `UsoFlautaPan`: por eso la E del Demoledor no abria nada y las Tools se creaban sin LocalScript. Se mapearon los 3 archivos y los 6 remotes de tienda/herramienta, se reinicio `argon serve` y los 3 scripts quedaron en Studio con el mismo contenido. `ColocarNPCsChozas` dejo `Workspace.NPC_MedicoBrujo` y `Workspace.NPC_Demoledor` directamente en `Workspace`, junto a los otros NPC. En Play, E abre cada tienda; la compra entrega `Pico` (120 Oro) y `FlautaDePan` (150 Oro) con sus LocalScripts y marca `TienePico` / `TieneFlautaPan`. Studio guardo la version 218. Solo queda pendiente la comprobacion visual de los modelos.
 - **Auditoria de duplicados y sobrantes (2026-11-27)**: revision del repo y de Studio sin borrar codigo util. En el repo no hay archivos con contenido identico, `$path` duplicados ni paths rotos: los 52 archivos de `src/` que habia entonces estan mapeados una sola vez en `default.project.json`; `sourcemap.json` sigue siendo generado e ignorado y `repomix-output.xml` se regenera deliberadamente. Se corrigio este documento: arbol completo (43 -> 52 entradas), cifras 19/35 marcadas como historicas y posicion del NPC actualizada. En Studio se borraron las 2 copias de `ServerStorage.HerramientasMapa.PulirChozaMinero` y, al tocar el archivo, Argon recreo una sola (source `56437|1403807781`, identico al disco). Tambien se borraron 10 copias con sufijo de fecha en `ServerStorage.MapaAnterior_Backup`; quedan las 7 copias base. Se conservan deliberadamente las 11 copias de `qPerfectionWeld` de los farolillos colgantes, las 4 animaciones de `ServerStorage.RBX_ANIMSAVES`, las 16 anclas invisibles `*Ancla` de la fuente (portadoras de Attachments para los Beams, todas en (0,0,0)) y los 7 respaldos base. No hay otro script con source repetido ni carpetas vacias en los servicios principales. Opcional, no eliminado: `Hello.luau` y `Main.server.luau` son plantillas minimas mapeadas; `asegurarRemote` se repite en 7 servidores y `redondear` en 4 clientes/shared, pero son helpers pequenos, no codigo sobrante. Studio guardo la version 207.
 
 ## Backups

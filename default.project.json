@@ -49,6 +49,24 @@
         },
         "UsarPipa": {
           "$className": "RemoteEvent"
+        },
+        "AbrirTiendaDemoledor": {
+          "$className": "RemoteEvent"
+        },
+        "ComprarDemoledor": {
+          "$className": "RemoteEvent"
+        },
+        "AbrirTiendaMedicoBrujo": {
+          "$className": "RemoteEvent"
+        },
+        "ComprarMedicoBrujo": {
+          "$className": "RemoteEvent"
+        },
+        "UsarPico": {
+          "$className": "RemoteEvent"
+        },
+        "UsarFlautaPan": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -110,6 +128,20 @@
       },
       "ModeloMedicoBrujo": {
         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
+      },
+      "Pico": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "UsoPico": {
+          "$path": "src/Equipamiento/UsoPico.client.luau"
+        }
+      },
+      "FlautaDePan": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "UsoFlautaPan": {
+          "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
+        }
       },
       "PipaDeFumar": {
         "$className": "Tool",
@@ -294,6 +326,9 @@
         },
         "AnimacionCaldero": {
           "$path": "src/Client/AnimacionCaldero.client.luau"
+        },
+        "TiendaChozas": {
+          "$path": "src/Client/TiendaChozas.client.luau"
         }
       }
     }
