@@ -18,6 +18,7 @@ local PLURALES: { [string]: string } = {
 	["Araña"] = "Arañas",
 	Lobo = "Lobos",
 	Golem = "Gólems de Cuarzo",
+	GolemCarbon = "Gólems de Carbón",
 }
 
 local bannerLogro = MedievalUI.panelMadera(

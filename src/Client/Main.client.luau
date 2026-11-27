@@ -1,36 +1,7 @@
 --!strict
--- Control global de ataque por Click izquierdo. El Escudo lo gestiona ControlEscudo.
-
-local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local player = Players.LocalPlayer
-local mouse = player:GetMouse()
-
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local AtacarEnemigo = Remotes:WaitForChild("AtacarEnemigo") :: RemoteEvent
-
-local ultimoClickIzq = 0
-
-UserInputService.InputBegan:Connect(function(entrada, procesado)
-	if procesado then
-		return
-	end
-
-	if entrada.UserInputType == Enum.UserInputType.MouseButton1 then
-		-- Si tiene la espada equipada, ControlArma ya envia el ataque
-		local char = player.Character
-		if char and char:FindFirstChildOfClass("Tool") then
-			return
-		end
-
-		local ahora = os.clock()
-		if ahora - ultimoClickIzq < 0.25 then
-			return
-		end
-		ultimoClickIzq = ahora
-
-		AtacarEnemigo:FireServer(mouse.Target)
-	end
-end)
+-- Main (StarterPlayerScripts): punto de entrada del cliente.
+--
+-- El ataque con Click Izquierdo lo envia SOLO ControlArma (LocalScript de la Espada) cuando la espada
+-- esta en la mano. Antes este script mandaba AtacarEnemigo en cada clic sin herramienta equipada, asi que
+-- con la espada enfundada se seguia haciendo dano; ahora no envia nada (y el servidor, SistemaCombate,
+-- tambien rechaza cualquier ataque sin la espada en la mano). El Escudo lo gestiona ControlEscudo.

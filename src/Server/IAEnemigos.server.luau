@@ -56,6 +56,8 @@ local ALTURA_MAXIMA_ATAQUE = ConfigEnemigos.ALTURA_MAXIMA_ATAQUE
 local ALTURA_CADERA_MINIMA = 0.15
 local DISTANCIA_LLEGADA_SPAWN = 2.5
 local INTERVALO_ATASCO = 1.5
+local DISTANCIA_RODEO = 9 -- studs que se aparta hacia un lado al rodear un obstaculo
+local DURACION_RODEO = 1.4 -- segundos andando hacia el punto de rodeo
 
 -- Sonidos del Golem de Carbon (ProSoundEffects, publicos)
 local SONIDO_PISOTON = "rbxassetid://9118617342" -- "Rock Impact Large Hit Scrape 1 (SFX)"
@@ -626,6 +628,9 @@ type Enemigo = {
 	ultimoControlAtasco: number,
 	atascos: number,
 	proximoRodar: number,
+	desvio: Vector3?, -- punto de rodeo temporal cuando un obstaculo lo frena
+	desvioHasta: number,
+	ladoDesvio: number, -- 1 / -1
 	conexiones: { RBXScriptConnection },
 }
 
@@ -1026,7 +1031,8 @@ end
 -- Bucle de IA
 --------------------------------------------------------------------------------
 
-local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3)
+-- haciaObjetivo: direccion hacia el jugador que persigue (para calcular el rodeo).
+local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3, haciaObjetivo: Vector3?)
 	if ahora - e.ultimoControlAtasco < INTERVALO_ATASCO then
 		return
 	end
@@ -1037,6 +1043,17 @@ local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3)
 		e.atascos += 1
 		if not e.cfg.pesado then
 			e.humanoid.Jump = true
+		end
+		-- Persiguiendo y frenado por un obstaculo (p. ej. su propia veta): rodeo lateral, alternando lado
+		local h = if haciaObjetivo then plano(haciaObjetivo) else Vector3.zero
+		if e.estado == "Perseguir" and h.Magnitude > 0.1 then
+			local adelante = h.Unit
+			local lateral = Vector3.new(-adelante.Z, 0, adelante.X) * e.ladoDesvio
+			e.desvio = pos + lateral * DISTANCIA_RODEO + adelante * 2
+			e.desvioHasta = ahora + DURACION_RODEO
+			if e.atascos >= 2 then
+				e.ladoDesvio = -e.ladoDesvio -- ese lado tampoco sirvio: el siguiente rodeo va por el otro
+			end
 		end
 		if e.estado == "Regresar" and e.atascos >= 4 then
 			e.modelo:PivotTo(CFrame.new(e.spawnPos) * e.spawnRot)
@@ -1133,9 +1150,16 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			if dist > 0.1 then
 				destino = r.Position - plano(delta).Unit * (cfg.alcance * 0.5)
 			end
+			-- Rodeo: la IA va en linea recta; si una roca la frena se desvia un momento hacia un lado
+			local desvio = e.desvio
+			if desvio and ahora < e.desvioHasta then
+				destino = desvio
+			else
+				e.desvio = nil
+			end
 			hum:MoveTo(destino)
 			fijarEstado(e, "Perseguir")
-			comprobarAtasco(e, ahora, pos)
+			comprobarAtasco(e, ahora, pos, delta)
 		end
 		return
 	end
@@ -1311,6 +1335,9 @@ local function prepararEnemigo(modelo: Model)
 		ultimoControlAtasco = ahora,
 		atascos = 0,
 		proximoRodar = ahora + 4,
+		desvio = nil,
+		desvioHasta = 0,
+		ladoDesvio = if math.random() < 0.5 then 1 else -1,
 		conexiones = {},
 	}
 	modelo:SetAttribute("Rodando", nil)

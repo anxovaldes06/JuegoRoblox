@@ -227,24 +227,32 @@ end
 -- -> recuperacion. El impacto cae en IMPACTO_PICO (el servidor pica la veta en ese instante).
 --------------------------------------------------------------------------------
 
+-- Angulos MEDIDOS en Studio (rig R15 con AnimationConstraint, Pico equipado; posiciones respecto al
+-- HumanoidRootPart, suelo en y = -3.0, cabeza del jugador en y = +1.5):
+--   * El mango apunta en sentido contrario al antebrazo: con el brazo recto hacia arriba la cabeza del pico
+--     quedaba colgando por la espalda. Con muneca -1.6 la cabeza del pico queda arriba y detras.
+--   * "lat" es la rotacion lateral del hombro (eje Z del torso): junta las manos sobre el mango.
+--   * Alzado: manos sobre la cabeza (y 1.8), cabeza del pico detras y arriba (y 1.6, z +2.2), mano
+--     izquierda a 0.5 studs del mango.
+--   * Impacto: punta del pico a 0.2 del suelo y 1.6 por delante; mano izquierda a 0.76 del mango.
 local PICO_REPOSO: Pose = {
-	w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, izqGiro = 0, izqAlza = 0, izqCodo = 0,
+	w = 0, lat = 0, alza = 0, codo = 0, muneca = 0, izqLat = 0, izqAlza = 0, izqCodo = 0,
 	cintura = 0, yaw = 0, cuello = 0, flex = 0, paso = 0,
 }
--- Recoge el pico: hombro atras y cuerpo cargado
+-- Recoge el pico a dos manos delante del pecho y carga el peso
 local PICO_CARGA: Pose = {
-	w = 1, giro = 0.1, alza = 1.4, codo = 1.5, muneca = 0.5, izqGiro = -0.5, izqAlza = 1.3, izqCodo = 1.3,
-	cintura = 0.12, yaw = -0.18, cuello = 0.08, flex = 0.25, paso = 0,
+	w = 1, lat = 0.4, alza = 1.6, codo = 1.0, muneca = -0.8, izqLat = -0.4, izqAlza = 1.5, izqCodo = 0.8,
+	cintura = 0.1, yaw = -0.12, cuello = 0.05, flex = 0.3, paso = 0,
 }
--- Punto mas alto: pico por encima de la cabeza, espalda arqueada
+-- Punto mas alto: pico por encima y detras de la cabeza, espalda arqueada
 local PICO_ALZADO: Pose = {
-	w = 1, giro = 0.3, alza = 3.0, codo = 1.15, muneca = 0.55, izqGiro = -0.45, izqAlza = 2.7, izqCodo = 0.9,
-	cintura = 0.34, yaw = -0.12, cuello = 0.26, flex = 0.15, paso = 0.1,
+	w = 1, lat = 0.8, alza = 3.0, codo = 0.3, muneca = -1.6, izqLat = -0.8, izqAlza = 3.0, izqCodo = 0.5,
+	cintura = 0.3, yaw = -0.08, cuello = 0.2, flex = 0.15, paso = 0.1,
 }
--- Impacto: brazos estirados hacia el suelo, tronco volcado hacia delante y rodillas flexionadas
+-- Impacto: brazos hacia el suelo, tronco volcado hacia delante, rodillas flexionadas y paso al frente
 local PICO_IMPACTO: Pose = {
-	w = 1, giro = 0.42, alza = 0.3, codo = 0.12, muneca = -0.75, izqGiro = -0.5, izqAlza = 0.55, izqCodo = 0.35,
-	cintura = -0.5, yaw = 0.1, cuello = -0.3, flex = 0.85, paso = 0.55,
+	w = 1, lat = -0.6, alza = 0.4, codo = 0, muneca = -1.3, izqLat = 1.5, izqAlza = 0.45, izqCodo = 0,
+	cintura = -0.5, yaw = 0.06, cuello = -0.3, flex = 0.85, paso = 0.55,
 }
 
 local FIN_CARGA = 0.16
@@ -275,11 +283,11 @@ local function posePico(personaje: Model, u: number)
 	local rig = AnimacionJugador.obtener(personaje)
 	local r15 = rig ~= nil and rig.r15
 	local alza = p.alza + 0.08 * temblor
-	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(alza, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, 0, p.lat) * CFrame.Angles(alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca + 0.12 * temblor, 0, 0))
-	-- La mano izquierda acompana el mango (pico a dos manos)
-	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, p.izqGiro, 0) * CFrame.Angles(p.izqAlza, 0, 0))
+	-- La mano izquierda agarra el mango (pico a dos manos)
+	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, 0, p.izqLat) * CFrame.Angles(p.izqAlza + 0.08 * temblor, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(p.izqCodo, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura - 0.04 * temblor, p.yaw, 0))
 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, -p.yaw * 0.5, 0))
@@ -306,8 +314,8 @@ end
 
 --------------------------------------------------------------------------------
 -- FLAUTA DE PAN: se lleva a los LABIOS con las dos manos y se toca con un leve balanceo.
---   * Brazos: codos abiertos y antebrazos casi verticales; las manos quedan a los lados de los tubos,
---     a la altura de la barbilla.
+--   * Brazos: codos bajos y abiertos, antebrazos subiendo hacia la cara; cada mano agarra un lateral de
+--     la hilera de tubos, justo por debajo de la boca, sin que la flauta atraviese manos ni antebrazos.
 --   * La propia flauta se ancla a la boca: cada frame se ajusta (solo en este cliente) el C1 del Weld
 --     RightGrip para que las boquillas queden justo bajo el labio inferior, con los tubos verticales y la
 --     hilera de cañas de lado a lado. Asi queda en la boca sea cual sea el tamaño del avatar.
@@ -317,7 +325,7 @@ end
 
 local ALTURA_BOQUILLAS = 0.92 -- y (en el Handle) de las boquillas de la flauta (ModelosEquipo: yTop + margen)
 local INCLINACION_FLAUTA = math.rad(12) -- la parte baja de los tubos se separa del pecho
-local DESLIZ_FLAUTA = 0.13 -- studs que se desliza la flauta de lado a lado por los labios
+local DESLIZ_FLAUTA = 0.05 -- studs que se desliza la flauta por los labios (poco: las manos la sujetan)
 local RITMO_FLAUTA = 1.7 -- golpes de melodia por segundo (cabeceo)
 
 local function pesoFlauta(u: number): number
@@ -373,24 +381,43 @@ local function poseFlauta(personaje: Model, u: number)
 	local pulso = math.sin(t * math.pi * 2 * RITMO_FLAUTA)
 	local vaiven = math.sin(t * math.pi * 0.6) * tocando
 
+	-- Respiracion: al empezar cada frase (cada 1.5 s) se toma aire: pecho y hombros suben un poco
+	local frase = (t - AnimacionesExtra.DURACION_FLAUTA * AnimacionesExtra.ENTRADA_FLAUTA) / 1.5
+	local aire = (math.max(0, math.sin(frase * 2 * math.pi)) ^ 3) * tocando
+
 	local F = "flauta"
 	local rig = AnimacionJugador.obtener(personaje)
 	local r15 = rig == nil or rig.r15
-	local giro = 0.61 * w
-	local alza = (if r15 then 1.1 else 1.9) * w
-	local codo = 1.9 * w
-	-- Las manos siguen el deslizamiento de la flauta
-	local sigue = desliz * 0.9
-	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, giro + sigue, 0) * CFrame.Angles(alza + 0.03 * pulso * tocando, 0, 0))
+	-- Angulos MEDIDOS en Studio (R15, manos de 0.75 x 0.89): con alza 0.45, codo 2.0, giro +-0.55, lateral
+	-- +-0.3 y muneca girada +-0.4 cada mano queda en (+-0.87/0.95, -0.5, -0.8) respecto a la cabeza: pegada
+	-- al lateral de la hilera de canas (que mide +-0.45), en su tercio superior, agarrandola. Se comprobo
+	-- que ni la mano ni el antebrazo entran en el volumen de la flauta. (Con la pose anterior las manos
+	-- quedaban delante de la boca y tapaban la flauta.)
+	local alza = (if r15 then 0.45 else 1.6) * w + 0.04 * aire
+	local codo = 2.0 * w
+	local giro = 0.55 * w
+	local lat = 0.3 * w
+	-- Las manos acompanan el deslizamiento de la flauta por los labios (las dos hacia el mismo lado)
+	local sigue = -desliz * 0.8
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, 0, lat + sigue) * CFrame.Angles(0, giro, 0) * CFrame.Angles(alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(codo, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(-0.35 * w, 0.25 * w, 0))
-	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -giro + sigue, 0) * CFrame.Angles(alza + 0.03 * pulso * tocando, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(0, 0.4 * w, 0))
+	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, 0, -lat + sigue) * CFrame.Angles(0, -giro, 0) * CFrame.Angles(alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(codo, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "MunecaIzq", CFrame.Angles(-0.35 * w, -0.25 * w, 0))
-	-- Cabeza: ligeramente inclinada hacia la flauta, cabeceo al ritmo y giro con el deslizamiento
-	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(-0.06 * w + 0.045 * pulso * tocando, -desliz * 0.8, 0.06 * vaiven))
-	-- Torso: vaiven lento de lado a lado
-	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.03 * w, 0.05 * vaiven, 0.04 * vaiven))
+	AnimacionJugador.establecer(personaje, F, "MunecaIzq", CFrame.Angles(0, -0.4 * w, 0))
+	-- Cabeza: algo inclinada sobre la flauta, cabecea al ritmo, se alza al tomar aire y sigue a la cana
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"Cuello",
+		CFrame.Angles(-0.08 * w + 0.05 * pulso * tocando + 0.06 * aire, -desliz * 0.9, 0.07 * vaiven)
+	)
+	-- Torso: vaiven lento de lado a lado y pecho que se hincha al respirar
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.02 * w + 0.05 * aire, 0.06 * vaiven, 0.05 * vaiven))
+	-- Peso que pasa de una pierna a otra con el vaiven (solo R15)
+	if r15 then
+		AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0.08 * vaiven, -0.03 * math.abs(vaiven), 0) * CFrame.Angles(0, 0, -0.025 * vaiven))
+	end
 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq", "MunecaIzq" }) do
 		AnimacionJugador.anularAnimador(personaje, F, j, w)
 	end
@@ -416,16 +443,27 @@ if RunService:IsClient() then
 	-- descargar (borradas, sin permiso...) se marcan para no volver a intentarlo.
 	task.spawn(function()
 		local ContentProvider = game:GetService("ContentProvider")
-		local ids: { string } = {}
+		-- Se precargan instancias Sound (con una cadena suelta PreloadAsync asume que es una imagen y
+		-- falla con "Asset type does not match requested type").
+		local sonidos: { Instance } = {}
 		for _, s in ipairs(AnimacionesExtra.SONIDOS_FLAUTA) do
 			estadoSonidos[s.id] = "pendiente"
-			table.insert(ids, s.id)
+			local snd = Instance.new("Sound")
+			snd.SoundId = s.id
+			table.insert(sonidos, snd)
 		end
 		local ok, err = pcall(function()
-			ContentProvider:PreloadAsync(ids, function(contenido: string, estado: Enum.AssetFetchStatus)
-				estadoSonidos[contenido] = if estado == Enum.AssetFetchStatus.Success then "ok" else "fallo"
+			ContentProvider:PreloadAsync(sonidos, function(contenido: string, estado: Enum.AssetFetchStatus)
+				if estado == Enum.AssetFetchStatus.Success then
+					estadoSonidos[contenido] = "ok"
+				elseif estado == Enum.AssetFetchStatus.Failure or estado == Enum.AssetFetchStatus.TimedOut then
+					estadoSonidos[contenido] = "fallo"
+				end
 			end)
 		end)
+		for _, snd in ipairs(sonidos) do
+			snd:Destroy()
+		end
 		if not ok then
 			warn("[AnimacionesExtra] no se pudo precargar la melodia de la flauta: " .. tostring(err))
 		end

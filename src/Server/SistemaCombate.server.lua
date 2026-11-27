@@ -910,6 +910,11 @@ AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 	end
 
 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
+	-- Con la espada enfundada (en la Backpack) o con otra herramienta en la mano no se hace dano:
+	-- antes Main.client enviaba este remote en cada clic sin arma y el golpe "a punetazos" restaba vida.
+	if not conEspada then
+		return
+	end
 
 	if typeof(objetivoClick) == "Instance" then
 		local modelo = if objetivoClick:IsA("Model") then objetivoClick else objetivoClick:FindFirstAncestorOfClass("Model")
@@ -932,6 +937,9 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 		return
 	end
 	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
+	if not conEspada then
+		return -- espada enfundada: sin dano
+	end
 	local cercano = buscarEnemigoCercano(raizJugador)
 	if cercano then
 		aplicarGolpeEnemigo(player, cercano, conEspada)

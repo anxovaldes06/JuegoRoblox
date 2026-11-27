@@ -1,9 +1,10 @@
 --!strict
 -- HunterQuestService (ServerScriptService.HunterQuestService)
 -- Sistema centralizado de Misiones del Cazador por tipo de enemigo:
---   Opciones separadas, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem"
+--   Opciones separadas, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon"
 --   Flujo por enemigo: Aceptar (5) -> Completar y Entregar -> Matar 15 -> Entregar -> Matar 30 -> Entregar
---   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 5).
+--   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 6).
+--   "GolemCarbon" (Gólem de Carbón, zona sur) es un contrato aparte: sus bajas NO cuentan para "Golem".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,7 +36,7 @@ export type RecompensaFase = {
 	xp: number,
 }
 
-HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem" }
+HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon" }
 HunterQuestService.METAS_FASE = { 5, 15, 30 }
 
 local PLURALES: { [string]: string } = {
@@ -44,7 +45,9 @@ local PLURALES: { [string]: string } = {
 	["Araña"] = "Arañas",
 	Lobo = "Lobos",
 	Golem = "Gólems de Cuarzo",
+	GolemCarbon = "Gólems de Carbón",
 }
+HunterQuestService.PLURALES = PLURALES
 
 local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } } = {
 	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende" },
@@ -52,6 +55,7 @@ local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } }
 	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
 	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
 	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
+	GolemCarbon = { texto = "CARBÓN", color = Color3.fromRGB(120, 56, 30), idMenu = "Caza_GolemCarbon" },
 }
 
 -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
@@ -80,6 +84,12 @@ HunterQuestService.RECOMPENSAS = {
 		{ oro = 260, xp = 380 },
 		{ oro = 750, xp = 1100 },
 		{ oro = 1750, xp = 2600 },
+	},
+	-- Nv 6 (1300 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
+	GolemCarbon = {
+		{ oro = 380, xp = 550 },
+		{ oro = 1090, xp = 1600 },
+		{ oro = 2550, xp = 3800 },
 	},
 } :: { [string]: { RecompensaFase } }
 
@@ -189,8 +199,9 @@ end
 
 local function normalizarEnemigo(tipo: string): string?
 	local limpio = string.lower(tipo)
+	-- "carbon" antes que "golem": el modelo GolemCarbon (y el id Caza_GolemCarbon) contienen ambas
 	if string.find(limpio, "carbon", 1, true) or string.find(limpio, "carbón", 1, true) then
-		return nil -- el Golem de Carbon (zona sur) no cuenta para el contrato de Golems de Cuarzo
+		return "GolemCarbon"
 	elseif string.find(limpio, "golem", 1, true) then
 		return "Golem"
 	elseif string.find(limpio, "lobo", 1, true) then

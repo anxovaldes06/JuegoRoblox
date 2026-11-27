@@ -235,16 +235,19 @@ local function pintarSuelo()
 		local a, d = rnd(0, 2 * PI), rnd(10, R - 12)
 		pintarCirculo(C.X + cos(a) * d, C.Z + sin(a) * d, rnd(4, 8), MAT.Slate)
 	end
-	-- Pequenos desniveles del pie de la cordillera: se pinta tambien a su altura
-	for x = C.X - R, C.X + R, 8 do
-		for z = C.Z - R, C.Z + R, 8 do
+	-- Pequenos desniveles (la superficie a +0.4 deja hierba en el voxel [0, 4) que los bloques de y -6..-2
+	-- no tocan): se cambia SOLO el material de la hierba en celdas de 8 x 8 dentro del circulo, sin tocar
+	-- la forma del terreno.
+	local T = Workspace.Terrain
+	local radio = R + 6
+	for x = C.X - radio, C.X + radio, 8 do
+		for z = C.Z - radio, C.Z + radio, 8 do
 			local dx, dz = x - C.X, z - C.Z
-			if dx * dx + dz * dz <= R * R then
-				local h = sueloEn(x, z)
-				if h > 0.8 then
-					-- bloque que acaba justo en la superficie: cambia el material sin levantar el suelo
-					Workspace.Terrain:FillBlock(CF(x, h - 2, z), V3(8.5, 4, 8.5), MAT.Basalt)
-				end
+			if dx * dx + dz * dz <= radio * radio then
+				local region = Region3.new(V3(x - 4, -8, z - 4), V3(x + 4, 24, z + 4)):ExpandToGrid(4)
+				local interior = dx * dx + dz * dz <= (R - 4) * (R - 4)
+				T:ReplaceMaterial(region, 4, MAT.Grass, if interior then MAT.Basalt else MAT.Slate)
+				T:ReplaceMaterial(region, 4, MAT.LeafyGrass, if interior then MAT.Basalt else MAT.Slate)
 			end
 		end
 	end
@@ -258,6 +261,14 @@ local function pintarCamino()
 		local mid = (a + b) / 2
 		local cf = CFrame.lookAt(V3(mid.X, Y_RELLENO, mid.Z), V3(mid.X, Y_RELLENO, mid.Z) + dir)
 		Workspace.Terrain:FillBlock(cf, V3(10, 4, dir.Magnitude + 2), MAT.Ground)
+		-- La hierba decorativa no debe asomar por las losas del camino (desniveles de pocos decimales)
+		local pasos = math.ceil(dir.Magnitude / 6)
+		for k = 0, pasos do
+			local p = a + dir * (k / pasos)
+			local region = Region3.new(V3(p.X - 6, -8, p.Z - 6), V3(p.X + 6, 24, p.Z + 6)):ExpandToGrid(4)
+			Workspace.Terrain:ReplaceMaterial(region, 4, MAT.Grass, MAT.Ground)
+			Workspace.Terrain:ReplaceMaterial(region, 4, MAT.LeafyGrass, MAT.Ground)
+		end
 	end
 end
 
@@ -339,9 +350,14 @@ local function limpiarVegetacion(mapa: Instance)
 		return false
 	end
 	local quitadas = 0
-	-- Modelos enteros (arboles, arbustos, parches de flores) y piezas sueltas (rocas)
+	-- Modelos enteros (arboles, arbustos, parches de flores) y piezas sueltas (rocas, briznas).
+	-- Ojo: Workspace tambien es un Model, asi que "suelta" = sin Model ancestro DENTRO de Vegetacion.
+	local function sueltaEnVegetacion(p: Instance): boolean
+		local m = p:FindFirstAncestorWhichIsA("Model")
+		return m == nil or not m:IsDescendantOf(veg)
+	end
 	for _, d in ipairs(veg:GetDescendants()) do
-		if d.Parent and (d:IsA("Model") or (d:IsA("BasePart") and not d:FindFirstAncestorWhichIsA("Model"))) then
+		if d.Parent and (d:IsA("Model") or (d:IsA("BasePart") and sueltaEnVegetacion(d))) then
 			local pos = if d:IsA("Model") then d:GetPivot().Position else (d :: BasePart).Position
 			if dentro(pos) then
 				d:Destroy()

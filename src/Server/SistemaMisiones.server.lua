@@ -1,6 +1,6 @@
 --!strict
 -- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
--- Duende, Bandido, Araña, Lobo y Golem de Cuarzo, en orden de dificultad).
+-- Duende, Bandido, Araña, Lobo, Golem de Cuarzo y Golem de Carbon, en orden de dificultad).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -50,6 +50,7 @@ local PLURALES_CAZA: { [string]: string } = {
 	["Araña"] = "Arañas",
 	Lobo = "Lobos",
 	Golem = "Gólems de Cuarzo",
+	GolemCarbon = "Gólems de Carbón",
 }
 
 -- Nombre visible de un enemigo a partir del nombre de su modelo ("Goblin" -> "Duende").
