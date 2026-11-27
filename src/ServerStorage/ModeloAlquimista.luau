@@ -13,9 +13,43 @@
 
 local ModeloAlquimista = {}
 
+local Workspace = game:GetService("Workspace")
+
 local V3, CF = Vector3.new, CFrame.new
 local rad, cos, sin, PI = math.rad, math.cos, math.sin, math.pi
 local MAT = Enum.Material
+
+-- Punto del suelo delante de la puerta, compartido por SistemaAlquimista (crea el NPC en Play si no
+-- existe) y por HerramientasMapa.ColocarNPCAlquimista (lo deja ya colocado en Edit, al lado de los
+-- otros NPC). El marcador invisible CasaAlquimista.PuntoAlquimista manda; su LookVector da la cara.
+local OFFSET_NPC = V3(-8.3, 0, -19)
+local ESCALA_REFERENCIA_CASA = 0.06 -- GetScale() de la casa cuando se midio OFFSET_NPC
+
+function ModeloAlquimista.punto(casa: Model): CFrame
+	local marcador = casa:FindFirstChild("PuntoAlquimista", true)
+	if marcador and marcador:IsA("BasePart") then
+		-- La altura se busca con un rayo: si la casa se recoloca o se apoya en el terreno, el NPC sigue
+		-- de pie sobre lo que haya debajo (terreno o escalon).
+		local cf = marcador.CFrame
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { marcador }
+		local r = Workspace:Raycast(cf.Position + V3(0, 3, 0), V3(0, -12, 0), params)
+		local suelo = if r then r.Position.Y else cf.Position.Y - marcador.Size.Y / 2
+		return cf.Rotation + V3(cf.Position.X, suelo, cf.Position.Z)
+	end
+	-- Sin marcador: offset en ejes del mundo desde el pivote (la PrimaryPart de la casa es una lamina
+	-- girada, asi que su orientacion no sirve). La puerta da a -Z (la calle).
+	local pivote = casa:GetPivot().Position
+	local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
+	local base = pivote + OFFSET_NPC * factor
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { casa }
+	local r = Workspace:Raycast(V3(base.X, pivote.Y + 40, base.Z), V3(0, -120, 0), params)
+	local pos = V3(base.X, if r then r.Position.Y else pivote.Y, base.Z)
+	return CFrame.lookAt(pos, pos - Vector3.zAxis)
+end
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)

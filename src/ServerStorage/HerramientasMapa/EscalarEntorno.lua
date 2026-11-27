@@ -50,7 +50,7 @@ local OBJETIVOS: { { string } } = {
 }
 
 -- NPC que atienden un puesto: se recolocan con el puesto, sin escalarlos
-local NPCS = { "NPC_Herrero", "NPC_Mercader", "NPC_Cazador" }
+local NPCS = { "NPC_Herrero", "NPC_Mercader", "NPC_Cazador", "NPC_Alquimista" }
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")

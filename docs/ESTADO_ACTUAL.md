@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (51 archivos)
+## Arbol fuente (52 archivos)
 
 ```
 src/
@@ -50,6 +50,7 @@ src/
   ServerStorage/
     HerramientasMapa/
       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
+      ColocarNPCAlquimista.lua             (2026-11-27, Command Bar)
       ConstruirMapaMedieval_Completo.lua   (lanzador)
       CrearCalderoBrebaje.lua              (2026-11-27, Command Bar)
       EscalarEntorno.lua                   (Fase 3, Command Bar)
@@ -75,7 +76,7 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 |---|---|
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `TablonClasificacion`, `HunterQuestService` (ModuleScript), `ProteccionEstructuras`, `SistemaInventario` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`) — DisplayOrder entre parentesis |
 | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero` |
 
@@ -190,6 +191,9 @@ Cambios del 2026-11-27: pulido de zonas, Choza del Minero blindada y caldero
 - **Choza del Minero**: una reimportacion habia dejado sus 18 piezas sin anclar y sin `Indestructible`, y en Play se desmoronaba. `IntegrarEstructuras` la anclo y asento (base 0.45 -> -0.20 sobre la losa y = 0.15, bajada 0.65). `ProteccionEstructuras` gana `ESTRUCTURAS_FIJAS` (CasaMinero con blindaje total; ChozaGrande y MedievalHouse_1..4 respetando los farolillos colgantes): al arrancar ancla y marca `Indestructible` cualquier estructura conocida que llegue sin preparar, quita uniones en el caso blindado y avisa en consola. Verificado en Play: 31 piezas, 0 sin anclar, minY = 1.03; con `Anchored = false` el vigilante la reancla, y al borrar una pieza se restaura entera desde `ServerStorage.RespaldoEstructuras` ("CasaMinero restaurada").
 - **CrearCalderoBrebaje** (`HerramientasMapa`, Command Bar, idempotente) + **AnimacionCaldero** (`StarterPlayerScripts`, LocalScript, sin trafico de red): caldero de bruja frente a la Choza Grande, en (-197, suelo, 270.5), 8 studs frente a la puerta y al este del camino que llega por el oeste (0 solapes medidos). 167 piezas: hoguera con anillo de piedras, troncos, brasas, llamas y luz; olla torneada de 16 lados x 6 anillos con labio, asas y patas; brebaje verde de neon con brillo, burbujas, vapor, chispas, luz verde, sonido y cucharon. `Terrain:ReplaceMaterial` cambia Grass por Ground bajo el fuego (antes la hierba lo tapaba). Todo lo estructural esta anclado; fuego, brebaje, burbujas, vapor y cucharon no colisionan. El modelo lleva tag `CalderoBrebaje` y atributos `Centro`, `AlturaSuperficie`, `RadioBrebaje`. El cliente anima (a <= 140 studs de la camara) burbujas que suben y revientan, superficie que ondula, brillo que late, cucharon que remueve y luces que pulsan.
 - Verificado en Play: consola sin errores nuevos; caldero en servidor y cliente con el LocalScript activo; medida en 0.5 s: burbuja 1.56 studs, cucharon 0.50, superficie 0.02 y luz 1.50 -> 1.14. Tras borrar una pieza de la Choza del Minero, aviso `[ProteccionEstructuras] CasaMinero restaurada`. Argon no recogio las entradas nuevas de `default.project.json` sin reiniciar, asi que los dos scripts nuevos se empujaron a Studio por el servidor HTTP temporal y se compilaron/ejecutaron alli; el cliente se borro despues de la prueba para que Argon lo cree en la proxima sincronizacion. Coinciden byte a byte con el disco `PulirZonasClave` `45687|1147879031` y `ProteccionEstructuras` `6403|1647110693`. Sin duplicados en `HerramientasMapa`, `StarterPlayerScripts` ni `ServerScriptService`. Studio guardo la version 203; se elimino la carpeta duplicada vacia `PulirChozaMinero` de `HerramientasMapa`.
+
+- **NPC Alquimista estatico en el explorador (2026-11-27)**: antes solo existia en Play (`SistemaAlquimista` lo creaba en runtime), mientras Herrero, Mercader y Cazador ya eran modelos en `Workspace`. `HerramientasMapa.ColocarNPCAlquimista` (Command Bar, idempotente, Ctrl+Z) deja `Workspace.NPC_Alquimista` como hermano de los otros tres, construido con el mismo `ServerStorage.ModeloAlquimista` que usa el servidor. `ModeloAlquimista.punto(casa)` concentra la posicion comun (marcador invisible `CasaAlquimista.PuntoAlquimista` + rayo al suelo, o el offset de respaldo) y `SistemaAlquimista` lo llama cuando no hay copia estatica; cuando la hay, la adopta y conecta su `HablarAlquimista` sin crear otra. `EscalarEntorno` incluye ahora `NPC_Alquimista` en su lista de NPC recolocados sin escalar, y el constructor del mapa lo mueve a `ServerStorage.MapaAnterior_Backup` al reconstruir, igual que a los otros tres. Tras reconstruir el mapa o recolocar la casa hay que volver a ejecutar `ColocarNPCAlquimista`.
+- Verificado: en Edit el modelo esta en `Workspace.NPC_Alquimista` (no anidado), 158 piezas todas ancladas, 3 con colision, `ProximityPrompt` presente, pivot (-308.42, 3.00, -109.69) mirando -Z, junto a la puerta de la casa; en Play hay exactamente 1 NPC adoptado (`Workspace.NPC_Alquimista`), sin errores de scripts, y la consola no muestra mensajes nuevos aparte de los avisos conocidos de DataStore. Coinciden byte a byte con el disco `ModeloAlquimista` `19900|1762024226`, `SistemaAlquimista` `15345|345712718`, `EscalarEntorno` `7954|1844725024`, `MapaParte1_BaseYCiudad` `142827|981416939` y `ColocarNPCAlquimista` `2427|384415653`. Studio guardo la version 206.
 
 ## Backups
 

@@ -1,11 +1,11 @@
 --!strict
 -- SistemaAlquimista: NPC Alquimista junto a Workspace.CasaAlquimista, su tienda y la Pipa de fumar.
 --
---   * NPC: usa Workspace...NPC_Alquimista si ya existe (puedes colocarlo a mano en Studio); si no, lo
---     construye ServerStorage.ModeloAlquimista (mismo estilo de piezas que el Mercader, el Cazador y el
---     Herrero) delante de la puerta de la casa. El sitio lo marca la Part invisible y anclada
---     CasaAlquimista.PuntoAlquimista (su cara inferior es el suelo y su LookVector hacia donde mira el
---     NPC): muevela en Studio para recolocarlo. Sin marcador se usa OFFSET_NPC.
+--   * NPC: usa Workspace.NPC_Alquimista si ya existe (lo deja ColocarNPCAlquimista en Edit, al lado
+--     del Herrero, el Mercader y el Cazador, para verlo sin dar Play); si no, lo construye aqui con
+--     ServerStorage.ModeloAlquimista (mismo estilo de piezas). En ambos casos el sitio lo marca la
+--     Part invisible CasaAlquimista.PuntoAlquimista (su LookVector da la cara del NPC); ModeloAlquimista.punto
+--     calcula la posicion comun. Mueve el marcador o vuelve a ejecutar ColocarNPCAlquimista para recolocarlo.
 --   * ProximityPrompt (E) -> RemoteEvent AbrirTiendaAlquimista (servidor -> cliente, con el catalogo).
 --   * ComprarAlquimista (cliente -> servidor): valida distancia, que no la tenga ya y Oro >= 100;
 --     descuenta 100 de leaderstats.Oro, guarda Perfil.TienePipa = 1 y entrega la Tool "PipaDeFumar"
@@ -50,10 +50,6 @@ local ALCANCE_TIENDA = 18 -- studs del NPC para poder comprar (el prompt se acti
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
 local DURACION_HUMO = AnimacionesExtra.DURACION_PIPA -- segundos que dura una calada completa
 local ENFRIAMIENTO_PIPA = DURACION_HUMO + 0.5
-
--- Posicion por defecto del NPC respecto al pivote de la casa (delante de la puerta, cara -Z).
-local OFFSET_NPC = Vector3.new(-8.3, 0, -19)
-local ESCALA_REFERENCIA_CASA = 0.06 -- Model:GetScale() de CasaAlquimista cuando se midio OFFSET_NPC
 
 -- Agarre de la pipa en la mano derecha (Tool.Grip). Ajustado en Studio con el rig R15.
 local GRIP_PIPA = CFrame.new(0, -0.05, 0.1) * CFrame.Angles(math.rad(-90), 0, 0)
@@ -138,34 +134,6 @@ local npc: Model? = nil
 
 local ModeloAlquimista = require(ServerStorage:WaitForChild("ModeloAlquimista"))
 
--- Punto del suelo delante de la casa (o el Part PuntoAlquimista si existe)
-local function puntoNPC(casa: Model): CFrame
-	local marcador = casa:FindFirstChild("PuntoAlquimista", true)
-	if marcador and marcador:IsA("BasePart") then
-		-- Posicion y orientacion del marcador; la altura se busca con un rayo (si la casa se recoloca o
-		-- se apoya en el terreno, el NPC sigue de pie sobre lo que haya debajo: terreno o escalon).
-		local cf = marcador.CFrame
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { marcador }
-		local r = Workspace:Raycast(cf.Position + Vector3.new(0, 3, 0), Vector3.new(0, -12, 0), params)
-		local suelo = if r then r.Position.Y else cf.Position.Y - marcador.Size.Y / 2
-		return cf.Rotation + Vector3.new(cf.Position.X, suelo, cf.Position.Z)
-	end
-	-- Sin marcador: offset en ejes del mundo desde el pivote (la PrimaryPart de la casa es una lamina
-	-- girada, asi que su orientacion no sirve). La puerta da a -Z (la calle).
-	-- El offset se midio con la casa a escala 0.06; si se reescala (EscalarEntorno) el NPC la sigue.
-	local pivote = casa:GetPivot().Position
-	local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
-	local base = pivote + OFFSET_NPC * factor
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { casa }
-	local r = Workspace:Raycast(Vector3.new(base.X, pivote.Y + 40, base.Z), Vector3.new(0, -120, 0), params)
-	local pos = Vector3.new(base.X, if r then r.Position.Y else pivote.Y, base.Z)
-	return CFrame.lookAt(pos, pos - Vector3.zAxis)
-end
-
 local function prepararNPC(): Model?
 	local casa = Workspace:FindFirstChild(NOMBRE_CASA)
 	local existente = Workspace:FindFirstChild(NOMBRE_NPC, true)
@@ -177,7 +145,7 @@ local function prepararNPC(): Model?
 			return nil
 		end
 		-- Mismo estilo que el Mercader, el Cazador y el Herrero (piezas ancladas, sin Humanoid)
-		modelo = ModeloAlquimista.construir(puntoNPC(casa))
+		modelo = ModeloAlquimista.construir(ModeloAlquimista.punto(casa))
 		;(modelo :: Model).Parent = casa
 	end
 

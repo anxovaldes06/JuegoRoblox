@@ -37,7 +37,7 @@ do
 			backup.Parent = ServerStorage
 		end
 		local NOMBRES_ANTIGUOS = {
-			NPC_Herrero = true, NPC_Mercader = true, NPC_Cazador = true,
+			NPC_Herrero = true, NPC_Mercader = true, NPC_Cazador = true, NPC_Alquimista = true,
 			PuestoMercader = true, CampamentoCazador = true, ZonaDeCaza = true,
 			EnemigosMision = true,
 		}

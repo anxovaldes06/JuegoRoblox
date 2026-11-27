@@ -149,6 +149,9 @@
         },
         "CrearCalderoBrebaje": {
           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
+        },
+        "ColocarNPCAlquimista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
         }
       }
     },
