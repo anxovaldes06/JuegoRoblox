@@ -377,20 +377,24 @@ This section contains the contents of the repository's files.
 242: - **Probado en Play (un jugador; el MCP no permite Clients and Servers)**: arranque sin errores, 23 enemigos (3 `GolemCarbon` con rig de 5 Motor6D, punos unidos al brazo, 1300 HP, "Nv 6"), Mineria con 10 vetas de Cuarzo y 11 de Carbon. Compras: con el Pico ya comprado responde "Ya tienes"; tras eliminarlo `TienePico` = 0; doble pulsacion = una sola compra (730 -> 610) y un solo pico; tras destruir la Tool (perdida) la marca vuelve a 0 a los 3 s y se puede recomprar; 3 pociones seguidas 0 -> 3. Mineria: +1 Carbon por golpe (ranura M1), la veta se agota a los 6 golpes y el 7.o no da nada. Flauta: suena APM "Panflute" 1844421251 durante la melodia, boquillas en la boca, tubos verticales (0.98), notas activas. Golem de Carbon: pisotones de 70 a 6-8 studs, dos embestidas rodantes que alcanzan al jugador, rodeo de rocas (parado como mucho 1.5 s). Espada enfundada y pico: 0 dano; espada equipada: 9 por tajo (35 % de resistencia). Contrato del Cazador: aparece en el menu, al aceptarlo y matar un Golem de Carbon queda 1/5 y el HUD muestra "Cazar Gólems de Carbón (Fase 1/3) 1/5". Consola sin errores.
 243: - **Pendiente**: prueba con 2 jugadores reales en Test > Clients and Servers. Caso limite visto: si el jugador y el golem quedan subidos a rocas distintas con mas de ~9 studs de diferencia, el pisoton no le alcanza.
 244: 
-245: Verificacion con Studio conectado por MCP (2026-11-27, tarde): los 63 archivos mapeados en `default.project.json` estan presentes en Studio con la clase correcta (ModuleScript o Script/LocalScript segun corresponda). Comparando `Script.Source` con el disco con el hash `h=(h*31+byte)%2147483647`, 51 coinciden byte a byte y 12 solo difieren en los saltos de linea (CRLF en disco, LF en Studio, como ya registraba la nota de arriba): `AnimadorEnemigos` `18520|178037252`, `ControladorInputs` `3451|1227992377`, `MedievalUI` `10605|184644465`, `IAEnemigos` `44519|1217413223`, `HunterQuestService` `17970|192321253`, `ModeloDemoledor` `16992|1664864444`, `ModeloMedicoBrujo` `20626|811364531`, `PulirChozaMinero` `56437|1403807781`, `FeedbackDano` `9763|1678966415`, `RastreadorCaza` `1887|395282886`, `AnimacionEnemigos` `2678|100592560` y `TiendaChozas` `8461|1007770932`. Recalculando la hash sobre el contenido con LF, los 12 coinciden con Studio: no falta codigo por sincronizar. Los 11 remotes declarados estan en `ReplicatedStorage.Remotes` como `RemoteEvent`. Esta comprobacion fue solo de lectura: no se edito ni se guardo el place. `repomix-output.xml` se regenero con `npx repomix` (66 archivos) e incluye `Mineria`, `ObjetosUnicos`, `ZonaCarbon` y `CrearZonaCarbon`. Sigue pendiente ejecutar `CrearZonaCarbon` en Edit y la prueba con 2 jugadores.
-246: 
-247: ## Backups
+245: Cuarzo con el mismo sistema que el Carbon (2026-11-27, noche)
+246: - El Cuarzo ya **no se recoge con E** ni depende de la mision del Mercader: igual que el Carbon, solo se obtiene picando su veta con el Pico (`Mineria`, +1 por golpe, 6 cargas, regeneracion a los 45 s). `SistemaEconomia` deja de registrar las vetas de cuarzo como nodos de recoleccion (y borra cualquier `PromptRecolectar` que quede en vetas de Cuarzo o Carbon); se quito su recompensa de recoleccion. `Mineria` ya no consulta `Disponible` (solo existia por la recoleccion con E). La mision del Mercader pasa a "Recolectar Tela y Savia" ("recolecta N recursos (Tela o Savia) con E").
+247: - Verificado en Play: prompts de E solo en Savia (6) y Tela (14), ninguno en las 10 vetas de cuarzo; 3 golpes de pico en `VetaCuarzo_4` -> Cuarzo 6 -> 9 (ranura M2 de la mochila) y la veta pasa de 6 a 3 cargas; consola sin errores. Argon no aplico los cambios hechos mientras Studio estaba en Play, asi que los 4 scripts se escribieron con `ScriptEditorService:UpdateSourceAsync` desde un servidor HTTP local temporal y coinciden byte a byte con el disco (`SistemaEconomia` `29908|1010711403`, `SistemaMisiones` `11946|1730793800`, `Mineria` `9323|1946644081`, `MapaParte2_ZonasYVegetacion` `74818|1769666969`). Studio guardo la version 225.
 248: 
-249: | Archivo | Fecha |
-250: |---|---|
-251: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-252: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-253: 
-254: No hay copias `.rbxl` dentro del repositorio.
-255: 
-256: ## Historico
+249: Verificacion con Studio conectado por MCP (2026-11-27, tarde): los 63 archivos mapeados en `default.project.json` estan presentes en Studio con la clase correcta (ModuleScript o Script/LocalScript segun corresponda). Comparando `Script.Source` con el disco con el hash `h=(h*31+byte)%2147483647`, 51 coinciden byte a byte y 12 solo difieren en los saltos de linea (CRLF en disco, LF en Studio, como ya registraba la nota de arriba): `AnimadorEnemigos` `18520|178037252`, `ControladorInputs` `3451|1227992377`, `MedievalUI` `10605|184644465`, `IAEnemigos` `44519|1217413223`, `HunterQuestService` `17970|192321253`, `ModeloDemoledor` `16992|1664864444`, `ModeloMedicoBrujo` `20626|811364531`, `PulirChozaMinero` `56437|1403807781`, `FeedbackDano` `9763|1678966415`, `RastreadorCaza` `1887|395282886`, `AnimacionEnemigos` `2678|100592560` y `TiendaChozas` `8461|1007770932`. Recalculando la hash sobre el contenido con LF, los 12 coinciden con Studio: no falta codigo por sincronizar. Los 11 remotes declarados estan en `ReplicatedStorage.Remotes` como `RemoteEvent`. Esta comprobacion fue solo de lectura: no se edito ni se guardo el place. `repomix-output.xml` se regenero con `npx repomix` (66 archivos) e incluye `Mineria`, `ObjetosUnicos`, `ZonaCarbon` y `CrearZonaCarbon`. Sigue pendiente ejecutar `CrearZonaCarbon` en Edit y la prueba con 2 jugadores.
+250: 
+251: ## Backups
+252: 
+253: | Archivo | Fecha |
+254: |---|---|
+255: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+256: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
 257: 
-258: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+258: No hay copias `.rbxl` dentro del repositorio.
+259: 
+260: ## Historico
+261: 
+262: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -8708,9 +8712,9 @@ This section contains the contents of the repository's files.
   7: --     animacion del Pico. El servidor elige la veta: la mas cercana delante del jugador (sin confiar en
   8: --     el cliente). Cada golpe suma +1 al IntValue Perfil.<Tipo>, que SistemaInventario muestra en la
   9: --     mochila como material apilable.
- 10: --   * Cada veta tiene CARGAS golpes; al agotarse se apaga (cristales/carbon semitransparentes y sin luz)
- 11: --     y se regenera a los REGENERACION segundos. Mientras la mision de recursos la tiene oculta
- 12: --     (Disponible = false, SistemaEconomia) no se puede picar, y viceversa (Agotada = true).
+ 10: --   * Cuarzo y Carbon siguen EXACTAMENTE el mismo sistema: solo se obtienen picando (no hay prompt de E
+ 11: --     ni hace falta mision). Cada veta tiene CARGAS golpes; al agotarse se apaga (cristales/carbon
+ 12: --     semitransparentes y sin luz) y se regenera a los REGENERACION segundos.
  13: 
  14: local Players = game:GetService("Players")
  15: local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8936,73 +8940,69 @@ This section contains the contents of the repository's files.
 235: 	end
 236: 	local m = v.modelo
 237: 	local info = Mineria.MATERIALES[v.tipo]
-238: 	if m:GetAttribute("Disponible") == false then
-239: 		avisar(player, string.format("Esta veta de %s ya se ha recolectado; espera a que vuelva a brillar", info.visible), true)
+238: 	if m:GetAttribute("Agotada") == true then
+239: 		avisar(player, string.format("Veta de %s agotada: vuelve dentro de un rato", info.visible), true)
 240: 		return nil, punto
 241: 	end
-242: 	if m:GetAttribute("Agotada") == true then
-243: 		avisar(player, string.format("Veta de %s agotada: vuelve dentro de un rato", info.visible), true)
+242: 	if player:GetAttribute("DatosCargados") ~= true then
+243: 		avisar(player, "Tus datos aun se estan cargando", true)
 244: 		return nil, punto
 245: 	end
-246: 	if player:GetAttribute("DatosCargados") ~= true then
-247: 		avisar(player, "Tus datos aun se estan cargando", true)
-248: 		return nil, punto
-249: 	end
-250: 
-251: 	local cargas = m:GetAttribute("Cargas")
-252: 	local restantes = (if type(cargas) == "number" then cargas else CARGAS) - 1
-253: 	m:SetAttribute("Cargas", math.max(0, restantes))
-254: 	local total = sumarMaterial(player, v.tipo)
-255: 	esquirlas(v, punto)
-256: 	avisar(player, string.format("+1 %s (llevas %d)", info.visible, total))
-257: 
-258: 	if restantes <= 0 then
-259: 		fijarAgotada(v, true)
-260: 		task.delay(REGENERACION, function()
-261: 			if m.Parent then
-262: 				m:SetAttribute("Cargas", CARGAS)
-263: 				fijarAgotada(v, false)
-264: 			end
-265: 		end)
-266: 	end
-267: 	return v.tipo, punto
-268: end
+246: 
+247: 	local cargas = m:GetAttribute("Cargas")
+248: 	local restantes = (if type(cargas) == "number" then cargas else CARGAS) - 1
+249: 	m:SetAttribute("Cargas", math.max(0, restantes))
+250: 	local total = sumarMaterial(player, v.tipo)
+251: 	esquirlas(v, punto)
+252: 	avisar(player, string.format("+1 %s (llevas %d)", info.visible, total))
+253: 
+254: 	if restantes <= 0 then
+255: 		fijarAgotada(v, true)
+256: 		task.delay(REGENERACION, function()
+257: 			if m.Parent then
+258: 				m:SetAttribute("Cargas", CARGAS)
+259: 				fijarAgotada(v, false)
+260: 			end
+261: 		end)
+262: 	end
+263: 	return v.tipo, punto
+264: end
+265: 
+266: --------------------------------------------------------------------------------
+267: -- Registro de vetas
+268: --------------------------------------------------------------------------------
 269: 
-270: --------------------------------------------------------------------------------
-271: -- Registro de vetas
-272: --------------------------------------------------------------------------------
-273: 
-274: local mapasVigilados: { [Instance]: boolean } = {}
-275: local function vigilarMapa(mapa: Instance)
-276: 	if mapasVigilados[mapa] then
-277: 		return
-278: 	end
-279: 	mapasVigilados[mapa] = true
-280: 	escanear(mapa)
-281: 	mapa.DescendantAdded:Connect(function(d)
-282: 		if d:IsA("Model") then
-283: 			-- las piezas llegan despues que el Model: se registra al final del frame
-284: 			task.defer(Mineria.registrar, d)
-285: 		end
-286: 	end)
-287: end
-288: 
-289: local mapa = Workspace:FindFirstChild("MapaMedieval")
-290: if mapa then
-291: 	vigilarMapa(mapa)
-292: end
-293: Workspace.ChildAdded:Connect(function(hijo)
-294: 	if hijo.Name == "MapaMedieval" then
-295: 		task.wait(0.2)
-296: 		vigilarMapa(hijo)
-297: 	end
+270: local mapasVigilados: { [Instance]: boolean } = {}
+271: local function vigilarMapa(mapa: Instance)
+272: 	if mapasVigilados[mapa] then
+273: 		return
+274: 	end
+275: 	mapasVigilados[mapa] = true
+276: 	escanear(mapa)
+277: 	mapa.DescendantAdded:Connect(function(d)
+278: 		if d:IsA("Model") then
+279: 			-- las piezas llegan despues que el Model: se registra al final del frame
+280: 			task.defer(Mineria.registrar, d)
+281: 		end
+282: 	end)
+283: end
+284: 
+285: local mapa = Workspace:FindFirstChild("MapaMedieval")
+286: if mapa then
+287: 	vigilarMapa(mapa)
+288: end
+289: Workspace.ChildAdded:Connect(function(hijo)
+290: 	if hijo.Name == "MapaMedieval" then
+291: 		task.wait(0.2)
+292: 		vigilarMapa(hijo)
+293: 	end
+294: end)
+295: 
+296: Players.PlayerRemoving:Connect(function(player)
+297: 	ultimoAviso[player] = nil
 298: end)
 299: 
-300: Players.PlayerRemoving:Connect(function(player)
-301: 	ultimoAviso[player] = nil
-302: end)
-303: 
-304: return Mineria
+300: return Mineria
 </file>
 
 <file path="src/Server/ObjetosUnicos.luau">
@@ -11139,48 +11139,48 @@ This section contains the contents of the repository's files.
 
 <file path="src/Server/SistemaEconomia.server.lua">
   1: --!strict
-  2: -- Recoleccion condicionada a mision (Tela, Cuarzo y Savia con E), Tienda, Herreria y Pase de Batalla.
-  3: 
-  4: local Players = game:GetService("Players")
-  5: local ReplicatedStorage = game:GetService("ReplicatedStorage")
-  6: local Workspace = game:GetService("Workspace")
-  7: 
-  8: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-  9: 
- 10: local function asegurarRemote(nombre: string): RemoteEvent
- 11: 	local existente = Remotes:FindFirstChild(nombre)
- 12: 	if existente and existente:IsA("RemoteEvent") then
- 13: 		return existente
- 14: 	end
- 15: 	local nuevo = Instance.new("RemoteEvent")
- 16: 	nuevo.Name = nombre
- 17: 	nuevo.Parent = Remotes
- 18: 	return nuevo
- 19: end
- 20: 
- 21: local Aviso = asegurarRemote("Aviso")
- 22: local AbrirTienda = asegurarRemote("AbrirTienda")
- 23: local AbrirHerreria = asegurarRemote("AbrirHerreria")
- 24: local CatalogoTienda = asegurarRemote("CatalogoTienda")
- 25: local CatalogoHerreria = asegurarRemote("CatalogoHerreria")
- 26: local Comprar = asegurarRemote("Comprar")
- 27: local MejorarHerreria = asegurarRemote("MejorarHerreria")
- 28: local PedirCatalogo = asegurarRemote("PedirCatalogo")
- 29: local PedirHerreria = asegurarRemote("PedirHerreria")
- 30: local PedirPase = asegurarRemote("PedirPase")
- 31: local ReclamarPase = asegurarRemote("ReclamarPase")
- 32: local EstadoPase = asegurarRemote("EstadoPase")
- 33: local Recolectar = asegurarRemote("Recolectar")
- 34: local UsarPocion = asegurarRemote("UsarPocion")
- 35: 
- 36: local COOLDOWN_RECURSO = 18
- 37: local ALCANCE_RECOLECCION = 14
- 38: local ALCANCE_HERRERO = 18
- 39: 
- 40: local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
- 41: 	Tela = { xp = 20, oro = 15 },
- 42: 	Savia = { xp = 25, oro = 20 },
- 43: 	Cuarzo = { xp = 35, oro = 30 },
+  2: -- Recoleccion condicionada a mision (Tela y Savia con E), Tienda, Herreria y Pase de Batalla.
+  3: -- (Cuarzo y Carbon solo se pican con el Pico: Mineria.)
+  4: 
+  5: local Players = game:GetService("Players")
+  6: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+  7: local Workspace = game:GetService("Workspace")
+  8: 
+  9: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 10: 
+ 11: local function asegurarRemote(nombre: string): RemoteEvent
+ 12: 	local existente = Remotes:FindFirstChild(nombre)
+ 13: 	if existente and existente:IsA("RemoteEvent") then
+ 14: 		return existente
+ 15: 	end
+ 16: 	local nuevo = Instance.new("RemoteEvent")
+ 17: 	nuevo.Name = nombre
+ 18: 	nuevo.Parent = Remotes
+ 19: 	return nuevo
+ 20: end
+ 21: 
+ 22: local Aviso = asegurarRemote("Aviso")
+ 23: local AbrirTienda = asegurarRemote("AbrirTienda")
+ 24: local AbrirHerreria = asegurarRemote("AbrirHerreria")
+ 25: local CatalogoTienda = asegurarRemote("CatalogoTienda")
+ 26: local CatalogoHerreria = asegurarRemote("CatalogoHerreria")
+ 27: local Comprar = asegurarRemote("Comprar")
+ 28: local MejorarHerreria = asegurarRemote("MejorarHerreria")
+ 29: local PedirCatalogo = asegurarRemote("PedirCatalogo")
+ 30: local PedirHerreria = asegurarRemote("PedirHerreria")
+ 31: local PedirPase = asegurarRemote("PedirPase")
+ 32: local ReclamarPase = asegurarRemote("ReclamarPase")
+ 33: local EstadoPase = asegurarRemote("EstadoPase")
+ 34: local Recolectar = asegurarRemote("Recolectar")
+ 35: local UsarPocion = asegurarRemote("UsarPocion")
+ 36: 
+ 37: local COOLDOWN_RECURSO = 18
+ 38: local ALCANCE_RECOLECCION = 14
+ 39: local ALCANCE_HERRERO = 18
+ 40: 
+ 41: local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
+ 42: 	Tela = { xp = 20, oro = 15 },
+ 43: 	Savia = { xp = 25, oro = 20 },
  44: }
  45: 
  46: --------------------------------------------------------------------------------
@@ -11576,28 +11576,28 @@ This section contains the contents of the repository's files.
 436: end)
 437: 
 438: --------------------------------------------------------------------------------
-439: -- Recoleccion en MapaMedieval (Tela, Cuarzo y Savia con tecla E)
-440: -- SOLO disponible si el jugador tiene aceptada la mision activa de recursos
-441: --------------------------------------------------------------------------------
-442: 
-443: local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
+439: -- Recoleccion en MapaMedieval (Tela y Savia con tecla E)
+440: -- SOLO disponible si el jugador tiene aceptada la mision activa de recursos.
+441: -- El Cuarzo NO se recoge con E: igual que el Carbon, solo se obtiene picando su veta con el Pico
+442: -- (Mineria). Aqui solo se limpian los prompts antiguos que pudieran quedar en esas vetas.
+443: --------------------------------------------------------------------------------
 444: 
-445: local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
-446: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
-447: 	local bindable = internos and internos:FindFirstChild("OnRecursoRecolectado")
-448: 	if bindable and bindable:IsA("BindableEvent") then
-449: 		bindable:Fire(player, tipoRecurso, xp, oro)
-450: 	end
-451: end
-452: 
-453: local function tieneMisionRecursosActiva(player: Player): boolean
-454: 	return player:GetAttribute("MisionRecursosActiva") == true
-455: end
-456: 
-457: local function esParteRecolectable(parte: BasePart, tipo: string): boolean
-458: 	if tipo == "Cuarzo" then
-459: 		return string.find(parte.Name, "CristalCuarzo", 1, true) ~= nil
-460: 	elseif tipo == "Savia" then
+445: local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
+446: 
+447: local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
+448: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
+449: 	local bindable = internos and internos:FindFirstChild("OnRecursoRecolectado")
+450: 	if bindable and bindable:IsA("BindableEvent") then
+451: 		bindable:Fire(player, tipoRecurso, xp, oro)
+452: 	end
+453: end
+454: 
+455: local function tieneMisionRecursosActiva(player: Player): boolean
+456: 	return player:GetAttribute("MisionRecursosActiva") == true
+457: end
+458: 
+459: local function esParteRecolectable(parte: BasePart, tipo: string): boolean
+460: 	if tipo == "Savia" then
 461: 		return string.find(parte.Name, "Savia", 1, true) ~= nil
 462: 			or string.find(parte.Name, "Cubo", 1, true) ~= nil
 463: 			or string.find(parte.Name, "Espita", 1, true) ~= nil
@@ -11757,293 +11757,291 @@ This section contains the contents of the repository's files.
 617: 		end
 618: 	end
 619: 
-620: 	-- 2. Cuarzo: vetas de la zona fusionada Golems + Cuarzo (mapa v13) o de la ZonaCuarzo antigua
-621: 	for _, nombreZona in ipairs({ "ZonaGolems", "ZonaCuarzo" }) do
-622: 		local zonaCuarzo = mapa:FindFirstChild(nombreZona)
-623: 		if zonaCuarzo then
-624: 			for _, desc in ipairs(zonaCuarzo:GetDescendants()) do
-625: 				if desc:IsA("Model") then
-626: 					if desc:GetAttribute("TipoRecurso") == "Cuarzo" or string.find(desc.Name, "VetaCuarzo", 1, true) then
-627: 						registrarNodoRecurso(desc, "Cuarzo")
-628: 					end
-629: 				end
-630: 			end
-631: 		end
-632: 	end
-633: 
-634: 	-- 3. ZonaBosque: Unico bosque de lobos con arboles seleccionados de savia
-635: 	local zonaBosque = mapa:FindFirstChild("ZonaBosque")
-636: 	if zonaBosque then
-637: 		for _, desc in ipairs(zonaBosque:GetDescendants()) do
-638: 			if desc:IsA("Model") then
-639: 				if desc:GetAttribute("TieneSavia") or string.find(desc.Name, "ArbolSavia", 1, true) then
-640: 					registrarNodoRecurso(desc, "Savia")
-641: 				end
-642: 			end
-643: 		end
-644: 	end
-645: end
-646: 
-647: Recolectar.OnServerEvent:Connect(function(player: Player, objetivo: any)
-648: 	if typeof(objetivo) == "Instance" then
-649: 		local modelo = if objetivo:IsA("Model") then objetivo else objetivo:FindFirstAncestorOfClass("Model")
-650: 		if modelo and nodosRegistrados[modelo] then
-651: 			procesarRecoleccion(player, modelo)
-652: 		end
-653: 	end
-654: end)
-655: 
-656: local mapaInicial = Workspace:FindFirstChild("MapaMedieval")
-657: if mapaInicial then
-658: 	configurarZonasRecoleccion(mapaInicial)
-659: end
-660: 
-661: Workspace.ChildAdded:Connect(function(child)
-662: 	if child.Name == "MapaMedieval" then
-663: 		task.wait(0.2)
-664: 		configurarZonasRecoleccion(child)
-665: 	end
-666: end)
-667: 
-668: 
+620: 	-- 2. Cuarzo y Carbon: NO se recogen con E (solo con el Pico, Mineria). Se quitan los prompts de
+621: 	--    recoleccion que pudieran haber quedado guardados en sus vetas.
+622: 	for _, desc in ipairs(mapa:GetDescendants()) do
+623: 		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
+624: 			local veta = desc:FindFirstAncestorWhichIsA("Model")
+625: 			local tipo = veta and veta:GetAttribute("TipoRecurso")
+626: 			if tipo == "Cuarzo" or tipo == "Carbon" then
+627: 				desc:Destroy()
+628: 			end
+629: 		end
+630: 	end
+631: 
+632: 	-- 3. ZonaBosque: Unico bosque de lobos con arboles seleccionados de savia
+633: 	local zonaBosque = mapa:FindFirstChild("ZonaBosque")
+634: 	if zonaBosque then
+635: 		for _, desc in ipairs(zonaBosque:GetDescendants()) do
+636: 			if desc:IsA("Model") then
+637: 				if desc:GetAttribute("TieneSavia") or string.find(desc.Name, "ArbolSavia", 1, true) then
+638: 					registrarNodoRecurso(desc, "Savia")
+639: 				end
+640: 			end
+641: 		end
+642: 	end
+643: end
+644: 
+645: Recolectar.OnServerEvent:Connect(function(player: Player, objetivo: any)
+646: 	if typeof(objetivo) == "Instance" then
+647: 		local modelo = if objetivo:IsA("Model") then objetivo else objetivo:FindFirstAncestorOfClass("Model")
+648: 		if modelo and nodosRegistrados[modelo] then
+649: 			procesarRecoleccion(player, modelo)
+650: 		end
+651: 	end
+652: end)
+653: 
+654: local mapaInicial = Workspace:FindFirstChild("MapaMedieval")
+655: if mapaInicial then
+656: 	configurarZonasRecoleccion(mapaInicial)
+657: end
+658: 
+659: Workspace.ChildAdded:Connect(function(child)
+660: 	if child.Name == "MapaMedieval" then
+661: 		task.wait(0.2)
+662: 		configurarZonasRecoleccion(child)
+663: 	end
+664: end)
+665: 
+666: 
+667: -- ============================================================================
+668: -- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
 669: -- ============================================================================
-670: -- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
-671: -- ============================================================================
-672: local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
-673: local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
-674: 
-675: local function enviarMenuNPC(player: Player, tipo: string)
-676: 	local oro = valorStat(player, "Oro")
-677: 	local nvEspada = math.max(1, valor(player, "Afilado"))	
-678: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
-679: 	local nvEstamina = math.max(1, valor(player, "Estamina"))
-680: 	local cuarzo = valor(player, "Cuarzo")
-681: 	local carbon = valor(player, "Carbon")
-682: 	local tela   = valor(player, "Tela")
-683: 	local savia  = valor(player, "Savia")
-684: 
-685: 	if tipo == "Herrero" then
-686: 		local cEsp = precioEspada(player)
-687: 		local cEsc = precioEscudo(player)
-688: 		AbrirMenuNPC:FireClient(player, {
-689: 			tipo = "Herrero",
-690: 			titulo = "HERRERO - FORJA DE EQUIPO",
-691: 			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
-692: 			opciones = {
-693: 				{
-694: 					id = "Espada",
-695: 					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
-696: 					descripcion = "Aumenta el dano de todos tus golpes.",
-697: 					iconoTexto = "ESPADA",
-698: 					colorPreview = Color3.fromRGB(168, 72, 54),
-699: 					costeTexto = tostring(cEsp) .. " Oro",
-700: 					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
-701: 					textoBoton = "MEJORAR",
-702: 					habilitado = oro >= cEsp,
-703: 				},
-704: 				{
-705: 					id = "Escudo",
-706: 					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
-707: 					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
-708: 					iconoTexto = "ESCUDO",
-709: 					colorPreview = Color3.fromRGB(58, 102, 168),
-710: 					costeTexto = tostring(cEsc) .. " Oro",
-711: 					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
-712: 					textoBoton = "MEJORAR",
-713: 					habilitado = oro >= cEsc,
-714: 				},
-715: 			},
-716: 		})
-717: 	elseif tipo == "Mercader" then
-718: 		local cEst = precioEstamina(player)
-719: 		local pociones = valor(player, "Pociones")
-720: 		local cPocion = precioPocion()
-721: 		local pocionesLlenas = pociones >= MAX_POCIONES
-722: 		AbrirMenuNPC:FireClient(player, {
-723: 			tipo = "Mercader",
-724: 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
-725: 			resumen = string.format(
-726: 				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
-727: 				oro,
-728: 				pociones,
-729: 				cuarzo,
-730: 				carbon,
-731: 				tela,
-732: 				savia,
-733: 				nvEstamina
-734: 			),
-735: 			opciones = {
-736: 				{
-737: 					id = "Pocion",
-738: 					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
-739: 					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
-740: 					iconoTexto = "POCION",
-741: 					colorPreview = Color3.fromRGB(176, 52, 62),
-742: 					costeTexto = tostring(cPocion) .. " Oro",
-743: 					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
-744: 					textoBoton = "COMPRAR",
-745: 					habilitado = oro >= cPocion and not pocionesLlenas,
-746: 				},
-747: 				{
-748: 					id = "VenderCuarzo",
-749: 					nombre = "Vender Cuarzo (x1)",
-750: 					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
-751: 					iconoTexto = "CUARZO",
-752: 					colorPreview = Color3.fromRGB(164, 114, 186),
-753: 					costeTexto = "1 Cuarzo",
-754: 					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
-755: 					textoBoton = "VENDER",
-756: 					habilitado = cuarzo >= 1,
-757: 				},
-758: 				{
-759: 					id = "VenderCarbon",
-760: 					nombre = "Vender Carbón (x1)",
-761: 					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
-762: 					iconoTexto = "CARBÓN",
-763: 					colorPreview = Color3.fromRGB(52, 48, 50),
-764: 					costeTexto = "1 Carbón",
-765: 					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
-766: 					textoBoton = "VENDER",
-767: 					habilitado = carbon >= 1,
-768: 				},
-769: 				{
-770: 					id = "VenderTela",
-771: 					nombre = "Vender Telarana (x1)",
-772: 					descripcion = "Entrega 1 Tela por 35 Oro.",
-773: 					iconoTexto = "TELA",
-774: 					colorPreview = Color3.fromRGB(130, 140, 160),
-775: 					costeTexto = "1 Tela",
-776: 					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
-777: 					textoBoton = "VENDER",
-778: 					habilitado = tela >= 1,
-779: 				},
-780: 				{
-781: 					id = "VenderSavia",
-782: 					nombre = "Vender Savia (x1)",
-783: 					descripcion = "Entrega 1 Savia por 30 Oro.",
-784: 					iconoTexto = "SAVIA",
-785: 					colorPreview = Color3.fromRGB(90, 186, 120),
-786: 					costeTexto = "1 Savia",
-787: 					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
-788: 					textoBoton = "VENDER",
-789: 					habilitado = savia >= 1,
-790: 				},
-791: 				{
-792: 					id = "Estamina",
-793: 					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
-794: 					descripcion = "+10 Estamina maxima para Escudo y combate.",
-795: 					iconoTexto = "ELIXIR",
-796: 					colorPreview = Color3.fromRGB(56, 146, 86),
-797: 					costeTexto = tostring(cEst) .. " Oro",
-798: 					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
-799: 					textoBoton = "COMPRAR",
-800: 					habilitado = oro >= cEst,
-801: 				},
-802: 			},
-803: 		})
-804: 	end
-805: 	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
-806: end
-807: 
-808: local NPCS_MENU: { [string]: string } = {
-809: 	Herrero = "NPC_Herrero",
-810: 	Mercader = "NPC_Mercader",
-811: 	Cazador = "NPC_Cazador",
-812: }
-813: 
-814: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
-815: 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
-816: 		return
-817: 	end
-818: 	if tipo == "Cazador" then
-819: 		return -- los contratos de caza los procesa SistemaMisiones
-820: 	end
-821: 	local ahora = os.clock()
-822: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
-823: 		return
-824: 	end
-825: 	cooldownForja[player] = ahora
-826: 
-827: 	local nombreNPC = NPCS_MENU[tipo]
-828: 	if not nombreNPC then
-829: 		return
-830: 	end
-831: 	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
-832: 		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
-833: 		return
-834: 	end
-835: 
-836: 	if tipo == "Herrero" then
-837: 		forjarEquipo(player, idAccion)
-838: 	elseif tipo == "Mercader" then
-839: 		if idAccion == "Pocion" then
-840: 			comprarPocion(player) -- misma compra que el catalogo de la Tienda
-841: 		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
-842: 			sumarPerfil(player, "Cuarzo", -1)
-843: 			sumarStat(player, "Oro", 45)
-844: 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
-845: 		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
-846: 			sumarPerfil(player, "Carbon", -1)
-847: 			sumarStat(player, "Oro", 25)
-848: 			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
-849: 		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
-850: 			sumarPerfil(player, "Tela", -1)
-851: 			sumarStat(player, "Oro", 35)
-852: 			Aviso:FireClient(player, "Tela vendida: +35 Oro")
-853: 		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
-854: 			sumarPerfil(player, "Savia", -1)
-855: 			sumarStat(player, "Oro", 30)
-856: 			Aviso:FireClient(player, "Savia vendida: +30 Oro")
-857: 		elseif idAccion == "Estamina" then
-858: 			local c = precioEstamina(player)
-859: 			if valorStat(player, "Oro") >= c then
-860: 				sumarStat(player, "Oro", -c)
-861: 				sumarPerfil(player, "Estamina", 1)
-862: 				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
-863: 			else
-864: 				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
-865: 			end
-866: 		end
-867: 	end
-868: 	-- La mision del Cazador la gestiona SistemaMisiones mediante AceptarMision.
-869: 	enviarMenuNPC(player, tipo)
-870: end)
-871: 
-872: local promptsMenuConectados: { [Instance]: boolean } = {}
-873: local function conectarMenuPrompt(nombreNPC: string, nombrePrompt: string, tipoMenu: string)
-874: 	local function intentar(npc: Instance?)
-875: 		if not npc or promptsMenuConectados[npc] then
-876: 			return
-877: 		end
-878: 		local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
-879: 		local prompt = torso and torso:FindFirstChild(nombrePrompt)
-880: 		if not prompt or not prompt:IsA("ProximityPrompt") then
-881: 			return
-882: 		end
-883: 		promptsMenuConectados[npc] = true
-884: 		prompt.Triggered:Connect(function(player: Player)
-885: 			enviarMenuNPC(player, tipoMenu)
-886: 		end)
-887: 	end
-888: 	intentar(Workspace:FindFirstChild(nombreNPC))
-889: 	Workspace.ChildAdded:Connect(function(child)
-890: 		if child.Name == nombreNPC then
-891: 			task.wait(0.1)
-892: 			intentar(child)
-893: 		end
-894: 	end)
-895: end
-896: 
-897: conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
-898: conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
-899: -- NPC_Cazador: el prompt lo conecta SistemaMisiones para abrir los contratos de caza.
-900: 
-901: Players.PlayerRemoving:Connect(function(player)
-902: 	cooldownCompra[player] = nil
-903: 	cooldownForja[player] = nil
-904: 	cooldownPocion[player] = nil
-905: 	ultimoAvisoPocion[player] = nil
-906: end)
+670: local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
+671: local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
+672: 
+673: local function enviarMenuNPC(player: Player, tipo: string)
+674: 	local oro = valorStat(player, "Oro")
+675: 	local nvEspada = math.max(1, valor(player, "Afilado"))	
+676: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+677: 	local nvEstamina = math.max(1, valor(player, "Estamina"))
+678: 	local cuarzo = valor(player, "Cuarzo")
+679: 	local carbon = valor(player, "Carbon")
+680: 	local tela   = valor(player, "Tela")
+681: 	local savia  = valor(player, "Savia")
+682: 
+683: 	if tipo == "Herrero" then
+684: 		local cEsp = precioEspada(player)
+685: 		local cEsc = precioEscudo(player)
+686: 		AbrirMenuNPC:FireClient(player, {
+687: 			tipo = "Herrero",
+688: 			titulo = "HERRERO - FORJA DE EQUIPO",
+689: 			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
+690: 			opciones = {
+691: 				{
+692: 					id = "Espada",
+693: 					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
+694: 					descripcion = "Aumenta el dano de todos tus golpes.",
+695: 					iconoTexto = "ESPADA",
+696: 					colorPreview = Color3.fromRGB(168, 72, 54),
+697: 					costeTexto = tostring(cEsp) .. " Oro",
+698: 					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
+699: 					textoBoton = "MEJORAR",
+700: 					habilitado = oro >= cEsp,
+701: 				},
+702: 				{
+703: 					id = "Escudo",
+704: 					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
+705: 					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
+706: 					iconoTexto = "ESCUDO",
+707: 					colorPreview = Color3.fromRGB(58, 102, 168),
+708: 					costeTexto = tostring(cEsc) .. " Oro",
+709: 					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
+710: 					textoBoton = "MEJORAR",
+711: 					habilitado = oro >= cEsc,
+712: 				},
+713: 			},
+714: 		})
+715: 	elseif tipo == "Mercader" then
+716: 		local cEst = precioEstamina(player)
+717: 		local pociones = valor(player, "Pociones")
+718: 		local cPocion = precioPocion()
+719: 		local pocionesLlenas = pociones >= MAX_POCIONES
+720: 		AbrirMenuNPC:FireClient(player, {
+721: 			tipo = "Mercader",
+722: 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
+723: 			resumen = string.format(
+724: 				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
+725: 				oro,
+726: 				pociones,
+727: 				cuarzo,
+728: 				carbon,
+729: 				tela,
+730: 				savia,
+731: 				nvEstamina
+732: 			),
+733: 			opciones = {
+734: 				{
+735: 					id = "Pocion",
+736: 					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
+737: 					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
+738: 					iconoTexto = "POCION",
+739: 					colorPreview = Color3.fromRGB(176, 52, 62),
+740: 					costeTexto = tostring(cPocion) .. " Oro",
+741: 					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
+742: 					textoBoton = "COMPRAR",
+743: 					habilitado = oro >= cPocion and not pocionesLlenas,
+744: 				},
+745: 				{
+746: 					id = "VenderCuarzo",
+747: 					nombre = "Vender Cuarzo (x1)",
+748: 					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
+749: 					iconoTexto = "CUARZO",
+750: 					colorPreview = Color3.fromRGB(164, 114, 186),
+751: 					costeTexto = "1 Cuarzo",
+752: 					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
+753: 					textoBoton = "VENDER",
+754: 					habilitado = cuarzo >= 1,
+755: 				},
+756: 				{
+757: 					id = "VenderCarbon",
+758: 					nombre = "Vender Carbón (x1)",
+759: 					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
+760: 					iconoTexto = "CARBÓN",
+761: 					colorPreview = Color3.fromRGB(52, 48, 50),
+762: 					costeTexto = "1 Carbón",
+763: 					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
+764: 					textoBoton = "VENDER",
+765: 					habilitado = carbon >= 1,
+766: 				},
+767: 				{
+768: 					id = "VenderTela",
+769: 					nombre = "Vender Telarana (x1)",
+770: 					descripcion = "Entrega 1 Tela por 35 Oro.",
+771: 					iconoTexto = "TELA",
+772: 					colorPreview = Color3.fromRGB(130, 140, 160),
+773: 					costeTexto = "1 Tela",
+774: 					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
+775: 					textoBoton = "VENDER",
+776: 					habilitado = tela >= 1,
+777: 				},
+778: 				{
+779: 					id = "VenderSavia",
+780: 					nombre = "Vender Savia (x1)",
+781: 					descripcion = "Entrega 1 Savia por 30 Oro.",
+782: 					iconoTexto = "SAVIA",
+783: 					colorPreview = Color3.fromRGB(90, 186, 120),
+784: 					costeTexto = "1 Savia",
+785: 					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
+786: 					textoBoton = "VENDER",
+787: 					habilitado = savia >= 1,
+788: 				},
+789: 				{
+790: 					id = "Estamina",
+791: 					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
+792: 					descripcion = "+10 Estamina maxima para Escudo y combate.",
+793: 					iconoTexto = "ELIXIR",
+794: 					colorPreview = Color3.fromRGB(56, 146, 86),
+795: 					costeTexto = tostring(cEst) .. " Oro",
+796: 					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
+797: 					textoBoton = "COMPRAR",
+798: 					habilitado = oro >= cEst,
+799: 				},
+800: 			},
+801: 		})
+802: 	end
+803: 	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
+804: end
+805: 
+806: local NPCS_MENU: { [string]: string } = {
+807: 	Herrero = "NPC_Herrero",
+808: 	Mercader = "NPC_Mercader",
+809: 	Cazador = "NPC_Cazador",
+810: }
+811: 
+812: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
+813: 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
+814: 		return
+815: 	end
+816: 	if tipo == "Cazador" then
+817: 		return -- los contratos de caza los procesa SistemaMisiones
+818: 	end
+819: 	local ahora = os.clock()
+820: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
+821: 		return
+822: 	end
+823: 	cooldownForja[player] = ahora
+824: 
+825: 	local nombreNPC = NPCS_MENU[tipo]
+826: 	if not nombreNPC then
+827: 		return
+828: 	end
+829: 	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
+830: 		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
+831: 		return
+832: 	end
+833: 
+834: 	if tipo == "Herrero" then
+835: 		forjarEquipo(player, idAccion)
+836: 	elseif tipo == "Mercader" then
+837: 		if idAccion == "Pocion" then
+838: 			comprarPocion(player) -- misma compra que el catalogo de la Tienda
+839: 		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
+840: 			sumarPerfil(player, "Cuarzo", -1)
+841: 			sumarStat(player, "Oro", 45)
+842: 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
+843: 		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
+844: 			sumarPerfil(player, "Carbon", -1)
+845: 			sumarStat(player, "Oro", 25)
+846: 			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
+847: 		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
+848: 			sumarPerfil(player, "Tela", -1)
+849: 			sumarStat(player, "Oro", 35)
+850: 			Aviso:FireClient(player, "Tela vendida: +35 Oro")
+851: 		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
+852: 			sumarPerfil(player, "Savia", -1)
+853: 			sumarStat(player, "Oro", 30)
+854: 			Aviso:FireClient(player, "Savia vendida: +30 Oro")
+855: 		elseif idAccion == "Estamina" then
+856: 			local c = precioEstamina(player)
+857: 			if valorStat(player, "Oro") >= c then
+858: 				sumarStat(player, "Oro", -c)
+859: 				sumarPerfil(player, "Estamina", 1)
+860: 				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
+861: 			else
+862: 				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
+863: 			end
+864: 		end
+865: 	end
+866: 	-- La mision del Cazador la gestiona SistemaMisiones mediante AceptarMision.
+867: 	enviarMenuNPC(player, tipo)
+868: end)
+869: 
+870: local promptsMenuConectados: { [Instance]: boolean } = {}
+871: local function conectarMenuPrompt(nombreNPC: string, nombrePrompt: string, tipoMenu: string)
+872: 	local function intentar(npc: Instance?)
+873: 		if not npc or promptsMenuConectados[npc] then
+874: 			return
+875: 		end
+876: 		local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
+877: 		local prompt = torso and torso:FindFirstChild(nombrePrompt)
+878: 		if not prompt or not prompt:IsA("ProximityPrompt") then
+879: 			return
+880: 		end
+881: 		promptsMenuConectados[npc] = true
+882: 		prompt.Triggered:Connect(function(player: Player)
+883: 			enviarMenuNPC(player, tipoMenu)
+884: 		end)
+885: 	end
+886: 	intentar(Workspace:FindFirstChild(nombreNPC))
+887: 	Workspace.ChildAdded:Connect(function(child)
+888: 		if child.Name == nombreNPC then
+889: 			task.wait(0.1)
+890: 			intentar(child)
+891: 		end
+892: 	end)
+893: end
+894: 
+895: conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
+896: conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
+897: -- NPC_Cazador: el prompt lo conecta SistemaMisiones para abrir los contratos de caza.
+898: 
+899: Players.PlayerRemoving:Connect(function(player)
+900: 	cooldownCompra[player] = nil
+901: 	cooldownForja[player] = nil
+902: 	cooldownPocion[player] = nil
+903: 	ultimoAvisoPocion[player] = nil
+904: end)
 </file>
 
 <file path="src/Server/SistemaInventario.server.luau">
@@ -12651,7 +12649,7 @@ This section contains the contents of the repository's files.
 
 <file path="src/Server/SistemaMisiones.server.lua">
   1: --!strict
-  2: -- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
+  2: -- Misiones del Mercader (Tela y Savia; Cuarzo y Carbon se pican con el Pico) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
   3: -- Duende, Bandido, Araña, Lobo, Golem de Cuarzo y Golem de Carbon, en orden de dificultad).
   4: 
   5: local Players = game:GetService("Players")
@@ -12821,7 +12819,7 @@ This section contains the contents of the repository's files.
 169: 
 170: 	if e.mercader.estado == "activa" then
 171: 		mision = "Mercader"
-172: 		titulo = "Recolectar Tela, Cuarzo y Savia"
+172: 		titulo = "Recolectar Tela y Savia"
 173: 		progreso = e.mercader.progreso
 174: 		meta = objetivo(player, "MisionMercader")
 175: 	else
@@ -12904,12 +12902,12 @@ This section contains the contents of the repository's files.
 252: 			avanzarObjetivo(player, "MisionMercader")
 253: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
 254: 		else
-255: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela, Cuarzo o Savia).", meta - st.progreso))
+255: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela o Savia).", meta - st.progreso))
 256: 		end
 257: 	else
 258: 		st.estado = "activa"
 259: 		st.progreso = 0
-260: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela, Cuarzo o Savia) con E.", meta))
+260: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela o Savia) con E.", meta))
 261: 	end
 262: end
 263: 
@@ -19280,8 +19278,8 @@ This section contains the contents of the repository's files.
  591: -- ============================================================================
  592: -- 8. ZONA DE GOLEMS Y CUARZO (fusionadas, esquina NE pegada a la cordillera)
  593: --    Las rocas donde aparecen los Golems llevan vetas y cristales de cuarzo integrados.
- 594: --    Cada formacion es un Model "VetaCuarzo_N" (TipoRecurso = "Cuarzo") que SistemaEconomia
- 595: --    registra como nodo de recoleccion. No quedan rocas sueltas de las zonas antiguas.
+ 594: --    Cada formacion es un Model "VetaCuarzo_N" (TipoRecurso = "Cuarzo") que se pica con el Pico
+ 595: --    (Mineria), igual que las vetas de Carbon; no tiene prompt de E. No quedan rocas sueltas de las zonas antiguas.
  596: -- ============================================================================
  597: local function cristalCuarzo(padre, base, off, alto, ancho, inclinacion, brillante)
  598: 	local cf = base * CF(off) * CFrame.Angles(inclinacion.X, inclinacion.Y, inclinacion.Z)
