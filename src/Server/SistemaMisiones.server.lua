@@ -1,5 +1,5 @@
 --!strict
--- Misiones del Mercader (Tela, Cuarzo y Savia) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
+-- Misiones del Mercader (Tela y Savia; Cuarzo y Carbon se pican con el Pico) y del Cazador (5 contratos separados por fases: 5 -> 15 -> 30;
 -- Duende, Bandido, Araña, Lobo, Golem de Cuarzo y Golem de Carbon, en orden de dificultad).
 
 local Players = game:GetService("Players")
@@ -169,7 +169,7 @@ local function enviarProgreso(player: Player, mensaje: string?)
 
 	if e.mercader.estado == "activa" then
 		mision = "Mercader"
-		titulo = "Recolectar Tela, Cuarzo y Savia"
+		titulo = "Recolectar Tela y Savia"
 		progreso = e.mercader.progreso
 		meta = objetivo(player, "MisionMercader")
 	else
@@ -252,12 +252,12 @@ local function hablarMercader(player: Player)
 			avanzarObjetivo(player, "MisionMercader")
 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
 		else
-			enviarProgreso(player, string.format("Te faltan %d recursos (Tela, Cuarzo o Savia).", meta - st.progreso))
+			enviarProgreso(player, string.format("Te faltan %d recursos (Tela o Savia).", meta - st.progreso))
 		end
 	else
 		st.estado = "activa"
 		st.progreso = 0
-		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela, Cuarzo o Savia) con E.", meta))
+		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela o Savia) con E.", meta))
 	end
 end
 

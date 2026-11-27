@@ -7,9 +7,9 @@
 --     animacion del Pico. El servidor elige la veta: la mas cercana delante del jugador (sin confiar en
 --     el cliente). Cada golpe suma +1 al IntValue Perfil.<Tipo>, que SistemaInventario muestra en la
 --     mochila como material apilable.
---   * Cada veta tiene CARGAS golpes; al agotarse se apaga (cristales/carbon semitransparentes y sin luz)
---     y se regenera a los REGENERACION segundos. Mientras la mision de recursos la tiene oculta
---     (Disponible = false, SistemaEconomia) no se puede picar, y viceversa (Agotada = true).
+--   * Cuarzo y Carbon siguen EXACTAMENTE el mismo sistema: solo se obtienen picando (no hay prompt de E
+--     ni hace falta mision). Cada veta tiene CARGAS golpes; al agotarse se apaga (cristales/carbon
+--     semitransparentes y sin luz) y se regenera a los REGENERACION segundos.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -235,10 +235,6 @@ function Mineria.golpear(player: Player, character: Model): (string?, Vector3?)
 	end
 	local m = v.modelo
 	local info = Mineria.MATERIALES[v.tipo]
-	if m:GetAttribute("Disponible") == false then
-		avisar(player, string.format("Esta veta de %s ya se ha recolectado; espera a que vuelva a brillar", info.visible), true)
-		return nil, punto
-	end
 	if m:GetAttribute("Agotada") == true then
 		avisar(player, string.format("Veta de %s agotada: vuelve dentro de un rato", info.visible), true)
 		return nil, punto

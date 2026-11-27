@@ -591,8 +591,8 @@ end
 -- ============================================================================
 -- 8. ZONA DE GOLEMS Y CUARZO (fusionadas, esquina NE pegada a la cordillera)
 --    Las rocas donde aparecen los Golems llevan vetas y cristales de cuarzo integrados.
---    Cada formacion es un Model "VetaCuarzo_N" (TipoRecurso = "Cuarzo") que SistemaEconomia
---    registra como nodo de recoleccion. No quedan rocas sueltas de las zonas antiguas.
+--    Cada formacion es un Model "VetaCuarzo_N" (TipoRecurso = "Cuarzo") que se pica con el Pico
+--    (Mineria), igual que las vetas de Carbon; no tiene prompt de E. No quedan rocas sueltas de las zonas antiguas.
 -- ============================================================================
 local function cristalCuarzo(padre, base, off, alto, ancho, inclinacion, brillante)
 	local cf = base * CF(off) * CFrame.Angles(inclinacion.X, inclinacion.Y, inclinacion.Z)

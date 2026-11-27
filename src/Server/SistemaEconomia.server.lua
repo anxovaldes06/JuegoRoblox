@@ -1,5 +1,6 @@
 --!strict
--- Recoleccion condicionada a mision (Tela, Cuarzo y Savia con E), Tienda, Herreria y Pase de Batalla.
+-- Recoleccion condicionada a mision (Tela y Savia con E), Tienda, Herreria y Pase de Batalla.
+-- (Cuarzo y Carbon solo se pican con el Pico: Mineria.)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,7 +41,6 @@ local ALCANCE_HERRERO = 18
 local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
 	Tela = { xp = 20, oro = 15 },
 	Savia = { xp = 25, oro = 20 },
-	Cuarzo = { xp = 35, oro = 30 },
 }
 
 --------------------------------------------------------------------------------
@@ -436,8 +436,10 @@ ReclamarPase.OnServerEvent:Connect(function(player: Player)
 end)
 
 --------------------------------------------------------------------------------
--- Recoleccion en MapaMedieval (Tela, Cuarzo y Savia con tecla E)
--- SOLO disponible si el jugador tiene aceptada la mision activa de recursos
+-- Recoleccion en MapaMedieval (Tela y Savia con tecla E)
+-- SOLO disponible si el jugador tiene aceptada la mision activa de recursos.
+-- El Cuarzo NO se recoge con E: igual que el Carbon, solo se obtiene picando su veta con el Pico
+-- (Mineria). Aqui solo se limpian los prompts antiguos que pudieran quedar en esas vetas.
 --------------------------------------------------------------------------------
 
 local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
@@ -455,9 +457,7 @@ local function tieneMisionRecursosActiva(player: Player): boolean
 end
 
 local function esParteRecolectable(parte: BasePart, tipo: string): boolean
-	if tipo == "Cuarzo" then
-		return string.find(parte.Name, "CristalCuarzo", 1, true) ~= nil
-	elseif tipo == "Savia" then
+	if tipo == "Savia" then
 		return string.find(parte.Name, "Savia", 1, true) ~= nil
 			or string.find(parte.Name, "Cubo", 1, true) ~= nil
 			or string.find(parte.Name, "Espita", 1, true) ~= nil
@@ -617,16 +617,14 @@ local function configurarZonasRecoleccion(mapa: Instance)
 		end
 	end
 
-	-- 2. Cuarzo: vetas de la zona fusionada Golems + Cuarzo (mapa v13) o de la ZonaCuarzo antigua
-	for _, nombreZona in ipairs({ "ZonaGolems", "ZonaCuarzo" }) do
-		local zonaCuarzo = mapa:FindFirstChild(nombreZona)
-		if zonaCuarzo then
-			for _, desc in ipairs(zonaCuarzo:GetDescendants()) do
-				if desc:IsA("Model") then
-					if desc:GetAttribute("TipoRecurso") == "Cuarzo" or string.find(desc.Name, "VetaCuarzo", 1, true) then
-						registrarNodoRecurso(desc, "Cuarzo")
-					end
-				end
+	-- 2. Cuarzo y Carbon: NO se recogen con E (solo con el Pico, Mineria). Se quitan los prompts de
+	--    recoleccion que pudieran haber quedado guardados en sus vetas.
+	for _, desc in ipairs(mapa:GetDescendants()) do
+		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
+			local veta = desc:FindFirstAncestorWhichIsA("Model")
+			local tipo = veta and veta:GetAttribute("TipoRecurso")
+			if tipo == "Cuarzo" or tipo == "Carbon" then
+				desc:Destroy()
 			end
 		end
 	end
