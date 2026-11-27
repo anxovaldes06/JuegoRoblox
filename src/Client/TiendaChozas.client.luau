@@ -1,8 +1,15 @@
 --!strict
 -- TiendaChozas: ventana de tienda medieval para Demoledor (Pico) y Medico Brujo (Flauta de Pan).
+-- El servidor (SistemaNPCsChozas) valida todo: oro, distancia y posesion. Aqui solo se evita el doble
+-- envio (el boton queda bloqueado hasta que llega la respuesta) y la ventana se cierra al alejarse.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ALCANCE_CIERRE = 22 -- studs: algo mas que el alcance de compra del servidor (18)
+local ESPERA_MAXIMA = 3 -- s: si no llega respuesta se desbloquea el boton
 
 local player = Players.LocalPlayer
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -152,11 +159,29 @@ local lblMensaje = MedievalUI.etiqueta(
 
 local remoteCompraActual: RemoteEvent? = nil
 local idArticuloActual: string? = nil
+local npcActual: string? = nil
+local puedeComprar = false
+local esperando = false
+local tokenEspera = 0
 
-btnComprar.MouseButton1Click:Connect(function()
-	if remoteCompraActual and idArticuloActual then
-		remoteCompraActual:FireServer(idArticuloActual)
+-- GuiButton.Active = false no impide el clic: la habilitacion se controla con 'puedeComprar'.
+btnComprar.Activated:Connect(function()
+	if not puedeComprar or esperando or not remoteCompraActual or not idArticuloActual then
+		return
 	end
+	esperando = true
+	tokenEspera += 1
+	local miToken = tokenEspera
+	btnComprar.Text = "COMPRANDO..."
+	btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+	remoteCompraActual:FireServer(idArticuloActual)
+	task.delay(ESPERA_MAXIMA, function()
+		if esperando and miToken == tokenEspera then
+			esperando = false
+			lblMensaje.Text = "Sin respuesta del mercader; vuelve a intentarlo"
+			lblMensaje.TextColor3 = MedievalUI.Paleta.OroBrillante
+		end
+	end)
 end)
 
 local function pintarVistaArticulo(id: string)
@@ -176,8 +201,13 @@ local function pintarVistaArticulo(id: string)
 	temp:Destroy()
 end
 
-local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent)
+local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent, npc: string)
+	if type(datos) ~= "table" then
+		return
+	end
+	esperando = false -- llego la respuesta del servidor
 	remoteCompraActual = remoteCompra
+	npcActual = npc
 	lblTitulo.Text = datos.titulo or "TIENDA"
 	lblSubtitulo.Text = datos.subtitulo or ""
 	lblOro.Text = string.format("Oro: %d", datos.oro or 0)
@@ -189,19 +219,21 @@ local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent
 		lblDesc.Text = art.descripcion
 		pintarVistaArticulo(art.id)
 
+		puedeComprar = art.puede == true and art.comprado ~= true
 		if art.comprado then
 			btnComprar.Text = "ADQUIRIDO"
 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
-			btnComprar.Active = false
 		elseif art.puede then
 			btnComprar.Text = string.format("COMPRAR (%d Oro)", art.precio)
 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.VerdeActivo
-			btnComprar.Active = true
 		else
 			btnComprar.Text = string.format("FALTA ORO (%d)", art.precio)
 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.RojoCerrar
-			btnComprar.Active = false
 		end
+		btnComprar.Active = puedeComprar
+		btnComprar.AutoButtonColor = puedeComprar
+	else
+		puedeComprar = false
 	end
 
 	if datos.mensaje and datos.mensaje ~= "" then
@@ -215,9 +247,31 @@ local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent
 end
 
 AbrirTiendaDemoledor.OnClientEvent:Connect(function(datos)
-	mostrarTienda(datos, ComprarDemoledor)
+	mostrarTienda(datos, ComprarDemoledor, "NPC_Demoledor")
 end)
 
 AbrirTiendaMedicoBrujo.OnClientEvent:Connect(function(datos)
-	mostrarTienda(datos, ComprarMedicoBrujo)
+	mostrarTienda(datos, ComprarMedicoBrujo, "NPC_MedicoBrujo")
+end)
+
+-- Cierre automatico al alejarse del NPC (o al morir)
+local acumulado = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	if not gui.Enabled then
+		return
+	end
+	acumulado += dt
+	if acumulado < 0.25 then
+		return
+	end
+	acumulado = 0
+	local char = player.Character
+	local raiz = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local npc = npcActual and Workspace:FindFirstChild(npcActual)
+	if not raiz or not raiz:IsA("BasePart") or not hum or hum.Health <= 0 then
+		gui.Enabled = false
+	elseif npc and npc:IsA("Model") and (raiz.Position - npc:GetPivot().Position).Magnitude > ALCANCE_CIERRE then
+		gui.Enabled = false
+	end
 end)

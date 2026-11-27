@@ -1,6 +1,8 @@
 --!strict
--- UsoFlautaPan (LocalScript dentro de ServerStorage.FlautaDePan): al hacer clic con la flauta
--- equipada reproduce la animacion de tocarla y notifica al servidor (RemoteEvent UsarFlautaPan).
+-- UsoFlautaPan (LocalScript dentro de ServerStorage.FlautaDePan): al hacer clic con la flauta equipada
+-- se la lleva a la boca con las dos manos y toca (AnimacionesExtra.tocarFlauta), suena la melodia en
+-- este cliente (AnimacionesExtra.sonarFlauta, con carga segura y pistas alternativas) y se avisa al
+-- servidor (RemoteEvent UsarFlautaPan): notas musicales, curacion y AnimFlautaPan para los demas.
 
 local ANIMACION_FLAUTA_ID = "" -- <-- opcional: tu AnimationId de tocar flauta
 local VELOCIDAD_ANIMACION = 1
@@ -25,12 +27,13 @@ end
 
 local function detener()
 	token += 1
+	tocandoHasta = 0
 	if pista then
 		pista:Stop(0.25)
 	end
 	local char = player.Character
 	if char then
-		AnimacionesExtra.detener(char, "flauta")
+		AnimacionesExtra.detener(char, "flauta") -- tambien corta la melodia y suelta el agarre
 	end
 end
 
@@ -41,10 +44,14 @@ local function animar(char: Model, hum: Humanoid): boolean
 			if not pista then
 				local anim = Instance.new("Animation")
 				anim.AnimationId = ANIMACION_FLAUTA_ID
-				pista = animator:LoadAnimation(anim)
-				pista.Priority = Enum.AnimationPriority.Action
+				local nueva = animator:LoadAnimation(anim)
+				nueva.Priority = Enum.AnimationPriority.Action
+				pista = nueva
 			end
-			(pista :: AnimationTrack):Play(0.2, 1, VELOCIDAD_ANIMACION)
+			local actual = pista
+			if actual then
+				actual:Play(0.2, 1, VELOCIDAD_ANIMACION)
+			end
 			return false
 		end
 	end
@@ -66,6 +73,7 @@ herramienta.Activated:Connect(function()
 	token += 1
 	local miToken = token
 	local procedural = animar(char, hum)
+	AnimacionesExtra.sonarFlauta(char)
 	UsarFlautaPan:FireServer(procedural)
 	task.delay(duracion(), function()
 		if miToken == token and pista then

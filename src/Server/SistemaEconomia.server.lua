@@ -202,7 +202,13 @@ local function curacionPocion(humanoid: Humanoid): number
 	return math.max(CURACION_MINIMA, math.floor(humanoid.MaxHealth * FRACCION_CURACION))
 end
 
+-- Consumible: se puede comprar tantas veces como se quiera (hasta MAX_POCIONES en el inventario).
+-- No pasa por ObjetosUnicos: es un contador del Perfil, no una Tool unica.
 local function comprarPocion(player: Player): boolean
+	if player:GetAttribute("DatosCargados") ~= true then
+		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		return false
+	end
 	if valor(player, "Pociones") >= MAX_POCIONES then
 		Aviso:FireClient(player, string.format("Llevas el maximo de pociones (%d)", MAX_POCIONES))
 		return false
@@ -508,6 +514,11 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 	if not info or not modelo:GetAttribute("Disponible") then
 		return
 	end
+	-- Veta agotada a golpe de Pico (Mineria): no se puede recolectar hasta que se regenere
+	if modelo:GetAttribute("Agotada") == true then
+		Aviso:FireClient(player, "Esta veta esta agotada: espera a que vuelva a brillar")
+		return
+	end
 
 	-- Validacion estricta en servidor: requiere mision activa de recursos
 	if not tieneMisionRecursosActiva(player) then
@@ -667,6 +678,7 @@ local function enviarMenuNPC(player: Player, tipo: string)
 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
 	local nvEstamina = math.max(1, valor(player, "Estamina"))
 	local cuarzo = valor(player, "Cuarzo")
+	local carbon = valor(player, "Carbon")
 	local tela   = valor(player, "Tela")
 	local savia  = valor(player, "Savia")
 
@@ -711,10 +723,11 @@ local function enviarMenuNPC(player: Player, tipo: string)
 			tipo = "Mercader",
 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
 			resumen = string.format(
-				"Oro: %d | Pociones: %d | Cuarzo: %d | Tela: %d | Savia: %d | Est.Nv.%d",
+				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
 				oro,
 				pociones,
 				cuarzo,
+				carbon,
 				tela,
 				savia,
 				nvEstamina
@@ -741,6 +754,17 @@ local function enviarMenuNPC(player: Player, tipo: string)
 					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
 					textoBoton = "VENDER",
 					habilitado = cuarzo >= 1,
+				},
+				{
+					id = "VenderCarbon",
+					nombre = "Vender Carbón (x1)",
+					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
+					iconoTexto = "CARBÓN",
+					colorPreview = Color3.fromRGB(52, 48, 50),
+					costeTexto = "1 Carbón",
+					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
+					textoBoton = "VENDER",
+					habilitado = carbon >= 1,
 				},
 				{
 					id = "VenderTela",
@@ -818,6 +842,10 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 			sumarPerfil(player, "Cuarzo", -1)
 			sumarStat(player, "Oro", 45)
 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
+		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
+			sumarPerfil(player, "Carbon", -1)
+			sumarStat(player, "Oro", 25)
+			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
 		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
 			sumarPerfil(player, "Tela", -1)
 			sumarStat(player, "Oro", 35)

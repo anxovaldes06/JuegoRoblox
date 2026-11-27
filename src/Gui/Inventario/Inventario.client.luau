@@ -214,6 +214,7 @@ type RanuraMochila = {
 	borde: UIStroke,
 	vista: ViewportFrame,
 	lblNombre: TextLabel,
+	lblCantidad: TextLabel,
 	clave: string,
 }
 
@@ -252,7 +253,11 @@ for i = 1, RANURAS do
 	local lblNombre = MedievalUI.etiqueta(boton, "Nombre", "", UDim2.fromScale(0.05, 0.76), UDim2.fromScale(0.9, 0.2), Paleta.TextoClaro, MedievalUI.Fuentes.Cuerpo)
 	lblNombre.ZIndex = 35
 
-	local r: RanuraMochila = { id = "M" .. i, boton = boton, borde = borde, vista = vista, lblNombre = lblNombre, clave = "" }
+	-- Cantidad de los materiales apilables (Carbon, Cuarzo): "x12" en la esquina superior derecha
+	local lblCantidad = MedievalUI.etiqueta(boton, "Cantidad", "", UDim2.fromScale(0.5, 0.04), UDim2.fromScale(0.44, 0.22), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Right)
+	lblCantidad.ZIndex = 36
+
+	local r: RanuraMochila = { id = "M" .. i, boton = boton, borde = borde, vista = vista, lblNombre = lblNombre, lblCantidad = lblCantidad, clave = "" }
 	ranurasMochila[i] = r
 	ranuraPorId[r.id] = r
 end
@@ -478,7 +483,11 @@ local function nombreDe(id: string): string
 	if not item then
 		return ""
 	end
-	return MedievalUI.nombreObjeto(item, buscarTool(item))
+	local nombre = MedievalUI.nombreObjeto(item, buscarTool(item))
+	if MedievalUI.esMaterial(item) then
+		return string.format("%s x%d", nombre, MedievalUI.cantidadMaterial(player, item))
+	end
+	return nombre
 end
 
 local function botonHotbar(indice: number): GuiObject?
@@ -578,12 +587,15 @@ local function pintarDetalle(id: string?)
 	if clave ~= claveDetalle then
 		claveDetalle = clave
 		if item then
-			MedievalUI.vistaTool(vistaDetalle, buscarTool(item), 1.05)
+			MedievalUI.vistaObjeto(vistaDetalle, item, buscarTool(item), 1.05)
 		else
 			vistaDetalle:ClearAllChildren()
 		end
 	end
-	if id and item then
+	if id and item and MedievalUI.esMaterial(item) then
+		lblDetalleNombre.Text = nombreDe(id)
+		lblDetalleAyuda.Text = "Material apilable: +1 por cada golpe de Pico en su veta.\nVéndelo al Mercader. No se puede equipar."
+	elseif id and item then
 		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
 		lblDetalleAyuda.Text = if string.sub(id, 1, 1) == "H"
 			then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
@@ -614,7 +626,13 @@ local function mover(origen: string, destino: string)
 	if not item then
 		return
 	end
-	ranurasLocales[origen] = ranurasLocales[destino]
+	-- Los materiales no se equipan: nunca a la barra (el servidor tambien lo rechaza)
+	local otro = ranurasLocales[destino]
+	if (MedievalUI.esMaterial(item) and string.sub(destino, 1, 1) == "H") or (MedievalUI.esMaterial(otro) and string.sub(origen, 1, 1) == "H") then
+		mostrarAviso("Los materiales se guardan en la mochila: no se pueden poner en la barra")
+		return
+	end
+	ranurasLocales[origen] = otro
 	ranurasLocales[destino] = item
 	MoverObjetoInventario:FireServer(origen, destino)
 	seleccion = nil
@@ -708,7 +726,7 @@ local function empezarArrastre(pul: Pulsacion)
 	local tam = origen.gui.AbsoluteSize
 	fantasma.Size = UDim2.fromOffset(tam.X * 0.95, tam.Y * 0.95)
 	lblFantasma.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
-	MedievalUI.vistaTool(vistaFantasma, buscarTool(item))
+	MedievalUI.vistaObjeto(vistaFantasma, item, buscarTool(item))
 	fantasma.Visible = true
 	-- La ranura de origen se atenúa mientras su objeto "viaja"
 	local r = ranuraPorId[origen.id]
@@ -746,12 +764,13 @@ pintarTodo = function()
 		if clave ~= r.clave then
 			r.clave = clave
 			if item then
-				MedievalUI.vistaTool(r.vista, tool)
+				MedievalUI.vistaObjeto(r.vista, item, tool)
 			else
 				r.vista:ClearAllChildren()
 			end
 		end
 		r.lblNombre.Text = if item then MedievalUI.nombreObjeto(item, tool) else ""
+		r.lblCantidad.Text = if item and MedievalUI.esMaterial(item) then "x" .. tostring(MedievalUI.cantidadMaterial(player, item)) else ""
 		local sel = seleccion == r.id
 		r.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else Paleta.OroApagado
 		r.borde.Thickness = if sel then 2.6 else 1.4
@@ -920,6 +939,27 @@ player.CharacterAdded:Connect(vigilar)
 if player.Character then
 	vigilar(player.Character)
 end
+
+-- Materiales apilables: la cantidad ("xN") se repinta cuando cambia su contador del Perfil
+task.spawn(function()
+	local perfil = player:WaitForChild("Perfil", 60)
+	if not perfil then
+		return
+	end
+	local function vigilarMaterial(hijo: Instance)
+		if hijo:IsA("IntValue") and MedievalUI.esMaterial(hijo.Name) then
+			hijo.Changed:Connect(function()
+				if fondo.Visible then
+					pintarTodo()
+				end
+			end)
+		end
+	end
+	for _, hijo in ipairs(perfil:GetChildren()) do
+		vigilarMaterial(hijo)
+	end
+	perfil.ChildAdded:Connect(vigilarMaterial)
+end)
 
 -- ============================================================================
 -- VINCULACIÓN CON CONTROLADOR DE INPUTS ([B] Y [M])

@@ -1,5 +1,11 @@
 --!strict
--- IAEnemigos: rig procedural, fisica, persecucion y ataque de Arana, Golem, Lobo y Bandido.
+-- IAEnemigos: rig procedural, fisica, persecucion y ataque de Arana, Golem, Golem de Carbon, Lobo y Bandido.
+--
+-- Golem de Carbon (ConfigEnemigos.GolemCarbon, zona sur):
+--   * Pisoton igneo: su golpe normal tiene radioArea; en el impacto dana a TODOS los jugadores dentro del
+--     radio y envia ReaccionCombate { tipo = "onda" } (anillo de brasas en cada cliente).
+--   * Embestida rodante: si el objetivo esta a media distancia se encoge (preparacion, telegrafiada con
+--     el atributo Rodando = "prep") y rueda hacia el (Rodando = "rueda"), arrollando a quien pille.
 --
 -- Reparto de responsabilidades (sin duplicar SistemaCombate):
 --   * SistemaCombate sigue siendo la autoridad de vida, recompensas, reaparicion, escudo y Defensa.
@@ -50,6 +56,11 @@ local ALTURA_MAXIMA_ATAQUE = ConfigEnemigos.ALTURA_MAXIMA_ATAQUE
 local ALTURA_CADERA_MINIMA = 0.15
 local DISTANCIA_LLEGADA_SPAWN = 2.5
 local INTERVALO_ATASCO = 1.5
+
+-- Sonidos del Golem de Carbon (ProSoundEffects, publicos)
+local SONIDO_PISOTON = "rbxassetid://9118617342" -- "Rock Impact Large Hit Scrape 1 (SFX)"
+local SONIDO_RODAR = "rbxassetid://9118693443" -- "Rocks Tumble 2 (SFX)"
+local SONIDO_BRASAS = "rbxassetid://9114446277" -- "Fire Whoosh 6 (SFX)"
 
 --------------------------------------------------------------------------------
 -- Utilidades geometricas
@@ -254,8 +265,19 @@ local function planGolem(raiz: BasePart, marco: CFrame, partes: { BasePart }, pl
 			plan[pie] = { padre = pierna, motor = false }
 		end
 	end
-	for _, b in ipairs(filtrar(partes, "Brazo")) do
+	local brazos = filtrar(partes, "Brazo")
+	for _, b in ipairs(brazos) do
 		plan[b] = { padre = nucleo, motor = true, rol = "Brazo", pivote = superior(b), lado = ladoDe(marco, b.Position) }
+	end
+	-- Piezas que deben moverse con una extremidad (punos, grietas del brazo...): atributo UnidoA
+	for _, p in ipairs(partes) do
+		local unido = p:GetAttribute("UnidoA")
+		if not plan[p] and (unido == "Brazo" or unido == "Pierna") then
+			local destino = masCercana(if unido == "Brazo" then brazos else piernas, p.Position)
+			if destino then
+				plan[p] = { padre = destino, motor = false }
+			end
+		end
 	end
 	return nucleo
 end
@@ -533,7 +555,7 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 	local cabezaBandido: BasePart? = nil
 	if tipo == "Arana" then
 		nucleo = planArana(raiz, marco, partes, plan)
-	elseif tipo == "Golem" then
+	elseif ConfigEnemigos.esGolem(tipo) then
 		nucleo = planGolem(raiz, marco, partes, plan)
 	elseif tipo == "Lobo" then
 		nucleo = planLobo(raiz, marco, partes, plan)
@@ -603,6 +625,7 @@ type Enemigo = {
 	ultimaPosAtasco: Vector3,
 	ultimoControlAtasco: number,
 	atascos: number,
+	proximoRodar: number,
 	conexiones: { RBXScriptConnection },
 }
 
@@ -789,7 +812,7 @@ end
 -- El escudo del jugador detuvo el golpe: el enemigo rebota hacia atras, queda aturdido y tarda mas
 -- en volver a atacar. Todos los clientes reproducen la reaccion (ReaccionesCombate).
 local function aturdirPorBloqueo(e: Enemigo, raizJugador: BasePart, delta: Vector3)
-	local pesado = e.tipo == "Golem"
+	local pesado = e.cfg.pesado == true
 	local duracion = if pesado then ATURDIDO_BLOQUEO_PESADO else ATURDIDO_BLOQUEO
 	local ahora = os.clock()
 	e.modelo:SetAttribute("AturdidoHasta", ahora + duracion)
@@ -810,8 +833,55 @@ local function aturdirPorBloqueo(e: Enemigo, raizJugador: BasePart, delta: Vecto
 	})
 end
 
+local function sonidoEnemigo(e: Enemigo, id: string, volumen: number, duracion: number)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = volumen
+	s.PlaybackSpeed = 0.9 + math.random() * 0.15
+	s.RollOffMaxDistance = 120
+	s.Parent = e.raiz
+	s:Play()
+	task.delay(duracion, function()
+		s:Destroy()
+	end)
+end
+
+-- Golpe en area (Pisoton igneo): dana a todos los jugadores en radioArea alrededor del punto de impacto.
+local function resolverImpactoArea(e: Enemigo, radio: number)
+	local centro = e.raiz.Position + frente(e) * (e.cfg.alcance * 0.4)
+	local suelo = Vector3.new(centro.X, e.raiz.Position.Y - (e.humanoid.HipHeight + e.raiz.Size.Y / 2), centro.Z)
+	ReaccionCombate:FireAllClients({
+		tipo = "onda",
+		modelo = e.modelo,
+		direccion = frente(e),
+		punto = suelo,
+		radio = radio,
+	})
+	sonidoEnemigo(e, SONIDO_PISOTON, 1, 3)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local r = raizValida(plr)
+		if r then
+			local delta = r.Position - centro
+			if plano(delta).Magnitude <= radio and math.abs(r.Position.Y - suelo.Y) <= ALTURA_MAXIMA_ATAQUE + 2 then
+				local dano, bloqueado, roto = aplicarDano(plr, e)
+				if dano ~= nil then
+					enviarFeedback(plr, e, r.Position - e.raiz.Position, dano, bloqueado, roto)
+					if bloqueado then
+						aturdirPorBloqueo(e, r, r.Position - e.raiz.Position)
+					end
+				end
+			end
+		end
+	end
+end
+
 local function resolverImpacto(e: Enemigo, objetivo: Player)
 	if not sigueVivo(e) then
+		return
+	end
+	local radioArea = e.cfg.radioArea
+	if radioArea and radioArea > 0 then
+		resolverImpactoArea(e, radioArea)
 		return
 	end
 	local r = raizValida(objetivo)
@@ -879,6 +949,79 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	end)
 end
 
+-- Embestida rodante (Golem de Carbon): se encoge (prep), rueda hacia el objetivo y arrolla.
+local function iniciarRodada(e: Enemigo, objetivo: Player, ahora: number)
+	local rodar = e.cfg.rodar
+	if not rodar then
+		return
+	end
+	fijarEstado(e, "Rodar")
+	e.finAtaque = ahora + rodar.preparacion + rodar.duracion + 0.35
+	e.proximoRodar = ahora + rodar.enfriamiento
+	e.proximoAtaque = math.max(e.proximoAtaque, e.finAtaque + 0.8)
+	detener(e)
+	e.modelo:SetAttribute("Rodando", "prep")
+	sonidoEnemigo(e, SONIDO_BRASAS, 0.8, 2)
+
+	task.delay(rodar.preparacion, function()
+		if not sigueVivo(e) or e.estado ~= "Rodar" then
+			e.modelo:SetAttribute("Rodando", nil)
+			return
+		end
+		local r = raizValida(objetivo)
+		local dir = if r then plano(r.Position - e.raiz.Position) else frente(e)
+		dir = if dir.Magnitude > 0.05 then dir.Unit else frente(e)
+		mirar(e, dir)
+		e.modelo:SetAttribute("Rodando", "rueda")
+		e.modelo:SetAttribute("DireccionRodada", dir)
+		sonidoEnemigo(e, SONIDO_RODAR, 1, rodar.duracion + 1)
+		local estela = e.modelo:FindFirstChild("EstelaBrasas", true)
+		if estela and estela:IsA("ParticleEmitter") then
+			estela.Enabled = true
+			task.delay(rodar.duracion, function()
+				estela.Enabled = false
+			end)
+		end
+		local hum = e.humanoid
+		hum.WalkSpeed = rodar.velocidad
+		hum:MoveTo(e.raiz.Position + dir * (rodar.velocidad * rodar.duracion + 4))
+
+		local golpeados: { [Player]: boolean } = {}
+		local fin = os.clock() + rodar.duracion
+		while os.clock() < fin and sigueVivo(e) and e.estado == "Rodar" do
+			for _, plr in ipairs(Players:GetPlayers()) do
+				local rp = raizValida(plr)
+				if rp and not golpeados[plr] then
+					local delta = rp.Position - e.raiz.Position
+					if plano(delta).Magnitude <= rodar.radioGolpe and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
+						golpeados[plr] = true
+						local dano, bloqueado, roto = aplicarDano(plr, e)
+						if dano ~= nil then
+							enviarFeedback(plr, e, delta, dano, bloqueado, roto)
+							if bloqueado then
+								-- el escudo frena la bola: se para en seco aturdido
+								aturdirPorBloqueo(e, rp, delta)
+								fin = 0
+							end
+						end
+					end
+				end
+			end
+			task.wait(0.1)
+		end
+		if hum.Parent then
+			hum.WalkSpeed = e.cfg.velocidad
+			if sigueVivo(e) then
+				detener(e)
+			end
+		end
+		e.modelo:SetAttribute("Rodando", nil)
+		if sigueVivo(e) and e.estado == "Rodar" then
+			e.finAtaque = os.clock() + 0.35 -- se despliega antes de volver a perseguir
+		end
+	end)
+end
+
 --------------------------------------------------------------------------------
 -- Bucle de IA
 --------------------------------------------------------------------------------
@@ -892,7 +1035,7 @@ local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3)
 	e.ultimaPosAtasco = pos
 	if movido < 1 then
 		e.atascos += 1
-		if e.tipo ~= "Golem" then
+		if not e.cfg.pesado then
 			e.humanoid.Jump = true
 		end
 		if e.estado == "Regresar" and e.atascos >= 4 then
@@ -929,6 +1072,19 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			return
 		end
 		fijarEstado(e, "Perseguir")
+	elseif e.estado == "Rodar" then
+		-- la rodada la mueve su propia corrutina (iniciarRodada); aqui solo se espera a que termine
+		if ahora < e.finAtaque then
+			if e.modelo:GetAttribute("Rodando") == "prep" then
+				local r = raizValida(e.objetivo)
+				if r then
+					mirar(e, r.Position - pos) -- apunta mientras se encoge
+				end
+			end
+			return
+		end
+		e.modelo:SetAttribute("Rodando", nil)
+		fijarEstado(e, "Perseguir")
 	end
 
 	local distSpawn = plano(pos - e.spawnPos).Magnitude
@@ -952,6 +1108,19 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 		local delta = r.Position - pos
 		local dist = plano(delta).Magnitude
 		mirar(e, delta)
+		local rodar = cfg.rodar
+		if
+			rodar
+			and ahora >= e.proximoRodar
+			and ahora >= e.proximoAtaque - cfg.cooldown * 0.5
+			and dist >= rodar.distanciaMin
+			and dist <= rodar.distanciaMax
+			and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE
+			and mirandoA(e, delta, 0.6)
+		then
+			iniciarRodada(e, objetivo, ahora)
+			return
+		end
 		if dist <= cfg.alcance and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
 			detener(e)
 			fijarEstado(e, "Perseguir")
@@ -1141,8 +1310,10 @@ local function prepararEnemigo(modelo: Model)
 		ultimaPosAtasco = raiz.Position,
 		ultimoControlAtasco = ahora,
 		atascos = 0,
+		proximoRodar = ahora + 4,
 		conexiones = {},
 	}
+	modelo:SetAttribute("Rodando", nil)
 	enemigos[modelo] = e
 
 	-- 3) Soltar el modelo (todas las piezas ya estan unidas al HRP)

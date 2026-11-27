@@ -26,6 +26,7 @@ local SONIDO_IMPACTO = "rbxassetid://9119747138" -- "Sword Impact 202" (ProSound
 
 local COLOR_FRAGMENTOS: { [string]: { Color3 } } = {
 	Golem = { Color3.fromRGB(120, 118, 112), Color3.fromRGB(176, 220, 236) }, -- roca y cuarzo
+	GolemCarbon = { Color3.fromRGB(36, 34, 36), Color3.fromRGB(255, 120, 40) }, -- carbon y brasas
 	Arana = { Color3.fromRGB(96, 150, 60), Color3.fromRGB(40, 60, 30) },
 	Goblin = { Color3.fromRGB(120, 30, 26), Color3.fromRGB(70, 110, 40) },
 }
@@ -290,6 +291,59 @@ local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, du
 	chispas:Emit(22)
 end
 
+-- Pisoton igneo (Golem de Carbon): anillo de brasas que se expande por el suelo hasta 'radio',
+-- polvo de carbon y chispas. Solo visual (el dano lo decide IAEnemigos).
+local function alOnda(punto: Vector3, radio: number)
+	local anillo = Instance.new("Part")
+	anillo.Name = "OndaPisoton"
+	anillo.Shape = Enum.PartType.Cylinder
+	anillo.Anchored = true
+	anillo.CanCollide = false
+	anillo.CanQuery = false
+	anillo.CanTouch = false
+	anillo.CastShadow = false
+	anillo.Material = Enum.Material.Neon
+	anillo.Color = Color3.fromRGB(255, 120, 40)
+	anillo.Transparency = 0.15
+	anillo.Size = Vector3.new(0.25, 1, 1)
+	-- el eje del cilindro (X) en vertical: disco plano sobre el suelo
+	anillo.CFrame = CFrame.new(punto + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	anillo.Parent = contenedor()
+	local tween = TweenService:Create(anillo, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.12, radio * 2, radio * 2),
+		Transparency = 1,
+	})
+	tween:Play()
+	Debris:AddItem(anillo, 0.6)
+
+	local base = soporte(punto + Vector3.new(0, 0.4, 0), 2.5)
+	local brasas = emisor(base, {
+		Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 90, 30)),
+		LightEmission = 1,
+		Lifetime = NumberRange.new(0.5, 1.1),
+		Speed = NumberRange.new(10, 22),
+		SpreadAngle = Vector2.new(75, 75),
+		Acceleration = Vector3.new(0, -30, 0),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new(0, 1),
+	})
+	local polvo = emisor(base, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(60, 56, 56), Color3.fromRGB(30, 28, 30)),
+		LightInfluence = 0.7,
+		Lifetime = NumberRange.new(1.0, 1.8),
+		Speed = NumberRange.new(6, 12),
+		SpreadAngle = Vector2.new(85, 20),
+		Drag = 3,
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-60, 60),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 4) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }),
+	})
+	brasas:Emit(40)
+	polvo:Emit(18)
+end
+
 ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
 		return
@@ -314,5 +368,8 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 	elseif datos.tipo == "bloqueado" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 1
 		alBloqueado(modelo, punto, direccion, duracion)
+	elseif datos.tipo == "onda" then
+		local radio = if type(datos.radio) == "number" then math.clamp(datos.radio, 2, 30) else 10
+		alOnda(punto, radio)
 	end
 end)

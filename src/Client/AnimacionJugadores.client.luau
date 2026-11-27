@@ -1,20 +1,27 @@
 --!strict
--- AnimacionJugadores: reproduce en este cliente las animaciones de combate de los DEMAS jugadores.
+-- AnimacionJugadores: reproduce en este cliente las animaciones procedurales de los DEMAS jugadores.
 --
--- Los Motor6D.C0 que cada cliente modifica en su propio personaje no se replican, asi que SistemaCombate
--- publica el estado de combate en atributos del Player (se replican a todos):
---   * AnimTajo    : Vector2(seq, variante) -> nuevo tajo de espada
---   * Bloqueando  : bool                    -> guardia del escudo alzada / bajada
---   * AnimBloqueo : number (seq)            -> golpe absorbido por el escudo
---   * AnimVoltereta : Vector2(seq, tipo)    -> voltereta procedural (tipo 1..4, SistemaCombate)
---   * AnimPipa    : number (seq)            -> calada de la pipa (SistemaAlquimista)
--- El jugador local se anima desde ControlArma / ControlEscudo / Voltereta / UsoPipa (prediccion
--- inmediata) y aqui se omite.
+-- Los Motor6D.C0 / AnimationConstraint.Transform que cada cliente modifica no se replican, asi que los
+-- servidores publican el estado en atributos del Player (se replican a todos):
+--   * AnimTajo      : Vector2(seq, variante)   -> nuevo tajo de espada (SistemaCombate)
+--   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
+--   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
+--   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
+--   * AnimPipa      : number (seq)              -> calada de la pipa (SistemaAlquimista)
+--   * AnimPico      : Vector2(seq, procedural)  -> golpe de pico (SistemaNPCsChozas)
+--   * AnimFlautaPan : Vector2(seq, procedural)  -> melodia de la flauta: siempre suena; se anima si
+--                                                 procedural = 1 (con AnimationId el Animator ya replica)
+--
+-- AISLAMIENTO: cada jugador remoto tiene sus propias conexiones y solo se anima SU personaje actual
+-- (jugador.Character en el momento del evento). El jugador local se anima desde sus LocalScripts
+-- (prediccion inmediata) y aqui se omite. Al reaparecer o salir, el personaje viejo se limpia por
+-- completo (todas sus fuentes y juntas vuelven al reposo) para que no quede ningun Transform colgado.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
 local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
 
@@ -35,8 +42,25 @@ end
 
 local function personajeValido(jugador: Player): Model?
 	local char = jugador.Character
-	if char and char.Parent then
+	if char and char.Parent and char:FindFirstChildOfClass("Humanoid") then
 		return char
+	end
+	return nil
+end
+
+-- Limpieza total de un personaje en ESTE cliente (no toca a ningun otro).
+local function limpiarPersonaje(char: Model)
+	AnimacionCombate.limpiar(char)
+	AnimacionesExtra.detener(char)
+	AnimacionJugador.limpiarPersonaje(char)
+end
+
+-- Lee un atributo Vector2(seq, flag) (o un numero antiguo) y devuelve el flag (1 por defecto).
+local function flagDe(valor: any): number?
+	if typeof(valor) == "Vector2" then
+		return valor.Y
+	elseif type(valor) == "number" then
+		return 1
 	end
 	return nil
 end
@@ -83,6 +107,29 @@ local function alFumar(jugador: Player)
 	AnimacionesExtra.fumar(char)
 end
 
+local function alPicar(jugador: Player)
+	local char = personajeValido(jugador)
+	local flag = flagDe(jugador:GetAttribute("AnimPico"))
+	if not char or not flag or not cercano(char) then
+		return
+	end
+	if flag >= 1 then
+		AnimacionesExtra.picar(char)
+	end
+end
+
+local function alTocarFlauta(jugador: Player)
+	local char = personajeValido(jugador)
+	local flag = flagDe(jugador:GetAttribute("AnimFlautaPan"))
+	if not char or not flag or not cercano(char) then
+		return
+	end
+	AnimacionesExtra.sonarFlauta(char) -- la melodia suena siempre
+	if flag >= 1 then
+		AnimacionesExtra.tocarFlauta(char)
+	end
+end
+
 local function desconectar(jugador: Player)
 	local lista = conexionesPorJugador[jugador]
 	if lista then
@@ -98,31 +145,27 @@ local function vigilar(jugador: Player)
 		return
 	end
 	desconectar(jugador)
+	local function al(atributo: string, fn: (Player) -> ()): RBXScriptConnection
+		return jugador:GetAttributeChangedSignal(atributo):Connect(function()
+			fn(jugador)
+		end)
+	end
 	conexionesPorJugador[jugador] = {
-		jugador:GetAttributeChangedSignal("AnimTajo"):Connect(function()
-			alCambiarTajo(jugador)
-		end),
-		jugador:GetAttributeChangedSignal("Bloqueando"):Connect(function()
-			alCambiarGuardia(jugador)
-		end),
-		jugador:GetAttributeChangedSignal("AnimBloqueo"):Connect(function()
-			alBloquear(jugador)
-		end),
-		jugador:GetAttributeChangedSignal("AnimVoltereta"):Connect(function()
-			alVoltereta(jugador)
-		end),
-		jugador:GetAttributeChangedSignal("AnimPipa"):Connect(function()
-			alFumar(jugador)
-		end),
+		al("AnimTajo", alCambiarTajo),
+		al("Bloqueando", alCambiarGuardia),
+		al("AnimBloqueo", alBloquear),
+		al("AnimVoltereta", alVoltereta),
+		al("AnimPipa", alFumar),
+		al("AnimPico", alPicar),
+		al("AnimFlautaPan", alTocarFlauta),
 		jugador.CharacterAdded:Connect(function(char: Model)
 			-- El personaje nuevo empieza en reposo; si el escudo sigue alzado se refleja enseguida
 			char:WaitForChild("Humanoid", 10)
-			alCambiarGuardia(jugador)
+			if jugador.Character == char then
+				alCambiarGuardia(jugador)
+			end
 		end),
-		jugador.CharacterRemoving:Connect(function(char: Model)
-			AnimacionCombate.limpiar(char)
-			AnimacionesExtra.detener(char)
-		end),
+		jugador.CharacterRemoving:Connect(limpiarPersonaje),
 	}
 	-- Estado inicial (por si ya estaba en guardia al entrar este cliente)
 	if jugador:GetAttribute("Bloqueando") == true then
@@ -131,7 +174,16 @@ local function vigilar(jugador: Player)
 end
 
 Players.PlayerAdded:Connect(vigilar)
-Players.PlayerRemoving:Connect(desconectar)
+Players.PlayerRemoving:Connect(function(jugador: Player)
+	desconectar(jugador)
+	local char = jugador.Character
+	if char then
+		limpiarPersonaje(char)
+	end
+end)
 for _, jugador in ipairs(Players:GetPlayers()) do
 	task.spawn(vigilar, jugador)
 end
+
+-- El personaje local tambien se limpia al reaparecer (sus LocalScripts de Tool mueren con el)
+jugadorLocal.CharacterRemoving:Connect(limpiarPersonaje)

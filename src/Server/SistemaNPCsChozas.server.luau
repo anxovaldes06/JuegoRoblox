@@ -4,18 +4,27 @@
 --   * Conecta sus ProximityPrompt (HablarDemoledor y HablarMedicoBrujo) para abrir sus tiendas:
 --       - Demoledor vende el Pico (Ranura 4, Perfil.TienePico = 1).
 --       - Medico Brujo vende la Flauta de Pan (Ranura 5, Perfil.TieneFlautaPan = 1).
---   * Entrega automaticamente las herramientas compradas al entrar o reaparecer.
---   * Gestiona en servidor el uso del Pico (UsarPico: chispas y sonido) y de la Flauta (UsarFlautaPan:
---     notas musicales, melodia y ligera regeneracion espiritual).
+--     Son objetos UNICOS: la posesion la decide ObjetosUnicos (Tool en Backpack/personaje o apuntada
+--     en el inventario). Si el jugador la borra, la descarta o la pierde, la marca vuelve a 0 y la tienda
+--     la ofrece otra vez. Nunca se entrega una segunda copia gratis ni se cobra dos veces.
+--   * Vuelve a entregar las herramientas compradas cuando Roblox recrea la Backpack (reaparicion,
+--     carga de la apariencia), y solo entonces.
+--   * Uso del Pico (UsarPico): en el impacto pica la veta de Cuarzo/Carbon que tenga delante (Mineria),
+--     chispas y sonido de roca para todos.
+--   * Uso de la Flauta (UsarFlautaPan): notas musicales (servidor) y publicacion de AnimFlautaPan =
+--     Vector2(seq, procedural) para que cada cliente reproduzca la animacion y la melodia (AnimacionesExtra).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+local Mineria = require(ServerScriptService:WaitForChild("Mineria"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -41,15 +50,17 @@ local Aviso = asegurarRemote("Aviso")
 --------------------------------------------------------------------------------
 
 local ALCANCE_TIENDA = 18
+local ENFRIAMIENTO_PROMPT = 0.6 -- un mismo jugador no reabre la tienda mas rapido que esto
 
-local NOMBRE_PICO = "Pico"
+local NOMBRE_PICO = AnimacionesExtra.NOMBRE_PICO
 local PRECIO_PICO = 120
 local RANURA_PICO = 4
 local GRIP_PICO = CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-75), 0, 0)
 local DURACION_PICO = AnimacionesExtra.DURACION_PICO
+local IMPACTO_PICO = AnimacionesExtra.IMPACTO_PICO -- fraccion de la animacion en la que golpea
 local ENFRIAMIENTO_PICO = DURACION_PICO + 0.1
 
-local NOMBRE_FLAUTA = "FlautaDePan"
+local NOMBRE_FLAUTA = AnimacionesExtra.NOMBRE_FLAUTA
 local PRECIO_FLAUTA = 150
 local RANURA_FLAUTA = 5
 local GRIP_FLAUTA = CFrame.new(0, -0.05, 0.1) * CFrame.Angles(math.rad(-90), 0, 0)
@@ -57,8 +68,10 @@ local DURACION_FLAUTA = AnimacionesExtra.DURACION_FLAUTA
 local ENFRIAMIENTO_FLAUTA = DURACION_FLAUTA + 0.5
 local CURACION_FLAUTA = 10 -- Vida recuperada al completar una melodia
 
-local SONIDO_PICO_ID = "rbxassetid://9114221890"
-local SONIDO_FLAUTA_ID = "rbxassetid://1843404009"
+-- Sonidos (Creator Store, ProSoundEffects, publicos). El de la flauta lo reproduce cada cliente
+-- (AnimacionesExtra.sonarFlauta) con carga segura y alternativas.
+local SONIDO_PICO_VETA = "rbxassetid://9118612665" -- "Rock Impact 7 (SFX)"
+local SONIDO_PICO_SUELO = "rbxassetid://9118598279" -- "Rock Hit Dirt Impact 14 (SFX)"
 
 --------------------------------------------------------------------------------
 -- Plantillas de Tools en ServerStorage
@@ -82,6 +95,7 @@ local picoTool = obtenerPlantilla(
 )
 ModelosEquipo.aplicarPico(picoTool)
 picoTool.Grip = GRIP_PICO
+picoTool.CanBeDropped = false
 picoTool:SetAttribute("Ranura", RANURA_PICO)
 picoTool:SetAttribute("DuracionPico", DURACION_PICO)
 
@@ -91,63 +105,18 @@ local flautaTool = obtenerPlantilla(
 )
 ModelosEquipo.aplicarFlautaPan(flautaTool)
 flautaTool.Grip = GRIP_FLAUTA
+flautaTool.CanBeDropped = false
 flautaTool:SetAttribute("Ranura", RANURA_FLAUTA)
 flautaTool:SetAttribute("DuracionFlauta", DURACION_FLAUTA)
 
 --------------------------------------------------------------------------------
--- Utilidades de jugador e inventario
+-- Utilidades de jugador
 --------------------------------------------------------------------------------
-
-local function valorPerfil(player: Player, nombre: string): IntValue?
-	local perfil = player:FindFirstChild("Perfil")
-	if not perfil then
-		return nil
-	end
-	local v = perfil:FindFirstChild(nombre)
-	if v and v:IsA("IntValue") then
-		return v
-	end
-	-- Respaldo por si EstadisticasJugador aun no tenia el campo declarado
-	local creado = Instance.new("IntValue")
-	creado.Name = nombre
-	creado.Value = 0
-	creado.Parent = perfil
-	return creado
-end
 
 local function oroDe(player: Player): IntValue?
 	local stats = player:FindFirstChild("leaderstats")
 	local v = stats and stats:FindFirstChild("Oro")
 	return if v and v:IsA("IntValue") then v else nil
-end
-
-local function tieneObjeto(player: Player, clavePerfil: string): boolean
-	local v = valorPerfil(player, clavePerfil)
-	return v ~= nil and v.Value >= 1
-end
-
-local function buscarTool(player: Player, nombreTool: string): Tool?
-	for _, cont in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
-		if cont then
-			local t = cont:FindFirstChild(nombreTool)
-			if t and t:IsA("Tool") then
-				return t
-			end
-		end
-	end
-	return nil
-end
-
-local function entregarTool(player: Player, plantilla: Tool)
-	if buscarTool(player, plantilla.Name) then
-		return
-	end
-	local mochila = player:FindFirstChildOfClass("Backpack")
-	if not mochila then
-		return
-	end
-	local copia = plantilla:Clone()
-	copia.Parent = mochila
 end
 
 --------------------------------------------------------------------------------
@@ -211,49 +180,73 @@ end
 -- Tiendas de Demoledor y Medico Brujo
 --------------------------------------------------------------------------------
 
-local function datosTiendaDemoledor(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
-	local oro = oroDe(player)
-	local comprado = tieneObjeto(player, "TienePico")
-	return {
-		titulo = "DEMOLEX - DEMOLEDOR",
-		subtitulo = "Herramientas pesadas de mineria",
-		oro = if oro then oro.Value else 0,
-		articulos = {
-			{
-				id = NOMBRE_PICO,
-				nombre = "Pico de Minero",
-				descripcion = string.format(
-					"Pico de hierro forjado con mango de nogal. Equipalo (tecla %d) y haz clic para picar roca.",
-					RANURA_PICO
-				),
-				precio = PRECIO_PICO,
-				comprado = comprado,
-				puede = not comprado and oro ~= nil and oro.Value >= PRECIO_PICO,
-			},
-		},
-		mensaje = mensaje,
-		exito = exito,
-	}
-end
+type Articulo = {
+	tool: Tool,
+	nombre: string, -- nombre visible en la tienda
+	descripcion: string,
+	precio: number,
+	ranura: number,
+}
 
-local function datosTiendaMedicoBrujo(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
+type Tienda = {
+	titulo: string,
+	subtitulo: string,
+	articulo: Articulo,
+	npc: Model?,
+	remoteAbrir: RemoteEvent,
+}
+
+local TIENDA_DEMOLEDOR: Tienda = {
+	titulo = "DEMOLEX - DEMOLEDOR",
+	subtitulo = "Herramientas pesadas de mineria",
+	articulo = {
+		tool = picoTool,
+		nombre = "Pico de Minero",
+		descripcion = string.format(
+			"Pico de hierro forjado con mango de nogal. Equipalo (tecla %d) y haz clic junto a una veta para picar Cuarzo o Carbon.",
+			RANURA_PICO
+		),
+		precio = PRECIO_PICO,
+		ranura = RANURA_PICO,
+	},
+	npc = npcDemoledor,
+	remoteAbrir = AbrirTiendaDemoledor,
+}
+
+local TIENDA_MEDICO: Tienda = {
+	titulo = "CHOZA DEL MEDICO BRUJO",
+	subtitulo = "Reliquias sonoras y espirituales",
+	articulo = {
+		tool = flautaTool,
+		nombre = "Flauta de Pan",
+		descripcion = string.format(
+			"Zampona de siete canas bendecida. Equipala (tecla %d) y haz clic para tocar una melodia calmante.",
+			RANURA_FLAUTA
+		),
+		precio = PRECIO_FLAUTA,
+		ranura = RANURA_FLAUTA,
+	},
+	npc = npcMedicoBrujo,
+	remoteAbrir = AbrirTiendaMedicoBrujo,
+}
+
+local function datosTienda(player: Player, tienda: Tienda, mensaje: string?, exito: boolean?): { [string]: any }
 	local oro = oroDe(player)
-	local comprado = tieneObjeto(player, "TieneFlautaPan")
+	local art = tienda.articulo
+	-- sincronizar: si la marca dice "comprado" pero el objeto ya no existe, se libera para recomprar
+	local comprado = ObjetosUnicos.sincronizar(player, art.tool.Name)
 	return {
-		titulo = "CHOZA DEL MEDICO BRUJO",
-		subtitulo = "Reliquias sonoras y espirituales",
+		titulo = tienda.titulo,
+		subtitulo = tienda.subtitulo,
 		oro = if oro then oro.Value else 0,
 		articulos = {
 			{
-				id = NOMBRE_FLAUTA,
-				nombre = "Flauta de Pan",
-				descripcion = string.format(
-					"Zampoa de siete canas bendecida. Equipala (tecla %d) y haz clic para tocar una melodia calmante.",
-					RANURA_FLAUTA
-				),
-				precio = PRECIO_FLAUTA,
+				id = art.tool.Name,
+				nombre = art.nombre,
+				descripcion = art.descripcion,
+				precio = art.precio,
 				comprado = comprado,
-				puede = not comprado and oro ~= nil and oro.Value >= PRECIO_FLAUTA,
+				puede = not comprado and oro ~= nil and oro.Value >= art.precio,
 			},
 		},
 		mensaje = mensaje,
@@ -264,17 +257,8 @@ end
 local comprando: { [Player]: boolean } = {}
 local ultimaCompra: { [Player]: number } = {}
 
-local function procesarCompra(
-	player: Player,
-	npcObjetivo: Model?,
-	clavePerfil: string,
-	plantilla: Tool,
-	precio: number,
-	ranura: number,
-	nombreVisible: string,
-	remoteTienda: RemoteEvent,
-	constructorDatos: (Player, string?, boolean?) -> { [string]: any }
-)
+local function procesarCompra(player: Player, tienda: Tienda)
+	-- Cerrojo + enfriamiento: un doble clic o dos RemoteEvents seguidos no compran dos veces
 	local ahora = os.clock()
 	if comprando[player] or ahora - (ultimaCompra[player] or 0) < 0.5 then
 		return
@@ -282,83 +266,81 @@ local function procesarCompra(
 	ultimaCompra[player] = ahora
 	comprando[player] = true
 
+	local art = tienda.articulo
+	local nombreTool = art.tool.Name
 	local function responder(msg: string, exito: boolean)
-		remoteTienda:FireClient(player, constructorDatos(player, msg, exito))
+		tienda.remoteAbrir:FireClient(player, datosTienda(player, tienda, msg, exito))
 	end
 
-	local oro = oroDe(player)
-	local marca = valorPerfil(player, clavePerfil)
-	if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
-		responder("Tus datos aun se estan cargando", false)
-	elseif not cercaDe(player, npcObjetivo) then
-		responder("Acercate mas para comerciar", false)
-	elseif marca.Value >= 1 then
-		entregarTool(player, plantilla)
-		responder(string.format("Ya tienes %s (ranura %d)", nombreVisible, ranura), false)
-	elseif oro.Value < precio then
-		responder(string.format("Te faltan %d de Oro", precio - oro.Value), false)
-	else
-		oro.Value -= precio
-		marca.Value = 1
-		entregarTool(player, plantilla)
-		responder(string.format("%s comprado (-%d Oro). Equipalo con la tecla %d", nombreVisible, precio, ranura), true)
-		Aviso:FireClient(player, string.format("Nueva herramienta en la ranura %d: %s", ranura, nombreVisible))
+	local ok, err = pcall(function(): string?
+		local oro = oroDe(player)
+		local marca = ObjetosUnicos.marcaDe(player, nombreTool)
+		if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
+			responder("Tus datos aun se estan cargando", false)
+		elseif not cercaDe(player, tienda.npc) then
+			responder("Acercate mas para comerciar", false)
+		elseif ObjetosUnicos.sincronizar(player, nombreTool) then
+			responder(string.format("Ya tienes %s (ranura %d)", art.nombre, art.ranura), false)
+		elseif oro.Value < art.precio then
+			responder(string.format("Te faltan %d de Oro", art.precio - oro.Value), false)
+		else
+			-- Validacion completa en servidor: primero se cobra y se marca, despues se entrega
+			oro.Value -= art.precio
+			marca.Value = 1
+			local entregada = ObjetosUnicos.entregar(player, art.tool)
+			if not entregada then
+				-- Sin Backpack (reapareciendo): se devuelve todo para no cobrar sin entregar
+				oro.Value += art.precio
+				marca.Value = 0
+				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
+				return nil
+			end
+			responder(string.format("%s comprado (-%d Oro). Equipalo con la tecla %d", art.nombre, art.precio, art.ranura), true)
+			Aviso:FireClient(player, string.format("Nueva herramienta en la ranura %d: %s", art.ranura, art.nombre))
+		end
+		return nil
+	end)
+	if not ok then
+		warn("[SistemaNPCsChozas] error en la compra: " .. tostring(err))
 	end
-
 	comprando[player] = nil
 end
 
 ComprarDemoledor.OnServerEvent:Connect(function(player: Player, idArticulo: any)
-	if idArticulo ~= NOMBRE_PICO then
-		return
+	if idArticulo == NOMBRE_PICO then
+		procesarCompra(player, TIENDA_DEMOLEDOR)
 	end
-	procesarCompra(
-		player,
-		npcDemoledor,
-		"TienePico",
-		picoTool,
-		PRECIO_PICO,
-		RANURA_PICO,
-		"Pico de Minero",
-		AbrirTiendaDemoledor,
-		datosTiendaDemoledor
-	)
 end)
 
 ComprarMedicoBrujo.OnServerEvent:Connect(function(player: Player, idArticulo: any)
-	if idArticulo ~= NOMBRE_FLAUTA then
-		return
+	if idArticulo == NOMBRE_FLAUTA then
+		procesarCompra(player, TIENDA_MEDICO)
 	end
-	procesarCompra(
-		player,
-		npcMedicoBrujo,
-		"TieneFlautaPan",
-		flautaTool,
-		PRECIO_FLAUTA,
-		RANURA_FLAUTA,
-		"Flauta de Pan",
-		AbrirTiendaMedicoBrujo,
-		datosTiendaMedicoBrujo
-	)
 end)
 
-if npcDemoledor then
-	local prompt = npcDemoledor:FindFirstChild("HablarDemoledor", true) :: ProximityPrompt?
-	if prompt then
-		prompt.Triggered:Connect(function(player: Player)
-			AbrirTiendaDemoledor:FireClient(player, datosTiendaDemoledor(player, nil, nil))
-		end)
+-- ProximityPrompt: el Triggered puede llegar dos veces seguidas (doble pulsacion / dos prompts):
+-- se ignora la repeticion y se valida la distancia en el servidor.
+local ultimoPrompt: { [Player]: number } = {}
+local function conectarPrompt(tienda: Tienda, nombrePrompt: string)
+	local npc = tienda.npc
+	if not npc then
+		return
 	end
-end
-
-if npcMedicoBrujo then
-	local prompt = npcMedicoBrujo:FindFirstChild("HablarMedicoBrujo", true) :: ProximityPrompt?
-	if prompt then
-		prompt.Triggered:Connect(function(player: Player)
-			AbrirTiendaMedicoBrujo:FireClient(player, datosTiendaMedicoBrujo(player, nil, nil))
-		end)
+	local prompt = npc:FindFirstChild(nombrePrompt, true)
+	if not prompt or not prompt:IsA("ProximityPrompt") then
+		return
 	end
+	prompt.Triggered:Connect(function(player: Player)
+		local ahora = os.clock()
+		if ahora - (ultimoPrompt[player] or 0) < ENFRIAMIENTO_PROMPT or not cercaDe(player, npc) then
+			return
+		end
+		ultimoPrompt[player] = ahora
+		tienda.remoteAbrir:FireClient(player, datosTienda(player, tienda, nil, nil))
+	end)
 end
+conectarPrompt(TIENDA_DEMOLEDOR, "HablarDemoledor")
+conectarPrompt(TIENDA_MEDICO, "HablarMedicoBrujo")
 
 --------------------------------------------------------------------------------
 -- Uso del Pico y de la Flauta de Pan (efectos visibles/audibles para todos)
@@ -368,17 +350,22 @@ local ultimoPico: { [Player]: number } = {}
 local secuenciaPico: { [Player]: number } = {}
 
 local function reproducirSonido(padre: Instance, nombre: string, soundId: string, volumen: number, pitch: number, duracionMax: number?)
-	local s = padre:FindFirstChild(nombre) :: Sound?
-	if not s then
-		s = Instance.new("Sound")
-		s.Name = nombre
-		s.SoundId = soundId
-		s.RollOffMaxDistance = 45
-		s.Parent = padre
+	local s = padre:FindFirstChild(nombre)
+	local sonido: Sound
+	if s and s:IsA("Sound") then
+		sonido = s
+	else
+		sonido = Instance.new("Sound")
+		sonido.Name = nombre
+		sonido.RollOffMaxDistance = 60
+		sonido.Parent = padre
 	end
-	local sonido = s :: Sound
+	if sonido.SoundId ~= soundId then
+		sonido.SoundId = soundId
+	end
 	sonido.Volume = volumen
 	sonido.PlaybackSpeed = pitch
+	sonido.TimePosition = 0
 	sonido:Play()
 	if duracionMax then
 		task.delay(duracionMax, function()
@@ -403,28 +390,48 @@ UsarPico.OnServerEvent:Connect(function(player: Player, procedural: any)
 	end
 	ultimoPico[player] = ahora
 
-	if procedural == true then
-		secuenciaPico[player] = (secuenciaPico[player] or 0) + 1
-		player:SetAttribute("AnimPico", secuenciaPico[player])
-	end
+	-- Se publica siempre: los demas clientes animan (si es procedural) y oyen el golpe
+	secuenciaPico[player] = (secuenciaPico[player] or 0) + 1
+	player:SetAttribute("AnimPico", Vector2.new(secuenciaPico[player], if procedural == true then 1 else 0))
 
-	local token = (pico:GetAttribute("Golpe") or 0) + 1
+	local golpePrevio = pico:GetAttribute("Golpe")
+	local token = (if type(golpePrevio) == "number" then golpePrevio else 0) + 1
 	pico:SetAttribute("Golpe", token)
 
-	-- En el instante del impacto (~44% de la animacion) emite chispas y sonido
-	task.delay(DURACION_PICO * 0.44, function()
-		if pico.Parent ~= character or pico:GetAttribute("Golpe") ~= token then
+	-- En el instante del impacto: picar la veta que tenga delante, chispas y sonido
+	task.delay(DURACION_PICO * IMPACTO_PICO, function()
+		if pico.Parent ~= character or pico:GetAttribute("Golpe") ~= token or hum.Health <= 0 then
 			return
 		end
 		local handle = pico:FindFirstChild("Handle")
 		if not handle or not handle:IsA("BasePart") then
 			return
 		end
+		-- Mineria: tipo de mineral obtenido ("Cuarzo" / "Carbon") o nil si no habia veta delante
+		local ok, resultado = pcall(function(): string?
+			local tipoMineral = Mineria.golpear(player, character)
+			return tipoMineral
+		end)
+		if not ok then
+			warn("[SistemaNPCsChozas] Mineria: " .. tostring(resultado))
+		end
+		local tipo: string? = if ok then resultado else nil
 		local chispas = handle:FindFirstChild("Chispas", true)
 		if chispas and chispas:IsA("ParticleEmitter") then
-			chispas:Emit(14)
+			chispas:Emit(if tipo then 22 else 10)
 		end
-		reproducirSonido(handle, "SonidoPico", SONIDO_PICO_ID, 0.65, 0.92 + math.random() * 0.16, 1.2)
+		local polvo = handle:FindFirstChild("PolvoRoca", true)
+		if polvo and polvo:IsA("ParticleEmitter") then
+			polvo:Emit(if tipo then 12 else 6)
+		end
+		reproducirSonido(
+			handle,
+			"SonidoPico",
+			if tipo then SONIDO_PICO_VETA else SONIDO_PICO_SUELO,
+			if tipo then 0.8 else 0.55,
+			0.92 + math.random() * 0.16,
+			1.5
+		)
 	end)
 end)
 
@@ -445,21 +452,23 @@ UsarFlautaPan.OnServerEvent:Connect(function(player: Player, procedural: any)
 	end
 	ultimaFlauta[player] = ahora
 
-	if procedural == true then
-		secuenciaFlauta[player] = (secuenciaFlauta[player] or 0) + 1
-		player:SetAttribute("AnimFlautaPan", secuenciaFlauta[player])
-	end
+	-- Vector2(seq, procedural): todos los clientes reproducen la melodia; la animacion solo si es procedural
+	secuenciaFlauta[player] = (secuenciaFlauta[player] or 0) + 1
+	player:SetAttribute("AnimFlautaPan", Vector2.new(secuenciaFlauta[player], if procedural == true then 1 else 0))
 
-	local token = (flauta:GetAttribute("Melodia") or 0) + 1
+	local melodiaPrevia = flauta:GetAttribute("Melodia")
+	local token = (if type(melodiaPrevia) == "number" then melodiaPrevia else 0) + 1
 	flauta:SetAttribute("Melodia", token)
 
 	local handle = flauta:FindFirstChild("Handle")
 	local notas = handle and handle:FindFirstChild("NotasMusicales", true)
 	if notas and notas:IsA("ParticleEmitter") then
-		notas.Enabled = true
-	end
-	if handle then
-		reproducirSonido(handle, "SonidoFlauta", SONIDO_FLAUTA_ID, 0.55, 1.0, DURACION_FLAUTA)
+		-- Las notas empiezan cuando la flauta llega a la boca (fin de la entrada de la animacion)
+		task.delay(DURACION_FLAUTA * AnimacionesExtra.ENTRADA_FLAUTA, function()
+			if flauta:GetAttribute("Melodia") == token and flauta.Parent == character then
+				notas.Enabled = true
+			end
+		end)
 	end
 
 	-- Pequena curacion espiritual al terminar la melodia completa sin guardar la flauta
@@ -471,16 +480,31 @@ UsarFlautaPan.OnServerEvent:Connect(function(player: Player, procedural: any)
 		end
 	end)
 
-	task.delay(DURACION_FLAUTA, function()
-		if notas and notas:IsA("ParticleEmitter") then
+	task.delay(DURACION_FLAUTA * (1 - AnimacionesExtra.ENTRADA_FLAUTA), function()
+		if notas and notas:IsA("ParticleEmitter") and flauta:GetAttribute("Melodia") == token then
 			notas.Enabled = false
 		end
 	end)
 end)
 
 --------------------------------------------------------------------------------
--- Entrega persistente al entrar / reaparecer
+-- Entrega al reaparecer: solo cuando Roblox recrea la Backpack (no "regala" objetos perdidos)
 --------------------------------------------------------------------------------
+
+local PLANTILLAS: { Tool } = { picoTool, flautaTool }
+
+local function reponer(player: Player)
+	if player:GetAttribute("DatosCargados") ~= true then
+		return
+	end
+	for _, plantilla in ipairs(PLANTILLAS) do
+		local marca = ObjetosUnicos.marcaDe(player, plantilla.Name)
+		if marca and marca.Value >= 1 then
+			ObjetosUnicos.entregar(player, plantilla)
+		end
+		ObjetosUnicos.quitarDuplicados(player, plantilla.Name)
+	end
+end
 
 local function alEntrar(player: Player)
 	for _ = 1, 100 do
@@ -490,24 +514,29 @@ local function alEntrar(player: Player)
 		task.wait(0.1)
 	end
 
+	-- Durante la gracia de reaparicion la Backpack puede sustituirse: se repone cada 0.5 s.
 	local function alAparecer(character: Model)
-		local fin = os.clock() + 12
+		local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
 		while os.clock() < fin do
 			if player.Character ~= character or not character.Parent or not player.Parent then
 				return
 			end
-			if tieneObjeto(player, "TienePico") and not buscarTool(player, NOMBRE_PICO) then
-				entregarTool(player, picoTool)
-			end
-			if tieneObjeto(player, "TieneFlautaPan") and not buscarTool(player, NOMBRE_FLAUTA) then
-				entregarTool(player, flautaTool)
-			end
+			reponer(player)
 			task.wait(0.5)
 		end
 	end
 
 	player.CharacterAdded:Connect(function(character)
 		task.spawn(alAparecer, character)
+	end)
+	-- Momentos exactos en que Roblox recrea la Backpack (apariencia cargada / Backpack nueva)
+	player.CharacterAppearanceLoaded:Connect(function()
+		task.defer(reponer, player)
+	end)
+	player.ChildAdded:Connect(function(hijo)
+		if hijo:IsA("Backpack") then
+			task.defer(reponer, player)
+		end
 	end)
 	if player.Character then
 		task.spawn(alAparecer, player.Character)
@@ -522,6 +551,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	comprando[player] = nil
 	ultimaCompra[player] = nil
+	ultimoPrompt[player] = nil
 	ultimoPico[player] = nil
 	secuenciaPico[player] = nil
 	ultimaFlauta[player] = nil

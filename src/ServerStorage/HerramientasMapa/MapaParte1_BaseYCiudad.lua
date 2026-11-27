@@ -16,6 +16,7 @@
       peatonales y parcelas vacias niveladas (Workspace.MapaMedieval.Parcelas).
     * Zonas de enemigos en las esquinas, pegadas a la cordillera: Lobos (NO),
       Golems + Cuarzo fusionados (NE), Goblins (SO), Bandidos (SE). Aranas al este.
+      Minas de Carbon y Golems de Carbon al sur (HerramientasMapa.ZonaCarbon).
   La limpieza de objetos antiguos es NO destructiva: se mueven a
   ServerStorage.MapaAnterior_Backup.
 ============================================================================]]
@@ -172,6 +173,8 @@ local ZONAS = {
 	Goblins = { x = -525, z = 525, radio = 52 }, -- campamento goblin (SO)
 	Bandidos = { x = 525, z = 525, radio = 52 }, -- campamento bandido (SE)
 	Tela = { x = 562, z = 30, radio = 52 }, -- bosque de aranas (E)
+	-- Minas de carbon y Golems de Carbon (S). La construye HerramientasMapa.ZonaCarbon (mismo centro).
+	Carbon = { x = -100, z = 520, radio = 52 },
 }
 
 -- Rio: polilinea de norte (cascada) a sur (desfiladero). Tramo recto en z -40..40 para el puente.
@@ -208,6 +211,7 @@ local CAMINOS = {
 	{ ax = 250, az = 0, bx = 340, bz = 210 }, { ax = 340, az = 210, bx = 484, bz = 484 }, -- bandidos
 	{ ax = 250, az = 0, bx = 514, bz = 22 }, -- aranas
 	{ ax = -160, az = -220, bx = -60, bz = -420 }, { ax = -60, az = -420, bx = 2, bz = -598 }, -- mirador cascada
+	{ ax = -160, az = 220, bx = -130, bz = 400 }, { ax = -130, az = 400, bx = -108, bz = 466 }, -- minas de carbon (= ZonaCarbon.CAMINO)
 }
 for _, c in ipairs(CAMINOS) do
 	c.ancho = 8
@@ -1389,6 +1393,8 @@ local function materialSuperficie(x, z, h, pend)
 		return (n > 0) and MATT.LeafyGrass or MATT.Grass
 	elseif zona == "Tela" then
 		return (n > 0.1) and MATT.Ground or MATT.LeafyGrass
+	elseif zona == "Carbon" then
+		return (n > 0.1) and MATT.Basalt or MATT.Slate
 	end
 	if math.noise(x / 80, z / 80, 1.1) > 0.3 then
 		return MATT.LeafyGrass

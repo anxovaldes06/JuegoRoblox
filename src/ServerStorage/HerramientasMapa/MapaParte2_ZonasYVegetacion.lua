@@ -1625,6 +1625,16 @@ seccion("ZonaBandidos", function(r)
 end)
 seccion("ZonaGoblins", construirZonaGoblins)
 seccion("ZonaGolems", construirZonaGolems)
+-- Minas de Carbon (sur): modulo aparte, compartido con la herramienta CrearZonaCarbon. El camino ya lo
+-- construye construirCaminos (CAMINOS) y la vegetacion la esquiva por ZONAS.Carbon.
+seccion("ZonaCarbon", function(r)
+	local modulo = ServerStorage:WaitForChild("HerramientasMapa"):WaitForChild("ZonaCarbon")
+	local cargar = assert(loadstring(modulo.Source, "=ZonaCarbon"))
+	local ZonaCarbon = cargar()
+	ZonaCarbon.construir(r, { camino = false, limpiarVegetacion = false, pintarSuelo = true })
+	local Zc = ZonaCarbon.CENTRO
+	ocupar(Zc.X, Zc.Z, ZonaCarbon.RADIO)
+end)
 enZona("ZonaTela", ZONAS.Tela, { x = -215, z = 55 }, construirZonaTela)
 enZona("ZonaBosque", ZONAS.Bosque, { x = 75, z = 56 }, construirZonaBosque)
 seccion("Calaveras", construirCalaveras)

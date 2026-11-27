@@ -32,6 +32,9 @@ type Contexto = {
 	golpe: number, -- 0..1 golpe del ataque
 	variante: number, -- 0 / 1 (Bandido alterna tajo y estocada)
 	alerta: number, -- 0 = Idle, 1 = persiguiendo o atacando
+	rodar: number, -- 0..1 Golem de Carbon enroscado en bola (atributo Rodando)
+	giro: number, -- angulo acumulado de la rodada (radianes)
+	temblor: number, -- 0..1 encogiendose antes de rodar (tiembla y echa brasas)
 }
 
 export type Estado = {
@@ -55,6 +58,8 @@ export type Estado = {
 	velReaccion: number,
 	dirReaccion: Vector3,
 	aturdidoHasta: number,
+	rodar: number,
+	giroRodada: number,
 }
 
 type FuncionPose = (j: Junta, c: Contexto) -> CFrame
@@ -264,6 +269,33 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 -- El Goblin se monta con el mismo plan que el Bandido en IAEnemigos (Cuerpo, Brazo, Pierna, Cabeza)
 POSES.Goblin = POSES.Bandido
 
+-- Golem de Carbon: mismo rig que el Golem (planGolem). Su ataque normal es un pisoton a dos brazos mas
+-- exagerado; para la embestida rodante se enrosca en una bola (torso, cabeza y brazos giran sobre X)
+-- con las piernas recogidas. Al encogerse (preparacion) tiembla.
+local poseGolem = POSES.Golem
+POSES.GolemCarbon = {
+	Cuerpo = function(j, c)
+		local normal = poseGolem.Cuerpo(j, c)
+		-- pisoton: se hunde mas y se inclina mas hacia el suelo
+		normal = normal * pose(0, -0.15 * c.golpe, 0, -0.12 * c.golpe, 0, 0)
+		if c.temblor > 0.001 then
+			normal = normal * ANG(sin(c.tiempo * 41) * 0.03 * c.temblor, 0, sin(c.tiempo * 37) * 0.04 * c.temblor)
+		end
+		if c.rodar <= 0.001 then
+			return normal
+		end
+		local bola = pose(0, -1.15 * c.rodar, 0.1 * c.rodar, c.giro - 0.55 * c.rodar, 0, 0)
+		return normal:Lerp(bola, c.rodar)
+	end,
+	Pierna = function(j, c)
+		return poseGolem.Pierna(j, c):Lerp(ANG(1.35, 0, j.lado * 0.12), c.rodar)
+	end,
+	Brazo = function(j, c)
+		local normal = poseGolem.Brazo(j, c) * ANG(0.25 * c.prep, 0, 0)
+		return normal:Lerp(ANG(1.0, 0, -j.lado * 1.15), c.rodar)
+	end,
+}
+
 local AnimadorEnemigos = {}
 
 -- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
@@ -321,11 +353,13 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		ataqueSeq = if type(seq) == "number" then seq else 0,
 		ataqueInicio = nil,
 		variante = 0,
-		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0 },
+		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0, rodar = 0, giro = 0, temblor = 0 },
 		reaccion = 0,
 		velReaccion = 0,
 		dirReaccion = Vector3.zero,
 		aturdidoHasta = 0,
+		rodar = 0,
+		giroRodada = 0,
 	}
 	porModelo[modelo] = estado
 	return estado
@@ -427,14 +461,27 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	local alertaObjetivo = if estadoIA == "Perseguir" or estadoIA == "Atacar" then 1 else 0
 	e.alerta += (alertaObjetivo - e.alerta) * math.min(1, dt * 3)
 
+	-- Rodada (Golem de Carbon): "prep" se encoge y tiembla, "rueda" gira segun la velocidad real
+	local rodando = e.modelo:GetAttribute("Rodando")
+	local rodarObjetivo = if rodando == "prep" or rodando == "rueda" then 1 else 0
+	e.rodar += (rodarObjetivo - e.rodar) * math.min(1, dt * (if rodarObjetivo > 0 then 7 else 4))
+	if rodando == "rueda" then
+		e.giroRodada = (e.giroRodada - dt * math.max(6, e.velocidad / 2.6)) % (PI * 2)
+	elseif e.rodar < 0.02 then
+		e.giroRodada = 0
+	end
+
 	local c = e.ctx
 	c.fase = e.fase
 	c.tiempo = e.tiempo
-	c.peso = e.peso
+	c.peso = if rodarObjetivo > 0 then 0 else e.peso
 	c.prep = prep
 	c.golpe = golpe
 	c.variante = e.variante
 	c.alerta = e.alerta
+	c.rodar = e.rodar
+	c.giro = e.giroRodada
+	c.temblor = if rodando == "prep" then 1 else 0
 
 	-- Muelle de la reaccion a golpes (rapido, con un pequeno rebote)
 	local acel = -170 * e.reaccion - 15 * e.velReaccion

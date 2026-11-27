@@ -151,7 +151,54 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	FlautaDePan = "Flauta de Pan",
 	Espada = "Espada",
 	Escudo = "Escudo",
+	Carbon = "Carbón",
+	Cuarzo = "Cuarzo",
 }
+
+-- Materiales apilables del inventario (no son Tools): la cantidad es el IntValue Perfil.<nombre>.
+MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true } :: { [string]: boolean }
+
+function MedievalUI.esMaterial(nombre: string?): boolean
+	return nombre ~= nil and MedievalUI.MATERIALES[nombre] == true
+end
+
+function MedievalUI.cantidadMaterial(jugador: Player, nombre: string): number
+	local perfil = jugador:FindFirstChild("Perfil")
+	local v = perfil and perfil:FindFirstChild(nombre)
+	return if v and v:IsA("IntValue") then v.Value else 0
+end
+
+-- Modelo pequeno (solo piezas) para la vista 3D de un material.
+function MedievalUI.modeloMaterial(nombre: string): Model
+	local modelo = Instance.new("Model")
+	local function pieza(tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, forma: Enum.PartType?)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.Size = tam
+		p.CFrame = cf
+		p.Material = mat
+		p.Color = color
+		if forma then
+			p.Shape = forma
+		end
+		p.Parent = modelo
+	end
+	if nombre == "Carbon" then
+		local negro = Color3.fromRGB(30, 28, 30)
+		pieza(Vector3.new(1.3, 0.9, 1.1), CFrame.Angles(0.3, 0.4, 0.2), Enum.Material.Slate, negro)
+		pieza(Vector3.new(0.9, 0.7, 0.8), CFrame.new(0.9, -0.2, 0.3) * CFrame.Angles(0.6, 1.1, 0.4), Enum.Material.Slate, Color3.fromRGB(40, 38, 42))
+		pieza(Vector3.new(0.8, 0.6, 0.7), CFrame.new(-0.8, -0.25, -0.2) * CFrame.Angles(1.0, 0.2, 0.7), Enum.Material.Slate, negro)
+		pieza(Vector3.new(0.5, 0.12, 0.08), CFrame.new(0.1, 0.2, -0.56) * CFrame.Angles(0, 0, 0.5), Enum.Material.Neon, Color3.fromRGB(255, 110, 30))
+	else
+		local lila = Color3.fromRGB(238, 206, 248)
+		pieza(Vector3.new(0.55, 2.0, 0.55), CFrame.Angles(0, 0, 0.15), Enum.Material.Glass, lila)
+		pieza(Vector3.new(0.45, 1.4, 0.45), CFrame.new(0.55, -0.3, 0.1) * CFrame.Angles(0.1, 0, -0.45), Enum.Material.Neon, Color3.fromRGB(250, 230, 255))
+		pieza(Vector3.new(0.4, 1.2, 0.4), CFrame.new(-0.5, -0.35, -0.1) * CFrame.Angles(-0.1, 0, 0.5), Enum.Material.Glass, lila)
+		pieza(Vector3.new(1.6, 0.4, 1.2), CFrame.new(0, -1.0, 0), Enum.Material.Rock, Color3.fromRGB(120, 120, 124))
+	end
+	return modelo
+end
 
 -- Nombre legible de un objeto: tabla propia, luego el ToolTip de la Tool y por ultimo su Name.
 function MedievalUI.nombreObjeto(id: string, tool: Tool?): string
@@ -230,15 +277,27 @@ function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?
 	return true
 end
 
+-- Vista 3D de cualquier objeto del inventario: material apilable (modelo propio) o Tool.
+function MedievalUI.vistaObjeto(vista: ViewportFrame, nombre: string, tool: Tool?, margen: number?): boolean
+	if MedievalUI.esMaterial(nombre) then
+		MedievalUI.encuadrarVista(vista, MedievalUI.modeloMaterial(nombre), CFrame.Angles(math.rad(-15), math.rad(30), 0), margen)
+		return true
+	end
+	return MedievalUI.vistaTool(vista, tool, margen)
+end
+
 -- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
+-- (Sin literal { Character, Backpack }: con el personaje a nil ipairs se pararia antes de la mochila.)
 function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
-	for _, contenedor in ipairs({ jugador.Character, jugador:FindFirstChildOfClass("Backpack") }) do
-		if contenedor then
-			local t = contenedor:FindFirstChild(nombre)
-			if t and t:IsA("Tool") then
-				return t
-			end
-		end
+	local character = jugador.Character
+	local t = character and character:FindFirstChild(nombre)
+	if t and t:IsA("Tool") then
+		return t
+	end
+	local mochila = jugador:FindFirstChildOfClass("Backpack")
+	local m = mochila and mochila:FindFirstChild(nombre)
+	if m and m:IsA("Tool") then
+		return m
 	end
 	return nil
 end

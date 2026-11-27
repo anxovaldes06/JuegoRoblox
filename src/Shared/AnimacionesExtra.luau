@@ -1,17 +1,20 @@
 --!strict
--- AnimacionesExtra (solo cliente): voltereta y pipa procedurales para CUALQUIER personaje.
+-- AnimacionesExtra (solo cliente): voltereta, pipa, pico y flauta de pan procedurales para CUALQUIER
+-- personaje. (El servidor solo lee de aqui las constantes de duracion.)
 --
 -- Igual que AnimacionCombate con los tajos: los cambios de juntas que hace un cliente no se replican,
 -- asi que cada cliente anima a todos los personajes visibles:
---   * el jugador local se anima al instante desde Voltereta / UsoPipa;
+--   * el jugador local se anima al instante desde Voltereta / UsoPipa / UsoPico / UsoFlautaPan;
 --   * los demas jugadores se animan desde AnimacionJugadores, que escucha los atributos del Player que
---     publica el servidor: AnimVoltereta = Vector2(seq, tipo) (SistemaCombate) y AnimPipa = seq
---     (SistemaAlquimista).
--- Si se configura un AnimationId real en Voltereta / UsoPipa se usa el Animator (que ya se replica solo)
--- y no se publica nada de esto.
+--     publica el servidor: AnimVoltereta = Vector2(seq, tipo) (SistemaCombate), AnimPipa = seq
+--     (SistemaAlquimista), AnimPico y AnimFlautaPan = Vector2(seq, procedural) (SistemaNPCsChozas).
+-- Cada reproduccion es por (personaje, fuente): nunca toca otro personaje y al terminar o cortarse
+-- limpia SOLO su fuente en AnimacionJugador (las juntas vuelven al reposo/Animator).
+-- Si se configura un AnimationId real en los LocalScripts se usa el Animator (que ya se replica solo).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
 
@@ -21,13 +24,36 @@ AnimacionesExtra.TIPOS_VOLTERETA = { "Adelante", "Atras", "Izquierda", "Derecha"
 AnimacionesExtra.DURACION_VOLTERETA = 0.5
 AnimacionesExtra.DURACION_PIPA = 4
 AnimacionesExtra.NOMBRE_PIPA = "PipaDeFumar"
-AnimacionesExtra.DURACION_PICO = 0.65
+AnimacionesExtra.DURACION_PICO = 0.8
+AnimacionesExtra.IMPACTO_PICO = 0.5 -- fraccion de DURACION_PICO en la que la punta golpea (servidor: mineria)
 AnimacionesExtra.NOMBRE_PICO = "Pico"
 AnimacionesExtra.DURACION_FLAUTA = 4.5
+AnimacionesExtra.ENTRADA_FLAUTA = 0.12 -- fraccion: tiempo de llevarla a la boca (y de bajarla al final)
 AnimacionesExtra.NOMBRE_FLAUTA = "FlautaDePan"
 
--- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa")
+-- Melodia de la flauta: pistas de la Creator Store con licencia (APM, publicas). Se prueban en orden:
+-- si una no carga a tiempo o falla, se usa la siguiente; si fallan todas solo se ven las notas.
+AnimacionesExtra.SONIDOS_FLAUTA = {
+	{ id = "rbxassetid://1844421251", volumen = 0.75, inicio = 0 }, -- "Panflute" (Lars-Luis Linek, 6 s)
+	{ id = "rbxassetid://1844421254", volumen = 0.75, inicio = 0 }, -- "Panflute" (variante, 6 s)
+	{ id = "rbxassetid://1845412620", volumen = 0.6, inicio = 0 }, -- "Pan Pipes Of Joy" (29 s)
+}
+local ESPERA_CARGA_SONIDO = 2.5 -- s maximos esperando a que cargue una pista antes de probar otra
+
+-- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa" / "pico" / "flauta")
 local activas: { [Model]: { [string]: RBXScriptConnection } } = {}
+-- Agarres de la flauta modificados (Weld RightGrip -> C1 original) para restaurarlos al terminar
+local agarres: { [Model]: { weld: Weld, c1: CFrame } } = {}
+
+local function restaurarAgarre(personaje: Model)
+	local a = agarres[personaje]
+	if a then
+		agarres[personaje] = nil
+		if a.weld.Parent then
+			a.weld.C1 = a.c1
+		end
+	end
+end
 
 local function detener(personaje: Model, fuente: string)
 	local porFuente = activas[personaje]
@@ -35,6 +61,12 @@ local function detener(personaje: Model, fuente: string)
 	if c then
 		c:Disconnect()
 		porFuente[fuente] = nil
+		if next(porFuente) == nil then
+			activas[personaje] = nil
+		end
+	end
+	if fuente == "flauta" then
+		restaurarAgarre(personaje)
 	end
 	AnimacionJugador.limpiarFuente(personaje, fuente)
 end
@@ -52,8 +84,35 @@ local function reproducir(personaje: Model, fuente: string, duracion: number, po
 		end
 		pose(personaje, u)
 	end)
-	activas[personaje] = activas[personaje] or {}
-	activas[personaje][fuente] = conexion
+	local porFuente = activas[personaje]
+	if not porFuente then
+		porFuente = {}
+		activas[personaje] = porFuente
+	end
+	porFuente[fuente] = conexion
+end
+
+local function suave(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function salida(t: number): number -- arranca rapido y frena (ease-out)
+	t = math.clamp(t, 0, 1)
+	return 1 - (1 - t) ^ 3
+end
+
+local function entrada(t: number): number -- arranca lento y acelera (ease-in): golpes con peso
+	t = math.clamp(t, 0, 1)
+	return t * t * t
+end
+
+local function mezclar(a: { [string]: number }, b: { [string]: number }, k: number): { [string]: number }
+	local r: { [string]: number } = {}
+	for clave, v in pairs(a) do
+		r[clave] = v + ((b[clave] or 0) - v) * k
+	end
+	return r
 end
 
 --------------------------------------------------------------------------------
@@ -104,7 +163,7 @@ end
 --   respecto a la cabeza (R15): la boquilla queda en la boca y la cazoleta cuelga ante el pecho.
 --------------------------------------------------------------------------------
 
-type Pose = { w: number, giro: number, alza: number, codo: number, muneca: number, cuello: number, pecho: number }
+type Pose = { [string]: number }
 
 local REPOSO: Pose = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cuello = 0, pecho = 0 }
 local BOCA: Pose = { w = 1, giro = 1.2, alza = 0.55, codo = 1.5, muneca = -1.8, cuello = 0.04, pecho = 0 }
@@ -130,22 +189,13 @@ local FOTOGRAMAS: { { any } } = {
 AnimacionesExtra.CALADAS_PIPA = { { 0.1, 0.28 }, { 0.62, 0.74 } }
 AnimacionesExtra.EXHALACIONES_PIPA = { { 0.34, 0.55 }, { 0.79, 0.95 } }
 
-local function mezclar(a: Pose, b: Pose, k: number): Pose
-	local r = {} :: any
-	for clave, v in pairs(a) do
-		r[clave] = v + ((b :: any)[clave] - v) * k
-	end
-	return r
-end
-
 local function poseEn(u: number): Pose
 	for i = 1, #FOTOGRAMAS - 1 do
 		local t0, p0 = FOTOGRAMAS[i][1], FOTOGRAMAS[i][2]
 		local t1, p1 = FOTOGRAMAS[i + 1][1], FOTOGRAMAS[i + 1][2]
 		if u <= t1 then
 			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
-			k = k * k * (3 - 2 * k) -- suavizado (ease in-out)
-			return mezclar(p0, p1, k)
+			return mezclar(p0, p1, suave(k))
 		end
 	end
 	return REPOSO
@@ -171,57 +221,79 @@ function AnimacionesExtra.fumar(personaje: Model)
 	end)
 end
 
-function AnimacionesExtra.detener(personaje: Model, fuente: string?)
-	if fuente then
-		detener(personaje, fuente)
-	else
-		detener(personaje, "voltereta")
-		detener(personaje, "pipa")
-		detener(personaje, "pico")
-		detener(personaje, "flauta")
-	end
-end
-
 --------------------------------------------------------------------------------
--- PICO DE MINERO: alzar por encima del hombro -> golpe fuerte hacia abajo -> volver
+-- PICO DE MINERO: anticipacion (lo alza a dos manos por encima de la cabeza arqueando la espalda)
+-- -> golpe seco que acelera hasta el suelo (ease-in) con flexion de piernas -> retemblor del impacto
+-- -> recuperacion. El impacto cae en IMPACTO_PICO (el servidor pica la veta en ese instante).
 --------------------------------------------------------------------------------
 
-type PosePico = { w: number, giro: number, alza: number, codo: number, muneca: number, cintura: number, cuello: number }
-
-local PICO_REPOSO: PosePico = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cintura = 0, cuello = 0 }
-local PICO_ALZADO: PosePico = { w = 1, giro = 0.35, alza = 2.35, codo = 1.05, muneca = 0.35, cintura = 0.24, cuello = 0.18 }
-local PICO_IMPACTO: PosePico = { w = 1, giro = 0.45, alza = 0.42, codo = 0.25, muneca = -0.55, cintura = -0.32, cuello = -0.22 }
-
-local FOTOGRAMAS_PICO: { { any } } = {
-	{ 0.0, PICO_REPOSO },
-	{ 0.28, PICO_ALZADO },
-	{ 0.46, PICO_IMPACTO },
-	{ 0.64, PICO_IMPACTO },
-	{ 1.0, PICO_REPOSO },
+local PICO_REPOSO: Pose = {
+	w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, izqGiro = 0, izqAlza = 0, izqCodo = 0,
+	cintura = 0, yaw = 0, cuello = 0, flex = 0, paso = 0,
+}
+-- Recoge el pico: hombro atras y cuerpo cargado
+local PICO_CARGA: Pose = {
+	w = 1, giro = 0.1, alza = 1.4, codo = 1.5, muneca = 0.5, izqGiro = -0.5, izqAlza = 1.3, izqCodo = 1.3,
+	cintura = 0.12, yaw = -0.18, cuello = 0.08, flex = 0.25, paso = 0,
+}
+-- Punto mas alto: pico por encima de la cabeza, espalda arqueada
+local PICO_ALZADO: Pose = {
+	w = 1, giro = 0.3, alza = 3.0, codo = 1.15, muneca = 0.55, izqGiro = -0.45, izqAlza = 2.7, izqCodo = 0.9,
+	cintura = 0.34, yaw = -0.12, cuello = 0.26, flex = 0.15, paso = 0.1,
+}
+-- Impacto: brazos estirados hacia el suelo, tronco volcado hacia delante y rodillas flexionadas
+local PICO_IMPACTO: Pose = {
+	w = 1, giro = 0.42, alza = 0.3, codo = 0.12, muneca = -0.75, izqGiro = -0.5, izqAlza = 0.55, izqCodo = 0.35,
+	cintura = -0.5, yaw = 0.1, cuello = -0.3, flex = 0.85, paso = 0.55,
 }
 
-local function posePicoEn(u: number): PosePico
-	for i = 1, #FOTOGRAMAS_PICO - 1 do
-		local t0, p0 = FOTOGRAMAS_PICO[i][1], FOTOGRAMAS_PICO[i][2]
-		local t1, p1 = FOTOGRAMAS_PICO[i + 1][1], FOTOGRAMAS_PICO[i + 1][2]
-		if u <= t1 then
-			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
-			k = k * k * (3 - 2 * k)
-			return mezclar(p0 :: any, p1 :: any, k) :: any
-		end
+local FIN_CARGA = 0.16
+local FIN_ALZADO = 0.38
+local FIN_RETEMBLOR = 0.66
+
+local function posePicoEn(u: number): (Pose, number)
+	local impacto = AnimacionesExtra.IMPACTO_PICO
+	if u < FIN_CARGA then
+		return mezclar(PICO_REPOSO, PICO_CARGA, salida(u / FIN_CARGA)), 0
+	elseif u < FIN_ALZADO then
+		return mezclar(PICO_CARGA, PICO_ALZADO, suave((u - FIN_CARGA) / (FIN_ALZADO - FIN_CARGA))), 0
+	elseif u < impacto then
+		-- el golpe acelera: lento al principio, maxima velocidad al llegar al suelo
+		return mezclar(PICO_ALZADO, PICO_IMPACTO, entrada((u - FIN_ALZADO) / (impacto - FIN_ALZADO))), 0
+	elseif u < FIN_RETEMBLOR then
+		-- el impacto se sostiene y retiembla (vibracion amortiguada)
+		local t = (u - impacto) / (FIN_RETEMBLOR - impacto)
+		local temblor = math.sin(t * math.pi * 7) * (1 - t) ^ 2
+		return PICO_IMPACTO, temblor
 	end
-	return PICO_REPOSO
+	return mezclar(PICO_IMPACTO, PICO_REPOSO, suave((u - FIN_RETEMBLOR) / (1 - FIN_RETEMBLOR))), 0
 end
 
 local function posePico(personaje: Model, u: number)
-	local p = posePicoEn(u)
+	local p, temblor = posePicoEn(u)
 	local F = "pico"
-	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+	local rig = AnimacionJugador.obtener(personaje)
+	local r15 = rig ~= nil and rig.r15
+	local alza = p.alza + 0.08 * temblor
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
-	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca + 0.12 * temblor, 0, 0))
+	-- La mano izquierda acompana el mango (pico a dos manos)
+	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, p.izqGiro, 0) * CFrame.Angles(p.izqAlza, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(p.izqCodo, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura - 0.04 * temblor, p.yaw, 0))
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, -p.yaw * 0.5, 0))
+	if r15 then
+		local a = 0.47 * p.flex
+		AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0, -0.22 * p.flex - 0.04 * math.abs(temblor), -0.25 * p.paso))
+		AnimacionJugador.establecer(personaje, F, "CaderaDer", CFrame.Angles(a + 0.35 * p.paso, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "CaderaIzq", CFrame.Angles(a - 0.25 * p.paso, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "RodillaDer", CFrame.Angles(-2 * a - 0.2 * p.paso, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "RodillaIzq", CFrame.Angles(-2 * a, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "TobilloDer", CFrame.Angles(a - 0.1 * p.paso, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "TobilloIzq", CFrame.Angles(a + 0.2 * p.paso, 0, 0))
+	end
+	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
 		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
 	end
 end
@@ -233,40 +305,96 @@ function AnimacionesExtra.picar(personaje: Model)
 end
 
 --------------------------------------------------------------------------------
--- FLAUTA DE PAN: llevar a los labios y balancearse suavemente siguiendo la melodia
+-- FLAUTA DE PAN: se lleva a los LABIOS con las dos manos y se toca con un leve balanceo.
+--   * Brazos: codos abiertos y antebrazos casi verticales; las manos quedan a los lados de los tubos,
+--     a la altura de la barbilla.
+--   * La propia flauta se ancla a la boca: cada frame se ajusta (solo en este cliente) el C1 del Weld
+--     RightGrip para que las boquillas queden justo bajo el labio inferior, con los tubos verticales y la
+--     hilera de cañas de lado a lado. Asi queda en la boca sea cual sea el tamaño del avatar.
+--   * Al tocar: la flauta se desliza de un lado a otro por los labios (cambio de caña), cabeceo al
+--     ritmo y vaiven suave del torso.
 --------------------------------------------------------------------------------
 
-local function poseFlauta(personaje: Model, u: number)
-	-- Entrada y salida suaves (0..0.14 y 0.86..1.0)
-	local entrada = math.clamp(u / 0.14, 0, 1)
-	local salida = math.clamp((1 - u) / 0.14, 0, 1)
-	local w = math.min(entrada, salida)
-	w = w * w * (3 - 2 * w)
+local ALTURA_BOQUILLAS = 0.92 -- y (en el Handle) de las boquillas de la flauta (ModelosEquipo: yTop + margen)
+local INCLINACION_FLAUTA = math.rad(12) -- la parte baja de los tubos se separa del pecho
+local DESLIZ_FLAUTA = 0.13 -- studs que se desliza la flauta de lado a lado por los labios
+local RITMO_FLAUTA = 1.7 -- golpes de melodia por segundo (cabeceo)
 
-	-- Vaiven musical mientras toca (desliza tubos frente a la boca y balancea cabeza/torso)
-	local fase = math.max(0, u - 0.1) * math.pi * 6
-	local vaiven = math.sin(fase) * w
-	local pulso = math.cos(fase * 1.5) * w
+local function pesoFlauta(u: number): number
+	local e = AnimacionesExtra.ENTRADA_FLAUTA
+	return suave(math.min(u / e, (1 - u) / e, 1))
+end
+
+local function agarreDe(personaje: Model): Weld?
+	local mano = personaje:FindFirstChild("RightHand") or personaje:FindFirstChild("Right Arm")
+	local w = mano and mano:FindFirstChild("RightGrip")
+	return if w and w:IsA("Weld") then w else nil
+end
+
+-- Coloca la flauta (Handle) en la boca mezclando con su posicion normal en la mano (peso w)
+local function anclarFlautaALaBoca(personaje: Model, w: number, desliz: number, balanceo: number)
+	local cabeza = personaje:FindFirstChild("Head")
+	local tool = personaje:FindFirstChild(AnimacionesExtra.NOMBRE_FLAUTA)
+	local grip = agarreDe(personaje)
+	if not cabeza or not cabeza:IsA("BasePart") or not tool or not tool:IsA("Tool") or not grip then
+		return
+	end
+	local mano = grip.Part0
+	if not mano then
+		return
+	end
+	local c1Original: CFrame
+	local guardado = agarres[personaje]
+	if guardado and guardado.weld == grip then
+		c1Original = guardado.c1
+	else
+		c1Original = tool.Grip
+		agarres[personaje] = { weld = grip, c1 = c1Original }
+	end
+	local tam = cabeza.Size
+	-- Boca: algo por debajo del centro de la cabeza, en la cara (-Z)
+	local boca = cabeza.CFrame * CFrame.new(0, -tam.Y * 0.2, -(tam.Z * 0.5 + 0.08))
+	local enBoca = boca
+		* CFrame.new(desliz, 0, 0)
+		* CFrame.Angles(INCLINACION_FLAUTA, 0, balanceo)
+		* CFrame.new(0, -ALTURA_BOQUILLAS, 0)
+	local enMano = mano.CFrame * grip.C0 * c1Original:Inverse()
+	local objetivo = enMano:Lerp(enBoca, math.clamp(w, 0, 1))
+	-- Handle = Part0 * C0 * C1^-1  =>  C1 = Handle^-1 * Part0 * C0
+	grip.C1 = objetivo:Inverse() * mano.CFrame * grip.C0
+end
+
+local function poseFlauta(personaje: Model, u: number)
+	local w = pesoFlauta(u)
+	local t = u * AnimacionesExtra.DURACION_FLAUTA
+	local tocando = math.clamp((u - AnimacionesExtra.ENTRADA_FLAUTA) / 0.05, 0, 1) * w
+	-- Deslizamiento por los labios (de una caña a otra) y balanceo al ritmo de la melodia
+	local desliz = math.sin(t * math.pi * 0.9) * DESLIZ_FLAUTA * tocando
+	local pulso = math.sin(t * math.pi * 2 * RITMO_FLAUTA)
+	local vaiven = math.sin(t * math.pi * 0.6) * tocando
 
 	local F = "flauta"
-	AnimacionJugador.establecer(
-		personaje,
-		F,
-		"HombroDer",
-		CFrame.Angles(0, (1.22 + 0.08 * vaiven) * w, 0) * CFrame.Angles((0.56 + 0.04 * pulso) * w, 0, 0)
-	)
-	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(1.52 * w, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(-1.82 * w, 0.14 * vaiven, 0))
-	-- Mano izquierda acompana levemente al frente
-	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -0.55 * w, 0) * CFrame.Angles(0.45 * w, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(0.95 * w, 0, 0))
-	-- Balanceo expresivo de cabeza y torso
-	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(0.06 * w, 0.14 * vaiven, 0.12 * vaiven))
-	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.03 * w, 0.07 * vaiven, 0.05 * vaiven))
-
-	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
+	local rig = AnimacionJugador.obtener(personaje)
+	local r15 = rig == nil or rig.r15
+	local giro = 0.61 * w
+	local alza = (if r15 then 1.1 else 1.9) * w
+	local codo = 1.9 * w
+	-- Las manos siguen el deslizamiento de la flauta
+	local sigue = desliz * 0.9
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, giro + sigue, 0) * CFrame.Angles(alza + 0.03 * pulso * tocando, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(codo, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(-0.35 * w, 0.25 * w, 0))
+	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -giro + sigue, 0) * CFrame.Angles(alza + 0.03 * pulso * tocando, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(codo, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaIzq", CFrame.Angles(-0.35 * w, -0.25 * w, 0))
+	-- Cabeza: ligeramente inclinada hacia la flauta, cabeceo al ritmo y giro con el deslizamiento
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(-0.06 * w + 0.045 * pulso * tocando, -desliz * 0.8, 0.06 * vaiven))
+	-- Torso: vaiven lento de lado a lado
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.03 * w, 0.05 * vaiven, 0.04 * vaiven))
+	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq", "MunecaIzq" }) do
 		AnimacionJugador.anularAnimador(personaje, F, j, w)
 	end
+	anclarFlautaALaBoca(personaje, w, desliz, 0.05 * vaiven)
 end
 
 function AnimacionesExtra.tocarFlauta(personaje: Model)
@@ -275,29 +403,139 @@ function AnimacionesExtra.tocarFlauta(personaje: Model)
 	end)
 end
 
--- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) para otros jugadores
--- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) solo en cliente
+--------------------------------------------------------------------------------
+-- SONIDO DE LA FLAUTA (cliente): carga segura con alternativas
+--------------------------------------------------------------------------------
+
+-- id -> "pendiente" | "ok" | "fallo"
+local estadoSonidos: { [string]: string } = {}
+local sonidosActivos: { [Model]: Sound } = {}
 
 if RunService:IsClient() then
-	local Players = game:GetService("Players")
-	local function enlazarRemoto(p: Player)
-		if p == Players.LocalPlayer then
-			return
+	-- Precarga en segundo plano: la primera melodia ya suena al instante y las pistas que no se pueden
+	-- descargar (borradas, sin permiso...) se marcan para no volver a intentarlo.
+	task.spawn(function()
+		local ContentProvider = game:GetService("ContentProvider")
+		local ids: { string } = {}
+		for _, s in ipairs(AnimacionesExtra.SONIDOS_FLAUTA) do
+			estadoSonidos[s.id] = "pendiente"
+			table.insert(ids, s.id)
 		end
-		p:GetAttributeChangedSignal("AnimPico"):Connect(function()
-			if p.Character then
-				AnimacionesExtra.picar(p.Character)
-			end
+		local ok, err = pcall(function()
+			ContentProvider:PreloadAsync(ids, function(contenido: string, estado: Enum.AssetFetchStatus)
+				estadoSonidos[contenido] = if estado == Enum.AssetFetchStatus.Success then "ok" else "fallo"
+			end)
 		end)
-		p:GetAttributeChangedSignal("AnimFlautaPan"):Connect(function()
-			if p.Character then
-				AnimacionesExtra.tocarFlauta(p.Character)
-			end
-		end)
+		if not ok then
+			warn("[AnimacionesExtra] no se pudo precargar la melodia de la flauta: " .. tostring(err))
+		end
+	end)
+end
+
+local function pararSonido(personaje: Model, fundido: number)
+	local s = sonidosActivos[personaje]
+	if not s then
+		return
 	end
-	Players.PlayerAdded:Connect(enlazarRemoto)
-	for _, p in ipairs(Players:GetPlayers()) do
-		enlazarRemoto(p)
+	sonidosActivos[personaje] = nil
+	if fundido > 0 and s.IsPlaying then
+		local tween = TweenService:Create(s, TweenInfo.new(fundido), { Volume = 0 })
+		tween:Play()
+		tween.Completed:Once(function()
+			s:Destroy()
+		end)
+	else
+		s:Destroy()
+	end
+end
+
+-- Toca la melodia en el Handle de la flauta del personaje (solo en este cliente, sin trafico de red).
+-- Prueba las pistas de SONIDOS_FLAUTA en orden; si una no carga en ESPERA_CARGA_SONIDO s pasa a la
+-- siguiente, retomando la melodia en el punto en el que deberia ir.
+function AnimacionesExtra.sonarFlauta(personaje: Model)
+	if not RunService:IsClient() then
+		return
+	end
+	pararSonido(personaje, 0)
+	local tool = personaje:FindFirstChild(AnimacionesExtra.NOMBRE_FLAUTA)
+	local handle = tool and tool:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then
+		return
+	end
+	local duracion = AnimacionesExtra.DURACION_FLAUTA
+	local retraso = duracion * AnimacionesExtra.ENTRADA_FLAUTA -- empieza al llegar a la boca
+	local inicio = os.clock()
+	local sonido = Instance.new("Sound")
+	sonido.Name = "MelodiaFlauta"
+	sonido.RollOffMode = Enum.RollOffMode.InverseTapered
+	sonido.RollOffMinDistance = 8
+	sonido.RollOffMaxDistance = 70
+	sonido.Parent = handle
+	sonidosActivos[personaje] = sonido
+
+	task.spawn(function()
+		for _, pista in ipairs(AnimacionesExtra.SONIDOS_FLAUTA) do
+			if sonidosActivos[personaje] ~= sonido then
+				return -- se corto (guardo la flauta, otra melodia...)
+			end
+			if estadoSonidos[pista.id] == "fallo" then
+				continue
+			end
+			sonido.SoundId = pista.id
+			sonido.Volume = pista.volumen
+			local limite = os.clock() + ESPERA_CARGA_SONIDO
+			while not sonido.IsLoaded and os.clock() < limite and sonidosActivos[personaje] == sonido do
+				task.wait(0.05)
+			end
+			if sonidosActivos[personaje] ~= sonido then
+				return
+			end
+			if sonido.IsLoaded then
+				estadoSonidos[pista.id] = "ok"
+				local espera = retraso - (os.clock() - inicio)
+				if espera > 0 then
+					task.wait(espera)
+				end
+				if sonidosActivos[personaje] ~= sonido then
+					return
+				end
+				local transcurrido = math.max(0, os.clock() - inicio - retraso)
+				sonido.TimePosition = pista.inicio + transcurrido
+				sonido.PlaybackSpeed = 0.97 + math.random() * 0.06
+				sonido:Play()
+				-- Fundido al bajar la flauta
+				local resto = duracion * (1 - AnimacionesExtra.ENTRADA_FLAUTA) - (os.clock() - inicio)
+				task.delay(math.max(0, resto), function()
+					if sonidosActivos[personaje] == sonido then
+						pararSonido(personaje, duracion * AnimacionesExtra.ENTRADA_FLAUTA)
+					end
+				end)
+				return
+			end
+			estadoSonidos[pista.id] = "fallo" -- no cargo a tiempo: se prueba la siguiente
+		end
+		-- Ninguna pista disponible: la flauta sigue mostrando sus notas (particulas del servidor)
+		if sonidosActivos[personaje] == sonido then
+			pararSonido(personaje, 0)
+		end
+	end)
+end
+
+--------------------------------------------------------------------------------
+-- Parada
+--------------------------------------------------------------------------------
+
+function AnimacionesExtra.detener(personaje: Model, fuente: string?)
+	if fuente then
+		detener(personaje, fuente)
+		if fuente == "flauta" then
+			pararSonido(personaje, 0.25)
+		end
+	else
+		for _, f in ipairs({ "voltereta", "pipa", "pico", "flauta" }) do
+			detener(personaje, f)
+		end
+		pararSonido(personaje, 0)
 	end
 end
 

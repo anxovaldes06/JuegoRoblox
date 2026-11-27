@@ -986,6 +986,31 @@ function ModelosEquipo.aplicarPico(herramienta: Tool)
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	chispas.Parent = puntaAtt
+
+	-- Polvo y lascas de roca en cada golpe (lo emite el servidor en el impacto)
+	local polvo = Instance.new("ParticleEmitter")
+	polvo.Name = "PolvoRoca"
+	polvo.Enabled = false
+	polvo.Rate = 0
+	polvo.Lifetime = NumberRange.new(0.6, 1.1)
+	polvo.Speed = NumberRange.new(2.5, 6)
+	polvo.SpreadAngle = Vector2.new(80, 80)
+	polvo.Acceleration = V3(0, -6, 0)
+	polvo.Drag = 2.5
+	polvo.Rotation = NumberRange.new(0, 360)
+	polvo.RotSpeed = NumberRange.new(-90, 90)
+	polvo.LightInfluence = 0.8
+	polvo.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	polvo.Color = ColorSequence.new(rgb(150, 140, 128), rgb(96, 90, 84))
+	polvo.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 1.4),
+	})
+	polvo.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	polvo.Parent = puntaAtt
 end
 
 --------------------------------------------------------------------------------

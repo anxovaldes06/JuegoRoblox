@@ -10,6 +10,10 @@
 --   Nv 3 Arana            240 HP, 28 dano, 1 golpe cada 1.10 s  -> 18 tajos; te tumba en 4 golpes
 --   Nv 4 Lobo             360 HP, 36 dano, 1 golpe cada 0.95 s  -> 26 tajos; te tumba en 3 golpes
 --   Nv 5 Golem de Cuarzo  900 HP, 60 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
+--   Nv 6 Golem de Carbon 1300 HP, 70 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
+--        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
+--        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
+--          media distancia (12-28 studs); arrolla a quien encuentre en el camino.
 -- El Duende se sigue llamando "Goblin" internamente (modelos, poses y colores); solo cambia el nombre visible.
 
 export type ConfigTipo = {
@@ -37,6 +41,19 @@ export type ConfigTipo = {
 	radianesPorStud: number, -- frecuencia de zancada en funcion de la velocidad real
 	danoRespaldo: number, -- solo se usa si SistemaCombate no responde (igual a dano)
 	aggro: number?, -- radio de aggro propio (opcional)
+	pesado: boolean?, -- golems: no saltan, no se aturden con un tajo y rebotan menos al bloquear
+	radioArea: number?, -- si existe, el golpe dana a todos los jugadores en este radio (onda de choque)
+	rodar: ConfigRodar?, -- si existe, puede hacer una embestida rodante
+}
+
+export type ConfigRodar = {
+	distanciaMin: number, -- solo rueda si el objetivo esta entre estas distancias
+	distanciaMax: number,
+	velocidad: number, -- WalkSpeed durante la rodada
+	duracion: number, -- segundos rodando
+	preparacion: number, -- segundos encogiendose antes de rodar (telegrafiado)
+	radioGolpe: number, -- studs alrededor del cuerpo que arrollan
+	enfriamiento: number,
 }
 
 local ConfigEnemigos = {}
@@ -52,9 +69,10 @@ ConfigEnemigos.CURAR_AL_REGRESAR = true
 ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
 
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
-ConfigEnemigos.ORDEN = { "Arana", "Golem", "Lobo", "Bandido", "Goblin" }
+-- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
+ConfigEnemigos.ORDEN = { "Arana", "GolemCarbon", "Golem", "Lobo", "Bandido", "Goblin" }
 -- Orden de la curva de dificultad (de menor a mayor).
-ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem" }
+ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem", "GolemCarbon" }
 
 -- Otros nombres que identifican a un tipo (en minusculas).
 local ALIAS: { [string]: string } = {
@@ -187,9 +205,52 @@ local TIPOS: { [string]: ConfigTipo } = {
 		radianesPorStud = 0.55,
 		danoRespaldo = 60,
 		aggro = 40,
+		pesado = true,
+	},
+	-- Nv 6: coloso de roca y carbon con nucleo de brasas (zona sur). Lento pero con golpes en area y una
+	-- embestida rodante que castiga quedarse a media distancia.
+	GolemCarbon = {
+		nivel = 6,
+		nombreMostrar = "Gólem de Carbón",
+		vidaMaxima = 1300,
+		dano = 70,
+		resistencia = 0.35,
+		xp = 500,
+		oro = 360,
+		velocidad = 10,
+		alcance = 8,
+		cooldown = 2.6,
+		duracionAtaque = 1.5,
+		impacto = 0.95,
+		embestida = 0,
+		duracionEmbestida = 0,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 80,
+		knockbackVertical = 34,
+		sacudida = 1.4,
+		radianesPorStud = 0.5,
+		danoRespaldo = 70,
+		aggro = 44,
+		pesado = true,
+		radioArea = 11,
+		rodar = {
+			distanciaMin = 12,
+			distanciaMax = 28,
+			velocidad = 34,
+			duracion = 1.3,
+			preparacion = 0.55,
+			radioGolpe = 5.5,
+			enfriamiento = 7,
+		},
 	},
 }
 ConfigEnemigos.TIPOS = TIPOS
+
+-- Golems (cuarzo y carbon): mismo rig (planGolem) y comportamiento pesado.
+function ConfigEnemigos.esGolem(tipo: string?): boolean
+	return tipo == "Golem" or tipo == "GolemCarbon"
+end
 
 -- Devuelve el tipo interno ("Arana", "Golem", "Lobo", "Bandido", "Goblin") a partir de un nombre.
 function ConfigEnemigos.tipoDeNombre(nombre: string): string?

@@ -348,8 +348,13 @@ end
 
 -- Escudo heraldico detallado (ModelosEquipo) unido a la mano izquierda con un Motor6D "AgarreEscudo".
 -- Cada cliente (AnimacionCombate) anima ese Motor6D y el brazo para la guardia; aqui solo se construye.
--- Posicion de reposo: sobre el antebrazo, mirando hacia fuera y un poco al frente.
+-- Posicion de reposo (ejes de la mano: X derecha, Y arriba, -Z delante): centrado sobre el antebrazo,
+-- con la cara mirando hacia fuera y al frente. Antes iba a -0.55 en X y girado 55 grados, demasiado
+-- separado del brazo (sobresalia por el costado); ahora el asa queda pegada al antebrazo (~0.16 studs)
+-- y el escudo cubre el costado sin despegarse del cuerpo.
 -- Si el jugador lo tiene enfundado (EscudoEnMano = false) se coloca en la espalda.
+local ESCUDO_REPOSO_R15 = CFrame.new(-0.36, 0.8, -0.06) * CFrame.Angles(0, math.rad(40), 0)
+local ESCUDO_REPOSO_R6 = CFrame.new(-0.45, 0.1, -0.05) * CFrame.Angles(0, math.rad(40), 0)
 local function equiparEscudoVisual(player: Player, character: Model)
 	for _, nombre in ipairs({ "EscudoEquipado", "EscudoEnfundado" }) do
 		local previo = character:FindFirstChild(nombre)
@@ -384,9 +389,7 @@ local function equiparEscudoVisual(player: Player, character: Model)
 		return
 	end
 
-	local reposo = if r15
-		then CFrame.new(-0.55, 0.85, 0) * CFrame.Angles(0, math.rad(55), 0)
-		else CFrame.new(-0.65, 0.1, 0) * CFrame.Angles(0, math.rad(55), 0)
+	local reposo = if r15 then ESCUDO_REPOSO_R15 else ESCUDO_REPOSO_R6
 	modelo:PivotTo(mano.CFrame * reposo)
 
 	local agarre = Instance.new("Motor6D")

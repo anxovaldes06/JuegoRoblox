@@ -108,6 +108,12 @@
       },
       "SistemaInventario": {
         "$path": "src/Server/SistemaInventario.server.luau"
+      },
+      "ObjetosUnicos": {
+        "$path": "src/Server/ObjetosUnicos.luau"
+      },
+      "Mineria": {
+        "$path": "src/Server/Mineria.luau"
       }
     },
     "ServerStorage": {
@@ -196,6 +202,12 @@
         },
         "ColocarNPCsChozas": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
+        },
+        "ZonaCarbon": {
+          "$path": "src/ServerStorage/HerramientasMapa/ZonaCarbon.luau"
+        },
+        "CrearZonaCarbon": {
+          "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
         }
       }
     },

@@ -189,7 +189,9 @@ end
 
 local function normalizarEnemigo(tipo: string): string?
 	local limpio = string.lower(tipo)
-	if string.find(limpio, "golem", 1, true) then
+	if string.find(limpio, "carbon", 1, true) or string.find(limpio, "carbón", 1, true) then
+		return nil -- el Golem de Carbon (zona sur) no cuenta para el contrato de Golems de Cuarzo
+	elseif string.find(limpio, "golem", 1, true) then
 		return "Golem"
 	elseif string.find(limpio, "lobo", 1, true) then
 		return "Lobo"

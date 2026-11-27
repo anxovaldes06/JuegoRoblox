@@ -1,29 +1,34 @@
 --!strict
 -- AnimacionJugador (solo cliente): mezcla animaciones procedurales sobre las juntas de un personaje.
 --
--- Cada fuente ("espada", "escudo") aporta una rotacion por junta, expresada en los ejes de Part0
--- (X derecha, Y arriba, -Z delante). El modulo las multiplica en un orden fijo, de modo que
--- AnimacionCombate puede mover juntas compartidas (por ejemplo la cintura) desde la espada y el
--- escudo sin pisarse. Las contribuciones pueden llevar traslacion (p. ej. Raiz: agacharse).
+-- Cada fuente ("escudo", "espada", "pipa", "pico", "flauta", "voltereta") aporta una rotacion por junta,
+-- expresada en los ejes de Part0 (X derecha, Y arriba, -Z delante). El modulo las multiplica en un orden
+-- fijo, de modo que varias fuentes pueden mover juntas compartidas (p. ej. la cintura) sin pisarse.
+-- Las contribuciones pueden llevar traslacion (p. ej. Raiz: agacharse).
 --
 -- Tipos de junta soportados:
---   * Motor6D (R6 y R15 clasico): se escribe Motor6D.C0 = pivote * rotacion * rotacion base.
---   * AnimationConstraint (nuevo sistema de articulaciones de avatar R15, el que usa este place):
---     cambiar Attachment0.CFrame casi no mueve la extremidad (medido en Studio), asi que la rotacion
---     se aplica sobre Transform en RunService.PreSimulation, justo despues de que el Animator escriba
---     la animacion del frame: Transform = extra * TransformDelAnimator, con
---     extra = Attachment0^-1 * (pivote * rotacion * rotacion base). Si el Animator no reescribe la
---     junta en un frame se reutiliza su ultimo valor, para que la rotacion no se acumule.
+--   * Motor6D (R6 y R15 clasico): Motor6D.C0 = pivote * rotacion * rotacion base. Mientras ninguna fuente
+--     la usa, el C0 de reposo se relee cada frame (el escalado del avatar puede cambiarlo).
+--   * AnimationConstraint (sistema de articulaciones de avatar R15): se escribe Transform en
+--     RunService.PreSimulation, justo despues de que el Animator escriba la animacion del frame:
+--     Transform = extra * TransformDelAnimator. Si el Animator no reescribio la junta en ese frame (lo
+--     normal con OTROS jugadores, cuya animacion se estrangula por distancia) se reutiliza el ultimo valor
+--     que si escribio, para que la rotacion no se acumule frame a frame.
 --
--- Ids de junta: HombroDer, HombroIzq, CodoDer, CodoIzq, MunecaDer, Cintura (Waist en R15, RootJoint en R6),
--- Cuello, Raiz (solo R15: Root), CaderaDer/Izq, RodillaDer/Izq y TobilloDer/Izq (rodillas y tobillos solo R15).
+-- AISLAMIENTO POR PERSONAJE (multijugador): todo el estado vive en un Rig por Model. Un rig se invalida
+-- y se reconstruye si cambian sus juntas (Roblox sustituye el cuerpo al cargar la apariencia del avatar,
+-- algo que en Play en solitario casi no se ve pero con 2+ jugadores es habitual). Al limpiar una fuente
+-- o el personaje, las juntas vuelven EXACTAMENTE a su estado de reposo (C0 base / Transform del Animator).
+--
+-- Ids de junta: HombroDer, HombroIzq, CodoDer, CodoIzq, MunecaDer, MunecaIzq, Cintura (Waist en R15,
+-- RootJoint en R6), Cuello, Raiz (solo R15: Root), CaderaDer/Izq, RodillaDer/Izq y TobilloDer/Izq.
 
 local RunService = game:GetService("RunService")
 
 export type Junta = {
 	junta: Instance, -- Motor6D o AnimationConstraint
 	esRestriccion: boolean, -- AnimationConstraint
-	base: CFrame, -- C0 (Motor6D) o Attachment0.CFrame (AnimationConstraint) en reposo
+	base: CFrame, -- C0 (Motor6D) en reposo
 	contrib: { [string]: CFrame },
 	activa: boolean,
 	extra: CFrame, -- solo AnimationConstraint: rotacion a aplicar sobre Transform
@@ -39,13 +44,26 @@ export type Rig = {
 	juntas: { [string]: Junta },
 	torso: BasePart?,
 	manoIzq: BasePart?,
+	invalido: boolean,
+	conexiones: { RBXScriptConnection },
 }
 
 local AnimacionJugador = {}
 
--- "voltereta" (Voltereta) y "pipa" (UsoPipa) solo se usan si no hay AnimationId configurado.
-local ORDEN_FUENTES = { "escudo", "espada", "pipa", "voltereta" }
+-- Orden de composicion. Toda fuente que use el modulo DEBE estar aqui (si no, sus rotaciones se ignoran).
+local ORDEN_FUENTES = { "escudo", "espada", "pipa", "pico", "flauta", "voltereta" }
+AnimacionJugador.FUENTES = ORDEN_FUENTES
+
 local rigs: { [Model]: Rig } = {}
+
+-- Comparacion tolerante: Transform se guarda internamente con otra precision y al releerlo puede no
+-- ser bit a bit igual a lo que se escribio. Con '==' la rotacion extra se acumulaba en los demas jugadores.
+local function casiIgual(a: CFrame, b: CFrame): boolean
+	if (a.Position - b.Position).Magnitude > 1e-3 then
+		return false
+	end
+	return a.XVector:Dot(b.XVector) > 0.99999 and a.YVector:Dot(b.YVector) > 0.99999
+end
 
 local function crearJunta(personaje: Model, nombre: string): Junta?
 	local inst = personaje:FindFirstChild(nombre, true)
@@ -54,7 +72,7 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 	end
 	if inst:IsA("Motor6D") then
 		return {
-			junta = inst,
+			junta = inst :: Instance,
 			esRestriccion = false,
 			base = inst.C0,
 			contrib = {},
@@ -66,14 +84,13 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 			ultimoAnimador = CFrame.identity,
 		}
 	elseif inst:IsA("AnimationConstraint") then
-		local adjunto = inst.Attachment0
-		if not adjunto then
+		if not inst.Attachment0 then
 			return nil
 		end
 		return {
-			junta = inst,
+			junta = inst :: Instance,
 			esRestriccion = true,
-			base = adjunto.CFrame,
+			base = CFrame.identity,
 			contrib = {},
 			activa = false,
 			extra = CFrame.identity,
@@ -86,6 +103,15 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 	return nil
 end
 
+local NOMBRES_JUNTAS: { [string]: boolean } = {}
+for _, n in ipairs({
+	"RightShoulder", "LeftShoulder", "RightElbow", "LeftElbow", "RightWrist", "LeftWrist", "Waist", "Neck",
+	"Root", "RightHip", "LeftHip", "RightKnee", "LeftKnee", "RightAnkle", "LeftAnkle",
+	"Right Shoulder", "Left Shoulder", "RootJoint", "Right Hip", "Left Hip",
+}) do
+	NOMBRES_JUNTAS[n] = true
+end
+
 local function registrar(personaje: Model, juntas: { [string]: Junta }, id: string, nombre: string)
 	local j = crearJunta(personaje, nombre)
 	if j then
@@ -93,16 +119,45 @@ local function registrar(personaje: Model, juntas: { [string]: Junta }, id: stri
 	end
 end
 
--- Devuelve (y crea la primera vez) el rig procedural del personaje.
-function AnimacionJugador.obtener(personaje: Model): Rig?
-	local existente = rigs[personaje]
-	if existente and existente.personaje.Parent then
-		return existente
+-- Devuelve una junta a su reposo exacto (sin contribuciones).
+local function restaurarJunta(j: Junta)
+	if not j.junta.Parent then
+		return
 	end
-	local humanoid = personaje:FindFirstChildOfClass("Humanoid")
-	if not humanoid then
-		return nil
+	if j.esRestriccion then
+		if j.activa and j.ultimoEscrito then
+			local restriccion = j.junta :: AnimationConstraint
+			-- si lo ultimo que hay es lo que escribimos nosotros, se deja el valor del Animator
+			if casiIgual(restriccion.Transform, j.ultimoEscrito :: CFrame) then
+				restriccion.Transform = j.ultimoAnimador
+			end
+		end
+	elseif j.activa then
+		(j.junta :: Motor6D).C0 = j.base
 	end
+	j.activa = false
+	j.extra = CFrame.identity
+	j.pesoAnular = 0
+	j.ultimoEscrito = nil
+end
+
+local function destruirRig(rig: Rig, restaurar: boolean)
+	for _, c in ipairs(rig.conexiones) do
+		c:Disconnect()
+	end
+	table.clear(rig.conexiones)
+	if restaurar then
+		for _, j in pairs(rig.juntas) do
+			restaurarJunta(j)
+		end
+	end
+	rig.invalido = true
+	if rigs[rig.personaje] == rig then
+		rigs[rig.personaje] = nil
+	end
+end
+
+local function construirRig(personaje: Model, humanoid: Humanoid): Rig?
 	local r15 = humanoid.RigType == Enum.HumanoidRigType.R15
 	local juntas: { [string]: Junta } = {}
 	if r15 then
@@ -111,6 +166,7 @@ function AnimacionJugador.obtener(personaje: Model): Rig?
 		registrar(personaje, juntas, "CodoDer", "RightElbow")
 		registrar(personaje, juntas, "CodoIzq", "LeftElbow")
 		registrar(personaje, juntas, "MunecaDer", "RightWrist")
+		registrar(personaje, juntas, "MunecaIzq", "LeftWrist")
 		registrar(personaje, juntas, "Cintura", "Waist")
 		registrar(personaje, juntas, "Cuello", "Neck")
 		registrar(personaje, juntas, "Raiz", "Root") -- LowerTorso respecto al HumanoidRootPart
@@ -140,9 +196,77 @@ function AnimacionJugador.obtener(personaje: Model): Rig?
 		juntas = juntas,
 		torso = if torsoInst and torsoInst:IsA("BasePart") then torsoInst else nil,
 		manoIzq = if manoInst and manoInst:IsA("BasePart") then manoInst else nil,
+		invalido = false,
+		conexiones = {},
 	}
-	rigs[personaje] = rig
+
+	-- Si Roblox recrea el cuerpo (apariencia del avatar, escalado, cambio de RigType) el rig se invalida y
+	-- se reconstruye en la siguiente llamada, conservando las contribuciones vigentes. Solo cuentan las
+	-- juntas del cuerpo: equipar Tools, el escudo o la funda (sus Motor6D tienen otros nombres) no lo invalida.
+	local function invalidar(inst: Instance)
+		if (inst:IsA("Motor6D") or inst:IsA("AnimationConstraint")) and NOMBRES_JUNTAS[inst.Name] then
+			rig.invalido = true
+		end
+	end
+	table.insert(rig.conexiones, personaje.DescendantAdded:Connect(invalidar))
+	table.insert(rig.conexiones, personaje.DescendantRemoving:Connect(function(inst: Instance)
+		for _, j in pairs(juntas) do
+			if j.junta == inst then
+				rig.invalido = true
+				return
+			end
+		end
+	end))
+	table.insert(rig.conexiones, humanoid:GetPropertyChangedSignal("RigType"):Connect(function()
+		rig.invalido = true
+	end))
+	table.insert(rig.conexiones, personaje.AncestryChanged:Connect(function(_, padre)
+		if not padre then
+			destruirRig(rig, false)
+		end
+	end))
 	return rig
+end
+
+-- Devuelve (y crea la primera vez) el rig procedural del personaje.
+function AnimacionJugador.obtener(personaje: Model): Rig?
+	local existente = rigs[personaje]
+	if existente and not existente.invalido and personaje.Parent then
+		return existente
+	end
+	if not personaje.Parent then
+		if existente then
+			destruirRig(existente, false)
+		end
+		return nil
+	end
+	local humanoid = personaje:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return nil
+	end
+	-- Reconstruccion: primero se devuelven las juntas viejas al reposo (asi el C0 base que lee el rig
+	-- nuevo es el de reposo y no el modificado) y despues se trasladan las contribuciones vivas.
+	if existente then
+		destruirRig(existente, true)
+	end
+	local nuevo = construirRig(personaje, humanoid)
+	if nuevo then
+		if existente then
+			for id, j in pairs(existente.juntas) do
+				local destino = nuevo.juntas[id]
+				if destino then
+					for fuente, c in pairs(j.contrib) do
+						destino.contrib[fuente] = c
+					end
+					for fuente, p in pairs(j.anular) do
+						destino.anular[fuente] = p
+					end
+				end
+			end
+		end
+		rigs[personaje] = nuevo
+	end
+	return nuevo
 end
 
 -- Fija (o quita con nil) la contribucion de una fuente a una junta.
@@ -170,7 +294,8 @@ function AnimacionJugador.anularAnimador(personaje: Model, fuente: string, junta
 	end
 end
 
--- Quita todas las contribuciones (y anulaciones) de una fuente.
+-- Quita todas las contribuciones (y anulaciones) de una fuente. Las juntas que se quedan sin ninguna
+-- fuente vuelven al reposo en el siguiente frame (Motor6D) o al Transform del Animator (restriccion).
 function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 	local rig = rigs[personaje]
 	if not rig then
@@ -180,6 +305,20 @@ function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 		j.contrib[fuente] = nil
 		j.anular[fuente] = nil
 	end
+end
+
+-- Quita TODAS las fuentes del personaje y devuelve sus juntas al reposo en este mismo instante.
+-- Se usa al reaparecer, al salir de rango o cuando el personaje se elimina.
+function AnimacionJugador.limpiarPersonaje(personaje: Model)
+	local rig = rigs[personaje]
+	if not rig then
+		return
+	end
+	for _, j in pairs(rig.juntas) do
+		table.clear(j.contrib)
+		table.clear(j.anular)
+	end
+	destruirRig(rig, true)
 end
 
 local function pivotear(base: CFrame, rotacion: CFrame): CFrame
@@ -202,30 +341,53 @@ end
 
 if RunService:IsClient() then
 	-- Motor6D: C0 en RenderStepped. AnimationConstraint: se calcula aqui la rotacion extra.
+	local pendientes: { Model } = {}
 	RunService.RenderStepped:Connect(function()
+		-- 1) Reconstruir fuera del recorrido (no se insertan claves en 'rigs' mientras se itera)
+		table.clear(pendientes)
+		for personaje, rig in pairs(rigs) do
+			if rig.invalido and personaje.Parent then
+				table.insert(pendientes, personaje)
+			end
+		end
+		for _, personaje in ipairs(pendientes) do
+			AnimacionJugador.obtener(personaje)
+		end
+		-- 2) Aplicar las contribuciones
 		for personaje, rig in pairs(rigs) do
 			if not personaje.Parent then
-				rigs[personaje] = nil
-			else
-				for _, j in pairs(rig.juntas) do
-					local rot = combinar(j)
-					if j.esRestriccion then
-						j.extra = if rot then j.base:Inverse() * pivotear(j.base, rot) else CFrame.identity
-						local peso = 0
-						for _, p in pairs(j.anular) do
-							peso = math.max(peso, p)
-						end
-						j.pesoAnular = peso
-						j.activa = rot ~= nil or peso > 0 or j.activa
-					elseif j.junta.Parent then
-						local motor = j.junta :: Motor6D
-						if rot then
-							motor.C0 = pivotear(j.base, rot)
-							j.activa = true
-						elseif j.activa then
-							motor.C0 = j.base
-							j.activa = false
-						end
+				destruirRig(rig, false)
+				continue
+			end
+			if rig.invalido then
+				continue
+			end
+			for _, j in pairs(rig.juntas) do
+				if not j.junta.Parent then
+					continue
+				end
+				local rot = combinar(j)
+				if j.esRestriccion then
+					local adjunto = (j.junta :: AnimationConstraint).Attachment0
+					local base = if adjunto then adjunto.CFrame else CFrame.identity
+					j.extra = if rot then base:Inverse() * pivotear(base, rot) else CFrame.identity
+					local peso = 0
+					for _, p in pairs(j.anular) do
+						peso = math.max(peso, p)
+					end
+					j.pesoAnular = peso
+					j.activa = rot ~= nil or peso > 0 or j.activa
+				else
+					local motor = j.junta :: Motor6D
+					if rot then
+						motor.C0 = pivotear(j.base, rot)
+						j.activa = true
+					elseif j.activa then
+						motor.C0 = j.base
+						j.activa = false
+					else
+						-- en reposo se relee el C0 (el escalado del avatar puede cambiarlo)
+						j.base = motor.C0
 					end
 				end
 			end
@@ -235,23 +397,25 @@ if RunService:IsClient() then
 	-- AnimationConstraint: Transform = extra * (lo que escribio el Animator en este frame)
 	RunService.PreSimulation:Connect(function()
 		for personaje, rig in pairs(rigs) do
-			if personaje.Parent then
-				for _, j in pairs(rig.juntas) do
-					if j.esRestriccion and j.activa and j.junta.Parent then
-						local restriccion = j.junta :: AnimationConstraint
-						local actual = restriccion.Transform
-						-- si el Animator no la reescribio, 'actual' es lo que pusimos nosotros el frame anterior
-						local delAnimador = if j.ultimoEscrito and actual == j.ultimoEscrito then j.ultimoAnimador else actual
-						local base = if j.pesoAnular > 0 then delAnimador:Lerp(CFrame.identity, j.pesoAnular) else delAnimador
-						local nuevo = j.extra * base
-						restriccion.Transform = nuevo
-						j.ultimoAnimador = delAnimador
-						j.ultimoEscrito = nuevo
-						if j.extra == CFrame.identity and j.pesoAnular <= 0 then
-							-- sin contribuciones: se devuelve la junta al Animator y se deja de tocar
-							j.activa = false
-							j.ultimoEscrito = nil
-						end
+			if not personaje.Parent or rig.invalido then
+				continue
+			end
+			for _, j in pairs(rig.juntas) do
+				if j.esRestriccion and j.activa and j.junta.Parent then
+					local restriccion = j.junta :: AnimationConstraint
+					local actual = restriccion.Transform
+					-- si el Animator no la reescribio, 'actual' es lo que pusimos nosotros el frame anterior
+					local previo = j.ultimoEscrito
+					local delAnimador = if previo and casiIgual(actual, previo) then j.ultimoAnimador else actual
+					local baseAnim = if j.pesoAnular > 0 then delAnimador:Lerp(CFrame.identity, j.pesoAnular) else delAnimador
+					local nuevo = j.extra * baseAnim
+					restriccion.Transform = nuevo
+					j.ultimoAnimador = delAnimador
+					j.ultimoEscrito = nuevo
+					if j.extra == CFrame.identity and j.pesoAnular <= 0 then
+						-- sin contribuciones: se devuelve la junta al Animator y se deja de tocar
+						j.activa = false
+						j.ultimoEscrito = nil
 					end
 				end
 			end

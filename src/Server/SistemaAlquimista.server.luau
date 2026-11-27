@@ -14,11 +14,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+-- Posesion de objetos unicos (Tool en Backpack/personaje o apuntada en el inventario)
+local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -78,6 +81,7 @@ end
 local pipaTool = plantillaPipa :: Tool
 ModelosEquipo.aplicarPipa(pipaTool)
 pipaTool.Grip = GRIP_PIPA
+pipaTool.CanBeDropped = false
 pipaTool:SetAttribute("Ranura", RANURA_PIPA)
 pipaTool:SetAttribute("DuracionHumo", DURACION_HUMO)
 
@@ -85,45 +89,19 @@ pipaTool:SetAttribute("DuracionHumo", DURACION_HUMO)
 -- Utilidades de jugador
 --------------------------------------------------------------------------------
 
-local function valorPerfil(player: Player, nombre: string): IntValue?
-	local perfil = player:FindFirstChild("Perfil")
-	local v = perfil and perfil:FindFirstChild(nombre)
-	return if v and v:IsA("IntValue") then v else nil
-end
-
 local function oroDe(player: Player): IntValue?
 	local stats = player:FindFirstChild("leaderstats")
 	local v = stats and stats:FindFirstChild("Oro")
 	return if v and v:IsA("IntValue") then v else nil
 end
 
+-- La posesion real (y la recompra tras perderla) la decide ObjetosUnicos.
 local function tienePipa(player: Player): boolean
-	local v = valorPerfil(player, "TienePipa")
-	return v ~= nil and v.Value >= 1
+	return ObjetosUnicos.sincronizar(player, NOMBRE_PIPA)
 end
 
-local function buscarPipa(player: Player): Tool?
-	for _, cont in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
-		if cont then
-			local t = cont:FindFirstChild(NOMBRE_PIPA)
-			if t and t:IsA("Tool") then
-				return t
-			end
-		end
-	end
-	return nil
-end
-
-local function entregarPipa(player: Player)
-	if buscarPipa(player) then
-		return
-	end
-	local mochila = player:FindFirstChildOfClass("Backpack")
-	if not mochila then
-		return
-	end
-	local pipa = pipaTool:Clone()
-	pipa.Parent = mochila
+local function entregarPipa(player: Player): Tool?
+	return ObjetosUnicos.entregar(player, pipaTool)
 end
 
 --------------------------------------------------------------------------------
@@ -209,23 +187,34 @@ ComprarAlquimista.OnServerEvent:Connect(function(player: Player, idArticulo: any
 		AbrirTiendaAlquimista:FireClient(player, datosTienda(player, msg, exito))
 	end
 
-	local oro = oroDe(player)
-	local marca = valorPerfil(player, "TienePipa")
-	if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
-		responder("Tus datos aun se estan cargando", false)
-	elseif not cercaDelNPC(player) then
-		responder("Acercate al Alquimista para comprar", false)
-	elseif marca.Value >= 1 then
-		entregarPipa(player) -- por si la perdio de algun modo
-		responder("Ya tienes una Pipa de fumar (ranura 3)", false)
-	elseif oro.Value < PRECIO_PIPA then
-		responder(string.format("Te faltan %d de Oro", PRECIO_PIPA - oro.Value), false)
-	else
-		oro.Value -= PRECIO_PIPA
-		marca.Value = 1
-		entregarPipa(player)
-		responder(string.format("Pipa de fumar comprada (-%d Oro). Equipala con la tecla 3", PRECIO_PIPA), true)
-		Aviso:FireClient(player, "Nueva herramienta en la ranura 3: Pipa de fumar")
+	local ok, err = pcall(function(): string?
+		local oro = oroDe(player)
+		local marca = ObjetosUnicos.marcaDe(player, NOMBRE_PIPA)
+		if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
+			responder("Tus datos aun se estan cargando", false)
+		elseif not cercaDelNPC(player) then
+			responder("Acercate al Alquimista para comprar", false)
+		elseif tienePipa(player) then
+			-- La tiene (en mano, en la mochila o guardada): no se cobra ni se regala otra
+			responder("Ya tienes una Pipa de fumar (ranura 3)", false)
+		elseif oro.Value < PRECIO_PIPA then
+			responder(string.format("Te faltan %d de Oro", PRECIO_PIPA - oro.Value), false)
+		else
+			oro.Value -= PRECIO_PIPA
+			marca.Value = 1
+			if not entregarPipa(player) then
+				oro.Value += PRECIO_PIPA -- sin Backpack (reapareciendo): no se cobra sin entregar
+				marca.Value = 0
+				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
+				return nil
+			end
+			responder(string.format("Pipa de fumar comprada (-%d Oro). Equipala con la tecla 3", PRECIO_PIPA), true)
+			Aviso:FireClient(player, "Nueva herramienta en la ranura 3: Pipa de fumar")
+		end
+		return nil
+	end)
+	if not ok then
+		warn("[SistemaAlquimista] error en la compra: " .. tostring(err))
 	end
 	comprando[player] = nil
 end)
@@ -383,22 +372,39 @@ local function alEntrar(player: Player)
 		task.wait(0.1)
 	end
 	-- En un servidor real Roblox puede sustituir la Backpack justo despues de CharacterAdded (la
-	-- apariencia carga de forma asincrona) y la Tool entregada se perderia: durante los primeros
-	-- segundos se comprueba cada medio segundo que la pipa siga ahi y si no se vuelve a entregar.
+	-- apariencia carga de forma asincrona) y la Tool entregada se perderia: se repone en esos momentos
+	-- (gracia de reaparicion, CharacterAppearanceLoaded y Backpack nueva). Fuera de ellos una pipa que
+	-- desaparece se considera perdida y se puede volver a comprar.
+	local function reponer()
+		if player:GetAttribute("DatosCargados") ~= true then
+			return
+		end
+		local marca = ObjetosUnicos.marcaDe(player, NOMBRE_PIPA)
+		if marca and marca.Value >= 1 then
+			entregarPipa(player)
+		end
+		ObjetosUnicos.quitarDuplicados(player, NOMBRE_PIPA)
+	end
 	local function alAparecer(character: Model)
-		local fin = os.clock() + 12
+		local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
 		while os.clock() < fin do
 			if player.Character ~= character or not character.Parent or not player.Parent then
 				return
 			end
-			if tienePipa(player) and not buscarPipa(player) then
-				entregarPipa(player)
-			end
+			reponer()
 			task.wait(0.5)
 		end
 	end
 	player.CharacterAdded:Connect(function(character)
 		task.spawn(alAparecer, character)
+	end)
+	player.CharacterAppearanceLoaded:Connect(function()
+		task.defer(reponer)
+	end)
+	player.ChildAdded:Connect(function(hijo)
+		if hijo:IsA("Backpack") then
+			task.defer(reponer)
+		end
 	end)
 	if player.Character then
 		task.spawn(alAparecer, player.Character)
@@ -420,7 +426,17 @@ end)
 npc = prepararNPC()
 if npc then
 	local prompt = npc:FindFirstChild("HablarAlquimista", true) :: ProximityPrompt
+	local ultimoPrompt: { [Player]: number } = {}
 	prompt.Triggered:Connect(function(player: Player)
+		-- Doble disparo del prompt: se ignora la repeticion; la distancia se valida en el servidor
+		local ahora = os.clock()
+		if ahora - (ultimoPrompt[player] or 0) < 0.6 or not cercaDelNPC(player) then
+			return
+		end
+		ultimoPrompt[player] = ahora
 		AbrirTiendaAlquimista:FireClient(player, datosTienda(player, nil, nil))
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		ultimoPrompt[player] = nil
 	end)
 end

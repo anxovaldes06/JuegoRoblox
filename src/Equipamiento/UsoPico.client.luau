@@ -1,12 +1,16 @@
 --!strict
--- UsoPico (LocalScript dentro de ServerStorage.Pico): al hacer clic con el pico equipado
--- reproduce la animacion de picar y notifica al servidor (RemoteEvent UsarPico).
+-- UsoPico (LocalScript dentro de ServerStorage.Pico): al hacer clic con el pico equipado reproduce la
+-- animacion de picar (AnimacionesExtra.picar), notifica al servidor (RemoteEvent UsarPico) y, en el
+-- instante del impacto, sacude un poco la camara. El servidor pica la veta que haya delante (Cuarzo o
+-- Carbon, +1 al inventario) y publica AnimPico para que los demas clientes vean el golpe.
 
 local ANIMACION_PICAR_ID = "" -- <-- opcional: tu AnimationId de picar
 local VELOCIDAD_ANIMACION = 1
+local SACUDIDA = 0.22 -- studs de sacudida de camara en el impacto
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local herramienta = script.Parent :: Tool
 local player = Players.LocalPlayer
@@ -41,15 +45,37 @@ local function animar(char: Model, hum: Humanoid): boolean
 			if not pista then
 				local anim = Instance.new("Animation")
 				anim.AnimationId = ANIMACION_PICAR_ID
-				pista = animator:LoadAnimation(anim)
-				pista.Priority = Enum.AnimationPriority.Action
+				local nueva = animator:LoadAnimation(anim)
+				nueva.Priority = Enum.AnimationPriority.Action
+				pista = nueva
 			end
-			(pista :: AnimationTrack):Play(0.1, 1, VELOCIDAD_ANIMACION)
+			local actual = pista
+			if actual then
+				actual:Play(0.1, 1, VELOCIDAD_ANIMACION)
+			end
 			return false
 		end
 	end
 	AnimacionesExtra.picar(char)
 	return true
+end
+
+-- Sacudida breve de la camara (Humanoid.CameraOffset, solo este cliente)
+local function sacudirCamara(hum: Humanoid, miToken: number)
+	local inicio = os.clock()
+	local conexion: RBXScriptConnection
+	conexion = RunService.RenderStepped:Connect(function()
+		local t = (os.clock() - inicio) / 0.22
+		if t >= 1 or miToken ~= token or not hum.Parent then
+			conexion:Disconnect()
+			if hum.Parent then
+				hum.CameraOffset = Vector3.zero
+			end
+			return
+		end
+		local a = SACUDIDA * (1 - t) ^ 2
+		hum.CameraOffset = Vector3.new(math.sin(t * 61) * a * 0.6, -math.abs(math.sin(t * 47)) * a, 0)
+	end)
 end
 
 herramienta.Activated:Connect(function()
@@ -62,12 +88,18 @@ herramienta.Activated:Connect(function()
 	if ahora < picandoHasta then
 		return
 	end
-	picandoHasta = ahora + duracion() + 0.1
+	local d = duracion()
+	picandoHasta = ahora + d + 0.1
 	token += 1
 	local miToken = token
 	local procedural = animar(char, hum)
 	UsarPico:FireServer(procedural)
-	task.delay(duracion(), function()
+	task.delay(d * AnimacionesExtra.IMPACTO_PICO, function()
+		if miToken == token and herramienta.Parent == char then
+			sacudirCamara(hum, miToken)
+		end
+	end)
+	task.delay(d, function()
 		if miToken == token and pista then
 			pista:Stop(0.2)
 		end

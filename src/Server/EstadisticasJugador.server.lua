@@ -52,6 +52,7 @@ local PERFIL_POR_DEFECTO = {
 	PuntosAtributo = 0,
 	Savia = 0,
 	Cuarzo = 0,
+	Carbon = 0, -- Carbon picado en la ZonaCarbon con el Pico (Mineria); material apilable del inventario
 	Tela = 0,
 	MisionMercader = 5,
 	MisionCazador = 5,

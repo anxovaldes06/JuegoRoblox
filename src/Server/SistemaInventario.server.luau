@@ -8,6 +8,11 @@
 --     atributos de Player.InventarioDatos (M1..M30, H3..H5 = nombre del objeto o "").
 --   * Solo se puede tener en la mano un objeto que este en un hueco 3-5: si se equipa uno que esta
 --     en la mochila (o se mueve a la mochila mientras esta en la mano) vuelve a la Backpack.
+--   * Objetos unicos (Pipa, Pico, Flauta; ver ObjetosUnicos): al eliminarlos o al PERDERLOS (la Tool
+--     desaparece con el personaje vivo y estable) su marca del Perfil vuelve a 0, asi no se vuelven a
+--     entregar solos y la tienda permite comprarlos de nuevo. Si aparece una segunda copia se destruye.
+--   * Materiales apilables (Carbon, Cuarzo): no son Tools; ocupan UNA ranura de la mochila mientras el
+--     contador Perfil.<Material> sea > 0 (la interfaz muestra "xN"). No se pueden poner en la barra.
 -- Remotes (cliente -> servidor):
 --   MoverObjetoInventario(origen: string, destino: string)  mueve o intercambia dos ranuras.
 --   EliminarObjetoInventario(ranura: string)                destruye el objeto para siempre.
@@ -15,12 +20,15 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local RANURAS_MOCHILA = 30
 local HUECOS_BARRA = { 3, 4, 5 }
 local FIJOS: { [string]: boolean } = { Espada = true, Escudo = true }
--- Al eliminar estos objetos se pone a 0 el IntValue del Perfil que los vuelve a entregar al aparecer.
-local PERSISTENCIA_AL_ELIMINAR: { [string]: string } = { PipaDeFumar = "TienePipa" }
+-- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
+local MATERIALES: { [string]: string } = { Carbon = "Carbón", Cuarzo = "Cuarzo" }
 local CARPETA_DATOS = "InventarioDatos"
 local ESPERA_AUSENCIA = 3 -- s sin la Tool (con el personaje vivo) antes de liberar su ranura
 local EDAD_MINIMA_PERSONAJE = 6 -- s desde que aparece: durante la reaparicion las Tools se recrean
@@ -85,8 +93,33 @@ local function esHueco(id: string): boolean
 end
 
 local function nombreVisible(nombre: string): string
-	local nombres: { [string]: string } = { PipaDeFumar = "Pipa de Fumar" }
-	return nombres[nombre] or nombre
+	local def = ObjetosUnicos.definicion(nombre)
+	if def then
+		return def.visible
+	end
+	return MATERIALES[nombre] or nombre
+end
+
+local function esMaterial(nombre: string?): boolean
+	return nombre ~= nil and MATERIALES[nombre] ~= nil
+end
+
+local function cantidadMaterial(player: Player, nombre: string): number
+	local perfil = player:FindFirstChild("Perfil")
+	local v = perfil and perfil:FindFirstChild(nombre)
+	return if v and v:IsA("IntValue") then v.Value else 0
+end
+
+-- Pone a 0 la marca del Perfil de un objeto unico (lo elimino o lo perdio): no se vuelve a entregar
+-- solo y la tienda lo puede vender otra vez.
+local function liberarMarca(player: Player, nombre: string)
+	if not ObjetosUnicos.es(nombre) then
+		return
+	end
+	local marca = ObjetosUnicos.marcaDe(player, nombre)
+	if marca and marca.Value ~= 0 then
+		marca.Value = 0
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -95,12 +128,11 @@ end
 
 local function toolsPresentes(player: Player): { [string]: Tool }
 	local presentes: { [string]: Tool } = {}
-	for _, contenedor in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
-		if contenedor then
-			for _, t in ipairs(contenedor:GetChildren()) do
-				if t:IsA("Tool") and not FIJOS[t.Name] then
-					presentes[t.Name] = t
-				end
+	-- contenedores() evita el hueco de ipairs cuando no hay personaje o mochila
+	for _, contenedor in ipairs(ObjetosUnicos.contenedores(player)) do
+		for _, t in ipairs(contenedor:GetChildren()) do
+			if t:IsA("Tool") and not FIJOS[t.Name] then
+				presentes[t.Name] = t
 			end
 		end
 	end
@@ -200,8 +232,41 @@ reconciliar = function(player: Player)
 		end
 	end
 
+	-- Materiales apilables: ocupan una ranura de la mochila mientras su contador sea > 0. Se espera a que
+	-- el Perfil este cargado para no mover la ranura guardada a otra posicion.
+	local perfilCargado = player:GetAttribute("DatosCargados") == true
+	if perfilCargado then
+		for material in pairs(MATERIALES) do
+			local id = ranuraDe(e, material)
+			local cantidad = cantidadMaterial(player, material)
+			if cantidad > 0 and not id then
+				local destino = primeraLibre(e, "M")
+				if destino then
+					e.ranuras[destino] = material
+					cambios = true
+				else
+					Aviso:FireClient(player, "Mochila llena: libera una ranura para guardar " .. nombreVisible(material))
+				end
+			elseif cantidad <= 0 and id then
+				e.ranuras[id] = nil
+				cambios = true
+			elseif id and esHueco(id) then
+				-- un material nunca va en la barra rapida
+				local destino = primeraLibre(e, "M")
+				if destino then
+					e.ranuras[id] = nil
+					e.ranuras[destino] = material
+					cambios = true
+				end
+			end
+		end
+	end
+
 	local ahora = os.clock()
 	for id, nombre in pairs(e.ranuras) do
+		if esMaterial(nombre) then
+			continue -- gestionado arriba por su contador
+		end
 		if not presentes[nombre] then
 			if not personajeEstable(player, e) then
 				-- Reapareciendo: las Tools se estan recreando. Se vuelve a mirar cuando sea estable.
@@ -217,8 +282,11 @@ reconciliar = function(player: Player)
 				e.ausentes[nombre] = ahora
 				task.delay(ESPERA_AUSENCIA + 0.1, reconciliar, player)
 			elseif ahora - e.ausentes[nombre] >= ESPERA_AUSENCIA then
+				-- La Tool ya no existe con el personaje vivo y estable: se perdio (o se consumio).
+				-- Para un objeto unico se libera su marca: se podra comprar de nuevo.
 				e.ranuras[id] = nil
 				e.ausentes[nombre] = nil
+				liberarMarca(player, nombre)
 				cambios = true
 			end
 		end
@@ -336,7 +404,14 @@ MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any
 	if not item then
 		return
 	end
-	e.ranuras[origen] = e.ranuras[destino]
+	local otro = e.ranuras[destino]
+	-- Los materiales no se pueden equipar: nunca entran en un hueco de la barra (ni por intercambio)
+	if (esMaterial(item) and esHueco(destino)) or (esMaterial(otro) and esHueco(origen)) then
+		Aviso:FireClient(player, "Los materiales se guardan en la mochila: no se pueden poner en la barra")
+		publicar(e) -- devuelve al cliente la distribucion real (deshace su movimiento optimista)
+		return
+	end
+	e.ranuras[origen] = otro
 	e.ranuras[destino] = item
 	e.sucio = true
 	publicar(e)
@@ -359,21 +434,25 @@ EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: 
 	if not item or FIJOS[item] then
 		return
 	end
-	-- Primero el dato persistente, para que ningun sistema vuelva a entregarlo al detectar que falta
-	local campo = PERSISTENCIA_AL_ELIMINAR[item]
-	local perfil = player:FindFirstChild("Perfil")
-	local valor = campo and perfil and perfil:FindFirstChild(campo)
-	if valor and valor:IsA("IntValue") then
-		valor.Value = 0
-	end
-	for _, contenedor in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
-		if contenedor then
-			for _, t in ipairs(contenedor:GetChildren()) do
-				if t:IsA("Tool") and t.Name == item then
-					t:Destroy()
-				end
-			end
+	if esMaterial(item) then
+		-- Material apilable: se tira todo el monton (el contador del Perfil vuelve a 0)
+		local perfil = player:FindFirstChild("Perfil")
+		local valor = perfil and perfil:FindFirstChild(item)
+		local cantidad = if valor and valor:IsA("IntValue") then valor.Value else 0
+		if valor and valor:IsA("IntValue") then
+			valor.Value = 0
 		end
+		e.ranuras[ranura] = nil
+		e.sucio = true
+		publicar(e)
+		Aviso:FireClient(player, string.format("%s x%d eliminado", nombreVisible(item), cantidad))
+		return
+	end
+	-- Primero el dato persistente, para que ningun sistema vuelva a entregarlo al detectar que falta
+	-- (y la tienda permita comprarlo otra vez)
+	liberarMarca(player, item)
+	for _, t in ipairs(ObjetosUnicos.tools(player, item)) do
+		t:Destroy()
 	end
 	e.ranuras[ranura] = nil
 	e.ausentes[item] = nil
@@ -389,6 +468,14 @@ end)
 local function vigilarContenedor(player: Player, contenedor: Instance)
 	contenedor.ChildAdded:Connect(function(hijo)
 		if hijo:IsA("Tool") then
+			if ObjetosUnicos.es(hijo.Name) then
+				-- Un objeto unico nunca puede estar dos veces (doble entrega, recogido del suelo...)
+				task.defer(function()
+					if player.Parent and ObjetosUnicos.quitarDuplicados(player, hijo.Name) > 0 then
+						Aviso:FireClient(player, nombreVisible(hijo.Name) .. " duplicado retirado")
+					end
+				end)
+			end
 			programarReconciliar(player)
 			local e = estados[player]
 			if e and e.cargado and contenedor == player.Character and not FIJOS[hijo.Name] then
@@ -446,6 +533,29 @@ local function alEntrar(player: Player)
 	if player.Character then
 		alAparecer(player.Character)
 	end
+
+	-- Materiales: cada cambio de su contador (minar, vender, recolectar) recoloca la mochila
+	player:GetAttributeChangedSignal("DatosCargados"):Connect(function()
+		programarReconciliar(player)
+	end)
+	task.spawn(function()
+		local perfil = player:WaitForChild("Perfil", 30)
+		if not perfil then
+			return
+		end
+		local function vigilarMaterial(hijo: Instance)
+			if hijo:IsA("IntValue") and MATERIALES[hijo.Name] then
+				hijo.Changed:Connect(function()
+					programarReconciliar(player)
+				end)
+				programarReconciliar(player)
+			end
+		end
+		for _, hijo in ipairs(perfil:GetChildren()) do
+			vigilarMaterial(hijo)
+		end
+		perfil.ChildAdded:Connect(vigilarMaterial)
+	end)
 
 	local ranurasCargadas, okCarga = cargar(player)
 	if not player.Parent then
