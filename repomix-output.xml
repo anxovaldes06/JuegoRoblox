@@ -83,6 +83,7 @@ src/
     TiendaAlquimista/
       TiendaAlquimista.client.luau
   Server/
+    CicloDiaNoche.server.luau
     EstadisticasJugador.server.lua
     HunterQuestService.luau
     IAEnemigos.server.luau
@@ -6871,6 +6872,266 @@ This section contains the contents of the repository's files.
 313: 		cerrar()
 314: 	end
 315: end)
+</file>
+
+<file path="src/Server/CicloDiaNoche.server.luau">
+  1: --!strict
+  2: -- CicloDiaNoche (ServerScriptService):
+  3: -- Crea nubes 3D en Terrain, atmosfera dinamica y ciclo asimetrico dia/noche
+  4: -- con transiciones suaves de amanecer, dia, atardecer y noche con luna, estrellas y nubes.
+  5: 
+  6: local Lighting = game:GetService("Lighting")
+  7: local RunService = game:GetService("RunService")
+  8: 
+  9: --------------------------------------------------------------------------------
+ 10: -- Configuracion de tiempos (en segundos reales)
+ 11: --------------------------------------------------------------------------------
+ 12: 
+ 13: -- Recomendado: 600s (10 min) de dia y 300s (5 min) de noche.
+ 14: -- Consejo: para probarlo rapido, cambialos temporalmente a 20 y 10.
+ 15: local DURACION_DIA_SEGUNDOS = 600
+ 16: local DURACION_NOCHE_SEGUNDOS = 300
+ 17: 
+ 18: local HORA_INICIAL = 9.5 -- Empieza a media mañana (0 a 24)
+ 19: local INTERVALO_ACTUALIZACION = 0.05 -- 20 veces por segundo (suave y ligero en red)
+ 20: 
+ 21: --------------------------------------------------------------------------------
+ 22: -- Configuracion automatica de Cielo (Sky), Atmosfera y Nubes 3D
+ 23: --------------------------------------------------------------------------------
+ 24: 
+ 25: Lighting.GlobalShadows = true
+ 26: Lighting.GeographicLatitude = 38 -- Arco natural del sol y la luna
+ 27: Lighting.EnvironmentDiffuseScale = 0.75
+ 28: Lighting.EnvironmentSpecularScale = 0.65
+ 29: 
+ 30: local cielo = Lighting:FindFirstChildOfClass("Sky") or Instance.new("Sky")
+ 31: cielo.Name = "CieloMedieval"
+ 32: cielo.CelestialBodiesShown = true -- Muestra sol de dia, luna y estrellas de noche
+ 33: cielo.StarCount = 4500 -- Cielo estrellado abundante (maximo en Roblox: 5000)
+ 34: cielo.SunAngularSize = 17
+ 35: cielo.MoonAngularSize = 15 -- Luna ligeramente mas grande y epica
+ 36: cielo.Parent = Lighting
+ 37: 
+ 38: local atmosfera = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+ 39: atmosfera.Name = "AtmosferaMedieval"
+ 40: atmosfera.Offset = 0.15
+ 41: atmosfera.Parent = Lighting
+ 42: 
+ 43: local terreno = workspace:WaitForChild("Terrain")
+ 44: local nubes = terreno:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+ 45: nubes.Name = "NubesMedievales"
+ 46: nubes.Enabled = true
+ 47: nubes.Density = 0.65
+ 48: nubes.Parent = terreno
+ 49: 
+ 50: --------------------------------------------------------------------------------
+ 51: -- Paleta de iluminacion por franja horaria
+ 52: --------------------------------------------------------------------------------
+ 53: 
+ 54: type EstadoCielo = {
+ 55: 	hora: number,
+ 56: 	brightness: number,
+ 57: 	ambient: Color3,
+ 58: 	outdoorAmbient: Color3,
+ 59: 	colorShiftTop: Color3,
+ 60: 	atmColor: Color3,
+ 61: 	atmDecay: Color3,
+ 62: 	atmDensity: number,
+ 63: 	atmHaze: number,
+ 64: 	atmGlare: number,
+ 65: 	cloudColor: Color3,
+ 66: 	cloudCover: number,
+ 67: }
+ 68: 
+ 69: local ESTADOS: { EstadoCielo } = {
+ 70: 	{ -- Medianoche (noche cerrada con luna, estrellas y nubes tenues)
+ 71: 		hora = 0.0,
+ 72: 		brightness = 0.75,
+ 73: 		ambient = Color3.fromRGB(34, 42, 66),
+ 74: 		outdoorAmbient = Color3.fromRGB(54, 68, 102),
+ 75: 		colorShiftTop = Color3.fromRGB(115, 145, 210),
+ 76: 		atmColor = Color3.fromRGB(28, 38, 66),
+ 77: 		atmDecay = Color3.fromRGB(14, 18, 34),
+ 78: 		atmDensity = 0.34,
+ 79: 		atmHaze = 1.6,
+ 80: 		atmGlare = 0,
+ 81: 		cloudColor = Color3.fromRGB(92, 110, 148),
+ 82: 		cloudCover = 0.54,
+ 83: 	},
+ 84: 	{ -- Final de la madrugada
+ 85: 		hora = 5.0,
+ 86: 		brightness = 0.78,
+ 87: 		ambient = Color3.fromRGB(38, 46, 70),
+ 88: 		outdoorAmbient = Color3.fromRGB(60, 72, 106),
+ 89: 		colorShiftTop = Color3.fromRGB(125, 150, 210),
+ 90: 		atmColor = Color3.fromRGB(36, 46, 78),
+ 91: 		atmDecay = Color3.fromRGB(18, 22, 40),
+ 92: 		atmDensity = 0.34,
+ 93: 		atmHaze = 1.7,
+ 94: 		atmGlare = 0.05,
+ 95: 		cloudColor = Color3.fromRGB(108, 122, 158),
+ 96: 		cloudCover = 0.54,
+ 97: 	},
+ 98: 	{ -- Amanecer dorado
+ 99: 		hora = 6.3,
+100: 		brightness = 1.9,
+101: 		ambient = Color3.fromRGB(85, 68, 72),
+102: 		outdoorAmbient = Color3.fromRGB(148, 110, 96),
+103: 		colorShiftTop = Color3.fromRGB(255, 185, 130),
+104: 		atmColor = Color3.fromRGB(255, 188, 146),
+105: 		atmDecay = Color3.fromRGB(132, 78, 88),
+106: 		atmDensity = 0.35,
+107: 		atmHaze = 2.1,
+108: 		atmGlare = 0.35,
+109: 		cloudColor = Color3.fromRGB(255, 202, 168),
+110: 		cloudCover = 0.56,
+111: 	},
+112: 	{ -- Dia pleno (mañana)
+113: 		hora = 8.5,
+114: 		brightness = 2.8,
+115: 		ambient = Color3.fromRGB(78, 84, 96),
+116: 		outdoorAmbient = Color3.fromRGB(128, 136, 152),
+117: 		colorShiftTop = Color3.fromRGB(255, 248, 232),
+118: 		atmColor = Color3.fromRGB(186, 212, 245),
+119: 		atmDecay = Color3.fromRGB(106, 136, 178),
+120: 		atmDensity = 0.27,
+121: 		atmHaze = 1.1,
+122: 		atmGlare = 0.12,
+123: 		cloudColor = Color3.fromRGB(252, 250, 245),
+124: 		cloudCover = 0.58,
+125: 	},
+126: 	{ -- Dia pleno (tarde)
+127: 		hora = 16.2,
+128: 		brightness = 2.75,
+129: 		ambient = Color3.fromRGB(82, 84, 94),
+130: 		outdoorAmbient = Color3.fromRGB(134, 136, 148),
+131: 		colorShiftTop = Color3.fromRGB(255, 242, 220),
+132: 		atmColor = Color3.fromRGB(192, 210, 238),
+133: 		atmDecay = Color3.fromRGB(114, 134, 170),
+134: 		atmDensity = 0.28,
+135: 		atmHaze = 1.2,
+136: 		atmGlare = 0.16,
+137: 		cloudColor = Color3.fromRGB(255, 246, 234),
+138: 		cloudCover = 0.60,
+139: 	},
+140: 	{ -- Atardecer calido
+141: 		hora = 18.1,
+142: 		brightness = 1.75,
+143: 		ambient = Color3.fromRGB(92, 62, 58),
+144: 		outdoorAmbient = Color3.fromRGB(165, 102, 74),
+145: 		colorShiftTop = Color3.fromRGB(255, 152, 92),
+146: 		atmColor = Color3.fromRGB(255, 148, 98),
+147: 		atmDecay = Color3.fromRGB(122, 56, 62),
+148: 		atmDensity = 0.37,
+149: 		atmHaze = 2.4,
+150: 		atmGlare = 0.45,
+151: 		cloudColor = Color3.fromRGB(255, 168, 118),
+152: 		cloudCover = 0.62,
+153: 	},
+154: 	{ -- Anochecer / crepusculo azul
+155: 		hora = 19.5,
+156: 		brightness = 0.95,
+157: 		ambient = Color3.fromRGB(48, 52, 78),
+158: 		outdoorAmbient = Color3.fromRGB(72, 78, 115),
+159: 		colorShiftTop = Color3.fromRGB(130, 145, 205),
+160: 		atmColor = Color3.fromRGB(58, 66, 112),
+161: 		atmDecay = Color3.fromRGB(26, 28, 54),
+162: 		atmDensity = 0.35,
+163: 		atmHaze = 1.8,
+164: 		atmGlare = 0.05,
+165: 		cloudColor = Color3.fromRGB(122, 130, 170),
+166: 		cloudCover = 0.56,
+167: 	},
+168: 	{ -- Noche cerrada
+169: 		hora = 21.0,
+170: 		brightness = 0.75,
+171: 		ambient = Color3.fromRGB(34, 42, 66),
+172: 		outdoorAmbient = Color3.fromRGB(54, 68, 102),
+173: 		colorShiftTop = Color3.fromRGB(115, 145, 210),
+174: 		atmColor = Color3.fromRGB(28, 38, 66),
+175: 		atmDecay = Color3.fromRGB(14, 18, 34),
+176: 		atmDensity = 0.34,
+177: 		atmHaze = 1.6,
+178: 		atmGlare = 0,
+179: 		cloudColor = Color3.fromRGB(92, 110, 148),
+180: 		cloudCover = 0.54,
+181: 	},
+182: 	{ -- Cierre continuo a las 24:00 (identico a 0.0)
+183: 		hora = 24.0,
+184: 		brightness = 0.75,
+185: 		ambient = Color3.fromRGB(34, 42, 66),
+186: 		outdoorAmbient = Color3.fromRGB(54, 68, 102),
+187: 		colorShiftTop = Color3.fromRGB(115, 145, 210),
+188: 		atmColor = Color3.fromRGB(28, 38, 66),
+189: 		atmDecay = Color3.fromRGB(14, 18, 34),
+190: 		atmDensity = 0.34,
+191: 		atmHaze = 1.6,
+192: 		atmGlare = 0,
+193: 		cloudColor = Color3.fromRGB(92, 110, 148),
+194: 		cloudCover = 0.54,
+195: 	},
+196: }
+197: 
+198: local function lerp(a: number, b: number, t: number): number
+199: 	return a + (b - a) * t
+200: end
+201: 
+202: local function aplicarIluminacion(hora: number)
+203: 	local anterior = ESTADOS[1]
+204: 	local siguiente = ESTADOS[#ESTADOS]
+205: 
+206: 	for i = 1, #ESTADOS - 1 do
+207: 		if hora >= ESTADOS[i].hora and hora <= ESTADOS[i + 1].hora then
+208: 			anterior = ESTADOS[i]
+209: 			siguiente = ESTADOS[i + 1]
+210: 			break
+211: 		end
+212: 	end
+213: 
+214: 	local rango = math.max(0.0001, siguiente.hora - anterior.hora)
+215: 	local alpha = math.clamp((hora - anterior.hora) / rango, 0, 1)
+216: 
+217: 	Lighting.ClockTime = hora
+218: 	Lighting.Brightness = lerp(anterior.brightness, siguiente.brightness, alpha)
+219: 	Lighting.Ambient = anterior.ambient:Lerp(siguiente.ambient, alpha)
+220: 	Lighting.OutdoorAmbient = anterior.outdoorAmbient:Lerp(siguiente.outdoorAmbient, alpha)
+221: 	Lighting.ColorShift_Top = anterior.colorShiftTop:Lerp(siguiente.colorShiftTop, alpha)
+222: 
+223: 	atmosfera.Color = anterior.atmColor:Lerp(siguiente.atmColor, alpha)
+224: 	atmosfera.Decay = anterior.atmDecay:Lerp(siguiente.atmDecay, alpha)
+225: 	atmosfera.Density = lerp(anterior.atmDensity, siguiente.atmDensity, alpha)
+226: 	atmosfera.Haze = lerp(anterior.atmHaze, siguiente.atmHaze, alpha)
+227: 	atmosfera.Glare = lerp(anterior.atmGlare, siguiente.atmGlare, alpha)
+228: 
+229: 	nubes.Color = anterior.cloudColor:Lerp(siguiente.cloudColor, alpha)
+230: 	nubes.Cover = lerp(anterior.cloudCover, siguiente.cloudCover, alpha)
+231: 
+232: 	-- Atributo util por si luego quieres encender antorchas o sonidos nocturnos
+233: 	Lighting:SetAttribute("EsDeNoche", hora >= 18.5 or hora < 5.8)
+234: end
+235: 
+236: --------------------------------------------------------------------------------
+237: -- Bucle principal del ciclo
+238: --------------------------------------------------------------------------------
+239: 
+240: local horaActual = HORA_INICIAL % 24
+241: local acumulado = 0
+242: 
+243: aplicarIluminacion(horaActual)
+244: 
+245: RunService.Heartbeat:Connect(function(dt: number)
+246: 	local esTramoDia = horaActual >= 6 and horaActual < 18
+247: 	local duracionTramo = if esTramoDia then DURACION_DIA_SEGUNDOS else DURACION_NOCHE_SEGUNDOS
+248: 	local horasPorSegundo = 12 / duracionTramo
+249: 
+250: 	horaActual = (horaActual + horasPorSegundo * dt) % 24
+251: 	acumulado += dt
+252: 
+253: 	if acumulado >= INTERVALO_ACTUALIZACION then
+254: 		acumulado = 0
+255: 		aplicarIluminacion(horaActual)
+256: 	end
+257: end)
 </file>
 
 <file path="src/Server/EstadisticasJugador.server.lua">
@@ -30362,258 +30623,261 @@ This section contains the contents of the repository's files.
 101:       "SistemaAlquimista": {
 102:         "$path": "src/Server/SistemaAlquimista.server.luau"
 103:       },
-104:       "SistemaNPCsChozas": {
-105:         "$path": "src/Server/SistemaNPCsChozas.server.luau"
+104:       "CicloDiaNoche": {
+105:         "$path": "src/Server/CicloDiaNoche.server.luau"
 106:       },
-107:       "TablonClasificacion": {
-108:         "$path": "src/Server/TablonClasificacion.server.luau"
+107:       "SistemaNPCsChozas": {
+108:         "$path": "src/Server/SistemaNPCsChozas.server.luau"
 109:       },
-110:       "HunterQuestService": {
-111:         "$path": "src/Server/HunterQuestService.luau"
+110:       "TablonClasificacion": {
+111:         "$path": "src/Server/TablonClasificacion.server.luau"
 112:       },
-113:       "ProteccionEstructuras": {
-114:         "$path": "src/Server/ProteccionEstructuras.server.luau"
+113:       "HunterQuestService": {
+114:         "$path": "src/Server/HunterQuestService.luau"
 115:       },
-116:       "SistemaInventario": {
-117:         "$path": "src/Server/SistemaInventario.server.luau"
+116:       "ProteccionEstructuras": {
+117:         "$path": "src/Server/ProteccionEstructuras.server.luau"
 118:       },
-119:       "ObjetosUnicos": {
-120:         "$path": "src/Server/ObjetosUnicos.luau"
+119:       "SistemaInventario": {
+120:         "$path": "src/Server/SistemaInventario.server.luau"
 121:       },
-122:       "Mineria": {
-123:         "$path": "src/Server/Mineria.luau"
-124:       }
-125:     },
-126:     "ServerStorage": {
-127:       "$className": "ServerStorage",
-128:       "$keepUnknowns": true,
-129:       "Espada": {
-130:         "$className": "Tool",
-131:         "$keepUnknowns": true,
-132:         "ControlArma": {
-133:           "$path": "src/Equipamiento/ControlArma.client.lua"
-134:         }
-135:       },
-136:       "ModeloAlquimista": {
-137:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
+122:       "ObjetosUnicos": {
+123:         "$path": "src/Server/ObjetosUnicos.luau"
+124:       },
+125:       "Mineria": {
+126:         "$path": "src/Server/Mineria.luau"
+127:       }
+128:     },
+129:     "ServerStorage": {
+130:       "$className": "ServerStorage",
+131:       "$keepUnknowns": true,
+132:       "Espada": {
+133:         "$className": "Tool",
+134:         "$keepUnknowns": true,
+135:         "ControlArma": {
+136:           "$path": "src/Equipamiento/ControlArma.client.lua"
+137:         }
 138:       },
-139:       "ModeloDemoledor": {
-140:         "$path": "src/ServerStorage/ModeloDemoledor.luau"
+139:       "ModeloAlquimista": {
+140:         "$path": "src/ServerStorage/ModeloAlquimista.luau"
 141:       },
-142:       "ModeloMedicoBrujo": {
-143:         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
+142:       "ModeloDemoledor": {
+143:         "$path": "src/ServerStorage/ModeloDemoledor.luau"
 144:       },
-145:       "Pico": {
-146:         "$className": "Tool",
-147:         "$keepUnknowns": true,
-148:         "UsoPico": {
-149:           "$path": "src/Equipamiento/UsoPico.client.luau"
-150:         }
-151:       },
-152:       "FlautaDePan": {
-153:         "$className": "Tool",
-154:         "$keepUnknowns": true,
-155:         "UsoFlautaPan": {
-156:           "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
-157:         }
-158:       },
-159:       "PipaDeFumar": {
-160:         "$className": "Tool",
-161:         "$keepUnknowns": true,
-162:         "$properties": {
-163:           "CanBeDropped": false,
-164:           "RequiresHandle": true,
-165:           "ToolTip": "Pipa de fumar"
-166:         },
-167:         "UsoPipa": {
-168:           "$path": "src/Equipamiento/UsoPipa.client.luau"
-169:         }
-170:       },
-171:       "HerramientasMapa": {
-172:         "$className": "Folder",
-173:         "$keepUnknowns": true,
-174:         "ConstruirMapaMedieval_Completo": {
-175:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
-176:         },
-177:         "MapaParte1_BaseYCiudad": {
-178:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
+145:       "ModeloMedicoBrujo": {
+146:         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
+147:       },
+148:       "Pico": {
+149:         "$className": "Tool",
+150:         "$keepUnknowns": true,
+151:         "UsoPico": {
+152:           "$path": "src/Equipamiento/UsoPico.client.luau"
+153:         }
+154:       },
+155:       "FlautaDePan": {
+156:         "$className": "Tool",
+157:         "$keepUnknowns": true,
+158:         "UsoFlautaPan": {
+159:           "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
+160:         }
+161:       },
+162:       "PipaDeFumar": {
+163:         "$className": "Tool",
+164:         "$keepUnknowns": true,
+165:         "$properties": {
+166:           "CanBeDropped": false,
+167:           "RequiresHandle": true,
+168:           "ToolTip": "Pipa de fumar"
+169:         },
+170:         "UsoPipa": {
+171:           "$path": "src/Equipamiento/UsoPipa.client.luau"
+172:         }
+173:       },
+174:       "HerramientasMapa": {
+175:         "$className": "Folder",
+176:         "$keepUnknowns": true,
+177:         "ConstruirMapaMedieval_Completo": {
+178:           "$path": "src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua"
 179:         },
-180:         "MapaParte2_ZonasYVegetacion": {
-181:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
+180:         "MapaParte1_BaseYCiudad": {
+181:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte1_BaseYCiudad.lua"
 182:         },
-183:         "EscalarEntorno": {
-184:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
+183:         "MapaParte2_ZonasYVegetacion": {
+184:           "$path": "src/ServerStorage/HerramientasMapa/MapaParte2_ZonasYVegetacion.lua"
 185:         },
-186:         "ColocarCasaAlquimista": {
-187:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
+186:         "EscalarEntorno": {
+187:           "$path": "src/ServerStorage/HerramientasMapa/EscalarEntorno.lua"
 188:         },
-189:         "ModelosPlaza": {
-190:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
+189:         "ColocarCasaAlquimista": {
+190:           "$path": "src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua"
 191:         },
-192:         "RenovarFarolasYSetos": {
-193:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
+192:         "ModelosPlaza": {
+193:           "$path": "src/ServerStorage/HerramientasMapa/ModelosPlaza.luau"
 194:         },
-195:         "IntegrarEstructuras": {
-196:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
+195:         "RenovarFarolasYSetos": {
+196:           "$path": "src/ServerStorage/HerramientasMapa/RenovarFarolasYSetos.lua"
 197:         },
-198:         "PulirChozaMinero": {
-199:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
+198:         "IntegrarEstructuras": {
+199:           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
 200:         },
-201:         "PulirZonasClave": {
-202:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
+201:         "PulirChozaMinero": {
+202:           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
 203:         },
-204:         "CrearCalderoBrebaje": {
-205:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
+204:         "PulirZonasClave": {
+205:           "$path": "src/ServerStorage/HerramientasMapa/PulirZonasClave.lua"
 206:         },
-207:         "ColocarNPCAlquimista": {
-208:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
+207:         "CrearCalderoBrebaje": {
+208:           "$path": "src/ServerStorage/HerramientasMapa/CrearCalderoBrebaje.lua"
 209:         },
-210:         "ColocarNPCsChozas": {
-211:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
+210:         "ColocarNPCAlquimista": {
+211:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua"
 212:         },
-213:         "ZonaCarbon": {
-214:           "$path": "src/ServerStorage/HerramientasMapa/ZonaCarbon.luau"
+213:         "ColocarNPCsChozas": {
+214:           "$path": "src/ServerStorage/HerramientasMapa/ColocarNPCsChozas.lua"
 215:         },
-216:         "CrearZonaCarbon": {
-217:           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
-218:         }
-219:       }
-220:     },
-221:     "StarterGui": {
-222:       "$className": "StarterGui",
-223:       "$keepUnknowns": true,
-224:       "FeedbackDano": {
-225:         "$className": "ScreenGui",
-226:         "$properties": {
-227:           "DisplayOrder": 20,
-228:           "ResetOnSpawn": false,
-229:           "IgnoreGuiInset": true
-230:         },
-231:         "FeedbackDano": {
-232:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
-233:         }
-234:       },
-235:       "HUDMisionNivel": {
-236:         "$className": "ScreenGui",
-237:         "$properties": {
-238:           "DisplayOrder": 5,
-239:           "ResetOnSpawn": false
-240:         },
-241:         "HUDMisionNivel": {
-242:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
-243:         }
-244:       },
-245:       "MenuJuego": {
-246:         "$className": "ScreenGui",
-247:         "$properties": {
-248:           "DisplayOrder": 10,
-249:           "ResetOnSpawn": false
-250:         },
-251:         "MenuJuego": {
-252:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
-253:         }
-254:       },
-255:       "MenuNPCs": {
-256:         "$className": "ScreenGui",
-257:         "$properties": {
-258:           "DisplayOrder": 12,
-259:           "ResetOnSpawn": false
-260:         },
-261:         "MenuNPCs": {
-262:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
-263:         }
-264:       },
-265:       "PanelAtributos": {
-266:         "$className": "ScreenGui",
-267:         "$properties": {
-268:           "DisplayOrder": 8,
-269:           "ResetOnSpawn": false,
-270:           "ZIndexBehavior": "Sibling"
-271:         },
-272:         "PanelAtributos": {
-273:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
-274:         }
-275:       },
-276:       "Hotbar": {
-277:         "$className": "ScreenGui",
-278:         "$properties": {
-279:           "DisplayOrder": 6,
-280:           "ResetOnSpawn": false,
-281:           "ZIndexBehavior": "Sibling"
-282:         },
-283:         "Hotbar": {
-284:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
-285:         }
-286:       },
-287:       "TiendaAlquimista": {
-288:         "$className": "ScreenGui",
-289:         "$properties": {
-290:           "DisplayOrder": 13,
-291:           "ResetOnSpawn": false,
-292:           "Enabled": false
-293:         },
-294:         "TiendaAlquimista": {
-295:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
-296:         }
-297:       },
-298:       "Inventario": {
-299:         "$className": "ScreenGui",
-300:         "$properties": {
-301:           "DisplayOrder": 20,
-302:           "ResetOnSpawn": false
-303:         },
-304:         "Inventario": {
-305:           "$path": "src/Gui/Inventario/Inventario.client.luau"
-306:         }
-307:       },
-308:       "RastreadorCaza": {
-309:         "$className": "ScreenGui",
-310:         "$properties": {
-311:           "DisplayOrder": 12,
-312:           "ResetOnSpawn": false
-313:         },
-314:         "RastreadorCaza": {
-315:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
-316:         }
-317:       }
-318:     },
-319:     "StarterPlayer": {
-320:       "$className": "StarterPlayer",
-321:       "$keepUnknowns": true,
-322:       "StarterPlayerScripts": {
-323:         "$className": "StarterPlayerScripts",
-324:         "$keepUnknowns": true,
-325:         "Main": {
-326:           "$path": "src/Client/Main.client.luau"
-327:         },
-328:         "ControlEscudo": {
-329:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
+216:         "ZonaCarbon": {
+217:           "$path": "src/ServerStorage/HerramientasMapa/ZonaCarbon.luau"
+218:         },
+219:         "CrearZonaCarbon": {
+220:           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
+221:         }
+222:       }
+223:     },
+224:     "StarterGui": {
+225:       "$className": "StarterGui",
+226:       "$keepUnknowns": true,
+227:       "FeedbackDano": {
+228:         "$className": "ScreenGui",
+229:         "$properties": {
+230:           "DisplayOrder": 20,
+231:           "ResetOnSpawn": false,
+232:           "IgnoreGuiInset": true
+233:         },
+234:         "FeedbackDano": {
+235:           "$path": "src/Gui/FeedbackDano/FeedbackDano.client.lua"
+236:         }
+237:       },
+238:       "HUDMisionNivel": {
+239:         "$className": "ScreenGui",
+240:         "$properties": {
+241:           "DisplayOrder": 5,
+242:           "ResetOnSpawn": false
+243:         },
+244:         "HUDMisionNivel": {
+245:           "$path": "src/Gui/HUDMisionNivel/HUDMisionNivel.client.lua"
+246:         }
+247:       },
+248:       "MenuJuego": {
+249:         "$className": "ScreenGui",
+250:         "$properties": {
+251:           "DisplayOrder": 10,
+252:           "ResetOnSpawn": false
+253:         },
+254:         "MenuJuego": {
+255:           "$path": "src/Gui/MenuJuego/MenuJuego.client.lua"
+256:         }
+257:       },
+258:       "MenuNPCs": {
+259:         "$className": "ScreenGui",
+260:         "$properties": {
+261:           "DisplayOrder": 12,
+262:           "ResetOnSpawn": false
+263:         },
+264:         "MenuNPCs": {
+265:           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+266:         }
+267:       },
+268:       "PanelAtributos": {
+269:         "$className": "ScreenGui",
+270:         "$properties": {
+271:           "DisplayOrder": 8,
+272:           "ResetOnSpawn": false,
+273:           "ZIndexBehavior": "Sibling"
+274:         },
+275:         "PanelAtributos": {
+276:           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+277:         }
+278:       },
+279:       "Hotbar": {
+280:         "$className": "ScreenGui",
+281:         "$properties": {
+282:           "DisplayOrder": 6,
+283:           "ResetOnSpawn": false,
+284:           "ZIndexBehavior": "Sibling"
+285:         },
+286:         "Hotbar": {
+287:           "$path": "src/Gui/Hotbar/Hotbar.client.luau"
+288:         }
+289:       },
+290:       "TiendaAlquimista": {
+291:         "$className": "ScreenGui",
+292:         "$properties": {
+293:           "DisplayOrder": 13,
+294:           "ResetOnSpawn": false,
+295:           "Enabled": false
+296:         },
+297:         "TiendaAlquimista": {
+298:           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+299:         }
+300:       },
+301:       "Inventario": {
+302:         "$className": "ScreenGui",
+303:         "$properties": {
+304:           "DisplayOrder": 20,
+305:           "ResetOnSpawn": false
+306:         },
+307:         "Inventario": {
+308:           "$path": "src/Gui/Inventario/Inventario.client.luau"
+309:         }
+310:       },
+311:       "RastreadorCaza": {
+312:         "$className": "ScreenGui",
+313:         "$properties": {
+314:           "DisplayOrder": 12,
+315:           "ResetOnSpawn": false
+316:         },
+317:         "RastreadorCaza": {
+318:           "$path": "src/Gui/RastreadorCaza/RastreadorCaza.client.luau"
+319:         }
+320:       }
+321:     },
+322:     "StarterPlayer": {
+323:       "$className": "StarterPlayer",
+324:       "$keepUnknowns": true,
+325:       "StarterPlayerScripts": {
+326:         "$className": "StarterPlayerScripts",
+327:         "$keepUnknowns": true,
+328:         "Main": {
+329:           "$path": "src/Client/Main.client.luau"
 330:         },
-331:         "AnimacionEnemigos": {
-332:           "$path": "src/Client/AnimacionEnemigos.client.luau"
+331:         "ControlEscudo": {
+332:           "$path": "src/Equipamiento/ControlEscudo.client.lua"
 333:         },
-334:         "AnimacionJugadores": {
-335:           "$path": "src/Client/AnimacionJugadores.client.luau"
+334:         "AnimacionEnemigos": {
+335:           "$path": "src/Client/AnimacionEnemigos.client.luau"
 336:         },
-337:         "ReaccionesCombate": {
-338:           "$path": "src/Client/ReaccionesCombate.client.luau"
+337:         "AnimacionJugadores": {
+338:           "$path": "src/Client/AnimacionJugadores.client.luau"
 339:         },
-340:         "AmbienteRio": {
-341:           "$path": "src/Client/AmbienteRio.client.luau"
+340:         "ReaccionesCombate": {
+341:           "$path": "src/Client/ReaccionesCombate.client.luau"
 342:         },
-343:         "Voltereta": {
-344:           "$path": "src/Client/Voltereta.client.luau"
+343:         "AmbienteRio": {
+344:           "$path": "src/Client/AmbienteRio.client.luau"
 345:         },
-346:         "AnimacionCaldero": {
-347:           "$path": "src/Client/AnimacionCaldero.client.luau"
+346:         "Voltereta": {
+347:           "$path": "src/Client/Voltereta.client.luau"
 348:         },
-349:         "TiendaChozas": {
-350:           "$path": "src/Client/TiendaChozas.client.luau"
-351:         }
-352:       }
-353:     }
-354:   }
-355: }
+349:         "AnimacionCaldero": {
+350:           "$path": "src/Client/AnimacionCaldero.client.luau"
+351:         },
+352:         "TiendaChozas": {
+353:           "$path": "src/Client/TiendaChozas.client.luau"
+354:         }
+355:       }
+356:     }
+357:   }
+358: }
 </file>
 
 <file path="README.md">

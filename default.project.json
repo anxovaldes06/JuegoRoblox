@@ -101,6 +101,9 @@
       "SistemaAlquimista": {
         "$path": "src/Server/SistemaAlquimista.server.luau"
       },
+      "CicloDiaNoche": {
+        "$path": "src/Server/CicloDiaNoche.server.luau"
+      },
       "SistemaNPCsChozas": {
         "$path": "src/Server/SistemaNPCsChozas.server.luau"
       },
