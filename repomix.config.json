@@ -22,6 +22,9 @@
     "filePath": "repomix-output.xml",
     "style": "xml",
     "removeComments": false,
-    "showLineNumbers": true
+    "showLineNumbers": true,
+    "git": {
+      "sortByChanges": false
+    }
   }
 }
