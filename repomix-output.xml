@@ -27129,25 +27129,11 @@ This section contains the contents of the repository's files.
 30: 
 31: ### Repomix
 32: 
-33: `repomix-output.xml` es el paquete completo (se regenera con `npx repomix`). Para pasarle a la IA solo los archivos que interesan en un momento dado:
+33: `repomix-output.xml` es el paquete completo del repo; se regenera con `npx repomix` despues de cambiar codigo para que incluya siempre los archivos actuales.
 34: 
-35: ```powershell
-36: .\repomix-focus.ps1 TiendaChozas Voltereta
-37: ```
-38: 
-39: Genera `repomix-focus.xml` con **unicamente** esos archivos. Acepta rutas relativas (`src/Client/TiendaChozas.client.luau`), fragmentos del nombre (`TiendaChozas`) o globs (`**/AnimacionesExtra.luau`). Se puede cambiar el destino con `-Output repomix-chozas.xml`. Los archivos `repomix-focus*.xml` son ignorados por Git.
-40: 
-41: Equivalente manual:
-42: 
-43: ```bash
-44: npx repomix --config repomix.focus.config.json --include "src/Client/TiendaChozas.client.luau,src/Client/Voltereta.client.luau" --output repomix-focus.xml
-45: ```
-46: 
-47: `repomix.focus.config.json` tiene `include` vacio a proposito: asi `--include` manda y no se mezcla con los patrones del config completo.
-48: 
-49: ## Documentacion
-50: 
-51: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
+35: ## Documentacion
+36: 
+37: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
 </file>
 
 </files>
