@@ -851,4 +851,271 @@ function ModelosEquipo.aplicarPipa(herramienta: Tool)
 	humo.Speed = NumberRange.new(0.5, 1.1)
 end
 
+--------------------------------------------------------------------------------
+-- PICO DE MINERO
+--------------------------------------------------------------------------------
+-- Ejes del modelo (relativos al Handle): el mango va a lo largo de Y, la cabeza queda en +Y
+-- con la punta afilada mirando hacia -Z (golpea el suelo al bajar el brazo) y la pala en +Z.
+
+function ModelosEquipo.aplicarPico(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.24, 1.1, 0.24)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Pico de minero"
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualPico" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualPico"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local madera = rgb(112, 72, 40)
+	local maderaOscura = rgb(78, 48, 26)
+	local cuero = rgb(58, 36, 22)
+	local hierro = rgb(138, 146, 158)
+	local aceroFilo = rgb(202, 212, 224)
+	local laton = rgb(186, 148, 72)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+
+	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = reflejo,
+		})
+	end
+
+	-- Mango largo de madera, agarre envuelto en cuero y casquillo inferior
+	cil("Mango", 2.45, 0.075, CF(0, 0.12, 0), MAT.Wood, madera)
+	for i, y in ipairs({ -0.58, -0.42, -0.26, -0.1 }) do
+		cil("AgarreCuero" .. i, 0.1, 0.088, CF(0, y, 0), MAT.Leather, if i % 2 == 0 then cuero else maderaOscura)
+	end
+	cil("CasquilloInferior", 0.14, 0.092, CF(0, -1.08, 0), MAT.Metal, hierro, 0.2)
+	pieza("PomoInferior", V3(0.2, 0.2, 0.2), CF(0, -1.16, 0), MAT.Metal, laton, {
+		forma = Enum.PartType.Ball,
+		reflejo = 0.25,
+	})
+	cil("RemateSuperior", 0.12, 0.095, CF(0, 1.36, 0), MAT.Metal, hierro, 0.2)
+
+	-- Cubo central de la cabeza del pico (y = 1.12)
+	local yCab = 1.12
+	pieza("OjoPico", V3(0.26, 0.3, 0.34), CF(0, yCab, 0), MAT.CorrodedMetal, oscurecer(hierro, 0.82), { reflejo = 0.15 })
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza("RemacheOjo" .. lado, V3(0.08, 0.1, 0.1), CF(lado * 0.14, yCab, 0), MAT.Metal, laton, {
+			forma = Enum.PartType.Ball,
+			reflejo = 0.3,
+		})
+	end
+
+	-- Brazo delantero en punta (-Z, ligeramente inclinado hacia abajo)
+	pieza("BrazoPuntaBase", V3(0.18, 0.2, 0.56), CF(0, yCab - 0.03, -0.42) * ANG(rad(-8), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
+	pieza(
+		"PuntaAfilada",
+		V3(0.12, 0.16, 0.52),
+		CF(0, yCab - 0.11, -0.92) * ANG(rad(-16), 0, 0),
+		MAT.Metal,
+		aceroFilo,
+		{ reflejo = 0.35 }
+	)
+	pieza(
+		"PuntaExtremo",
+		V3(0.07, 0.09, 0.22),
+		CF(0, yCab - 0.19, -1.24) * ANG(rad(-22), 0, 0),
+		MAT.Foil,
+		aceroFilo,
+		{ reflejo = 0.45 }
+	)
+
+	-- Brazo trasero tipo cincel / pala estrecha (+Z)
+	pieza("BrazoPalaBase", V3(0.18, 0.18, 0.48), CF(0, yCab - 0.02, 0.38) * ANG(rad(7), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
+	pieza("PalaCincel", V3(0.24, 0.08, 0.38), CF(0, yCab - 0.08, 0.76) * ANG(rad(14), 0, 0), MAT.Metal, aceroFilo, { reflejo = 0.35 })
+
+	-- Attachment en la punta del pico para chispas y polvo al picar
+	local puntaAtt = Instance.new("Attachment")
+	puntaAtt.Name = "PuntaPico"
+	puntaAtt.Position = V3(0, yCab - 0.2, -1.32)
+	puntaAtt.Parent = handle
+
+	local chispas = Instance.new("ParticleEmitter")
+	chispas.Name = "Chispas"
+	chispas.Enabled = false
+	chispas.Rate = 0
+	chispas.Lifetime = NumberRange.new(0.25, 0.55)
+	chispas.Speed = NumberRange.new(6, 14)
+	chispas.SpreadAngle = Vector2.new(65, 65)
+	chispas.Acceleration = V3(0, -24, 0)
+	chispas.LightEmission = 0.85
+	chispas.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	chispas.Color = ColorSequence.new(rgb(255, 220, 110), rgb(255, 130, 40))
+	chispas.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.28),
+		NumberSequenceKeypoint.new(1, 0.04),
+	})
+	chispas.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	chispas.Parent = puntaAtt
+end
+
+--------------------------------------------------------------------------------
+-- FLAUTA DE PAN
+--------------------------------------------------------------------------------
+-- Ejes del modelo (relativos al Handle): las boquillas superiores de los 7 tubos quedan alineadas
+-- cerca de y = +0.90 (misma altura de boca que la Pipa) y los tubos caen escalonados hacia -Y.
+
+function ModelosEquipo.aplicarFlautaPan(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.65, 0.75, 0.18)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Flauta de Pan"
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualFlautaPan" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualFlautaPan"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local bambuClaro = rgb(208, 174, 108)
+	local bambuMedio = rgb(184, 146, 82)
+	local maderaAtadura = rgb(98, 60, 32)
+	local cuerda = rgb(72, 46, 26)
+	local huecoOscuro = rgb(28, 20, 14)
+	local jade = rgb(72, 206, 178)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+
+	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+		})
+	end
+
+	-- 7 tubos de cana escalonados (boquilla arriba en yTop = 0.90, largo decreciente de izq a der)
+	local numTubos = 7
+	local pasoX = 0.115
+	local yTop = 0.90
+	for i = 1, numTubos do
+		local x = (i - (numTubos + 1) / 2) * pasoX
+		local largo = 1.08 - (i - 1) * 0.085
+		local yCentro = yTop - largo / 2
+		local colorTubo = if i % 2 == 0 then bambuMedio else bambuClaro
+
+		cil("Tubo" .. i, largo, 0.052, CF(x, yCentro, 0), MAT.Wood, colorTubo)
+		-- Orificio superior de soplo
+		cil("BocaTubo" .. i, 0.02, 0.036, CF(x, yTop + 0.004, 0), MAT.SmoothPlastic, huecoOscuro)
+		-- Nudo natural del bambu a media altura
+		cil("NudoTubo" .. i, 0.035, 0.057, CF(x, yTop - largo * 0.56, 0), MAT.WoodPlanks, oscurecer(colorTubo, 0.82))
+	end
+
+	-- Dos listones transversales (delante y detras) que sujetan la hilera de tubos
+	local anchoTotal = numTubos * pasoX + 0.08
+	for _, z in ipairs({ -0.058, 0.058 }) do
+		pieza("ListonSuperior", V3(anchoTotal, 0.08, 0.026), CF(0, 0.68, z), MAT.Wood, maderaAtadura)
+		pieza("ListonInferior", V3(anchoTotal * 0.96, 0.075, 0.026), CF(0, 0.44, z) * ANG(0, 0, rad(8)), MAT.Wood, maderaAtadura)
+	end
+
+	-- Ataduras de fibra en los extremos y abalorio jade del Medico Brujo
+	for _, lado in ipairs({ -1, 1 }) do
+		local xExt = lado * (anchoTotal / 2 - 0.04)
+		pieza("AtaduraSup", V3(0.07, 0.11, 0.145), CF(xExt, 0.68, 0), MAT.Fabric, cuerda)
+		pieza("AtaduraInf", V3(0.07, 0.1, 0.145), CF(xExt, 0.44 + lado * 0.02, 0), MAT.Fabric, cuerda)
+	end
+	pieza("CordonColgante", V3(0.025, 0.22, 0.025), CF(-anchoTotal / 2 + 0.03, 0.30, 0), MAT.Fabric, cuerda)
+	pieza("AbalorioJade", V3(0.09, 0.13, 0.09), CF(-anchoTotal / 2 + 0.03, 0.17, 0), MAT.Glass, jade, {
+		forma = Enum.PartType.Ball,
+	})
+
+	-- Attachment sobre las boquillas para emitir notas/particulas espirituales al tocar
+	local boquilla = Instance.new("Attachment")
+	boquilla.Name = "BoquillaFlauta"
+	boquilla.CFrame = CF(0, yTop + 0.05, 0)
+	boquilla.Parent = handle
+
+	local notas = Instance.new("ParticleEmitter")
+	notas.Name = "NotasMusicales"
+	notas.Enabled = false
+	notas.Rate = 10
+	notas.Lifetime = NumberRange.new(1.2, 1.9)
+	notas.Speed = NumberRange.new(1.1, 2.2)
+	notas.SpreadAngle = Vector2.new(28, 28)
+	notas.Acceleration = V3(0, 1.4, 0)
+	notas.RotSpeed = NumberRange.new(-60, 60)
+	notas.Rotation = NumberRange.new(0, 360)
+	notas.LightEmission = 0.75
+	notas.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	notas.Color = ColorSequence.new(rgb(115, 245, 205), rgb(255, 224, 120))
+	notas.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.16),
+		NumberSequenceKeypoint.new(0.45, 0.42),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	notas.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	notas.Parent = boquilla
+end
+
 return ModelosEquipo

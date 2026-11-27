@@ -58,6 +58,8 @@ local PERFIL_POR_DEFECTO = {
 	PaseReclamado = 0,
 	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con R)
 	TienePipa = 0, -- 1 = compro la Pipa de fumar al Alquimista (SistemaAlquimista la entrega al aparecer)
+	TienePico = 0, -- 1 = compro el Pico al Demoledor (SistemaNPCsChozas lo entrega al aparecer)
+	TieneFlautaPan = 0, -- 1 = compro la Flauta de Pan al Medico Brujo (SistemaNPCsChozas la entrega al aparecer)
 }
 
 local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)

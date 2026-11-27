@@ -21,6 +21,10 @@ AnimacionesExtra.TIPOS_VOLTERETA = { "Adelante", "Atras", "Izquierda", "Derecha"
 AnimacionesExtra.DURACION_VOLTERETA = 0.5
 AnimacionesExtra.DURACION_PIPA = 4
 AnimacionesExtra.NOMBRE_PIPA = "PipaDeFumar"
+AnimacionesExtra.DURACION_PICO = 0.65
+AnimacionesExtra.NOMBRE_PICO = "Pico"
+AnimacionesExtra.DURACION_FLAUTA = 4.5
+AnimacionesExtra.NOMBRE_FLAUTA = "FlautaDePan"
 
 -- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa")
 local activas: { [Model]: { [string]: RBXScriptConnection } } = {}
@@ -173,6 +177,127 @@ function AnimacionesExtra.detener(personaje: Model, fuente: string?)
 	else
 		detener(personaje, "voltereta")
 		detener(personaje, "pipa")
+		detener(personaje, "pico")
+		detener(personaje, "flauta")
+	end
+end
+
+--------------------------------------------------------------------------------
+-- PICO DE MINERO: alzar por encima del hombro -> golpe fuerte hacia abajo -> volver
+--------------------------------------------------------------------------------
+
+type PosePico = { w: number, giro: number, alza: number, codo: number, muneca: number, cintura: number, cuello: number }
+
+local PICO_REPOSO: PosePico = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cintura = 0, cuello = 0 }
+local PICO_ALZADO: PosePico = { w = 1, giro = 0.35, alza = 2.35, codo = 1.05, muneca = 0.35, cintura = 0.24, cuello = 0.18 }
+local PICO_IMPACTO: PosePico = { w = 1, giro = 0.45, alza = 0.42, codo = 0.25, muneca = -0.55, cintura = -0.32, cuello = -0.22 }
+
+local FOTOGRAMAS_PICO: { { any } } = {
+	{ 0.0, PICO_REPOSO },
+	{ 0.28, PICO_ALZADO },
+	{ 0.46, PICO_IMPACTO },
+	{ 0.64, PICO_IMPACTO },
+	{ 1.0, PICO_REPOSO },
+}
+
+local function posePicoEn(u: number): PosePico
+	for i = 1, #FOTOGRAMAS_PICO - 1 do
+		local t0, p0 = FOTOGRAMAS_PICO[i][1], FOTOGRAMAS_PICO[i][2]
+		local t1, p1 = FOTOGRAMAS_PICO[i + 1][1], FOTOGRAMAS_PICO[i + 1][2]
+		if u <= t1 then
+			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
+			k = k * k * (3 - 2 * k)
+			return mezclar(p0 :: any, p1 :: any, k) :: any
+		end
+	end
+	return PICO_REPOSO
+end
+
+local function posePico(personaje: Model, u: number)
+	local p = posePicoEn(u)
+	local F = "pico"
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
+	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
+		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
+	end
+end
+
+function AnimacionesExtra.picar(personaje: Model)
+	reproducir(personaje, "pico", AnimacionesExtra.DURACION_PICO, posePico, function(p, u)
+		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PICO) ~= nil
+	end)
+end
+
+--------------------------------------------------------------------------------
+-- FLAUTA DE PAN: llevar a los labios y balancearse suavemente siguiendo la melodia
+--------------------------------------------------------------------------------
+
+local function poseFlauta(personaje: Model, u: number)
+	-- Entrada y salida suaves (0..0.14 y 0.86..1.0)
+	local entrada = math.clamp(u / 0.14, 0, 1)
+	local salida = math.clamp((1 - u) / 0.14, 0, 1)
+	local w = math.min(entrada, salida)
+	w = w * w * (3 - 2 * w)
+
+	-- Vaiven musical mientras toca (desliza tubos frente a la boca y balancea cabeza/torso)
+	local fase = math.max(0, u - 0.1) * math.pi * 6
+	local vaiven = math.sin(fase) * w
+	local pulso = math.cos(fase * 1.5) * w
+
+	local F = "flauta"
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"HombroDer",
+		CFrame.Angles(0, (1.22 + 0.08 * vaiven) * w, 0) * CFrame.Angles((0.56 + 0.04 * pulso) * w, 0, 0)
+	)
+	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(1.52 * w, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(-1.82 * w, 0.14 * vaiven, 0))
+	-- Mano izquierda acompana levemente al frente
+	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -0.55 * w, 0) * CFrame.Angles(0.45 * w, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(0.95 * w, 0, 0))
+	-- Balanceo expresivo de cabeza y torso
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(0.06 * w, 0.14 * vaiven, 0.12 * vaiven))
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.03 * w, 0.07 * vaiven, 0.05 * vaiven))
+
+	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
+		AnimacionJugador.anularAnimador(personaje, F, j, w)
+	end
+end
+
+function AnimacionesExtra.tocarFlauta(personaje: Model)
+	reproducir(personaje, "flauta", AnimacionesExtra.DURACION_FLAUTA, poseFlauta, function(p, u)
+		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_FLAUTA) ~= nil
+	end)
+end
+
+-- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) para otros jugadores
+-- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) solo en cliente
+
+if RunService:IsClient() then
+	local Players = game:GetService("Players")
+	local function enlazarRemoto(p: Player)
+		if p == Players.LocalPlayer then
+			return
+		end
+		p:GetAttributeChangedSignal("AnimPico"):Connect(function()
+			if p.Character then
+				AnimacionesExtra.picar(p.Character)
+			end
+		end)
+		p:GetAttributeChangedSignal("AnimFlautaPan"):Connect(function()
+			if p.Character then
+				AnimacionesExtra.tocarFlauta(p.Character)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(enlazarRemoto)
+	for _, p in ipairs(Players:GetPlayers()) do
+		enlazarRemoto(p)
 	end
 end
 
