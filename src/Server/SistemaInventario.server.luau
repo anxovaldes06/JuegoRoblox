@@ -59,6 +59,7 @@ type Estado = {
 	ranuras: { [string]: string },
 	carpeta: Folder,
 	cargado: boolean,
+	puedeGuardar: boolean,
 	sucio: boolean,
 	ultimaAccion: number,
 	ausentes: { [string]: number },
@@ -252,11 +253,11 @@ local function clave(player: Player): string
 	return "jugador_" .. tostring(player.UserId)
 end
 
-local function cargar(player: Player): { [string]: string }
+local function cargar(player: Player): ({ [string]: string }, boolean)
 	local ranuras: { [string]: string } = {}
 	local ds = almacen
 	if not ds then
-		return ranuras
+		return ranuras, false
 	end
 	local ok, datos = pcall(function()
 		return ds:GetAsync(clave(player))
@@ -266,7 +267,7 @@ local function cargar(player: Player): { [string]: string }
 			avisoDataStore = true
 			warn("[SistemaInventario] DataStore no disponible (se usa un inventario temporal): " .. tostring(datos))
 		end
-		return ranuras
+		return ranuras, false
 	end
 	if type(datos) == "table" and type(datos.r) == "table" then
 		local usados: { [string]: boolean } = {}
@@ -277,12 +278,12 @@ local function cargar(player: Player): { [string]: string }
 			end
 		end
 	end
-	return ranuras
+	return ranuras, true
 end
 
 local function guardar(player: Player, e: Estado)
 	local ds = almacen
-	if not ds or not e.cargado or not e.sucio then
+	if not ds or not e.cargado or not e.puedeGuardar or not e.sucio then
 		return
 	end
 	local copia: { [string]: string } = {}
@@ -290,7 +291,9 @@ local function guardar(player: Player, e: Estado)
 		copia[id] = nombre
 	end
 	local ok, err = pcall(function()
-		ds:SetAsync(clave(player), { v = 1, r = copia })
+		ds:UpdateAsync(clave(player), function()
+			return { v = 1, r = copia }
+		end)
 	end)
 	if ok then
 		e.sucio = false
@@ -413,6 +416,7 @@ local function alEntrar(player: Player)
 		ranuras = {},
 		carpeta = carpeta,
 		cargado = false,
+		puedeGuardar = false,
 		sucio = false,
 		ultimaAccion = 0,
 		ausentes = {},
@@ -443,10 +447,12 @@ local function alEntrar(player: Player)
 		alAparecer(player.Character)
 	end
 
-	e.ranuras = cargar(player)
+	local ranurasCargadas, okCarga = cargar(player)
 	if not player.Parent then
 		return
 	end
+	e.ranuras = ranurasCargadas
+	e.puedeGuardar = okCarga
 	e.cargado = true
 	publicar(e)
 	reconciliar(player)

@@ -1560,429 +1560,435 @@ This section contains the contents of the repository's files.
  59: 	ranuras: { [string]: string },
  60: 	carpeta: Folder,
  61: 	cargado: boolean,
- 62: 	sucio: boolean,
- 63: 	ultimaAccion: number,
- 64: 	ausentes: { [string]: number },
- 65: 	aparecio: number,
- 66: 	revisionProgramada: boolean,
- 67: }
- 68: 
- 69: local estados: { [Player]: Estado } = {}
- 70: 
- 71: local IDS_VALIDOS: { [string]: boolean } = {}
- 72: local ORDEN_IDS: { string } = {}
- 73: for _, h in ipairs(HUECOS_BARRA) do
- 74: 	IDS_VALIDOS["H" .. h] = true
- 75: 	table.insert(ORDEN_IDS, "H" .. h)
- 76: end
- 77: for i = 1, RANURAS_MOCHILA do
- 78: 	IDS_VALIDOS["M" .. i] = true
- 79: 	table.insert(ORDEN_IDS, "M" .. i)
- 80: end
- 81: 
- 82: local function esHueco(id: string): boolean
- 83: 	return string.sub(id, 1, 1) == "H"
- 84: end
- 85: 
- 86: local function nombreVisible(nombre: string): string
- 87: 	local nombres: { [string]: string } = { PipaDeFumar = "Pipa de Fumar" }
- 88: 	return nombres[nombre] or nombre
- 89: end
- 90: 
- 91: --------------------------------------------------------------------------------
- 92: -- Tools del jugador
- 93: --------------------------------------------------------------------------------
- 94: 
- 95: local function toolsPresentes(player: Player): { [string]: Tool }
- 96: 	local presentes: { [string]: Tool } = {}
- 97: 	for _, contenedor in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
- 98: 		if contenedor then
- 99: 			for _, t in ipairs(contenedor:GetChildren()) do
-100: 				if t:IsA("Tool") and not FIJOS[t.Name] then
-101: 					presentes[t.Name] = t
-102: 				end
-103: 			end
-104: 		end
-105: 	end
-106: 	return presentes
-107: end
-108: 
-109: local function ranuraDe(e: Estado, nombre: string): string?
-110: 	for id, item in pairs(e.ranuras) do
-111: 		if item == nombre then
-112: 			return id
-113: 		end
-114: 	end
-115: 	return nil
-116: end
-117: 
-118: local function primeraLibre(e: Estado, prefijo: string): string?
-119: 	for _, id in ipairs(ORDEN_IDS) do
-120: 		if string.sub(id, 1, 1) == prefijo and not e.ranuras[id] then
-121: 			return id
-122: 		end
-123: 	end
-124: 	return nil
-125: end
-126: 
-127: local function publicar(e: Estado)
-128: 	for _, id in ipairs(ORDEN_IDS) do
-129: 		local valor = e.ranuras[id] or ""
-130: 		if e.carpeta:GetAttribute(id) ~= valor then
-131: 			e.carpeta:SetAttribute(id, valor)
-132: 		end
-133: 	end
-134: end
-135: 
-136: -- Un objeto que no esta en un hueco 3-5 no se puede tener en la mano: vuelve a la Backpack.
-137: local function devolverALaMochila(player: Player, tool: Tool, avisar: boolean)
-138: 	local mochila = player:FindFirstChildOfClass("Backpack")
-139: 	if not mochila or tool.Parent == mochila then
-140: 		return
-141: 	end
-142: 	task.defer(function()
-143: 		if tool.Parent and tool.Parent == player.Character then
-144: 			tool.Parent = mochila
-145: 			if avisar then
-146: 				Aviso:FireClient(player, string.format("%s esta en la mochila: ponlo en un hueco 3-5 para usarlo", nombreVisible(tool.Name)))
-147: 			end
-148: 		end
-149: 	end)
-150: end
-151: 
-152: local function aplicarReglaMano(player: Player, e: Estado, avisar: boolean)
-153: 	local character = player.Character
-154: 	if not character then
-155: 		return
-156: 	end
-157: 	for _, t in ipairs(character:GetChildren()) do
-158: 		if t:IsA("Tool") and not FIJOS[t.Name] then
-159: 			local id = ranuraDe(e, t.Name)
-160: 			if not id or not esHueco(id) then
-161: 				devolverALaMochila(player, t, avisar)
-162: 			end
-163: 		end
-164: 	end
-165: end
-166: 
-167: local reconciliar: (player: Player) -> ()
-168: 
-169: local function personajeEstable(player: Player, e: Estado): boolean
-170: 	local character = player.Character
-171: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-172: 	return hum ~= nil and hum.Health > 0 and os.clock() - e.aparecio >= EDAD_MINIMA_PERSONAJE
-173: end
-174: 
-175: -- Coloca los objetos nuevos y libera las ranuras de los que desaparecen (consumidos o destruidos).
-176: reconciliar = function(player: Player)
-177: 	local e = estados[player]
-178: 	if not e or not e.cargado then
-179: 		return
-180: 	end
-181: 	local presentes = toolsPresentes(player)
-182: 	local cambios = false
-183: 
-184: 	for nombre, tool in pairs(presentes) do
-185: 		e.ausentes[nombre] = nil
-186: 		if not ranuraDe(e, nombre) then
-187: 			local preferido = tool:GetAttribute("Ranura")
-188: 			local destino: string? = nil
-189: 			if type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
-190: 				destino = "H" .. preferido
-191: 			end
-192: 			destino = destino or primeraLibre(e, "M") or primeraLibre(e, "H")
-193: 			if destino then
-194: 				e.ranuras[destino] = nombre
-195: 				cambios = true
-196: 			else
-197: 				Aviso:FireClient(player, "Mochila llena: libera una ranura para guardar " .. nombreVisible(nombre))
-198: 			end
-199: 		end
-200: 	end
-201: 
-202: 	local ahora = os.clock()
-203: 	for id, nombre in pairs(e.ranuras) do
-204: 		if not presentes[nombre] then
-205: 			if not personajeEstable(player, e) then
-206: 				-- Reapareciendo: las Tools se estan recreando. Se vuelve a mirar cuando sea estable.
-207: 				e.ausentes[nombre] = nil
-208: 				if not e.revisionProgramada then
-209: 					e.revisionProgramada = true
-210: 					task.delay(EDAD_MINIMA_PERSONAJE + 0.5, function()
-211: 						e.revisionProgramada = false
-212: 						reconciliar(player)
-213: 					end)
-214: 				end
-215: 			elseif not e.ausentes[nombre] then
-216: 				e.ausentes[nombre] = ahora
-217: 				task.delay(ESPERA_AUSENCIA + 0.1, reconciliar, player)
-218: 			elseif ahora - e.ausentes[nombre] >= ESPERA_AUSENCIA then
-219: 				e.ranuras[id] = nil
-220: 				e.ausentes[nombre] = nil
-221: 				cambios = true
-222: 			end
-223: 		end
-224: 	end
-225: 
-226: 	if cambios then
-227: 		e.sucio = true
-228: 		publicar(e)
-229: 	end
-230: 	aplicarReglaMano(player, e, false)
-231: end
-232: 
-233: local pendientes: { [Player]: boolean } = {}
-234: local function programarReconciliar(player: Player)
-235: 	if pendientes[player] then
-236: 		return
-237: 	end
-238: 	pendientes[player] = true
-239: 	task.defer(function()
-240: 		pendientes[player] = nil
-241: 		if player.Parent then
-242: 			reconciliar(player)
-243: 		end
-244: 	end)
-245: end
-246: 
-247: --------------------------------------------------------------------------------
-248: -- DataStore
-249: --------------------------------------------------------------------------------
-250: 
-251: local function clave(player: Player): string
-252: 	return "jugador_" .. tostring(player.UserId)
-253: end
-254: 
-255: local function cargar(player: Player): { [string]: string }
-256: 	local ranuras: { [string]: string } = {}
-257: 	local ds = almacen
-258: 	if not ds then
-259: 		return ranuras
-260: 	end
-261: 	local ok, datos = pcall(function()
-262: 		return ds:GetAsync(clave(player))
-263: 	end)
-264: 	if not ok then
-265: 		if not avisoDataStore then
-266: 			avisoDataStore = true
-267: 			warn("[SistemaInventario] DataStore no disponible (se usa un inventario temporal): " .. tostring(datos))
-268: 		end
-269: 		return ranuras
-270: 	end
-271: 	if type(datos) == "table" and type(datos.r) == "table" then
-272: 		local usados: { [string]: boolean } = {}
-273: 		for id, nombre in pairs(datos.r) do
-274: 			if type(id) == "string" and IDS_VALIDOS[id] and type(nombre) == "string" and not FIJOS[nombre] and not usados[nombre] then
-275: 				ranuras[id] = nombre
-276: 				usados[nombre] = true
-277: 			end
-278: 		end
-279: 	end
-280: 	return ranuras
-281: end
-282: 
-283: local function guardar(player: Player, e: Estado)
-284: 	local ds = almacen
-285: 	if not ds or not e.cargado or not e.sucio then
-286: 		return
-287: 	end
-288: 	local copia: { [string]: string } = {}
-289: 	for id, nombre in pairs(e.ranuras) do
-290: 		copia[id] = nombre
-291: 	end
-292: 	local ok, err = pcall(function()
-293: 		ds:SetAsync(clave(player), { v = 1, r = copia })
-294: 	end)
-295: 	if ok then
-296: 		e.sucio = false
-297: 	elseif not avisoDataStore then
-298: 		avisoDataStore = true
-299: 		warn("[SistemaInventario] No se pudo guardar el inventario: " .. tostring(err))
-300: 	end
-301: end
-302: 
-303: --------------------------------------------------------------------------------
-304: -- Remotes
-305: --------------------------------------------------------------------------------
-306: 
-307: local function accionPermitida(e: Estado): boolean
-308: 	local ahora = os.clock()
-309: 	if ahora - e.ultimaAccion < ENFRIAMIENTO_ACCION then
-310: 		return false
-311: 	end
-312: 	e.ultimaAccion = ahora
-313: 	return true
-314: end
-315: 
-316: local function esFijo(id: any): boolean
-317: 	return id == "H1" or id == "H2"
-318: end
-319: 
-320: MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any, destino: any)
-321: 	local e = estados[player]
-322: 	if not e or not e.cargado or type(origen) ~= "string" or type(destino) ~= "string" then
-323: 		return
-324: 	end
-325: 	if esFijo(origen) or esFijo(destino) then
-326: 		Aviso:FireClient(player, "La Espada y el Escudo son fijos en los huecos 1 y 2")
-327: 		return
-328: 	end
-329: 	if origen == destino or not IDS_VALIDOS[origen] or not IDS_VALIDOS[destino] or not accionPermitida(e) then
+ 62: 	puedeGuardar: boolean,
+ 63: 	sucio: boolean,
+ 64: 	ultimaAccion: number,
+ 65: 	ausentes: { [string]: number },
+ 66: 	aparecio: number,
+ 67: 	revisionProgramada: boolean,
+ 68: }
+ 69: 
+ 70: local estados: { [Player]: Estado } = {}
+ 71: 
+ 72: local IDS_VALIDOS: { [string]: boolean } = {}
+ 73: local ORDEN_IDS: { string } = {}
+ 74: for _, h in ipairs(HUECOS_BARRA) do
+ 75: 	IDS_VALIDOS["H" .. h] = true
+ 76: 	table.insert(ORDEN_IDS, "H" .. h)
+ 77: end
+ 78: for i = 1, RANURAS_MOCHILA do
+ 79: 	IDS_VALIDOS["M" .. i] = true
+ 80: 	table.insert(ORDEN_IDS, "M" .. i)
+ 81: end
+ 82: 
+ 83: local function esHueco(id: string): boolean
+ 84: 	return string.sub(id, 1, 1) == "H"
+ 85: end
+ 86: 
+ 87: local function nombreVisible(nombre: string): string
+ 88: 	local nombres: { [string]: string } = { PipaDeFumar = "Pipa de Fumar" }
+ 89: 	return nombres[nombre] or nombre
+ 90: end
+ 91: 
+ 92: --------------------------------------------------------------------------------
+ 93: -- Tools del jugador
+ 94: --------------------------------------------------------------------------------
+ 95: 
+ 96: local function toolsPresentes(player: Player): { [string]: Tool }
+ 97: 	local presentes: { [string]: Tool } = {}
+ 98: 	for _, contenedor in ipairs({ player:FindFirstChildOfClass("Backpack"), player.Character }) do
+ 99: 		if contenedor then
+100: 			for _, t in ipairs(contenedor:GetChildren()) do
+101: 				if t:IsA("Tool") and not FIJOS[t.Name] then
+102: 					presentes[t.Name] = t
+103: 				end
+104: 			end
+105: 		end
+106: 	end
+107: 	return presentes
+108: end
+109: 
+110: local function ranuraDe(e: Estado, nombre: string): string?
+111: 	for id, item in pairs(e.ranuras) do
+112: 		if item == nombre then
+113: 			return id
+114: 		end
+115: 	end
+116: 	return nil
+117: end
+118: 
+119: local function primeraLibre(e: Estado, prefijo: string): string?
+120: 	for _, id in ipairs(ORDEN_IDS) do
+121: 		if string.sub(id, 1, 1) == prefijo and not e.ranuras[id] then
+122: 			return id
+123: 		end
+124: 	end
+125: 	return nil
+126: end
+127: 
+128: local function publicar(e: Estado)
+129: 	for _, id in ipairs(ORDEN_IDS) do
+130: 		local valor = e.ranuras[id] or ""
+131: 		if e.carpeta:GetAttribute(id) ~= valor then
+132: 			e.carpeta:SetAttribute(id, valor)
+133: 		end
+134: 	end
+135: end
+136: 
+137: -- Un objeto que no esta en un hueco 3-5 no se puede tener en la mano: vuelve a la Backpack.
+138: local function devolverALaMochila(player: Player, tool: Tool, avisar: boolean)
+139: 	local mochila = player:FindFirstChildOfClass("Backpack")
+140: 	if not mochila or tool.Parent == mochila then
+141: 		return
+142: 	end
+143: 	task.defer(function()
+144: 		if tool.Parent and tool.Parent == player.Character then
+145: 			tool.Parent = mochila
+146: 			if avisar then
+147: 				Aviso:FireClient(player, string.format("%s esta en la mochila: ponlo en un hueco 3-5 para usarlo", nombreVisible(tool.Name)))
+148: 			end
+149: 		end
+150: 	end)
+151: end
+152: 
+153: local function aplicarReglaMano(player: Player, e: Estado, avisar: boolean)
+154: 	local character = player.Character
+155: 	if not character then
+156: 		return
+157: 	end
+158: 	for _, t in ipairs(character:GetChildren()) do
+159: 		if t:IsA("Tool") and not FIJOS[t.Name] then
+160: 			local id = ranuraDe(e, t.Name)
+161: 			if not id or not esHueco(id) then
+162: 				devolverALaMochila(player, t, avisar)
+163: 			end
+164: 		end
+165: 	end
+166: end
+167: 
+168: local reconciliar: (player: Player) -> ()
+169: 
+170: local function personajeEstable(player: Player, e: Estado): boolean
+171: 	local character = player.Character
+172: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+173: 	return hum ~= nil and hum.Health > 0 and os.clock() - e.aparecio >= EDAD_MINIMA_PERSONAJE
+174: end
+175: 
+176: -- Coloca los objetos nuevos y libera las ranuras de los que desaparecen (consumidos o destruidos).
+177: reconciliar = function(player: Player)
+178: 	local e = estados[player]
+179: 	if not e or not e.cargado then
+180: 		return
+181: 	end
+182: 	local presentes = toolsPresentes(player)
+183: 	local cambios = false
+184: 
+185: 	for nombre, tool in pairs(presentes) do
+186: 		e.ausentes[nombre] = nil
+187: 		if not ranuraDe(e, nombre) then
+188: 			local preferido = tool:GetAttribute("Ranura")
+189: 			local destino: string? = nil
+190: 			if type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
+191: 				destino = "H" .. preferido
+192: 			end
+193: 			destino = destino or primeraLibre(e, "M") or primeraLibre(e, "H")
+194: 			if destino then
+195: 				e.ranuras[destino] = nombre
+196: 				cambios = true
+197: 			else
+198: 				Aviso:FireClient(player, "Mochila llena: libera una ranura para guardar " .. nombreVisible(nombre))
+199: 			end
+200: 		end
+201: 	end
+202: 
+203: 	local ahora = os.clock()
+204: 	for id, nombre in pairs(e.ranuras) do
+205: 		if not presentes[nombre] then
+206: 			if not personajeEstable(player, e) then
+207: 				-- Reapareciendo: las Tools se estan recreando. Se vuelve a mirar cuando sea estable.
+208: 				e.ausentes[nombre] = nil
+209: 				if not e.revisionProgramada then
+210: 					e.revisionProgramada = true
+211: 					task.delay(EDAD_MINIMA_PERSONAJE + 0.5, function()
+212: 						e.revisionProgramada = false
+213: 						reconciliar(player)
+214: 					end)
+215: 				end
+216: 			elseif not e.ausentes[nombre] then
+217: 				e.ausentes[nombre] = ahora
+218: 				task.delay(ESPERA_AUSENCIA + 0.1, reconciliar, player)
+219: 			elseif ahora - e.ausentes[nombre] >= ESPERA_AUSENCIA then
+220: 				e.ranuras[id] = nil
+221: 				e.ausentes[nombre] = nil
+222: 				cambios = true
+223: 			end
+224: 		end
+225: 	end
+226: 
+227: 	if cambios then
+228: 		e.sucio = true
+229: 		publicar(e)
+230: 	end
+231: 	aplicarReglaMano(player, e, false)
+232: end
+233: 
+234: local pendientes: { [Player]: boolean } = {}
+235: local function programarReconciliar(player: Player)
+236: 	if pendientes[player] then
+237: 		return
+238: 	end
+239: 	pendientes[player] = true
+240: 	task.defer(function()
+241: 		pendientes[player] = nil
+242: 		if player.Parent then
+243: 			reconciliar(player)
+244: 		end
+245: 	end)
+246: end
+247: 
+248: --------------------------------------------------------------------------------
+249: -- DataStore
+250: --------------------------------------------------------------------------------
+251: 
+252: local function clave(player: Player): string
+253: 	return "jugador_" .. tostring(player.UserId)
+254: end
+255: 
+256: local function cargar(player: Player): ({ [string]: string }, boolean)
+257: 	local ranuras: { [string]: string } = {}
+258: 	local ds = almacen
+259: 	if not ds then
+260: 		return ranuras, false
+261: 	end
+262: 	local ok, datos = pcall(function()
+263: 		return ds:GetAsync(clave(player))
+264: 	end)
+265: 	if not ok then
+266: 		if not avisoDataStore then
+267: 			avisoDataStore = true
+268: 			warn("[SistemaInventario] DataStore no disponible (se usa un inventario temporal): " .. tostring(datos))
+269: 		end
+270: 		return ranuras, false
+271: 	end
+272: 	if type(datos) == "table" and type(datos.r) == "table" then
+273: 		local usados: { [string]: boolean } = {}
+274: 		for id, nombre in pairs(datos.r) do
+275: 			if type(id) == "string" and IDS_VALIDOS[id] and type(nombre) == "string" and not FIJOS[nombre] and not usados[nombre] then
+276: 				ranuras[id] = nombre
+277: 				usados[nombre] = true
+278: 			end
+279: 		end
+280: 	end
+281: 	return ranuras, true
+282: end
+283: 
+284: local function guardar(player: Player, e: Estado)
+285: 	local ds = almacen
+286: 	if not ds or not e.cargado or not e.puedeGuardar or not e.sucio then
+287: 		return
+288: 	end
+289: 	local copia: { [string]: string } = {}
+290: 	for id, nombre in pairs(e.ranuras) do
+291: 		copia[id] = nombre
+292: 	end
+293: 	local ok, err = pcall(function()
+294: 		ds:UpdateAsync(clave(player), function()
+295: 			return { v = 1, r = copia }
+296: 		end)
+297: 	end)
+298: 	if ok then
+299: 		e.sucio = false
+300: 	elseif not avisoDataStore then
+301: 		avisoDataStore = true
+302: 		warn("[SistemaInventario] No se pudo guardar el inventario: " .. tostring(err))
+303: 	end
+304: end
+305: 
+306: --------------------------------------------------------------------------------
+307: -- Remotes
+308: --------------------------------------------------------------------------------
+309: 
+310: local function accionPermitida(e: Estado): boolean
+311: 	local ahora = os.clock()
+312: 	if ahora - e.ultimaAccion < ENFRIAMIENTO_ACCION then
+313: 		return false
+314: 	end
+315: 	e.ultimaAccion = ahora
+316: 	return true
+317: end
+318: 
+319: local function esFijo(id: any): boolean
+320: 	return id == "H1" or id == "H2"
+321: end
+322: 
+323: MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any, destino: any)
+324: 	local e = estados[player]
+325: 	if not e or not e.cargado or type(origen) ~= "string" or type(destino) ~= "string" then
+326: 		return
+327: 	end
+328: 	if esFijo(origen) or esFijo(destino) then
+329: 		Aviso:FireClient(player, "La Espada y el Escudo son fijos en los huecos 1 y 2")
 330: 		return
 331: 	end
-332: 	local item = e.ranuras[origen]
-333: 	if not item then
-334: 		return
-335: 	end
-336: 	e.ranuras[origen] = e.ranuras[destino]
-337: 	e.ranuras[destino] = item
-338: 	e.sucio = true
-339: 	publicar(e)
-340: 	aplicarReglaMano(player, e, false)
-341: end)
-342: 
-343: EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: any)
-344: 	local e = estados[player]
-345: 	if not e or not e.cargado or type(ranura) ~= "string" then
-346: 		return
-347: 	end
-348: 	if esFijo(ranura) then
-349: 		Aviso:FireClient(player, "La Espada y el Escudo no se pueden eliminar")
-350: 		return
-351: 	end
-352: 	if not IDS_VALIDOS[ranura] or not accionPermitida(e) then
+332: 	if origen == destino or not IDS_VALIDOS[origen] or not IDS_VALIDOS[destino] or not accionPermitida(e) then
+333: 		return
+334: 	end
+335: 	local item = e.ranuras[origen]
+336: 	if not item then
+337: 		return
+338: 	end
+339: 	e.ranuras[origen] = e.ranuras[destino]
+340: 	e.ranuras[destino] = item
+341: 	e.sucio = true
+342: 	publicar(e)
+343: 	aplicarReglaMano(player, e, false)
+344: end)
+345: 
+346: EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: any)
+347: 	local e = estados[player]
+348: 	if not e or not e.cargado or type(ranura) ~= "string" then
+349: 		return
+350: 	end
+351: 	if esFijo(ranura) then
+352: 		Aviso:FireClient(player, "La Espada y el Escudo no se pueden eliminar")
 353: 		return
 354: 	end
-355: 	local item = e.ranuras[ranura]
-356: 	if not item or FIJOS[item] then
-357: 		return
-358: 	end
-359: 	-- Primero el dato persistente, para que ningun sistema vuelva a entregarlo al detectar que falta
-360: 	local campo = PERSISTENCIA_AL_ELIMINAR[item]
-361: 	local perfil = player:FindFirstChild("Perfil")
-362: 	local valor = campo and perfil and perfil:FindFirstChild(campo)
-363: 	if valor and valor:IsA("IntValue") then
-364: 		valor.Value = 0
-365: 	end
-366: 	for _, contenedor in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
-367: 		if contenedor then
-368: 			for _, t in ipairs(contenedor:GetChildren()) do
-369: 				if t:IsA("Tool") and t.Name == item then
-370: 					t:Destroy()
-371: 				end
-372: 			end
-373: 		end
-374: 	end
-375: 	e.ranuras[ranura] = nil
-376: 	e.ausentes[item] = nil
-377: 	e.sucio = true
-378: 	publicar(e)
-379: 	Aviso:FireClient(player, nombreVisible(item) .. " eliminado")
-380: end)
-381: 
-382: --------------------------------------------------------------------------------
-383: -- Ciclo de vida
-384: --------------------------------------------------------------------------------
-385: 
-386: local function vigilarContenedor(player: Player, contenedor: Instance)
-387: 	contenedor.ChildAdded:Connect(function(hijo)
-388: 		if hijo:IsA("Tool") then
-389: 			programarReconciliar(player)
-390: 			local e = estados[player]
-391: 			if e and e.cargado and contenedor == player.Character and not FIJOS[hijo.Name] then
-392: 				local id = ranuraDe(e, hijo.Name)
-393: 				if id and not esHueco(id) then
-394: 					devolverALaMochila(player, hijo, true)
-395: 				end
-396: 			end
-397: 		end
-398: 	end)
-399: 	contenedor.ChildRemoved:Connect(function(hijo)
-400: 		if hijo:IsA("Tool") then
-401: 			programarReconciliar(player)
-402: 		end
-403: 	end)
-404: end
-405: 
-406: local function alEntrar(player: Player)
-407: 	if estados[player] then
-408: 		return
-409: 	end
-410: 	local carpeta = Instance.new("Folder")
-411: 	carpeta.Name = CARPETA_DATOS
-412: 	local e: Estado = {
-413: 		ranuras = {},
-414: 		carpeta = carpeta,
-415: 		cargado = false,
-416: 		sucio = false,
-417: 		ultimaAccion = 0,
-418: 		ausentes = {},
-419: 		aparecio = os.clock(),
-420: 		revisionProgramada = false,
-421: 	}
-422: 	estados[player] = e
-423: 	publicar(e)
-424: 	carpeta.Parent = player
-425: 
-426: 	player.ChildAdded:Connect(function(hijo)
-427: 		if hijo:IsA("Backpack") then
-428: 			vigilarContenedor(player, hijo)
-429: 			programarReconciliar(player)
-430: 		end
-431: 	end)
-432: 	local mochila = player:FindFirstChildOfClass("Backpack")
-433: 	if mochila then
-434: 		vigilarContenedor(player, mochila)
-435: 	end
-436: 	local function alAparecer(character: Model)
-437: 		e.aparecio = os.clock()
-438: 		vigilarContenedor(player, character)
-439: 		programarReconciliar(player)
-440: 	end
-441: 	player.CharacterAdded:Connect(alAparecer)
-442: 	if player.Character then
-443: 		alAparecer(player.Character)
+355: 	if not IDS_VALIDOS[ranura] or not accionPermitida(e) then
+356: 		return
+357: 	end
+358: 	local item = e.ranuras[ranura]
+359: 	if not item or FIJOS[item] then
+360: 		return
+361: 	end
+362: 	-- Primero el dato persistente, para que ningun sistema vuelva a entregarlo al detectar que falta
+363: 	local campo = PERSISTENCIA_AL_ELIMINAR[item]
+364: 	local perfil = player:FindFirstChild("Perfil")
+365: 	local valor = campo and perfil and perfil:FindFirstChild(campo)
+366: 	if valor and valor:IsA("IntValue") then
+367: 		valor.Value = 0
+368: 	end
+369: 	for _, contenedor in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
+370: 		if contenedor then
+371: 			for _, t in ipairs(contenedor:GetChildren()) do
+372: 				if t:IsA("Tool") and t.Name == item then
+373: 					t:Destroy()
+374: 				end
+375: 			end
+376: 		end
+377: 	end
+378: 	e.ranuras[ranura] = nil
+379: 	e.ausentes[item] = nil
+380: 	e.sucio = true
+381: 	publicar(e)
+382: 	Aviso:FireClient(player, nombreVisible(item) .. " eliminado")
+383: end)
+384: 
+385: --------------------------------------------------------------------------------
+386: -- Ciclo de vida
+387: --------------------------------------------------------------------------------
+388: 
+389: local function vigilarContenedor(player: Player, contenedor: Instance)
+390: 	contenedor.ChildAdded:Connect(function(hijo)
+391: 		if hijo:IsA("Tool") then
+392: 			programarReconciliar(player)
+393: 			local e = estados[player]
+394: 			if e and e.cargado and contenedor == player.Character and not FIJOS[hijo.Name] then
+395: 				local id = ranuraDe(e, hijo.Name)
+396: 				if id and not esHueco(id) then
+397: 					devolverALaMochila(player, hijo, true)
+398: 				end
+399: 			end
+400: 		end
+401: 	end)
+402: 	contenedor.ChildRemoved:Connect(function(hijo)
+403: 		if hijo:IsA("Tool") then
+404: 			programarReconciliar(player)
+405: 		end
+406: 	end)
+407: end
+408: 
+409: local function alEntrar(player: Player)
+410: 	if estados[player] then
+411: 		return
+412: 	end
+413: 	local carpeta = Instance.new("Folder")
+414: 	carpeta.Name = CARPETA_DATOS
+415: 	local e: Estado = {
+416: 		ranuras = {},
+417: 		carpeta = carpeta,
+418: 		cargado = false,
+419: 		puedeGuardar = false,
+420: 		sucio = false,
+421: 		ultimaAccion = 0,
+422: 		ausentes = {},
+423: 		aparecio = os.clock(),
+424: 		revisionProgramada = false,
+425: 	}
+426: 	estados[player] = e
+427: 	publicar(e)
+428: 	carpeta.Parent = player
+429: 
+430: 	player.ChildAdded:Connect(function(hijo)
+431: 		if hijo:IsA("Backpack") then
+432: 			vigilarContenedor(player, hijo)
+433: 			programarReconciliar(player)
+434: 		end
+435: 	end)
+436: 	local mochila = player:FindFirstChildOfClass("Backpack")
+437: 	if mochila then
+438: 		vigilarContenedor(player, mochila)
+439: 	end
+440: 	local function alAparecer(character: Model)
+441: 		e.aparecio = os.clock()
+442: 		vigilarContenedor(player, character)
+443: 		programarReconciliar(player)
 444: 	end
-445: 
-446: 	e.ranuras = cargar(player)
-447: 	if not player.Parent then
-448: 		return
-449: 	end
-450: 	e.cargado = true
-451: 	publicar(e)
-452: 	reconciliar(player)
-453: end
-454: 
-455: Players.PlayerAdded:Connect(alEntrar)
-456: for _, p in ipairs(Players:GetPlayers()) do
-457: 	task.spawn(alEntrar, p)
-458: end
-459: 
-460: Players.PlayerRemoving:Connect(function(player)
-461: 	local e = estados[player]
-462: 	if e then
-463: 		guardar(player, e)
-464: 	end
-465: 	estados[player] = nil
-466: 	pendientes[player] = nil
-467: end)
-468: 
-469: game:BindToClose(function()
-470: 	for player, e in pairs(estados) do
-471: 		guardar(player, e)
-472: 	end
+445: 	player.CharacterAdded:Connect(alAparecer)
+446: 	if player.Character then
+447: 		alAparecer(player.Character)
+448: 	end
+449: 
+450: 	local ranurasCargadas, okCarga = cargar(player)
+451: 	if not player.Parent then
+452: 		return
+453: 	end
+454: 	e.ranuras = ranurasCargadas
+455: 	e.puedeGuardar = okCarga
+456: 	e.cargado = true
+457: 	publicar(e)
+458: 	reconciliar(player)
+459: end
+460: 
+461: Players.PlayerAdded:Connect(alEntrar)
+462: for _, p in ipairs(Players:GetPlayers()) do
+463: 	task.spawn(alEntrar, p)
+464: end
+465: 
+466: Players.PlayerRemoving:Connect(function(player)
+467: 	local e = estados[player]
+468: 	if e then
+469: 		guardar(player, e)
+470: 	end
+471: 	estados[player] = nil
+472: 	pendientes[player] = nil
 473: end)
 474: 
-475: task.spawn(function()
-476: 	while true do
-477: 		task.wait(INTERVALO_GUARDADO)
-478: 		for player, e in pairs(estados) do
-479: 			if e.sucio then
-480: 				task.spawn(guardar, player, e)
-481: 			end
-482: 		end
-483: 	end
-484: end)
+475: game:BindToClose(function()
+476: 	for player, e in pairs(estados) do
+477: 		guardar(player, e)
+478: 	end
+479: end)
+480: 
+481: task.spawn(function()
+482: 	while true do
+483: 		task.wait(INTERVALO_GUARDADO)
+484: 		for player, e in pairs(estados) do
+485: 			if e.sucio then
+486: 				task.spawn(guardar, player, e)
+487: 			end
+488: 		end
+489: 	end
+490: end)
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ColocarNPCAlquimista.lua">
@@ -19872,7 +19878,7 @@ This section contains the contents of the repository's files.
 151: 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
 152: 	end
 153: 
-154: 	player:SetAttribute("DatosCargados", true)
+154: 	player:SetAttribute("DatosCargados", ok)
 155: end
 156: 
 157: local function recogerValores(contenedor: Instance, valores: { [string]: number }, destino: { [string]: number })
@@ -19883,240 +19889,245 @@ This section contains the contents of the repository's files.
 162: end
 163: 
 164: local function guardar(player: Player)
-165: 	local stats = player:FindFirstChild("leaderstats")
-166: 	local perfil = player:FindFirstChild("Perfil")
-167: 	if not stats and not perfil then
-168: 		return
-169: 	end
-170: 	local datos: any = { leaderstats = {}, perfil = {} }
-171: 	if stats then
-172: 		recogerValores(stats, VALORES_POR_DEFECTO, datos.leaderstats)
-173: 	end
-174: 	if perfil then
-175: 		recogerValores(perfil, PERFIL_POR_DEFECTO, datos.perfil)
+165: 	if player:GetAttribute("DatosCargados") ~= true then
+166: 		return
+167: 	end
+168: 	local stats = player:FindFirstChild("leaderstats")
+169: 	local perfil = player:FindFirstChild("Perfil")
+170: 	if not stats and not perfil then
+171: 		return
+172: 	end
+173: 	local datos: any = { leaderstats = {}, perfil = {} }
+174: 	if stats then
+175: 		recogerValores(stats, VALORES_POR_DEFECTO, datos.leaderstats)
 176: 	end
-177: 	local ok, err = pcall(function()
-178: 		store:SetAsync(clave(player), datos)
-179: 	end)
-180: 	if not ok then
-181: 		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
-182: 	end
-183: end
-184: 
-185: local procesandoXP: { [Player]: boolean } = {}
-186: 
-187: local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
-188: 	if procesandoXP[player] then
-189: 		return
-190: 	end
-191: 	procesandoXP[player] = true
-192: 
-193: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
-194: 	local xp = stats:FindFirstChild("XP") :: IntValue
-195: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
-196: 
-197: 	local subio = false
-198: 	while xp.Value >= nivel.Value * 100 do
-199: 		xp.Value -= nivel.Value * 100
-200: 		nivel.Value += 1
-201: 		puntos.Value += PUNTOS_POR_NIVEL
-202: 		subio = true
-203: 	end
-204: 
-205: 	procesandoXP[player] = nil
-206: 
-207: 	if subio then
-208: 		aplicarVida(player, true)
-209: 		enviarEstadoAtributos(player)
-210: 		SubirNivel:FireClient(player, nivel.Value, puntos.Value)
-211: 	end
-212: end
-213: 
-214: local function crearEstadisticas(player: Player)
-215: 	local stats = Instance.new("Folder")
-216: 	stats.Name = "leaderstats"
-217: 
-218: 	for nombre, defecto in pairs(VALORES_POR_DEFECTO) do
-219: 		local valor = Instance.new("IntValue")
-220: 		valor.Name = nombre
-221: 		valor.Value = defecto
-222: 		valor.Parent = stats
-223: 	end
-224: 
-225: 	local perfil = Instance.new("Folder")
-226: 	perfil.Name = "Perfil"
-227: 	for nombre, defecto in pairs(PERFIL_POR_DEFECTO) do
-228: 		local valor = Instance.new("IntValue")
-229: 		valor.Name = nombre
-230: 		valor.Value = defecto
-231: 		valor.Parent = perfil
-232: 	end
-233: 
-234: 	stats.Parent = player
-235: 	perfil.Parent = player
-236: 	cargar(player, stats, perfil)
-237: 
-238: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
-239: 	local xp = stats:FindFirstChild("XP") :: IntValue
-240: 	local vida = perfil:FindFirstChild("Vida") :: IntValue
-241: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
-242: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
-243: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
-244: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue
-245: 
-246: 	xp.Changed:Connect(function()
-247: 		subirNiveles(player, stats, perfil)
-248: 	end)
-249: 	nivel.Changed:Connect(function()
-250: 		aplicarVida(player, true)
-251: 		enviarEstadoAtributos(player)
-252: 	end)
-253: 	vida.Changed:Connect(function()
-254: 		aplicarVida(player, false)
-255: 		enviarEstadoAtributos(player)
-256: 	end)
-257: 	puntos.Changed:Connect(function()
-258: 		enviarEstadoAtributos(player)
-259: 	end)
-260: 	fuerza.Changed:Connect(function()
-261: 		enviarEstadoAtributos(player)
-262: 	end)
-263: 	estamina.Changed:Connect(function()
-264: 		enviarEstadoAtributos(player)
-265: 	end)
-266: 	defensa.Changed:Connect(function()
-267: 		enviarEstadoAtributos(player)
-268: 	end)
-269: end
-270: 
-271: -- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel
-272: local cooldownGasto: { [Player]: number } = {}
-273: 
-274: GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
-275: 	if type(atributo) ~= "string" then
-276: 		return
-277: 	end
-278: 	local ahora = os.clock()
-279: 	if ahora - (cooldownGasto[player] or 0) < 0.2 then
-280: 		return
-281: 	end
-282: 	cooldownGasto[player] = ahora
-283: 
-284: 	local stats = player:FindFirstChild("leaderstats")
-285: 	local perfil = player:FindFirstChild("Perfil")
-286: 	if not stats or not perfil then
-287: 		return
-288: 	end
-289: 
-290: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
-291: 	if not puntos or puntos.Value < 1 then
-292: 		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
-293: 		return
-294: 	end
-295: 
-296: 	if atributo == "Fuerza" then
-297: 		local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
-298: 		if fuerza then
-299: 			puntos.Value -= 1
-300: 			fuerza.Value += BONO_FUERZA_PUNTO
-301: 			Aviso:FireClient(player, string.format("Fuerza aumentada (+%d)", BONO_FUERZA_PUNTO))
-302: 		end
-303: 	elseif atributo == "Estamina" then
-304: 		local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
-305: 		if estamina then
-306: 			puntos.Value -= 1
-307: 			estamina.Value += BONO_ESTAMINA_PUNTO
-308: 			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
-309: 		end
-310: 	elseif atributo == "Vida" then
-311: 		local vida = perfil:FindFirstChild("Vida") :: IntValue?
-312: 		if vida then
-313: 			puntos.Value -= 1
-314: 			vida.Value += BONO_VIDA_PUNTO
-315: 			aplicarVida(player, true)
-316: 			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
-317: 		end
-318: 	elseif atributo == "Defensa" then
-319: 		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
-320: 		if defensa then
-321: 			puntos.Value -= 1
-322: 			defensa.Value += BONO_DEFENSA_PUNTO
-323: 			Aviso:FireClient(player, "Defensa aumentada (+1)")
-324: 		end
-325: 	else
-326: 		return
-327: 	end
-328: 
-329: 	enviarEstadoAtributos(player)
-330: end)
-331: 
-332: local function alEntrar(player: Player)
-333: 	crearEstadisticas(player)
-334: 	aplicarVida(player, true)
-335: 	task.delay(1, function()
-336: 		if player.Parent then
-337: 			enviarEstadoAtributos(player)
-338: 		end
-339: 	end)
-340: end
-341: 
-342: local function alAparecer(player: Player, character: Model)
-343: 	local humanoid = character:WaitForChild("Humanoid", 10)
-344: 	if not humanoid then
-345: 		return
-346: 	end
-347: 	aplicarVida(player, true)
-348: 	humanoid.Died:Connect(function()
-349: 		task.delay(3.5, function()
-350: 			if player.Character then
-351: 				aplicarVida(player, true)
-352: 			end
-353: 		end)
-354: 	end)
-355: end
-356: 
-357: Players.PlayerAdded:Connect(function(player)
-358: 	alEntrar(player)
-359: 	player.CharacterAdded:Connect(function(character)
-360: 		alAparecer(player, character)
-361: 	end)
-362: 	if player.Character then
-363: 		alAparecer(player, player.Character)
-364: 	end
-365: end)
-366: 
-367: for _, player in ipairs(Players:GetPlayers()) do
-368: 	task.spawn(function()
-369: 		if not player:FindFirstChild("leaderstats") then
-370: 			alEntrar(player)
-371: 		end
-372: 		if player.Character then
-373: 			alAparecer(player, player.Character)
-374: 		end
-375: 	end)
-376: end
-377: 
-378: Players.PlayerRemoving:Connect(function(player)
-379: 	procesandoXP[player] = nil
-380: 	cooldownGasto[player] = nil
-381: 	guardar(player)
-382: end)
-383: 
-384: game:BindToClose(function()
-385: 	for _, player in ipairs(Players:GetPlayers()) do
-386: 		guardar(player)
-387: 	end
-388: 	task.wait(1)
-389: end)
-390: 
-391: task.spawn(function()
-392: 	while true do
-393: 		task.wait(180)
-394: 		for _, player in ipairs(Players:GetPlayers()) do
-395: 			task.spawn(guardar, player)
-396: 		end
-397: 	end
-398: end)
+177: 	if perfil then
+178: 		recogerValores(perfil, PERFIL_POR_DEFECTO, datos.perfil)
+179: 	end
+180: 	local ok, err = pcall(function()
+181: 		store:UpdateAsync(clave(player), function()
+182: 			return datos
+183: 		end)
+184: 	end)
+185: 	if not ok then
+186: 		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
+187: 	end
+188: end
+189: 
+190: local procesandoXP: { [Player]: boolean } = {}
+191: 
+192: local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
+193: 	if procesandoXP[player] then
+194: 		return
+195: 	end
+196: 	procesandoXP[player] = true
+197: 
+198: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+199: 	local xp = stats:FindFirstChild("XP") :: IntValue
+200: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
+201: 
+202: 	local subio = false
+203: 	while xp.Value >= nivel.Value * 100 do
+204: 		xp.Value -= nivel.Value * 100
+205: 		nivel.Value += 1
+206: 		puntos.Value += PUNTOS_POR_NIVEL
+207: 		subio = true
+208: 	end
+209: 
+210: 	procesandoXP[player] = nil
+211: 
+212: 	if subio then
+213: 		aplicarVida(player, true)
+214: 		enviarEstadoAtributos(player)
+215: 		SubirNivel:FireClient(player, nivel.Value, puntos.Value)
+216: 	end
+217: end
+218: 
+219: local function crearEstadisticas(player: Player)
+220: 	local stats = Instance.new("Folder")
+221: 	stats.Name = "leaderstats"
+222: 
+223: 	for nombre, defecto in pairs(VALORES_POR_DEFECTO) do
+224: 		local valor = Instance.new("IntValue")
+225: 		valor.Name = nombre
+226: 		valor.Value = defecto
+227: 		valor.Parent = stats
+228: 	end
+229: 
+230: 	local perfil = Instance.new("Folder")
+231: 	perfil.Name = "Perfil"
+232: 	for nombre, defecto in pairs(PERFIL_POR_DEFECTO) do
+233: 		local valor = Instance.new("IntValue")
+234: 		valor.Name = nombre
+235: 		valor.Value = defecto
+236: 		valor.Parent = perfil
+237: 	end
+238: 
+239: 	stats.Parent = player
+240: 	perfil.Parent = player
+241: 	cargar(player, stats, perfil)
+242: 
+243: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+244: 	local xp = stats:FindFirstChild("XP") :: IntValue
+245: 	local vida = perfil:FindFirstChild("Vida") :: IntValue
+246: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
+247: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
+248: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
+249: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue
+250: 
+251: 	xp.Changed:Connect(function()
+252: 		subirNiveles(player, stats, perfil)
+253: 	end)
+254: 	nivel.Changed:Connect(function()
+255: 		aplicarVida(player, true)
+256: 		enviarEstadoAtributos(player)
+257: 	end)
+258: 	vida.Changed:Connect(function()
+259: 		aplicarVida(player, false)
+260: 		enviarEstadoAtributos(player)
+261: 	end)
+262: 	puntos.Changed:Connect(function()
+263: 		enviarEstadoAtributos(player)
+264: 	end)
+265: 	fuerza.Changed:Connect(function()
+266: 		enviarEstadoAtributos(player)
+267: 	end)
+268: 	estamina.Changed:Connect(function()
+269: 		enviarEstadoAtributos(player)
+270: 	end)
+271: 	defensa.Changed:Connect(function()
+272: 		enviarEstadoAtributos(player)
+273: 	end)
+274: end
+275: 
+276: -- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel
+277: local cooldownGasto: { [Player]: number } = {}
+278: 
+279: GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
+280: 	if type(atributo) ~= "string" then
+281: 		return
+282: 	end
+283: 	local ahora = os.clock()
+284: 	if ahora - (cooldownGasto[player] or 0) < 0.2 then
+285: 		return
+286: 	end
+287: 	cooldownGasto[player] = ahora
+288: 
+289: 	local stats = player:FindFirstChild("leaderstats")
+290: 	local perfil = player:FindFirstChild("Perfil")
+291: 	if not stats or not perfil then
+292: 		return
+293: 	end
+294: 
+295: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
+296: 	if not puntos or puntos.Value < 1 then
+297: 		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
+298: 		return
+299: 	end
+300: 
+301: 	if atributo == "Fuerza" then
+302: 		local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
+303: 		if fuerza then
+304: 			puntos.Value -= 1
+305: 			fuerza.Value += BONO_FUERZA_PUNTO
+306: 			Aviso:FireClient(player, string.format("Fuerza aumentada (+%d)", BONO_FUERZA_PUNTO))
+307: 		end
+308: 	elseif atributo == "Estamina" then
+309: 		local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
+310: 		if estamina then
+311: 			puntos.Value -= 1
+312: 			estamina.Value += BONO_ESTAMINA_PUNTO
+313: 			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
+314: 		end
+315: 	elseif atributo == "Vida" then
+316: 		local vida = perfil:FindFirstChild("Vida") :: IntValue?
+317: 		if vida then
+318: 			puntos.Value -= 1
+319: 			vida.Value += BONO_VIDA_PUNTO
+320: 			aplicarVida(player, true)
+321: 			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
+322: 		end
+323: 	elseif atributo == "Defensa" then
+324: 		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
+325: 		if defensa then
+326: 			puntos.Value -= 1
+327: 			defensa.Value += BONO_DEFENSA_PUNTO
+328: 			Aviso:FireClient(player, "Defensa aumentada (+1)")
+329: 		end
+330: 	else
+331: 		return
+332: 	end
+333: 
+334: 	enviarEstadoAtributos(player)
+335: end)
+336: 
+337: local function alEntrar(player: Player)
+338: 	crearEstadisticas(player)
+339: 	aplicarVida(player, true)
+340: 	task.delay(1, function()
+341: 		if player.Parent then
+342: 			enviarEstadoAtributos(player)
+343: 		end
+344: 	end)
+345: end
+346: 
+347: local function alAparecer(player: Player, character: Model)
+348: 	local humanoid = character:WaitForChild("Humanoid", 10)
+349: 	if not humanoid then
+350: 		return
+351: 	end
+352: 	aplicarVida(player, true)
+353: 	humanoid.Died:Connect(function()
+354: 		task.delay(3.5, function()
+355: 			if player.Character then
+356: 				aplicarVida(player, true)
+357: 			end
+358: 		end)
+359: 	end)
+360: end
+361: 
+362: Players.PlayerAdded:Connect(function(player)
+363: 	alEntrar(player)
+364: 	player.CharacterAdded:Connect(function(character)
+365: 		alAparecer(player, character)
+366: 	end)
+367: 	if player.Character then
+368: 		alAparecer(player, player.Character)
+369: 	end
+370: end)
+371: 
+372: for _, player in ipairs(Players:GetPlayers()) do
+373: 	task.spawn(function()
+374: 		if not player:FindFirstChild("leaderstats") then
+375: 			alEntrar(player)
+376: 		end
+377: 		if player.Character then
+378: 			alAparecer(player, player.Character)
+379: 		end
+380: 	end)
+381: end
+382: 
+383: Players.PlayerRemoving:Connect(function(player)
+384: 	procesandoXP[player] = nil
+385: 	cooldownGasto[player] = nil
+386: 	guardar(player)
+387: end)
+388: 
+389: game:BindToClose(function()
+390: 	for _, player in ipairs(Players:GetPlayers()) do
+391: 		guardar(player)
+392: 	end
+393: 	task.wait(1)
+394: end)
+395: 
+396: task.spawn(function()
+397: 	while true do
+398: 		task.wait(180)
+399: 		for _, player in ipairs(Players:GetPlayers()) do
+400: 			task.spawn(guardar, player)
+401: 		end
+402: 	end
+403: end)
 </file>
 
 <file path="src/Server/HunterQuestService.luau">
@@ -20130,440 +20141,602 @@ This section contains the contents of the repository's files.
   8: local Players = game:GetService("Players")
   9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
  10: local Workspace = game:GetService("Workspace")
- 11: 
- 12: local HunterQuestService = {}
+ 11: local DataStoreService = game:GetService("DataStoreService")
+ 12: local RunService = game:GetService("RunService")
  13: 
- 14: export type EstadoContrato = "Disponible" | "EnCurso" | "ListaParaEntregar" | "Completada"
- 15: 
- 16: export type DatosCadena = {
- 17: 	estado: EstadoContrato,
- 18: 	fase: number,        -- 1 (5 bajas), 2 (15 bajas), 3 (30 bajas)
- 19: 	progreso: number,    -- Bajas acumuladas en la fase actual
- 20: 	objetivo: number,    -- Meta de la fase actual (5, 15 o 30)
- 21: 	completada: boolean, -- true al entregar la Fase 3
- 22: }
- 23: 
- 24: export type RecompensaFase = {
- 25: 	oro: number,
- 26: 	xp: number,
- 27: }
- 28: 
- 29: HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem" }
- 30: HunterQuestService.METAS_FASE = { 5, 15, 30 }
- 31: 
- 32: local PLURALES: { [string]: string } = {
- 33: 	Duende = "Duendes",
- 34: 	Bandido = "Bandidos",
- 35: 	["Araña"] = "Arañas",
- 36: 	Lobo = "Lobos",
- 37: 	Golem = "Gólems de Cuarzo",
- 38: }
- 39: 
- 40: local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } } = {
- 41: 	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende" },
- 42: 	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido" },
- 43: 	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
- 44: 	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
- 45: 	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
- 46: }
- 47: 
- 48: -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
- 49: HunterQuestService.RECOMPENSAS = {
- 50: 	Duende = {
- 51: 		{ oro = 40, xp = 60 },
- 52: 		{ oro = 110, xp = 170 },
- 53: 		{ oro = 260, xp = 400 },
- 54: 	},
- 55: 	Bandido = {
- 56: 		{ oro = 70, xp = 100 },
- 57: 		{ oro = 200, xp = 290 },
- 58: 		{ oro = 460, xp = 680 },
- 59: 	},
- 60: 	["Araña"] = {
- 61: 		{ oro = 100, xp = 150 },
- 62: 		{ oro = 290, xp = 430 },
- 63: 		{ oro = 680, xp = 1000 },
- 64: 	},
- 65: 	Lobo = {
- 66: 		{ oro = 150, xp = 220 },
- 67: 		{ oro = 430, xp = 640 },
- 68: 		{ oro = 1000, xp = 1500 },
- 69: 	},
- 70: 	Golem = {
- 71: 		{ oro = 260, xp = 380 },
- 72: 		{ oro = 750, xp = 1100 },
- 73: 		{ oro = 1750, xp = 2600 },
- 74: 	},
- 75: } :: { [string]: { RecompensaFase } }
- 76: 
- 77: HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
- 78: 
- 79: local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
- 80: local ultimoEnemigoJugador: { [Player]: string } = {}
- 81: local ultimoTeleportPlaza: { [Player]: number } = {}
- 82: 
- 83: local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
- 84: if not remotesFolder then
- 85: 	remotesFolder = Instance.new("Folder")
- 86: 	remotesFolder.Name = "Remotes"
- 87: 	remotesFolder.Parent = ReplicatedStorage
- 88: end
- 89: 
- 90: local function asegurarRemoteEvent(nombre: string): RemoteEvent
- 91: 	local ev = remotesFolder:FindFirstChild(nombre)
- 92: 	if ev and ev:IsA("RemoteEvent") then
- 93: 		return ev
- 94: 	end
- 95: 	local nuevo = Instance.new("RemoteEvent")
- 96: 	nuevo.Name = nombre
- 97: 	nuevo.Parent = remotesFolder
- 98: 	return nuevo
- 99: end
-100: 
-101: local function asegurarRemoteFunction(nombre: string): RemoteFunction
-102: 	local rf = remotesFolder:FindFirstChild(nombre)
-103: 	if rf and rf:IsA("RemoteFunction") then
-104: 		return rf
-105: 	end
-106: 	local nuevo = Instance.new("RemoteFunction")
-107: 	nuevo.Name = nombre
-108: 	nuevo.Parent = remotesFolder
-109: 	return nuevo
-110: end
-111: 
-112: local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
-113: local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
-114: local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
-115: 
-116: local function esParteDeArgonTest(inst: Instance): boolean
-117: 	local actual: Instance? = inst
-118: 	while actual and actual ~= Workspace do
-119: 		if string.find(string.lower(actual.Name), "argon", 1, true) then
-120: 			return true
-121: 		end
-122: 		actual = actual.Parent
-123: 	end
-124: 	return false
-125: end
-126: 
-127: local function desactivarSpawnsArgonTest()
-128: 	for _, desc in ipairs(Workspace:GetDescendants()) do
-129: 		if desc:IsA("SpawnLocation") and esParteDeArgonTest(desc) then
-130: 			desc.Enabled = false
-131: 		end
+ 14: local storeCaza = DataStoreService:GetDataStore("MisionesCazador_v1")
+ 15: local MAX_REINTENTOS = 3
+ 16: local INTERVALO_AUTOGUARDADO = 180
+ 17: 
+ 18: local datosCargados: { [Player]: boolean } = {}
+ 19: local datosSucios: { [Player]: boolean } = {}
+ 20: 
+ 21: local HunterQuestService = {}
+ 22: 
+ 23: export type EstadoContrato = "Disponible" | "EnCurso" | "ListaParaEntregar" | "Completada"
+ 24: 
+ 25: export type DatosCadena = {
+ 26: 	estado: EstadoContrato,
+ 27: 	fase: number,        -- 1 (5 bajas), 2 (15 bajas), 3 (30 bajas)
+ 28: 	progreso: number,    -- Bajas acumuladas en la fase actual
+ 29: 	objetivo: number,    -- Meta de la fase actual (5, 15 o 30)
+ 30: 	completada: boolean, -- true al entregar la Fase 3
+ 31: }
+ 32: 
+ 33: export type RecompensaFase = {
+ 34: 	oro: number,
+ 35: 	xp: number,
+ 36: }
+ 37: 
+ 38: HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem" }
+ 39: HunterQuestService.METAS_FASE = { 5, 15, 30 }
+ 40: 
+ 41: local PLURALES: { [string]: string } = {
+ 42: 	Duende = "Duendes",
+ 43: 	Bandido = "Bandidos",
+ 44: 	["Araña"] = "Arañas",
+ 45: 	Lobo = "Lobos",
+ 46: 	Golem = "Gólems de Cuarzo",
+ 47: }
+ 48: 
+ 49: local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } } = {
+ 50: 	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende" },
+ 51: 	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido" },
+ 52: 	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
+ 53: 	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
+ 54: 	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
+ 55: }
+ 56: 
+ 57: -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
+ 58: HunterQuestService.RECOMPENSAS = {
+ 59: 	Duende = {
+ 60: 		{ oro = 40, xp = 60 },
+ 61: 		{ oro = 110, xp = 170 },
+ 62: 		{ oro = 260, xp = 400 },
+ 63: 	},
+ 64: 	Bandido = {
+ 65: 		{ oro = 70, xp = 100 },
+ 66: 		{ oro = 200, xp = 290 },
+ 67: 		{ oro = 460, xp = 680 },
+ 68: 	},
+ 69: 	["Araña"] = {
+ 70: 		{ oro = 100, xp = 150 },
+ 71: 		{ oro = 290, xp = 430 },
+ 72: 		{ oro = 680, xp = 1000 },
+ 73: 	},
+ 74: 	Lobo = {
+ 75: 		{ oro = 150, xp = 220 },
+ 76: 		{ oro = 430, xp = 640 },
+ 77: 		{ oro = 1000, xp = 1500 },
+ 78: 	},
+ 79: 	Golem = {
+ 80: 		{ oro = 260, xp = 380 },
+ 81: 		{ oro = 750, xp = 1100 },
+ 82: 		{ oro = 1750, xp = 2600 },
+ 83: 	},
+ 84: } :: { [string]: { RecompensaFase } }
+ 85: 
+ 86: HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
+ 87: 
+ 88: local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
+ 89: local ultimoEnemigoJugador: { [Player]: string } = {}
+ 90: local ultimoTeleportPlaza: { [Player]: number } = {}
+ 91: 
+ 92: local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+ 93: if not remotesFolder then
+ 94: 	remotesFolder = Instance.new("Folder")
+ 95: 	remotesFolder.Name = "Remotes"
+ 96: 	remotesFolder.Parent = ReplicatedStorage
+ 97: end
+ 98: 
+ 99: local function asegurarRemoteEvent(nombre: string): RemoteEvent
+100: 	local ev = remotesFolder:FindFirstChild(nombre)
+101: 	if ev and ev:IsA("RemoteEvent") then
+102: 		return ev
+103: 	end
+104: 	local nuevo = Instance.new("RemoteEvent")
+105: 	nuevo.Name = nombre
+106: 	nuevo.Parent = remotesFolder
+107: 	return nuevo
+108: end
+109: 
+110: local function asegurarRemoteFunction(nombre: string): RemoteFunction
+111: 	local rf = remotesFolder:FindFirstChild(nombre)
+112: 	if rf and rf:IsA("RemoteFunction") then
+113: 		return rf
+114: 	end
+115: 	local nuevo = Instance.new("RemoteFunction")
+116: 	nuevo.Name = nombre
+117: 	nuevo.Parent = remotesFolder
+118: 	return nuevo
+119: end
+120: 
+121: local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
+122: local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
+123: local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
+124: 
+125: local function esParteDeArgonTest(inst: Instance): boolean
+126: 	local actual: Instance? = inst
+127: 	while actual and actual ~= Workspace do
+128: 		if string.find(string.lower(actual.Name), "argon", 1, true) then
+129: 			return true
+130: 		end
+131: 		actual = actual.Parent
 132: 	end
-133: end
-134: 
-135: local function obtenerDestinoPlaza(): CFrame
-136: 	-- 1. Buscar un SpawnLocation real de la base (ignorando ArgonTest)
-137: 	local spawnElegido: SpawnLocation? = nil
-138: 	for _, desc in ipairs(Workspace:GetDescendants()) do
-139: 		if desc:IsA("SpawnLocation") and not esParteDeArgonTest(desc) then
-140: 			local nombreLower = string.lower(desc.Name)
-141: 			if string.find(nombreLower, "plaza", 1, true) or string.find(nombreLower, "base", 1, true) then
-142: 				spawnElegido = desc
-143: 				break
-144: 			end
-145: 			if not spawnElegido and desc.Enabled then
-146: 				spawnElegido = desc
-147: 			end
-148: 		end
-149: 	end
-150: 	if spawnElegido then
-151: 		return spawnElegido.CFrame + Vector3.new(0, 4, 0)
-152: 	end
-153: 
-154: 	-- 2. Buscar un modelo o parte llamada Plaza / Base / Aldea
-155: 	for _, nombreZona in ipairs({ "Plaza", "Base", "Aldea", "SpawnPlaza" }) do
-156: 		local zona = Workspace:FindFirstChild(nombreZona, true)
-157: 		if zona and not esParteDeArgonTest(zona) then
-158: 			if zona:IsA("BasePart") then
-159: 				return zona.CFrame + Vector3.new(0, 4, 0)
-160: 			elseif zona:IsA("Model") then
-161: 				return zona:GetPivot() + Vector3.new(0, 4, 0)
-162: 			end
-163: 		end
-164: 	end
-165: 
-166: 	-- 3. Usar los NPCs de la aldea como referencia directa de la base
-167: 	for _, nombreNPC in ipairs({ "NPC_Mercader", "NPC_Cazador", "NPC_Herrero" }) do
-168: 		local npc = Workspace:FindFirstChild(nombreNPC, true)
-169: 		if npc and not esParteDeArgonTest(npc) then
-170: 			if npc:IsA("Model") then
-171: 				return npc:GetPivot() * CFrame.new(0, 3, -8)
-172: 			elseif npc:IsA("BasePart") then
-173: 				return npc.CFrame * CFrame.new(0, 3, -8)
-174: 			end
-175: 		end
-176: 	end
-177: 
-178: 	return CFrame.new(0, 6, 0)
-179: end
-180: 
-181: local function normalizarEnemigo(tipo: string): string?
-182: 	local limpio = string.lower(tipo)
-183: 	if string.find(limpio, "golem", 1, true) then
-184: 		return "Golem"
-185: 	elseif string.find(limpio, "lobo", 1, true) then
-186: 		return "Lobo"
-187: 	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
-188: 		return "Araña"
-189: 	elseif string.find(limpio, "bandido", 1, true) then
-190: 		return "Bandido"
-191: 	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
-192: 		return "Duende" -- los modelos del campamento se llaman "Goblin"
-193: 	end
-194: 	return nil
-195: end
-196: 
-197: local function crearEstadoInicial(): { [string]: DatosCadena }
-198: 	local estado: { [string]: DatosCadena } = {}
-199: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-200: 		estado[enemigo] = {
-201: 			estado = "Disponible",
-202: 			fase = 1,
-203: 			progreso = 0,
-204: 			objetivo = HunterQuestService.METAS_FASE[1],
-205: 			completada = false,
-206: 		}
-207: 	end
-208: 	return estado
-209: end
-210: 
-211: function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCadena }
-212: 	if not progresoJugadores[player] then
-213: 		progresoJugadores[player] = crearEstadoInicial()
-214: 	end
-215: 	return progresoJugadores[player]
-216: end
-217: 
-218: function HunterQuestService:ObtenerUltimoEnemigo(player: Player): string?
-219: 	return ultimoEnemigoJugador[player]
-220: end
-221: 
-222: local function notificarCliente(player: Player, extra: { [string]: any }?)
-223: 	local payload: { [string]: any } = {
-224: 		estado = HunterQuestService:ObtenerProgreso(player),
-225: 	}
-226: 	if extra then
-227: 		for k, v in pairs(extra) do
-228: 			payload[k] = v
-229: 		end
-230: 	end
-231: 	SincronizarCaza:FireClient(player, payload)
-232: end
-233: 
-234: function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
-235: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-236: 	if not enemigo then
-237: 		return false
-238: 	end
-239: 	local estadoJugador = self:ObtenerProgreso(player)
-240: 	local cadena = estadoJugador[enemigo]
-241: 	if not cadena or cadena.completada or cadena.estado ~= "Disponible" then
-242: 		return false
-243: 	end
-244: 
-245: 	cadena.estado = "EnCurso"
-246: 	cadena.progreso = 0
-247: 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
-248: 	ultimoEnemigoJugador[player] = enemigo
-249: 
-250: 	notificarCliente(player, { ultimoEnemigo = enemigo })
-251: 	return true
-252: end
-253: 
-254: function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string): boolean
-255: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-256: 	if not enemigo then
-257: 		return false
-258: 	end
-259: 	local estadoJugador = self:ObtenerProgreso(player)
-260: 	local cadena = estadoJugador[enemigo]
-261: 	if not cadena or cadena.estado ~= "ListaParaEntregar" then
-262: 		return false
-263: 	end
-264: 
-265: 	local faseEntregada = cadena.fase
-266: 	local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
-267: 	local recompensa: RecompensaFase = if tablaRec and tablaRec[faseEntregada]
-268: 		then tablaRec[faseEntregada]
-269: 		else { oro = 50, xp = 50 }
-270: 
-271: 	if HunterQuestService.OnEntregarRecompensa then
-272: 		task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigo, faseEntregada, recompensa)
-273: 	else
-274: 		local stats = player:FindFirstChild("leaderstats")
-275: 		local xpVal = stats and stats:FindFirstChild("XP")
-276: 		if xpVal and xpVal:IsA("IntValue") then
-277: 			xpVal.Value += recompensa.xp
-278: 		end
-279: 		local perfil = player:FindFirstChild("Perfil")
-280: 		local oroVal = perfil and perfil:FindFirstChild("Oro")
-281: 		if oroVal and oroVal:IsA("IntValue") then
-282: 			oroVal.Value += recompensa.oro
-283: 		end
-284: 	end
-285: 
-286: 	if cadena.fase < #HunterQuestService.METAS_FASE then
-287: 		cadena.fase += 1
-288: 		cadena.progreso = 0
-289: 		cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
-290: 		cadena.estado = "EnCurso"
-291: 		ultimoEnemigoJugador[player] = enemigo
-292: 	else
-293: 		cadena.progreso = cadena.objetivo
-294: 		cadena.completada = true
-295: 		cadena.estado = "Completada"
-296: 		if ultimoEnemigoJugador[player] == enemigo then
-297: 			ultimoEnemigoJugador[player] = nil
-298: 		end
-299: 	end
-300: 
-301: 	notificarCliente(player, {
-302: 		ultimoEnemigo = enemigo,
-303: 		faseEntregada = faseEntregada,
-304: 		recompensa = recompensa,
-305: 	})
-306: 	return true
-307: end
-308: 
-309: function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
-310: 	if not player or not player:IsDescendantOf(Players) then
-311: 		return
-312: 	end
-313: 
-314: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-315: 	if not enemigo then
-316: 		return
-317: 	end
-318: 
-319: 	local estadoJugador = self:ObtenerProgreso(player)
-320: 	local cadena = estadoJugador[enemigo]
-321: 	if not cadena or cadena.estado ~= "EnCurso" then
+133: 	return false
+134: end
+135: 
+136: local function desactivarSpawnsArgonTest()
+137: 	for _, desc in ipairs(Workspace:GetDescendants()) do
+138: 		if desc:IsA("SpawnLocation") and esParteDeArgonTest(desc) then
+139: 			desc.Enabled = false
+140: 		end
+141: 	end
+142: end
+143: 
+144: local function obtenerDestinoPlaza(): CFrame
+145: 	-- 1. Buscar un SpawnLocation real de la base (ignorando ArgonTest)
+146: 	local spawnElegido: SpawnLocation? = nil
+147: 	for _, desc in ipairs(Workspace:GetDescendants()) do
+148: 		if desc:IsA("SpawnLocation") and not esParteDeArgonTest(desc) then
+149: 			local nombreLower = string.lower(desc.Name)
+150: 			if string.find(nombreLower, "plaza", 1, true) or string.find(nombreLower, "base", 1, true) then
+151: 				spawnElegido = desc
+152: 				break
+153: 			end
+154: 			if not spawnElegido and desc.Enabled then
+155: 				spawnElegido = desc
+156: 			end
+157: 		end
+158: 	end
+159: 	if spawnElegido then
+160: 		return spawnElegido.CFrame + Vector3.new(0, 4, 0)
+161: 	end
+162: 
+163: 	-- 2. Buscar un modelo o parte llamada Plaza / Base / Aldea
+164: 	for _, nombreZona in ipairs({ "Plaza", "Base", "Aldea", "SpawnPlaza" }) do
+165: 		local zona = Workspace:FindFirstChild(nombreZona, true)
+166: 		if zona and not esParteDeArgonTest(zona) then
+167: 			if zona:IsA("BasePart") then
+168: 				return zona.CFrame + Vector3.new(0, 4, 0)
+169: 			elseif zona:IsA("Model") then
+170: 				return zona:GetPivot() + Vector3.new(0, 4, 0)
+171: 			end
+172: 		end
+173: 	end
+174: 
+175: 	-- 3. Usar los NPCs de la aldea como referencia directa de la base
+176: 	for _, nombreNPC in ipairs({ "NPC_Mercader", "NPC_Cazador", "NPC_Herrero" }) do
+177: 		local npc = Workspace:FindFirstChild(nombreNPC, true)
+178: 		if npc and not esParteDeArgonTest(npc) then
+179: 			if npc:IsA("Model") then
+180: 				return npc:GetPivot() * CFrame.new(0, 3, -8)
+181: 			elseif npc:IsA("BasePart") then
+182: 				return npc.CFrame * CFrame.new(0, 3, -8)
+183: 			end
+184: 		end
+185: 	end
+186: 
+187: 	return CFrame.new(0, 6, 0)
+188: end
+189: 
+190: local function normalizarEnemigo(tipo: string): string?
+191: 	local limpio = string.lower(tipo)
+192: 	if string.find(limpio, "golem", 1, true) then
+193: 		return "Golem"
+194: 	elseif string.find(limpio, "lobo", 1, true) then
+195: 		return "Lobo"
+196: 	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
+197: 		return "Araña"
+198: 	elseif string.find(limpio, "bandido", 1, true) then
+199: 		return "Bandido"
+200: 	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
+201: 		return "Duende" -- los modelos del campamento se llaman "Goblin"
+202: 	end
+203: 	return nil
+204: end
+205: 
+206: local function crearEstadoInicial(): { [string]: DatosCadena }
+207: 	local estado: { [string]: DatosCadena } = {}
+208: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+209: 		estado[enemigo] = {
+210: 			estado = "Disponible",
+211: 			fase = 1,
+212: 			progreso = 0,
+213: 			objetivo = HunterQuestService.METAS_FASE[1],
+214: 			completada = false,
+215: 		}
+216: 	end
+217: 	return estado
+218: end
+219: 
+220: function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCadena }
+221: 	if not progresoJugadores[player] then
+222: 		progresoJugadores[player] = crearEstadoInicial()
+223: 	end
+224: 	return progresoJugadores[player]
+225: end
+226: 
+227: function HunterQuestService:ObtenerUltimoEnemigo(player: Player): string?
+228: 	return ultimoEnemigoJugador[player]
+229: end
+230: 
+231: local function notificarCliente(player: Player, extra: { [string]: any }?)
+232: 	local payload: { [string]: any } = {
+233: 		estado = HunterQuestService:ObtenerProgreso(player),
+234: 	}
+235: 	if extra then
+236: 		for k, v in pairs(extra) do
+237: 			payload[k] = v
+238: 		end
+239: 	end
+240: 	SincronizarCaza:FireClient(player, payload)
+241: end
+242: 
+243: local function clave(player: Player): string
+244: 	return "jugador_" .. tostring(player.UserId)
+245: end
+246: 
+247: local function conReintentos<T>(operacion: () -> T): (boolean, any)
+248: 	local ok, resultado
+249: 	for intento = 1, MAX_REINTENTOS do
+250: 		ok, resultado = pcall(operacion)
+251: 		if ok then
+252: 			return true, resultado
+253: 		end
+254: 		if intento < MAX_REINTENTOS then
+255: 			task.wait(intento * 1.5)
+256: 		end
+257: 	end
+258: 	return false, resultado
+259: end
+260: 
+261: local function cargarProgreso(player: Player)
+262: 	local estado = crearEstadoInicial()
+263: 	local ok, guardado = conReintentos(function()
+264: 		return storeCaza:GetAsync(clave(player))
+265: 	end)
+266: 
+267: 	-- El jugador pudo salir mientras esperabamos al DataStore: no resucitar su progreso.
+268: 	if not player.Parent then
+269: 		return
+270: 	end
+271: 
+272: 	if not ok then
+273: 		warn("[HunterQuestService] Error al cargar datos de " .. player.Name .. ": " .. tostring(guardado))
+274: 		progresoJugadores[player] = estado
+275: 		datosCargados[player] = false
+276: 		return
+277: 	end
+278: 
+279: 	if type(guardado) == "table" then
+280: 		for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+281: 			local g = guardado[enemigo]
+282: 			if type(g) == "table" then
+283: 				local fase = if type(g.fase) == "number"
+284: 					then math.clamp(math.floor(g.fase), 1, #HunterQuestService.METAS_FASE)
+285: 					else 1
+286: 				local objetivo = HunterQuestService.METAS_FASE[fase] or 5
+287: 				local progreso = if type(g.progreso) == "number"
+288: 					then math.clamp(math.floor(g.progreso), 0, objetivo)
+289: 					else 0
+290: 				local completada = g.completada == true
+291: 				local estadoTexto: EstadoContrato = "Disponible"
+292: 
+293: 				if completada then
+294: 					estadoTexto = "Completada"
+295: 					progreso = objetivo
+296: 				elseif g.estado == "EnCurso" or g.estado == "ListaParaEntregar" then
+297: 					estadoTexto = g.estado
+298: 				end
+299: 
+300: 				estado[enemigo] = {
+301: 					estado = estadoTexto,
+302: 					fase = fase,
+303: 					progreso = progreso,
+304: 					objetivo = objetivo,
+305: 					completada = completada,
+306: 				}
+307: 			end
+308: 		end
+309: 	end
+310: 
+311: 	progresoJugadores[player] = estado
+312: 	datosCargados[player] = true
+313: 	datosSucios[player] = false
+314: 	notificarCliente(player)
+315: end
+316: 
+317: local function guardarProgreso(player: Player, forzar: boolean?)
+318: 	if not datosCargados[player] then
+319: 		return
+320: 	end
+321: 	if not forzar and not datosSucios[player] then
 322: 		return
 323: 	end
 324: 
-325: 	cadena.progreso = math.min(cadena.objetivo, cadena.progreso + 1)
-326: 	ultimoEnemigoJugador[player] = enemigo
-327: 	local listaParaEntregar = false
-328: 
-329: 	if cadena.progreso >= cadena.objetivo then
-330: 		cadena.estado = "ListaParaEntregar"
-331: 		listaParaEntregar = true
-332: 	end
-333: 
-334: 	notificarCliente(player, {
-335: 		ultimoEnemigo = enemigo,
-336: 		listaParaEntregar = listaParaEntregar,
-337: 	})
-338: end
-339: 
-340: function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: any } }
-341: 	local estadoJugador = self:ObtenerProgreso(player)
-342: 	local opciones: { { [string]: any } } = {}
+325: 	local estado = progresoJugadores[player]
+326: 	if not estado then
+327: 		return
+328: 	end
+329: 
+330: 	local copia: { [string]: DatosCadena } = {}
+331: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+332: 		local c = estado[enemigo]
+333: 		if c then
+334: 			copia[enemigo] = {
+335: 				estado = c.estado,
+336: 				fase = c.fase,
+337: 				progreso = c.progreso,
+338: 				objetivo = c.objetivo,
+339: 				completada = c.completada,
+340: 			}
+341: 		end
+342: 	end
 343: 
-344: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-345: 		local cadena = estadoJugador[enemigo]
-346: 		local plural = PLURALES[enemigo] or enemigo
-347: 		local metaInfo = ICONOS_NPC[enemigo]
-348: 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
-349: 		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 50, xp = 50 }
-350: 
-351: 		local estadoTexto = "DISPONIBLE"
-352: 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
-353: 		local habilitado = true
-354: 
-355: 		if cadena.estado == "EnCurso" then
-356: 			estadoTexto = string.format("EN CURSO (%d/%d)", cadena.progreso, cadena.objetivo)
-357: 			textoBoton = string.format("%d / %d", cadena.progreso, cadena.objetivo)
-358: 			habilitado = false
-359: 		elseif cadena.estado == "ListaParaEntregar" then
-360: 			estadoTexto = string.format("¡LISTA! (%d/%d)", cadena.progreso, cadena.objetivo)
-361: 			textoBoton = "ENTREGAR"
-362: 			habilitado = true
-363: 		elseif cadena.estado == "Completada" then
-364: 			estadoTexto = "COMPLETADA (3/3)"
-365: 			textoBoton = "MAESTRÍA"
-366: 			habilitado = false
-367: 		end
-368: 
-369: 		local subtituloFase = if cadena.completada
-370: 			then "Todas las cacerías de " .. string.lower(plural) .. " completadas."
-371: 			else string.format("Misión %d/3: Mata %d %s (%d/%d)", cadena.fase, cadena.objetivo, string.lower(plural), cadena.progreso, cadena.objetivo)
-372: 
-373: 		table.insert(opciones, {
-374: 			id = metaInfo.idMenu,
-375: 			nombre = "Caza de " .. plural,
-376: 			descripcion = subtituloFase,
-377: 			detalleTexto = string.format("Recompensa: +%d Oro, +%d XP  |  %s", rec.oro, rec.xp, estadoTexto),
-378: 			textoBoton = textoBoton,
-379: 			habilitado = habilitado,
-380: 			iconoTexto = metaInfo.texto,
-381: 			colorPreview = metaInfo.color,
-382: 		})
-383: 	end
-384: 
-385: 	return opciones
-386: end
-387: 
-388: function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string): boolean
-389: 	local enemigo = normalizarEnemigo(itemId)
-390: 	if not enemigo then
-391: 		return false
-392: 	end
-393: 	local cadena = self:ObtenerProgreso(player)[enemigo]
-394: 	if not cadena then
-395: 		return false
-396: 	end
-397: 	if cadena.estado == "Disponible" then
-398: 		return self:AceptarContrato(player, enemigo)
-399: 	elseif cadena.estado == "ListaParaEntregar" then
-400: 		return self:EntregarContrato(player, enemigo)
-401: 	end
-402: 	return false
-403: end
-404: 
-405: function HunterQuestService:Iniciar()
-406: 	desactivarSpawnsArgonTest()
-407: 
-408: 	Players.PlayerAdded:Connect(function(player: Player)
-409: 		progresoJugadores[player] = crearEstadoInicial()
-410: 	end)
-411: 
-412: 	Players.PlayerRemoving:Connect(function(player: Player)
-413: 		progresoJugadores[player] = nil
-414: 		ultimoEnemigoJugador[player] = nil
-415: 		ultimoTeleportPlaza[player] = nil
-416: 	end)
-417: 
-418: 	for _, p in ipairs(Players:GetPlayers()) do
-419: 		if not progresoJugadores[p] then
-420: 			progresoJugadores[p] = crearEstadoInicial()
-421: 		end
-422: 	end
-423: 
-424: 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
-425: 		return self:ObtenerProgreso(player)
-426: 	end
-427: 
-428: 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
-429: 		local ahora = os.clock()
-430: 		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 3 then
-431: 			return
-432: 		end
-433: 		ultimoTeleportPlaza[player] = ahora
+344: 	local ok, err = conReintentos(function()
+345: 		return storeCaza:UpdateAsync(clave(player), function()
+346: 			return copia
+347: 		end)
+348: 	end)
+349: 
+350: 	if ok then
+351: 		datosSucios[player] = false
+352: 	else
+353: 		warn("[HunterQuestService] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
+354: 	end
+355: end
+356: 
+357: function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
+358: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+359: 	if not enemigo then
+360: 		return false
+361: 	end
+362: 	local estadoJugador = self:ObtenerProgreso(player)
+363: 	local cadena = estadoJugador[enemigo]
+364: 	if not cadena or cadena.completada or cadena.estado ~= "Disponible" then
+365: 		return false
+366: 	end
+367: 
+368: 	cadena.estado = "EnCurso"
+369: 	cadena.progreso = 0
+370: 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
+371: 	ultimoEnemigoJugador[player] = enemigo
+372: 	datosSucios[player] = true
+373: 
+374: 	notificarCliente(player, { ultimoEnemigo = enemigo })
+375: 	return true
+376: end
+377: 
+378: function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string): boolean
+379: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+380: 	if not enemigo then
+381: 		return false
+382: 	end
+383: 	local estadoJugador = self:ObtenerProgreso(player)
+384: 	local cadena = estadoJugador[enemigo]
+385: 	if not cadena or cadena.estado ~= "ListaParaEntregar" then
+386: 		return false
+387: 	end
+388: 
+389: 	local faseEntregada = cadena.fase
+390: 	local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
+391: 	local recompensa: RecompensaFase = if tablaRec and tablaRec[faseEntregada]
+392: 		then tablaRec[faseEntregada]
+393: 		else { oro = 50, xp = 50 }
+394: 
+395: 	if HunterQuestService.OnEntregarRecompensa then
+396: 		task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigo, faseEntregada, recompensa)
+397: 	else
+398: 		local stats = player:FindFirstChild("leaderstats")
+399: 		local xpVal = stats and stats:FindFirstChild("XP")
+400: 		if xpVal and xpVal:IsA("IntValue") then
+401: 			xpVal.Value += recompensa.xp
+402: 		end
+403: 		local perfil = player:FindFirstChild("Perfil")
+404: 		local oroVal = perfil and perfil:FindFirstChild("Oro")
+405: 		if oroVal and oroVal:IsA("IntValue") then
+406: 			oroVal.Value += recompensa.oro
+407: 		end
+408: 	end
+409: 
+410: 	if cadena.fase < #HunterQuestService.METAS_FASE then
+411: 		cadena.fase += 1
+412: 		cadena.progreso = 0
+413: 		cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
+414: 		cadena.estado = "EnCurso"
+415: 		ultimoEnemigoJugador[player] = enemigo
+416: 	else
+417: 		cadena.progreso = cadena.objetivo
+418: 		cadena.completada = true
+419: 		cadena.estado = "Completada"
+420: 		if ultimoEnemigoJugador[player] == enemigo then
+421: 			ultimoEnemigoJugador[player] = nil
+422: 		end
+423: 	end
+424: 
+425: 	datosSucios[player] = true
+426: 
+427: 	notificarCliente(player, {
+428: 		ultimoEnemigo = enemigo,
+429: 		faseEntregada = faseEntregada,
+430: 		recompensa = recompensa,
+431: 	})
+432: 	return true
+433: end
 434: 
-435: 		local char = player.Character
-436: 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-437: 		if hrp and hrp:IsA("BasePart") then
-438: 			hrp.AssemblyLinearVelocity = Vector3.zero
-439: 			hrp.CFrame = obtenerDestinoPlaza()
-440: 		end
-441: 	end)
-442: end
-443: 
-444: return HunterQuestService
+435: function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
+436: 	if not player or not player:IsDescendantOf(Players) then
+437: 		return
+438: 	end
+439: 
+440: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+441: 	if not enemigo then
+442: 		return
+443: 	end
+444: 
+445: 	local estadoJugador = self:ObtenerProgreso(player)
+446: 	local cadena = estadoJugador[enemigo]
+447: 	if not cadena or cadena.estado ~= "EnCurso" then
+448: 		return
+449: 	end
+450: 
+451: 	cadena.progreso = math.min(cadena.objetivo, cadena.progreso + 1)
+452: 	ultimoEnemigoJugador[player] = enemigo
+453: 	local listaParaEntregar = false
+454: 
+455: 	if cadena.progreso >= cadena.objetivo then
+456: 		cadena.estado = "ListaParaEntregar"
+457: 		listaParaEntregar = true
+458: 	end
+459: 
+460: 	datosSucios[player] = true
+461: 
+462: 	notificarCliente(player, {
+463: 		ultimoEnemigo = enemigo,
+464: 		listaParaEntregar = listaParaEntregar,
+465: 	})
+466: end
+467: 
+468: function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: any } }
+469: 	local estadoJugador = self:ObtenerProgreso(player)
+470: 	local opciones: { { [string]: any } } = {}
+471: 
+472: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+473: 		local cadena = estadoJugador[enemigo]
+474: 		local plural = PLURALES[enemigo] or enemigo
+475: 		local metaInfo = ICONOS_NPC[enemigo]
+476: 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
+477: 		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 50, xp = 50 }
+478: 
+479: 		local estadoTexto = "DISPONIBLE"
+480: 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
+481: 		local habilitado = true
+482: 
+483: 		if cadena.estado == "EnCurso" then
+484: 			estadoTexto = string.format("EN CURSO (%d/%d)", cadena.progreso, cadena.objetivo)
+485: 			textoBoton = string.format("%d / %d", cadena.progreso, cadena.objetivo)
+486: 			habilitado = false
+487: 		elseif cadena.estado == "ListaParaEntregar" then
+488: 			estadoTexto = string.format("¡LISTA! (%d/%d)", cadena.progreso, cadena.objetivo)
+489: 			textoBoton = "ENTREGAR"
+490: 			habilitado = true
+491: 		elseif cadena.estado == "Completada" then
+492: 			estadoTexto = "COMPLETADA (3/3)"
+493: 			textoBoton = "MAESTRÍA"
+494: 			habilitado = false
+495: 		end
+496: 
+497: 		local subtituloFase = if cadena.completada
+498: 			then "Todas las cacerías de " .. string.lower(plural) .. " completadas."
+499: 			else string.format("Misión %d/3: Mata %d %s (%d/%d)", cadena.fase, cadena.objetivo, string.lower(plural), cadena.progreso, cadena.objetivo)
+500: 
+501: 		table.insert(opciones, {
+502: 			id = metaInfo.idMenu,
+503: 			nombre = "Caza de " .. plural,
+504: 			descripcion = subtituloFase,
+505: 			detalleTexto = string.format("Recompensa: +%d Oro, +%d XP  |  %s", rec.oro, rec.xp, estadoTexto),
+506: 			textoBoton = textoBoton,
+507: 			habilitado = habilitado,
+508: 			iconoTexto = metaInfo.texto,
+509: 			colorPreview = metaInfo.color,
+510: 		})
+511: 	end
+512: 
+513: 	return opciones
+514: end
+515: 
+516: function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string): boolean
+517: 	local enemigo = normalizarEnemigo(itemId)
+518: 	if not enemigo then
+519: 		return false
+520: 	end
+521: 	local cadena = self:ObtenerProgreso(player)[enemigo]
+522: 	if not cadena then
+523: 		return false
+524: 	end
+525: 	if cadena.estado == "Disponible" then
+526: 		return self:AceptarContrato(player, enemigo)
+527: 	elseif cadena.estado == "ListaParaEntregar" then
+528: 		return self:EntregarContrato(player, enemigo)
+529: 	end
+530: 	return false
+531: end
+532: 
+533: function HunterQuestService:Iniciar()
+534: 	desactivarSpawnsArgonTest()
+535: 
+536: 	Players.PlayerAdded:Connect(function(player: Player)
+537: 		task.spawn(cargarProgreso, player)
+538: 	end)
+539: 
+540: 	Players.PlayerRemoving:Connect(function(player: Player)
+541: 		guardarProgreso(player, true)
+542: 		progresoJugadores[player] = nil
+543: 		ultimoEnemigoJugador[player] = nil
+544: 		ultimoTeleportPlaza[player] = nil
+545: 		datosCargados[player] = nil
+546: 		datosSucios[player] = nil
+547: 	end)
+548: 
+549: 	for _, p in ipairs(Players:GetPlayers()) do
+550: 		if not progresoJugadores[p] then
+551: 			task.spawn(cargarProgreso, p)
+552: 		end
+553: 	end
+554: 
+555: 	task.spawn(function()
+556: 		while true do
+557: 			task.wait(INTERVALO_AUTOGUARDADO)
+558: 			for _, p in ipairs(Players:GetPlayers()) do
+559: 				task.spawn(guardarProgreso, p, false)
+560: 			end
+561: 		end
+562: 	end)
+563: 
+564: 	game:BindToClose(function()
+565: 		if RunService:IsStudio() then
+566: 			task.wait(1)
+567: 			return
+568: 		end
+569: 		local jugadores = Players:GetPlayers()
+570: 		local pendientes = #jugadores
+571: 		if pendientes == 0 then
+572: 			return
+573: 		end
+574: 		for _, p in ipairs(jugadores) do
+575: 			task.spawn(function()
+576: 				guardarProgreso(p, true)
+577: 				pendientes -= 1
+578: 			end)
+579: 		end
+580: 		local inicio = os.clock()
+581: 		while pendientes > 0 and (os.clock() - inicio) < 25 do
+582: 			task.wait(0.1)
+583: 		end
+584: 	end)
+585: 
+586: 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
+587: 		return self:ObtenerProgreso(player)
+588: 	end
+589: 
+590: 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
+591: 		local ahora = os.clock()
+592: 		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 3 then
+593: 			return
+594: 		end
+595: 		ultimoTeleportPlaza[player] = ahora
+596: 
+597: 		local char = player.Character
+598: 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+599: 		if hrp and hrp:IsA("BasePart") then
+600: 			hrp.AssemblyLinearVelocity = Vector3.zero
+601: 			hrp.CFrame = obtenerDestinoPlaza()
+602: 		end
+603: 	end)
+604: end
+605: 
+606: return HunterQuestService
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua">

@@ -151,7 +151,7 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
 	end
 
-	player:SetAttribute("DatosCargados", true)
+	player:SetAttribute("DatosCargados", ok)
 end
 
 local function recogerValores(contenedor: Instance, valores: { [string]: number }, destino: { [string]: number })
@@ -162,6 +162,9 @@ local function recogerValores(contenedor: Instance, valores: { [string]: number 
 end
 
 local function guardar(player: Player)
+	if player:GetAttribute("DatosCargados") ~= true then
+		return
+	end
 	local stats = player:FindFirstChild("leaderstats")
 	local perfil = player:FindFirstChild("Perfil")
 	if not stats and not perfil then
@@ -175,7 +178,9 @@ local function guardar(player: Player)
 		recogerValores(perfil, PERFIL_POR_DEFECTO, datos.perfil)
 	end
 	local ok, err = pcall(function()
-		store:SetAsync(clave(player), datos)
+		store:UpdateAsync(clave(player), function()
+			return datos
+		end)
 	end)
 	if not ok then
 		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))

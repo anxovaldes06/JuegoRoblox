@@ -8,6 +8,15 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
+
+local storeCaza = DataStoreService:GetDataStore("MisionesCazador_v1")
+local MAX_REINTENTOS = 3
+local INTERVALO_AUTOGUARDADO = 180
+
+local datosCargados: { [Player]: boolean } = {}
+local datosSucios: { [Player]: boolean } = {}
 
 local HunterQuestService = {}
 
@@ -231,6 +240,120 @@ local function notificarCliente(player: Player, extra: { [string]: any }?)
 	SincronizarCaza:FireClient(player, payload)
 end
 
+local function clave(player: Player): string
+	return "jugador_" .. tostring(player.UserId)
+end
+
+local function conReintentos<T>(operacion: () -> T): (boolean, any)
+	local ok, resultado
+	for intento = 1, MAX_REINTENTOS do
+		ok, resultado = pcall(operacion)
+		if ok then
+			return true, resultado
+		end
+		if intento < MAX_REINTENTOS then
+			task.wait(intento * 1.5)
+		end
+	end
+	return false, resultado
+end
+
+local function cargarProgreso(player: Player)
+	local estado = crearEstadoInicial()
+	local ok, guardado = conReintentos(function()
+		return storeCaza:GetAsync(clave(player))
+	end)
+
+	-- El jugador pudo salir mientras esperabamos al DataStore: no resucitar su progreso.
+	if not player.Parent then
+		return
+	end
+
+	if not ok then
+		warn("[HunterQuestService] Error al cargar datos de " .. player.Name .. ": " .. tostring(guardado))
+		progresoJugadores[player] = estado
+		datosCargados[player] = false
+		return
+	end
+
+	if type(guardado) == "table" then
+		for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+			local g = guardado[enemigo]
+			if type(g) == "table" then
+				local fase = if type(g.fase) == "number"
+					then math.clamp(math.floor(g.fase), 1, #HunterQuestService.METAS_FASE)
+					else 1
+				local objetivo = HunterQuestService.METAS_FASE[fase] or 5
+				local progreso = if type(g.progreso) == "number"
+					then math.clamp(math.floor(g.progreso), 0, objetivo)
+					else 0
+				local completada = g.completada == true
+				local estadoTexto: EstadoContrato = "Disponible"
+
+				if completada then
+					estadoTexto = "Completada"
+					progreso = objetivo
+				elseif g.estado == "EnCurso" or g.estado == "ListaParaEntregar" then
+					estadoTexto = g.estado
+				end
+
+				estado[enemigo] = {
+					estado = estadoTexto,
+					fase = fase,
+					progreso = progreso,
+					objetivo = objetivo,
+					completada = completada,
+				}
+			end
+		end
+	end
+
+	progresoJugadores[player] = estado
+	datosCargados[player] = true
+	datosSucios[player] = false
+	notificarCliente(player)
+end
+
+local function guardarProgreso(player: Player, forzar: boolean?)
+	if not datosCargados[player] then
+		return
+	end
+	if not forzar and not datosSucios[player] then
+		return
+	end
+
+	local estado = progresoJugadores[player]
+	if not estado then
+		return
+	end
+
+	local copia: { [string]: DatosCadena } = {}
+	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+		local c = estado[enemigo]
+		if c then
+			copia[enemigo] = {
+				estado = c.estado,
+				fase = c.fase,
+				progreso = c.progreso,
+				objetivo = c.objetivo,
+				completada = c.completada,
+			}
+		end
+	end
+
+	local ok, err = conReintentos(function()
+		return storeCaza:UpdateAsync(clave(player), function()
+			return copia
+		end)
+	end)
+
+	if ok then
+		datosSucios[player] = false
+	else
+		warn("[HunterQuestService] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
+	end
+end
+
 function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
 	local enemigo = normalizarEnemigo(tipoEnemigo)
 	if not enemigo then
@@ -246,6 +369,7 @@ function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string)
 	cadena.progreso = 0
 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
 	ultimoEnemigoJugador[player] = enemigo
+	datosSucios[player] = true
 
 	notificarCliente(player, { ultimoEnemigo = enemigo })
 	return true
@@ -298,6 +422,8 @@ function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string
 		end
 	end
 
+	datosSucios[player] = true
+
 	notificarCliente(player, {
 		ultimoEnemigo = enemigo,
 		faseEntregada = faseEntregada,
@@ -330,6 +456,8 @@ function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
 		cadena.estado = "ListaParaEntregar"
 		listaParaEntregar = true
 	end
+
+	datosSucios[player] = true
 
 	notificarCliente(player, {
 		ultimoEnemigo = enemigo,
@@ -406,20 +534,54 @@ function HunterQuestService:Iniciar()
 	desactivarSpawnsArgonTest()
 
 	Players.PlayerAdded:Connect(function(player: Player)
-		progresoJugadores[player] = crearEstadoInicial()
+		task.spawn(cargarProgreso, player)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
+		guardarProgreso(player, true)
 		progresoJugadores[player] = nil
 		ultimoEnemigoJugador[player] = nil
 		ultimoTeleportPlaza[player] = nil
+		datosCargados[player] = nil
+		datosSucios[player] = nil
 	end)
 
 	for _, p in ipairs(Players:GetPlayers()) do
 		if not progresoJugadores[p] then
-			progresoJugadores[p] = crearEstadoInicial()
+			task.spawn(cargarProgreso, p)
 		end
 	end
+
+	task.spawn(function()
+		while true do
+			task.wait(INTERVALO_AUTOGUARDADO)
+			for _, p in ipairs(Players:GetPlayers()) do
+				task.spawn(guardarProgreso, p, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		if RunService:IsStudio() then
+			task.wait(1)
+			return
+		end
+		local jugadores = Players:GetPlayers()
+		local pendientes = #jugadores
+		if pendientes == 0 then
+			return
+		end
+		for _, p in ipairs(jugadores) do
+			task.spawn(function()
+				guardarProgreso(p, true)
+				pendientes -= 1
+			end)
+		end
+		local inicio = os.clock()
+		while pendientes > 0 and (os.clock() - inicio) < 25 do
+			task.wait(0.1)
+		end
+	end)
 
 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
 		return self:ObtenerProgreso(player)
