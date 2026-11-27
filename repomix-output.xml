@@ -53,10 +53,13 @@ src/
     AnimacionJugadores.client.luau
     Main.client.luau
     ReaccionesCombate.client.luau
+    TiendaChozas.client.luau
     Voltereta.client.luau
   Equipamiento/
     ControlArma.client.lua
     ControlEscudo.client.lua
+    UsoFlautaPan.client.luau
+    UsoPico.client.luau
     UsoPipa.client.luau
   Gui/
     FeedbackDano/
@@ -1312,6 +1315,232 @@ This section contains the contents of the repository's files.
 318: end)
 </file>
 
+<file path="src/Client/TiendaChozas.client.luau">
+  1: --!strict
+  2: -- TiendaChozas: ventana de tienda medieval para Demoledor (Pico) y Medico Brujo (Flauta de Pan).
+  3: 
+  4: local Players = game:GetService("Players")
+  5: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+  6: 
+  7: local player = Players.LocalPlayer
+  8: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+  9: local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+ 10: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+ 11: 
+ 12: local AbrirTiendaDemoledor = Remotes:WaitForChild("AbrirTiendaDemoledor") :: RemoteEvent
+ 13: local ComprarDemoledor = Remotes:WaitForChild("ComprarDemoledor") :: RemoteEvent
+ 14: local AbrirTiendaMedicoBrujo = Remotes:WaitForChild("AbrirTiendaMedicoBrujo") :: RemoteEvent
+ 15: local ComprarMedicoBrujo = Remotes:WaitForChild("ComprarMedicoBrujo") :: RemoteEvent
+ 16: 
+ 17: local gui = Instance.new("ScreenGui")
+ 18: gui.Name = "TiendaChozasUI"
+ 19: gui.Enabled = false
+ 20: MedievalUI.prepararScreenGui(gui, 25)
+ 21: gui.Parent = player:WaitForChild("PlayerGui")
+ 22: 
+ 23: local fondo = Instance.new("Frame")
+ 24: fondo.Name = "Fondo"
+ 25: fondo.Size = UDim2.fromScale(1, 1)
+ 26: fondo.BackgroundColor3 = MedievalUI.Paleta.Sombra
+ 27: fondo.BackgroundTransparency = 0.45
+ 28: fondo.BorderSizePixel = 0
+ 29: fondo.Parent = gui
+ 30: 
+ 31: local panel = MedievalUI.panelMadera(fondo, "PanelTienda", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.46, 0.52), Vector2.new(0.5, 0.5))
+ 32: MedievalUI.limitarTamano(panel, Vector2.new(330, 290), Vector2.new(580, 440))
+ 33: 
+ 34: local lblTitulo = MedievalUI.etiqueta(
+ 35: 	panel,
+ 36: 	"Titulo",
+ 37: 	"TIENDA",
+ 38: 	UDim2.fromScale(0.05, 0.04),
+ 39: 	UDim2.fromScale(0.76, 0.11),
+ 40: 	MedievalUI.Paleta.OroBrillante,
+ 41: 	MedievalUI.Fuentes.Titulo,
+ 42: 	Enum.TextXAlignment.Left
+ 43: )
+ 44: 
+ 45: local btnCerrar = MedievalUI.botonMedieval(
+ 46: 	panel,
+ 47: 	"Cerrar",
+ 48: 	"X",
+ 49: 	UDim2.fromScale(0.87, 0.04),
+ 50: 	UDim2.fromScale(0.09, 0.11),
+ 51: 	MedievalUI.Paleta.RojoCerrar
+ 52: )
+ 53: btnCerrar.MouseButton1Click:Connect(function()
+ 54: 	gui.Enabled = false
+ 55: end)
+ 56: 
+ 57: local lblSubtitulo = MedievalUI.etiqueta(
+ 58: 	panel,
+ 59: 	"Subtitulo",
+ 60: 	"",
+ 61: 	UDim2.fromScale(0.05, 0.15),
+ 62: 	UDim2.fromScale(0.60, 0.07),
+ 63: 	MedievalUI.Paleta.TextoSecundario,
+ 64: 	MedievalUI.Fuentes.Cuerpo,
+ 65: 	Enum.TextXAlignment.Left
+ 66: )
+ 67: 
+ 68: local lblOro = MedievalUI.etiqueta(
+ 69: 	panel,
+ 70: 	"Oro",
+ 71: 	"Oro: 0",
+ 72: 	UDim2.fromScale(0.66, 0.15),
+ 73: 	UDim2.fromScale(0.29, 0.07),
+ 74: 	MedievalUI.Paleta.Oro,
+ 75: 	MedievalUI.Fuentes.Negrita,
+ 76: 	Enum.TextXAlignment.Right
+ 77: )
+ 78: 
+ 79: -- Tarjeta central del articulo
+ 80: local tarjeta = Instance.new("Frame")
+ 81: tarjeta.Name = "TarjetaArticulo"
+ 82: tarjeta.Position = UDim2.fromScale(0.05, 0.25)
+ 83: tarjeta.Size = UDim2.fromScale(0.90, 0.52)
+ 84: tarjeta.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+ 85: tarjeta.BorderSizePixel = 0
+ 86: tarjeta.Parent = panel
+ 87: MedievalUI.redondear(tarjeta, 0.05)
+ 88: MedievalUI.borde(tarjeta, MedievalUI.Paleta.OroApagado, 1.6)
+ 89: 
+ 90: local marcoVista = Instance.new("Frame")
+ 91: marcoVista.Name = "MarcoVista"
+ 92: marcoVista.Position = UDim2.fromScale(0.04, 0.10)
+ 93: marcoVista.Size = UDim2.fromScale(0.32, 0.80)
+ 94: marcoVista.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+ 95: marcoVista.BorderSizePixel = 0
+ 96: marcoVista.Parent = tarjeta
+ 97: MedievalUI.redondear(marcoVista, 0.08)
+ 98: MedievalUI.borde(marcoVista, MedievalUI.Paleta.OroApagado, 1.4)
+ 99: 
+100: local vista3D = Instance.new("ViewportFrame")
+101: vista3D.Name = "Vista3D"
+102: vista3D.Size = UDim2.fromScale(1, 1)
+103: vista3D.BackgroundTransparency = 1
+104: vista3D.Ambient = Color3.fromRGB(185, 175, 160)
+105: vista3D.LightColor = Color3.fromRGB(255, 244, 224)
+106: vista3D.LightDirection = Vector3.new(-1, -1, -1)
+107: vista3D.Parent = marcoVista
+108: 
+109: local lblNombre = MedievalUI.etiqueta(
+110: 	tarjeta,
+111: 	"Nombre",
+112: 	"",
+113: 	UDim2.fromScale(0.40, 0.08),
+114: 	UDim2.fromScale(0.56, 0.17),
+115: 	MedievalUI.Paleta.TextoClaro,
+116: 	MedievalUI.Fuentes.Titulo,
+117: 	Enum.TextXAlignment.Left
+118: )
+119: 
+120: local lblDesc = MedievalUI.etiqueta(
+121: 	tarjeta,
+122: 	"Descripcion",
+123: 	"",
+124: 	UDim2.fromScale(0.40, 0.27),
+125: 	UDim2.fromScale(0.56, 0.36),
+126: 	MedievalUI.Paleta.TextoSecundario,
+127: 	MedievalUI.Fuentes.Cuerpo,
+128: 	Enum.TextXAlignment.Left
+129: )
+130: lblDesc.TextWrapped = true
+131: lblDesc.TextYAlignment = Enum.TextYAlignment.Top
+132: 
+133: local btnComprar = MedievalUI.botonMedieval(
+134: 	tarjeta,
+135: 	"Comprar",
+136: 	"COMPRAR",
+137: 	UDim2.fromScale(0.40, 0.68),
+138: 	UDim2.fromScale(0.56, 0.24),
+139: 	MedievalUI.Paleta.VerdeActivo
+140: )
+141: 
+142: local lblMensaje = MedievalUI.etiqueta(
+143: 	panel,
+144: 	"Mensaje",
+145: 	"",
+146: 	UDim2.fromScale(0.05, 0.82),
+147: 	UDim2.fromScale(0.90, 0.12),
+148: 	MedievalUI.Paleta.TextoSecundario,
+149: 	MedievalUI.Fuentes.Cuerpo,
+150: 	Enum.TextXAlignment.Center
+151: )
+152: 
+153: local remoteCompraActual: RemoteEvent? = nil
+154: local idArticuloActual: string? = nil
+155: 
+156: btnComprar.MouseButton1Click:Connect(function()
+157: 	if remoteCompraActual and idArticuloActual then
+158: 		remoteCompraActual:FireServer(idArticuloActual)
+159: 	end
+160: end)
+161: 
+162: local function pintarVistaArticulo(id: string)
+163: 	local enJugador = MedievalUI.buscarTool(player, id)
+164: 	if enJugador then
+165: 		MedievalUI.vistaTool(vista3D, enJugador, 1.15)
+166: 		return
+167: 	end
+168: 	local temp = Instance.new("Tool")
+169: 	temp.Name = id
+170: 	if id == "Pico" then
+171: 		ModelosEquipo.aplicarPico(temp)
+172: 	elseif id == "FlautaDePan" then
+173: 		ModelosEquipo.aplicarFlautaPan(temp)
+174: 	end
+175: 	MedievalUI.vistaTool(vista3D, temp, 1.15)
+176: 	temp:Destroy()
+177: end
+178: 
+179: local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent)
+180: 	remoteCompraActual = remoteCompra
+181: 	lblTitulo.Text = datos.titulo or "TIENDA"
+182: 	lblSubtitulo.Text = datos.subtitulo or ""
+183: 	lblOro.Text = string.format("Oro: %d", datos.oro or 0)
+184: 
+185: 	local art = datos.articulos and datos.articulos[1]
+186: 	if art then
+187: 		idArticuloActual = art.id
+188: 		lblNombre.Text = art.nombre
+189: 		lblDesc.Text = art.descripcion
+190: 		pintarVistaArticulo(art.id)
+191: 
+192: 		if art.comprado then
+193: 			btnComprar.Text = "ADQUIRIDO"
+194: 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+195: 			btnComprar.Active = false
+196: 		elseif art.puede then
+197: 			btnComprar.Text = string.format("COMPRAR (%d Oro)", art.precio)
+198: 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.VerdeActivo
+199: 			btnComprar.Active = true
+200: 		else
+201: 			btnComprar.Text = string.format("FALTA ORO (%d)", art.precio)
+202: 			btnComprar.BackgroundColor3 = MedievalUI.Paleta.RojoCerrar
+203: 			btnComprar.Active = false
+204: 		end
+205: 	end
+206: 
+207: 	if datos.mensaje and datos.mensaje ~= "" then
+208: 		lblMensaje.Text = datos.mensaje
+209: 		lblMensaje.TextColor3 = if datos.exito then MedievalUI.Paleta.VerdeActivo else MedievalUI.Paleta.OroBrillante
+210: 	else
+211: 		lblMensaje.Text = ""
+212: 	end
+213: 
+214: 	gui.Enabled = true
+215: end
+216: 
+217: AbrirTiendaDemoledor.OnClientEvent:Connect(function(datos)
+218: 	mostrarTienda(datos, ComprarDemoledor)
+219: end)
+220: 
+221: AbrirTiendaMedicoBrujo.OnClientEvent:Connect(function(datos)
+222: 	mostrarTienda(datos, ComprarMedicoBrujo)
+223: end)
+</file>
+
 <file path="src/Client/Voltereta.client.luau">
   1: --!strict
   2: -- Voltereta / esquiva (tecla Q o boton B del mando) con enfriamiento de 1.5 s.
@@ -1919,6 +2148,188 @@ This section contains the contents of the repository's files.
 301: 		mostrarMensaje("ESCUDO: SIN ESTAMINA", C_ERROR, 0.9)
 302: 	end
 303: end)
+</file>
+
+<file path="src/Equipamiento/UsoFlautaPan.client.luau">
+ 1: --!strict
+ 2: -- UsoFlautaPan (LocalScript dentro de ServerStorage.FlautaDePan): al hacer clic con la flauta
+ 3: -- equipada reproduce la animacion de tocarla y notifica al servidor (RemoteEvent UsarFlautaPan).
+ 4: 
+ 5: local ANIMACION_FLAUTA_ID = "" -- <-- opcional: tu AnimationId de tocar flauta
+ 6: local VELOCIDAD_ANIMACION = 1
+ 7: 
+ 8: local Players = game:GetService("Players")
+ 9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+10: 
+11: local herramienta = script.Parent :: Tool
+12: local player = Players.LocalPlayer
+13: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+14: local UsarFlautaPan = Remotes:WaitForChild("UsarFlautaPan") :: RemoteEvent
+15: local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+16: 
+17: local pista: AnimationTrack? = nil
+18: local tocandoHasta = 0
+19: local token = 0
+20: 
+21: local function duracion(): number
+22: 	local d = herramienta:GetAttribute("DuracionFlauta")
+23: 	return if type(d) == "number" and d > 0 then d else AnimacionesExtra.DURACION_FLAUTA
+24: end
+25: 
+26: local function detener()
+27: 	token += 1
+28: 	if pista then
+29: 		pista:Stop(0.25)
+30: 	end
+31: 	local char = player.Character
+32: 	if char then
+33: 		AnimacionesExtra.detener(char, "flauta")
+34: 	end
+35: end
+36: 
+37: local function animar(char: Model, hum: Humanoid): boolean
+38: 	if ANIMACION_FLAUTA_ID ~= "" then
+39: 		local animator = hum:FindFirstChildOfClass("Animator")
+40: 		if animator then
+41: 			if not pista then
+42: 				local anim = Instance.new("Animation")
+43: 				anim.AnimationId = ANIMACION_FLAUTA_ID
+44: 				pista = animator:LoadAnimation(anim)
+45: 				pista.Priority = Enum.AnimationPriority.Action
+46: 			end
+47: 			(pista :: AnimationTrack):Play(0.2, 1, VELOCIDAD_ANIMACION)
+48: 			return false
+49: 		end
+50: 	end
+51: 	AnimacionesExtra.tocarFlauta(char)
+52: 	return true
+53: end
+54: 
+55: herramienta.Activated:Connect(function()
+56: 	local char = player.Character
+57: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+58: 	if not char or not hum or hum.Health <= 0 then
+59: 		return
+60: 	end
+61: 	local ahora = os.clock()
+62: 	if ahora < tocandoHasta then
+63: 		return
+64: 	end
+65: 	tocandoHasta = ahora + duracion() + 0.5
+66: 	token += 1
+67: 	local miToken = token
+68: 	local procedural = animar(char, hum)
+69: 	UsarFlautaPan:FireServer(procedural)
+70: 	task.delay(duracion(), function()
+71: 		if miToken == token and pista then
+72: 			pista:Stop(0.3)
+73: 		end
+74: 	end)
+75: end)
+76: 
+77: herramienta.Unequipped:Connect(detener)
+78: 
+79: herramienta.AncestryChanged:Connect(function()
+80: 	if not herramienta:IsDescendantOf(game) then
+81: 		detener()
+82: 	end
+83: end)
+84: 
+85: player.CharacterAdded:Connect(function()
+86: 	pista = nil
+87: 	tocandoHasta = 0
+88: end)
+</file>
+
+<file path="src/Equipamiento/UsoPico.client.luau">
+ 1: --!strict
+ 2: -- UsoPico (LocalScript dentro de ServerStorage.Pico): al hacer clic con el pico equipado
+ 3: -- reproduce la animacion de picar y notifica al servidor (RemoteEvent UsarPico).
+ 4: 
+ 5: local ANIMACION_PICAR_ID = "" -- <-- opcional: tu AnimationId de picar
+ 6: local VELOCIDAD_ANIMACION = 1
+ 7: 
+ 8: local Players = game:GetService("Players")
+ 9: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+10: 
+11: local herramienta = script.Parent :: Tool
+12: local player = Players.LocalPlayer
+13: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+14: local UsarPico = Remotes:WaitForChild("UsarPico") :: RemoteEvent
+15: local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+16: 
+17: local pista: AnimationTrack? = nil
+18: local picandoHasta = 0
+19: local token = 0
+20: 
+21: local function duracion(): number
+22: 	local d = herramienta:GetAttribute("DuracionPico")
+23: 	return if type(d) == "number" and d > 0 then d else AnimacionesExtra.DURACION_PICO
+24: end
+25: 
+26: local function detener()
+27: 	token += 1
+28: 	if pista then
+29: 		pista:Stop(0.15)
+30: 	end
+31: 	local char = player.Character
+32: 	if char then
+33: 		AnimacionesExtra.detener(char, "pico")
+34: 	end
+35: end
+36: 
+37: local function animar(char: Model, hum: Humanoid): boolean
+38: 	if ANIMACION_PICAR_ID ~= "" then
+39: 		local animator = hum:FindFirstChildOfClass("Animator")
+40: 		if animator then
+41: 			if not pista then
+42: 				local anim = Instance.new("Animation")
+43: 				anim.AnimationId = ANIMACION_PICAR_ID
+44: 				pista = animator:LoadAnimation(anim)
+45: 				pista.Priority = Enum.AnimationPriority.Action
+46: 			end
+47: 			(pista :: AnimationTrack):Play(0.1, 1, VELOCIDAD_ANIMACION)
+48: 			return false
+49: 		end
+50: 	end
+51: 	AnimacionesExtra.picar(char)
+52: 	return true
+53: end
+54: 
+55: herramienta.Activated:Connect(function()
+56: 	local char = player.Character
+57: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+58: 	if not char or not hum or hum.Health <= 0 then
+59: 		return
+60: 	end
+61: 	local ahora = os.clock()
+62: 	if ahora < picandoHasta then
+63: 		return
+64: 	end
+65: 	picandoHasta = ahora + duracion() + 0.1
+66: 	token += 1
+67: 	local miToken = token
+68: 	local procedural = animar(char, hum)
+69: 	UsarPico:FireServer(procedural)
+70: 	task.delay(duracion(), function()
+71: 		if miToken == token and pista then
+72: 			pista:Stop(0.2)
+73: 		end
+74: 	end)
+75: end)
+76: 
+77: herramienta.Unequipped:Connect(detener)
+78: 
+79: herramienta.AncestryChanged:Connect(function()
+80: 	if not herramienta:IsDescendantOf(game) then
+81: 		detener()
+82: 	end
+83: end)
+84: 
+85: player.CharacterAdded:Connect(function()
+86: 	pista = nil
+87: 	picandoHasta = 0
+88: end)
 </file>
 
 <file path="src/Equipamiento/UsoPipa.client.luau">
@@ -5602,349 +6013,351 @@ This section contains the contents of the repository's files.
  58: 	PaseReclamado = 0,
  59: 	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con R)
  60: 	TienePipa = 0, -- 1 = compro la Pipa de fumar al Alquimista (SistemaAlquimista la entrega al aparecer)
- 61: }
- 62: 
- 63: local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)
+ 61: 	TienePico = 0, -- 1 = compro el Pico al Demoledor (SistemaNPCsChozas lo entrega al aparecer)
+ 62: 	TieneFlautaPan = 0, -- 1 = compro la Flauta de Pan al Medico Brujo (SistemaNPCsChozas la entrega al aparecer)
+ 63: }
  64: 
- 65: local function vidaMaxima(nivel: number, nivelVida: number): number
- 66: 	return 100 + (nivel - 1) * 15 + (nivelVida - 1) * 25
- 67: end
- 68: 
- 69: local function clave(player: Player): string
- 70: 	return "jugador_" .. tostring(player.UserId)
- 71: end
- 72: 
- 73: local function aplicarVida(player: Player, curar: boolean)
- 74: 	local character = player.Character
- 75: 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
- 76: 	local stats = player:FindFirstChild("leaderstats")
- 77: 	local perfil = player:FindFirstChild("Perfil")
- 78: 	local nivel = stats and stats:FindFirstChild("Nivel") :: IntValue?
- 79: 	local nivelVida = perfil and perfil:FindFirstChild("Vida") :: IntValue?
- 80: 	if not humanoid or not nivel then
- 81: 		return
- 82: 	end
- 83: 	local vVida = if nivelVida then nivelVida.Value else 1
- 84: 	local maximo = vidaMaxima(nivel.Value, vVida)
- 85: 	humanoid.MaxHealth = maximo
- 86: 	if curar or humanoid.Health <= 0 then
- 87: 		humanoid.Health = maximo
- 88: 	else
- 89: 		humanoid.Health = math.min(humanoid.Health, maximo)
- 90: 	end
- 91: end
- 92: 
- 93: local function enviarEstadoAtributos(player: Player)
- 94: 	local stats = player:FindFirstChild("leaderstats")
- 95: 	local perfil = player:FindFirstChild("Perfil")
- 96: 	if not stats or not perfil then
- 97: 		return
- 98: 	end
- 99: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
-100: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
-101: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
-102: 	local vida = perfil:FindFirstChild("Vida") :: IntValue?
-103: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
-104: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue?
-105: 
-106: 	EstadoAtributos:FireClient(player, {
-107: 		puntos = if puntos then puntos.Value else 0,
-108: 		fuerza = if fuerza then fuerza.Value else 10,
-109: 		estamina = if estamina then estamina.Value else 1,
-110: 		vida = if vida then vida.Value else 1,
-111: 		defensa = if defensa then defensa.Value else 1,
-112: 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
-113: 		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
-114: 	})
-115: end
-116: 
-117: local function cargar(player: Player, stats: Folder, perfil: Folder)
-118: 	local ok, datos = pcall(function()
-119: 		return store:GetAsync(clave(player))
-120: 	end)
-121: 	if ok and type(datos) == "table" then
-122: 		local guardadosStats = if type(datos.leaderstats) == "table" then datos.leaderstats else datos
-123: 		local guardadosPerfil = if type(datos.perfil) == "table" then datos.perfil else {}
-124: 
-125: 		for nombre, _ in pairs(VALORES_POR_DEFECTO) do
-126: 			local obj = stats:FindFirstChild(nombre)
-127: 			if obj and obj:IsA("IntValue") and type(guardadosStats[nombre]) == "number" then
-128: 				obj.Value = guardadosStats[nombre]
-129: 			end
-130: 		end
-131: 		for nombre, _ in pairs(PERFIL_POR_DEFECTO) do
-132: 			local obj = perfil:FindFirstChild(nombre)
-133: 			if obj and obj:IsA("IntValue") and type(guardadosPerfil[nombre]) == "number" then
-134: 				obj.Value = guardadosPerfil[nombre]
-135: 			end
-136: 		end
-137: 	elseif not ok then
-138: 		warn("[EstadisticasJugador] Error al cargar datos de " .. player.Name .. ": " .. tostring(datos))
-139: 	end
-140: 
-141: 	local mm = perfil:FindFirstChild("MisionMercader") :: IntValue?
-142: 	local mc = perfil:FindFirstChild("MisionCazador") :: IntValue?
-143: 	if mm then
-144: 		mm.Value = math.clamp(mm.Value, 5, 50)
-145: 	end
-146: 	if mc then
-147: 		mc.Value = math.clamp(mc.Value, 5, 50)
-148: 	end
-149: 	local pociones = perfil:FindFirstChild("Pociones") :: IntValue?
-150: 	if pociones then
-151: 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
-152: 	end
-153: 
-154: 	player:SetAttribute("DatosCargados", ok)
-155: end
-156: 
-157: local function recogerValores(contenedor: Instance, valores: { [string]: number }, destino: { [string]: number })
-158: 	for nombre, defecto in pairs(valores) do
-159: 		local obj = contenedor:FindFirstChild(nombre)
-160: 		destino[nombre] = if obj and obj:IsA("IntValue") then obj.Value else defecto
-161: 	end
-162: end
-163: 
-164: local function guardar(player: Player)
-165: 	if player:GetAttribute("DatosCargados") ~= true then
-166: 		return
-167: 	end
-168: 	local stats = player:FindFirstChild("leaderstats")
-169: 	local perfil = player:FindFirstChild("Perfil")
-170: 	if not stats and not perfil then
-171: 		return
-172: 	end
-173: 	local datos: any = { leaderstats = {}, perfil = {} }
-174: 	if stats then
-175: 		recogerValores(stats, VALORES_POR_DEFECTO, datos.leaderstats)
-176: 	end
-177: 	if perfil then
-178: 		recogerValores(perfil, PERFIL_POR_DEFECTO, datos.perfil)
-179: 	end
-180: 	local ok, err = pcall(function()
-181: 		store:UpdateAsync(clave(player), function()
-182: 			return datos
-183: 		end)
-184: 	end)
-185: 	if not ok then
-186: 		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
-187: 	end
-188: end
-189: 
-190: local procesandoXP: { [Player]: boolean } = {}
+ 65: local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)
+ 66: 
+ 67: local function vidaMaxima(nivel: number, nivelVida: number): number
+ 68: 	return 100 + (nivel - 1) * 15 + (nivelVida - 1) * 25
+ 69: end
+ 70: 
+ 71: local function clave(player: Player): string
+ 72: 	return "jugador_" .. tostring(player.UserId)
+ 73: end
+ 74: 
+ 75: local function aplicarVida(player: Player, curar: boolean)
+ 76: 	local character = player.Character
+ 77: 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+ 78: 	local stats = player:FindFirstChild("leaderstats")
+ 79: 	local perfil = player:FindFirstChild("Perfil")
+ 80: 	local nivel = stats and stats:FindFirstChild("Nivel") :: IntValue?
+ 81: 	local nivelVida = perfil and perfil:FindFirstChild("Vida") :: IntValue?
+ 82: 	if not humanoid or not nivel then
+ 83: 		return
+ 84: 	end
+ 85: 	local vVida = if nivelVida then nivelVida.Value else 1
+ 86: 	local maximo = vidaMaxima(nivel.Value, vVida)
+ 87: 	humanoid.MaxHealth = maximo
+ 88: 	if curar or humanoid.Health <= 0 then
+ 89: 		humanoid.Health = maximo
+ 90: 	else
+ 91: 		humanoid.Health = math.min(humanoid.Health, maximo)
+ 92: 	end
+ 93: end
+ 94: 
+ 95: local function enviarEstadoAtributos(player: Player)
+ 96: 	local stats = player:FindFirstChild("leaderstats")
+ 97: 	local perfil = player:FindFirstChild("Perfil")
+ 98: 	if not stats or not perfil then
+ 99: 		return
+100: 	end
+101: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
+102: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
+103: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
+104: 	local vida = perfil:FindFirstChild("Vida") :: IntValue?
+105: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
+106: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue?
+107: 
+108: 	EstadoAtributos:FireClient(player, {
+109: 		puntos = if puntos then puntos.Value else 0,
+110: 		fuerza = if fuerza then fuerza.Value else 10,
+111: 		estamina = if estamina then estamina.Value else 1,
+112: 		vida = if vida then vida.Value else 1,
+113: 		defensa = if defensa then defensa.Value else 1,
+114: 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
+115: 		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
+116: 	})
+117: end
+118: 
+119: local function cargar(player: Player, stats: Folder, perfil: Folder)
+120: 	local ok, datos = pcall(function()
+121: 		return store:GetAsync(clave(player))
+122: 	end)
+123: 	if ok and type(datos) == "table" then
+124: 		local guardadosStats = if type(datos.leaderstats) == "table" then datos.leaderstats else datos
+125: 		local guardadosPerfil = if type(datos.perfil) == "table" then datos.perfil else {}
+126: 
+127: 		for nombre, _ in pairs(VALORES_POR_DEFECTO) do
+128: 			local obj = stats:FindFirstChild(nombre)
+129: 			if obj and obj:IsA("IntValue") and type(guardadosStats[nombre]) == "number" then
+130: 				obj.Value = guardadosStats[nombre]
+131: 			end
+132: 		end
+133: 		for nombre, _ in pairs(PERFIL_POR_DEFECTO) do
+134: 			local obj = perfil:FindFirstChild(nombre)
+135: 			if obj and obj:IsA("IntValue") and type(guardadosPerfil[nombre]) == "number" then
+136: 				obj.Value = guardadosPerfil[nombre]
+137: 			end
+138: 		end
+139: 	elseif not ok then
+140: 		warn("[EstadisticasJugador] Error al cargar datos de " .. player.Name .. ": " .. tostring(datos))
+141: 	end
+142: 
+143: 	local mm = perfil:FindFirstChild("MisionMercader") :: IntValue?
+144: 	local mc = perfil:FindFirstChild("MisionCazador") :: IntValue?
+145: 	if mm then
+146: 		mm.Value = math.clamp(mm.Value, 5, 50)
+147: 	end
+148: 	if mc then
+149: 		mc.Value = math.clamp(mc.Value, 5, 50)
+150: 	end
+151: 	local pociones = perfil:FindFirstChild("Pociones") :: IntValue?
+152: 	if pociones then
+153: 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
+154: 	end
+155: 
+156: 	player:SetAttribute("DatosCargados", ok)
+157: end
+158: 
+159: local function recogerValores(contenedor: Instance, valores: { [string]: number }, destino: { [string]: number })
+160: 	for nombre, defecto in pairs(valores) do
+161: 		local obj = contenedor:FindFirstChild(nombre)
+162: 		destino[nombre] = if obj and obj:IsA("IntValue") then obj.Value else defecto
+163: 	end
+164: end
+165: 
+166: local function guardar(player: Player)
+167: 	if player:GetAttribute("DatosCargados") ~= true then
+168: 		return
+169: 	end
+170: 	local stats = player:FindFirstChild("leaderstats")
+171: 	local perfil = player:FindFirstChild("Perfil")
+172: 	if not stats and not perfil then
+173: 		return
+174: 	end
+175: 	local datos: any = { leaderstats = {}, perfil = {} }
+176: 	if stats then
+177: 		recogerValores(stats, VALORES_POR_DEFECTO, datos.leaderstats)
+178: 	end
+179: 	if perfil then
+180: 		recogerValores(perfil, PERFIL_POR_DEFECTO, datos.perfil)
+181: 	end
+182: 	local ok, err = pcall(function()
+183: 		store:UpdateAsync(clave(player), function()
+184: 			return datos
+185: 		end)
+186: 	end)
+187: 	if not ok then
+188: 		warn("[EstadisticasJugador] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
+189: 	end
+190: end
 191: 
-192: local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
-193: 	if procesandoXP[player] then
-194: 		return
-195: 	end
-196: 	procesandoXP[player] = true
-197: 
-198: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
-199: 	local xp = stats:FindFirstChild("XP") :: IntValue
-200: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
-201: 
-202: 	local subio = false
-203: 	while xp.Value >= nivel.Value * 100 do
-204: 		xp.Value -= nivel.Value * 100
-205: 		nivel.Value += 1
-206: 		puntos.Value += PUNTOS_POR_NIVEL
-207: 		subio = true
-208: 	end
-209: 
-210: 	procesandoXP[player] = nil
+192: local procesandoXP: { [Player]: boolean } = {}
+193: 
+194: local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
+195: 	if procesandoXP[player] then
+196: 		return
+197: 	end
+198: 	procesandoXP[player] = true
+199: 
+200: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+201: 	local xp = stats:FindFirstChild("XP") :: IntValue
+202: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
+203: 
+204: 	local subio = false
+205: 	while xp.Value >= nivel.Value * 100 do
+206: 		xp.Value -= nivel.Value * 100
+207: 		nivel.Value += 1
+208: 		puntos.Value += PUNTOS_POR_NIVEL
+209: 		subio = true
+210: 	end
 211: 
-212: 	if subio then
-213: 		aplicarVida(player, true)
-214: 		enviarEstadoAtributos(player)
-215: 		SubirNivel:FireClient(player, nivel.Value, puntos.Value)
-216: 	end
-217: end
-218: 
-219: local function crearEstadisticas(player: Player)
-220: 	local stats = Instance.new("Folder")
-221: 	stats.Name = "leaderstats"
-222: 
-223: 	for nombre, defecto in pairs(VALORES_POR_DEFECTO) do
-224: 		local valor = Instance.new("IntValue")
-225: 		valor.Name = nombre
-226: 		valor.Value = defecto
-227: 		valor.Parent = stats
-228: 	end
-229: 
-230: 	local perfil = Instance.new("Folder")
-231: 	perfil.Name = "Perfil"
-232: 	for nombre, defecto in pairs(PERFIL_POR_DEFECTO) do
-233: 		local valor = Instance.new("IntValue")
-234: 		valor.Name = nombre
-235: 		valor.Value = defecto
-236: 		valor.Parent = perfil
-237: 	end
-238: 
-239: 	stats.Parent = player
-240: 	perfil.Parent = player
-241: 	cargar(player, stats, perfil)
-242: 
-243: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
-244: 	local xp = stats:FindFirstChild("XP") :: IntValue
-245: 	local vida = perfil:FindFirstChild("Vida") :: IntValue
-246: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
-247: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
-248: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
-249: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue
-250: 
-251: 	xp.Changed:Connect(function()
-252: 		subirNiveles(player, stats, perfil)
-253: 	end)
-254: 	nivel.Changed:Connect(function()
-255: 		aplicarVida(player, true)
-256: 		enviarEstadoAtributos(player)
-257: 	end)
-258: 	vida.Changed:Connect(function()
-259: 		aplicarVida(player, false)
-260: 		enviarEstadoAtributos(player)
-261: 	end)
-262: 	puntos.Changed:Connect(function()
-263: 		enviarEstadoAtributos(player)
-264: 	end)
-265: 	fuerza.Changed:Connect(function()
-266: 		enviarEstadoAtributos(player)
-267: 	end)
-268: 	estamina.Changed:Connect(function()
-269: 		enviarEstadoAtributos(player)
-270: 	end)
-271: 	defensa.Changed:Connect(function()
-272: 		enviarEstadoAtributos(player)
-273: 	end)
-274: end
-275: 
-276: -- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel
-277: local cooldownGasto: { [Player]: number } = {}
-278: 
-279: GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
-280: 	if type(atributo) ~= "string" then
-281: 		return
-282: 	end
-283: 	local ahora = os.clock()
-284: 	if ahora - (cooldownGasto[player] or 0) < 0.2 then
-285: 		return
-286: 	end
-287: 	cooldownGasto[player] = ahora
-288: 
-289: 	local stats = player:FindFirstChild("leaderstats")
-290: 	local perfil = player:FindFirstChild("Perfil")
-291: 	if not stats or not perfil then
-292: 		return
-293: 	end
-294: 
-295: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
-296: 	if not puntos or puntos.Value < 1 then
-297: 		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
-298: 		return
-299: 	end
-300: 
-301: 	if atributo == "Fuerza" then
-302: 		local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
-303: 		if fuerza then
-304: 			puntos.Value -= 1
-305: 			fuerza.Value += BONO_FUERZA_PUNTO
-306: 			Aviso:FireClient(player, string.format("Fuerza aumentada (+%d)", BONO_FUERZA_PUNTO))
-307: 		end
-308: 	elseif atributo == "Estamina" then
-309: 		local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
-310: 		if estamina then
-311: 			puntos.Value -= 1
-312: 			estamina.Value += BONO_ESTAMINA_PUNTO
-313: 			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
-314: 		end
-315: 	elseif atributo == "Vida" then
-316: 		local vida = perfil:FindFirstChild("Vida") :: IntValue?
-317: 		if vida then
-318: 			puntos.Value -= 1
-319: 			vida.Value += BONO_VIDA_PUNTO
-320: 			aplicarVida(player, true)
-321: 			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
-322: 		end
-323: 	elseif atributo == "Defensa" then
-324: 		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
-325: 		if defensa then
-326: 			puntos.Value -= 1
-327: 			defensa.Value += BONO_DEFENSA_PUNTO
-328: 			Aviso:FireClient(player, "Defensa aumentada (+1)")
-329: 		end
-330: 	else
-331: 		return
-332: 	end
-333: 
-334: 	enviarEstadoAtributos(player)
-335: end)
-336: 
-337: local function alEntrar(player: Player)
-338: 	crearEstadisticas(player)
-339: 	aplicarVida(player, true)
-340: 	task.delay(1, function()
-341: 		if player.Parent then
-342: 			enviarEstadoAtributos(player)
-343: 		end
-344: 	end)
-345: end
-346: 
-347: local function alAparecer(player: Player, character: Model)
-348: 	local humanoid = character:WaitForChild("Humanoid", 10)
-349: 	if not humanoid then
-350: 		return
-351: 	end
-352: 	aplicarVida(player, true)
-353: 	humanoid.Died:Connect(function()
-354: 		task.delay(3.5, function()
-355: 			if player.Character then
-356: 				aplicarVida(player, true)
-357: 			end
-358: 		end)
-359: 	end)
-360: end
-361: 
-362: Players.PlayerAdded:Connect(function(player)
-363: 	alEntrar(player)
-364: 	player.CharacterAdded:Connect(function(character)
-365: 		alAparecer(player, character)
-366: 	end)
-367: 	if player.Character then
-368: 		alAparecer(player, player.Character)
-369: 	end
-370: end)
-371: 
-372: for _, player in ipairs(Players:GetPlayers()) do
-373: 	task.spawn(function()
-374: 		if not player:FindFirstChild("leaderstats") then
-375: 			alEntrar(player)
-376: 		end
-377: 		if player.Character then
-378: 			alAparecer(player, player.Character)
-379: 		end
-380: 	end)
-381: end
-382: 
-383: Players.PlayerRemoving:Connect(function(player)
-384: 	procesandoXP[player] = nil
-385: 	cooldownGasto[player] = nil
-386: 	guardar(player)
-387: end)
-388: 
-389: game:BindToClose(function()
-390: 	for _, player in ipairs(Players:GetPlayers()) do
-391: 		guardar(player)
-392: 	end
-393: 	task.wait(1)
-394: end)
-395: 
-396: task.spawn(function()
-397: 	while true do
-398: 		task.wait(180)
-399: 		for _, player in ipairs(Players:GetPlayers()) do
-400: 			task.spawn(guardar, player)
-401: 		end
-402: 	end
-403: end)
+212: 	procesandoXP[player] = nil
+213: 
+214: 	if subio then
+215: 		aplicarVida(player, true)
+216: 		enviarEstadoAtributos(player)
+217: 		SubirNivel:FireClient(player, nivel.Value, puntos.Value)
+218: 	end
+219: end
+220: 
+221: local function crearEstadisticas(player: Player)
+222: 	local stats = Instance.new("Folder")
+223: 	stats.Name = "leaderstats"
+224: 
+225: 	for nombre, defecto in pairs(VALORES_POR_DEFECTO) do
+226: 		local valor = Instance.new("IntValue")
+227: 		valor.Name = nombre
+228: 		valor.Value = defecto
+229: 		valor.Parent = stats
+230: 	end
+231: 
+232: 	local perfil = Instance.new("Folder")
+233: 	perfil.Name = "Perfil"
+234: 	for nombre, defecto in pairs(PERFIL_POR_DEFECTO) do
+235: 		local valor = Instance.new("IntValue")
+236: 		valor.Name = nombre
+237: 		valor.Value = defecto
+238: 		valor.Parent = perfil
+239: 	end
+240: 
+241: 	stats.Parent = player
+242: 	perfil.Parent = player
+243: 	cargar(player, stats, perfil)
+244: 
+245: 	local nivel = stats:FindFirstChild("Nivel") :: IntValue
+246: 	local xp = stats:FindFirstChild("XP") :: IntValue
+247: 	local vida = perfil:FindFirstChild("Vida") :: IntValue
+248: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
+249: 	local fuerza = stats:FindFirstChild("Fuerza") :: IntValue
+250: 	local estamina = perfil:FindFirstChild("Estamina") :: IntValue
+251: 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue
+252: 
+253: 	xp.Changed:Connect(function()
+254: 		subirNiveles(player, stats, perfil)
+255: 	end)
+256: 	nivel.Changed:Connect(function()
+257: 		aplicarVida(player, true)
+258: 		enviarEstadoAtributos(player)
+259: 	end)
+260: 	vida.Changed:Connect(function()
+261: 		aplicarVida(player, false)
+262: 		enviarEstadoAtributos(player)
+263: 	end)
+264: 	puntos.Changed:Connect(function()
+265: 		enviarEstadoAtributos(player)
+266: 	end)
+267: 	fuerza.Changed:Connect(function()
+268: 		enviarEstadoAtributos(player)
+269: 	end)
+270: 	estamina.Changed:Connect(function()
+271: 		enviarEstadoAtributos(player)
+272: 	end)
+273: 	defensa.Changed:Connect(function()
+274: 		enviarEstadoAtributos(player)
+275: 	end)
+276: end
+277: 
+278: -- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel
+279: local cooldownGasto: { [Player]: number } = {}
+280: 
+281: GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any)
+282: 	if type(atributo) ~= "string" then
+283: 		return
+284: 	end
+285: 	local ahora = os.clock()
+286: 	if ahora - (cooldownGasto[player] or 0) < 0.2 then
+287: 		return
+288: 	end
+289: 	cooldownGasto[player] = ahora
+290: 
+291: 	local stats = player:FindFirstChild("leaderstats")
+292: 	local perfil = player:FindFirstChild("Perfil")
+293: 	if not stats or not perfil then
+294: 		return
+295: 	end
+296: 
+297: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue?
+298: 	if not puntos or puntos.Value < 1 then
+299: 		Aviso:FireClient(player, "No tienes puntos de atributo disponibles")
+300: 		return
+301: 	end
+302: 
+303: 	if atributo == "Fuerza" then
+304: 		local fuerza = stats:FindFirstChild("Fuerza") :: IntValue?
+305: 		if fuerza then
+306: 			puntos.Value -= 1
+307: 			fuerza.Value += BONO_FUERZA_PUNTO
+308: 			Aviso:FireClient(player, string.format("Fuerza aumentada (+%d)", BONO_FUERZA_PUNTO))
+309: 		end
+310: 	elseif atributo == "Estamina" then
+311: 		local estamina = perfil:FindFirstChild("Estamina") :: IntValue?
+312: 		if estamina then
+313: 			puntos.Value -= 1
+314: 			estamina.Value += BONO_ESTAMINA_PUNTO
+315: 			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
+316: 		end
+317: 	elseif atributo == "Vida" then
+318: 		local vida = perfil:FindFirstChild("Vida") :: IntValue?
+319: 		if vida then
+320: 			puntos.Value -= 1
+321: 			vida.Value += BONO_VIDA_PUNTO
+322: 			aplicarVida(player, true)
+323: 			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
+324: 		end
+325: 	elseif atributo == "Defensa" then
+326: 		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
+327: 		if defensa then
+328: 			puntos.Value -= 1
+329: 			defensa.Value += BONO_DEFENSA_PUNTO
+330: 			Aviso:FireClient(player, "Defensa aumentada (+1)")
+331: 		end
+332: 	else
+333: 		return
+334: 	end
+335: 
+336: 	enviarEstadoAtributos(player)
+337: end)
+338: 
+339: local function alEntrar(player: Player)
+340: 	crearEstadisticas(player)
+341: 	aplicarVida(player, true)
+342: 	task.delay(1, function()
+343: 		if player.Parent then
+344: 			enviarEstadoAtributos(player)
+345: 		end
+346: 	end)
+347: end
+348: 
+349: local function alAparecer(player: Player, character: Model)
+350: 	local humanoid = character:WaitForChild("Humanoid", 10)
+351: 	if not humanoid then
+352: 		return
+353: 	end
+354: 	aplicarVida(player, true)
+355: 	humanoid.Died:Connect(function()
+356: 		task.delay(3.5, function()
+357: 			if player.Character then
+358: 				aplicarVida(player, true)
+359: 			end
+360: 		end)
+361: 	end)
+362: end
+363: 
+364: Players.PlayerAdded:Connect(function(player)
+365: 	alEntrar(player)
+366: 	player.CharacterAdded:Connect(function(character)
+367: 		alAparecer(player, character)
+368: 	end)
+369: 	if player.Character then
+370: 		alAparecer(player, player.Character)
+371: 	end
+372: end)
+373: 
+374: for _, player in ipairs(Players:GetPlayers()) do
+375: 	task.spawn(function()
+376: 		if not player:FindFirstChild("leaderstats") then
+377: 			alEntrar(player)
+378: 		end
+379: 		if player.Character then
+380: 			alAparecer(player, player.Character)
+381: 		end
+382: 	end)
+383: end
+384: 
+385: Players.PlayerRemoving:Connect(function(player)
+386: 	procesandoXP[player] = nil
+387: 	cooldownGasto[player] = nil
+388: 	guardar(player)
+389: end)
+390: 
+391: game:BindToClose(function()
+392: 	for _, player in ipairs(Players:GetPlayers()) do
+393: 		guardar(player)
+394: 	end
+395: 	task.wait(1)
+396: end)
+397: 
+398: task.spawn(function()
+399: 	while true do
+400: 		task.wait(180)
+401: 		for _, player in ipairs(Players:GetPlayers()) do
+402: 			task.spawn(guardar, player)
+403: 		end
+404: 	end
+405: end)
 </file>
 
 <file path="src/Server/HunterQuestService.luau">
@@ -11412,72 +11825,535 @@ This section contains the contents of the repository's files.
 </file>
 
 <file path="src/Server/SistemaNPCsChozas.server.luau">
- 1: --!strict
- 2: -- SistemaNPCsChozas: deja en el mapa los NPC Medico Brujo (Choza Grande) y Demoledor (Choza del
- 3: -- Minero). Si existen en Workspace (los crea ColocarNPCsChozas en Edit) los adopta; si no, los
- 4: -- construye al arrancar con ServerStorage.ModeloMedicoBrujo / ModeloDemoledor. Ambos modelos ya
- 5: -- incluyen la etiqueta BillboardGui con el nombre sobre la cabeza y su ProximityPrompt, igual que
- 6: -- el Alquimista y los NPC de la plaza. No tienen Humanoid, asi que el combate y la IA los ignoran.
- 7: 
- 8: local ServerStorage = game:GetService("ServerStorage")
- 9: local Workspace = game:GetService("Workspace")
-10: 
-11: type Entrada = {
-12: 	npc: string,
-13: 	casa: string,
-14: 	modelo: string,
-15: 	prompt: string,
-16: }
-17: 
-18: local NPCS: { Entrada } = {
-19: 	{ npc = "NPC_MedicoBrujo", casa = "ChozaGrande", modelo = "ModeloMedicoBrujo", prompt = "HablarMedicoBrujo" },
-20: 	{ npc = "NPC_Demoledor", casa = "CasaMinero", modelo = "ModeloDemoledor", prompt = "HablarDemoledor" },
-21: }
-22: 
-23: local function preparar(entrada: Entrada): Model?
-24: 	local existente = Workspace:FindFirstChild(entrada.npc, true)
-25: 	if existente and existente:IsA("Model") then
-26: 		if existente.Parent ~= Workspace then
-27: 			existente.Parent = Workspace -- las copias antiguas podian quedar dentro de la choza
-28: 		end
-29: 		if not existente:FindFirstChild(entrada.prompt, true) then
-30: 			warn(string.format("[SistemaNPCsChozas] %s no tiene el ProximityPrompt %s", entrada.npc, entrada.prompt))
-31: 		end
-32: 		return existente
-33: 	end
-34: 
-35: 	local casa = Workspace:FindFirstChild(entrada.casa)
-36: 	if not casa or not casa:IsA("Model") then
-37: 		warn(string.format("[SistemaNPCsChozas] No existe Workspace.%s ni %s", entrada.casa, entrada.npc))
-38: 		return nil
-39: 	end
-40: 
-41: 	local modulo = ServerStorage:FindFirstChild(entrada.modelo)
-42: 	if not modulo or not modulo:IsA("ModuleScript") then
-43: 		warn("[SistemaNPCsChozas] No existe ServerStorage." .. entrada.modelo)
-44: 		return nil
-45: 	end
-46: 
-47: 	local Modelo = require(modulo) :: any
-48: 	local modelo = Modelo.construir(Modelo.punto(casa)) :: Model
-49: 	modelo.Parent = Workspace
-50: 	local cf = modelo:GetPivot()
-51: 	print(
-52: 		string.format(
-53: 			"[SistemaNPCsChozas] %s construido en (%.2f, %.2f, %.2f) junto a %s",
-54: 			entrada.npc,
-55: 			cf.Position.X,
-56: 			cf.Position.Y,
-57: 			cf.Position.Z,
-58: 			entrada.casa
-59: 		)
-60: 	)
-61: 	return modelo
-62: end
-63: 
-64: for _, entrada in ipairs(NPCS) do
-65: 	preparar(entrada)
-66: end
+  1: --!strict
+  2: -- SistemaNPCsChozas:
+  3: --   * Adopta o construye en Workspace a NPC_MedicoBrujo (ChozaGrande) y NPC_Demoledor (CasaMinero).
+  4: --   * Conecta sus ProximityPrompt (HablarDemoledor y HablarMedicoBrujo) para abrir sus tiendas:
+  5: --       - Demoledor vende el Pico (Ranura 4, Perfil.TienePico = 1).
+  6: --       - Medico Brujo vende la Flauta de Pan (Ranura 5, Perfil.TieneFlautaPan = 1).
+  7: --   * Entrega automaticamente las herramientas compradas al entrar o reaparecer.
+  8: --   * Gestiona en servidor el uso del Pico (UsarPico: chispas y sonido) y de la Flauta (UsarFlautaPan:
+  9: --     notas musicales, melodia y ligera regeneracion espiritual).
+ 10: 
+ 11: local Players = game:GetService("Players")
+ 12: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 13: local ServerStorage = game:GetService("ServerStorage")
+ 14: local Workspace = game:GetService("Workspace")
+ 15: 
+ 16: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 17: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+ 18: local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+ 19: 
+ 20: local function asegurarRemote(nombre: string): RemoteEvent
+ 21: 	local existente = Remotes:FindFirstChild(nombre)
+ 22: 	if existente and existente:IsA("RemoteEvent") then
+ 23: 		return existente
+ 24: 	end
+ 25: 	local nuevo = Instance.new("RemoteEvent")
+ 26: 	nuevo.Name = nombre
+ 27: 	nuevo.Parent = Remotes
+ 28: 	return nuevo
+ 29: end
+ 30: 
+ 31: local AbrirTiendaDemoledor = asegurarRemote("AbrirTiendaDemoledor")
+ 32: local ComprarDemoledor = asegurarRemote("ComprarDemoledor")
+ 33: local AbrirTiendaMedicoBrujo = asegurarRemote("AbrirTiendaMedicoBrujo")
+ 34: local ComprarMedicoBrujo = asegurarRemote("ComprarMedicoBrujo")
+ 35: local UsarPico = asegurarRemote("UsarPico")
+ 36: local UsarFlautaPan = asegurarRemote("UsarFlautaPan")
+ 37: local Aviso = asegurarRemote("Aviso")
+ 38: 
+ 39: --------------------------------------------------------------------------------
+ 40: -- Configuracion
+ 41: --------------------------------------------------------------------------------
+ 42: 
+ 43: local ALCANCE_TIENDA = 18
+ 44: 
+ 45: local NOMBRE_PICO = "Pico"
+ 46: local PRECIO_PICO = 120
+ 47: local RANURA_PICO = 4
+ 48: local GRIP_PICO = CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+ 49: local DURACION_PICO = AnimacionesExtra.DURACION_PICO
+ 50: local ENFRIAMIENTO_PICO = DURACION_PICO + 0.1
+ 51: 
+ 52: local NOMBRE_FLAUTA = "FlautaDePan"
+ 53: local PRECIO_FLAUTA = 150
+ 54: local RANURA_FLAUTA = 5
+ 55: local GRIP_FLAUTA = CFrame.new(0, -0.05, 0.1) * CFrame.Angles(math.rad(-90), 0, 0)
+ 56: local DURACION_FLAUTA = AnimacionesExtra.DURACION_FLAUTA
+ 57: local ENFRIAMIENTO_FLAUTA = DURACION_FLAUTA + 0.5
+ 58: local CURACION_FLAUTA = 10 -- Vida recuperada al completar una melodia
+ 59: 
+ 60: local SONIDO_PICO_ID = "rbxassetid://9114221890"
+ 61: local SONIDO_FLAUTA_ID = "rbxassetid://1843404009"
+ 62: 
+ 63: --------------------------------------------------------------------------------
+ 64: -- Plantillas de Tools en ServerStorage
+ 65: --------------------------------------------------------------------------------
+ 66: 
+ 67: local function obtenerPlantilla(nombre: string, avisoFalta: string): Tool
+ 68: 	local existente = ServerStorage:FindFirstChild(nombre)
+ 69: 	if existente and existente:IsA("Tool") then
+ 70: 		return existente
+ 71: 	end
+ 72: 	local t = Instance.new("Tool")
+ 73: 	t.Name = nombre
+ 74: 	t.Parent = ServerStorage
+ 75: 	warn(avisoFalta)
+ 76: 	return t
+ 77: end
+ 78: 
+ 79: local picoTool = obtenerPlantilla(
+ 80: 	NOMBRE_PICO,
+ 81: 	"[SistemaNPCsChozas] ServerStorage.Pico no existia; se ha creado sin el LocalScript UsoPico"
+ 82: )
+ 83: ModelosEquipo.aplicarPico(picoTool)
+ 84: picoTool.Grip = GRIP_PICO
+ 85: picoTool:SetAttribute("Ranura", RANURA_PICO)
+ 86: picoTool:SetAttribute("DuracionPico", DURACION_PICO)
+ 87: 
+ 88: local flautaTool = obtenerPlantilla(
+ 89: 	NOMBRE_FLAUTA,
+ 90: 	"[SistemaNPCsChozas] ServerStorage.FlautaDePan no existia; se ha creado sin el LocalScript UsoFlautaPan"
+ 91: )
+ 92: ModelosEquipo.aplicarFlautaPan(flautaTool)
+ 93: flautaTool.Grip = GRIP_FLAUTA
+ 94: flautaTool:SetAttribute("Ranura", RANURA_FLAUTA)
+ 95: flautaTool:SetAttribute("DuracionFlauta", DURACION_FLAUTA)
+ 96: 
+ 97: --------------------------------------------------------------------------------
+ 98: -- Utilidades de jugador e inventario
+ 99: --------------------------------------------------------------------------------
+100: 
+101: local function valorPerfil(player: Player, nombre: string): IntValue?
+102: 	local perfil = player:FindFirstChild("Perfil")
+103: 	if not perfil then
+104: 		return nil
+105: 	end
+106: 	local v = perfil:FindFirstChild(nombre)
+107: 	if v and v:IsA("IntValue") then
+108: 		return v
+109: 	end
+110: 	-- Respaldo por si EstadisticasJugador aun no tenia el campo declarado
+111: 	local creado = Instance.new("IntValue")
+112: 	creado.Name = nombre
+113: 	creado.Value = 0
+114: 	creado.Parent = perfil
+115: 	return creado
+116: end
+117: 
+118: local function oroDe(player: Player): IntValue?
+119: 	local stats = player:FindFirstChild("leaderstats")
+120: 	local v = stats and stats:FindFirstChild("Oro")
+121: 	return if v and v:IsA("IntValue") then v else nil
+122: end
+123: 
+124: local function tieneObjeto(player: Player, clavePerfil: string): boolean
+125: 	local v = valorPerfil(player, clavePerfil)
+126: 	return v ~= nil and v.Value >= 1
+127: end
+128: 
+129: local function buscarTool(player: Player, nombreTool: string): Tool?
+130: 	for _, cont in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
+131: 		if cont then
+132: 			local t = cont:FindFirstChild(nombreTool)
+133: 			if t and t:IsA("Tool") then
+134: 				return t
+135: 			end
+136: 		end
+137: 	end
+138: 	return nil
+139: end
+140: 
+141: local function entregarTool(player: Player, plantilla: Tool)
+142: 	if buscarTool(player, plantilla.Name) then
+143: 		return
+144: 	end
+145: 	local mochila = player:FindFirstChildOfClass("Backpack")
+146: 	if not mochila then
+147: 		return
+148: 	end
+149: 	local copia = plantilla:Clone()
+150: 	copia.Parent = mochila
+151: end
+152: 
+153: --------------------------------------------------------------------------------
+154: -- NPCs de las Chozas
+155: --------------------------------------------------------------------------------
+156: 
+157: type Entrada = {
+158: 	npc: string,
+159: 	casa: string,
+160: 	modelo: string,
+161: 	prompt: string,
+162: }
+163: 
+164: local NPCS: { Entrada } = {
+165: 	{ npc = "NPC_MedicoBrujo", casa = "ChozaGrande", modelo = "ModeloMedicoBrujo", prompt = "HablarMedicoBrujo" },
+166: 	{ npc = "NPC_Demoledor", casa = "CasaMinero", modelo = "ModeloDemoledor", prompt = "HablarDemoledor" },
+167: }
+168: 
+169: local function preparar(entrada: Entrada): Model?
+170: 	local existente = Workspace:FindFirstChild(entrada.npc, true)
+171: 	if existente and existente:IsA("Model") then
+172: 		if existente.Parent ~= Workspace then
+173: 			existente.Parent = Workspace
+174: 		end
+175: 		if not existente:FindFirstChild(entrada.prompt, true) then
+176: 			warn(string.format("[SistemaNPCsChozas] %s no tiene el ProximityPrompt %s", entrada.npc, entrada.prompt))
+177: 		end
+178: 		return existente
+179: 	end
+180: 
+181: 	local casa = Workspace:FindFirstChild(entrada.casa)
+182: 	if not casa or not casa:IsA("Model") then
+183: 		warn(string.format("[SistemaNPCsChozas] No existe Workspace.%s ni %s", entrada.casa, entrada.npc))
+184: 		return nil
+185: 	end
+186: 
+187: 	local modulo = ServerStorage:FindFirstChild(entrada.modelo)
+188: 	if not modulo or not modulo:IsA("ModuleScript") then
+189: 		warn("[SistemaNPCsChozas] No existe ServerStorage." .. entrada.modelo)
+190: 		return nil
+191: 	end
+192: 
+193: 	local Modelo = require(modulo) :: any
+194: 	local modelo = Modelo.construir(Modelo.punto(casa)) :: Model
+195: 	modelo.Parent = Workspace
+196: 	return modelo
+197: end
+198: 
+199: local npcMedicoBrujo = preparar(NPCS[1])
+200: local npcDemoledor = preparar(NPCS[2])
+201: 
+202: local function cercaDe(player: Player, modeloNPC: Model?): boolean
+203: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+204: 	if not modeloNPC or not modeloNPC.Parent or not raiz or not raiz:IsA("BasePart") then
+205: 		return false
+206: 	end
+207: 	return (raiz.Position - modeloNPC:GetPivot().Position).Magnitude <= ALCANCE_TIENDA
+208: end
+209: 
+210: --------------------------------------------------------------------------------
+211: -- Tiendas de Demoledor y Medico Brujo
+212: --------------------------------------------------------------------------------
+213: 
+214: local function datosTiendaDemoledor(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
+215: 	local oro = oroDe(player)
+216: 	local comprado = tieneObjeto(player, "TienePico")
+217: 	return {
+218: 		titulo = "DEMOLEX - DEMOLEDOR",
+219: 		subtitulo = "Herramientas pesadas de mineria",
+220: 		oro = if oro then oro.Value else 0,
+221: 		articulos = {
+222: 			{
+223: 				id = NOMBRE_PICO,
+224: 				nombre = "Pico de Minero",
+225: 				descripcion = string.format(
+226: 					"Pico de hierro forjado con mango de nogal. Equipalo (tecla %d) y haz clic para picar roca.",
+227: 					RANURA_PICO
+228: 				),
+229: 				precio = PRECIO_PICO,
+230: 				comprado = comprado,
+231: 				puede = not comprado and oro ~= nil and oro.Value >= PRECIO_PICO,
+232: 			},
+233: 		},
+234: 		mensaje = mensaje,
+235: 		exito = exito,
+236: 	}
+237: end
+238: 
+239: local function datosTiendaMedicoBrujo(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
+240: 	local oro = oroDe(player)
+241: 	local comprado = tieneObjeto(player, "TieneFlautaPan")
+242: 	return {
+243: 		titulo = "CHOZA DEL MEDICO BRUJO",
+244: 		subtitulo = "Reliquias sonoras y espirituales",
+245: 		oro = if oro then oro.Value else 0,
+246: 		articulos = {
+247: 			{
+248: 				id = NOMBRE_FLAUTA,
+249: 				nombre = "Flauta de Pan",
+250: 				descripcion = string.format(
+251: 					"Zampoa de siete canas bendecida. Equipala (tecla %d) y haz clic para tocar una melodia calmante.",
+252: 					RANURA_FLAUTA
+253: 				),
+254: 				precio = PRECIO_FLAUTA,
+255: 				comprado = comprado,
+256: 				puede = not comprado and oro ~= nil and oro.Value >= PRECIO_FLAUTA,
+257: 			},
+258: 		},
+259: 		mensaje = mensaje,
+260: 		exito = exito,
+261: 	}
+262: end
+263: 
+264: local comprando: { [Player]: boolean } = {}
+265: local ultimaCompra: { [Player]: number } = {}
+266: 
+267: local function procesarCompra(
+268: 	player: Player,
+269: 	npcObjetivo: Model?,
+270: 	clavePerfil: string,
+271: 	plantilla: Tool,
+272: 	precio: number,
+273: 	ranura: number,
+274: 	nombreVisible: string,
+275: 	remoteTienda: RemoteEvent,
+276: 	constructorDatos: (Player, string?, boolean?) -> { [string]: any }
+277: )
+278: 	local ahora = os.clock()
+279: 	if comprando[player] or ahora - (ultimaCompra[player] or 0) < 0.5 then
+280: 		return
+281: 	end
+282: 	ultimaCompra[player] = ahora
+283: 	comprando[player] = true
+284: 
+285: 	local function responder(msg: string, exito: boolean)
+286: 		remoteTienda:FireClient(player, constructorDatos(player, msg, exito))
+287: 	end
+288: 
+289: 	local oro = oroDe(player)
+290: 	local marca = valorPerfil(player, clavePerfil)
+291: 	if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
+292: 		responder("Tus datos aun se estan cargando", false)
+293: 	elseif not cercaDe(player, npcObjetivo) then
+294: 		responder("Acercate mas para comerciar", false)
+295: 	elseif marca.Value >= 1 then
+296: 		entregarTool(player, plantilla)
+297: 		responder(string.format("Ya tienes %s (ranura %d)", nombreVisible, ranura), false)
+298: 	elseif oro.Value < precio then
+299: 		responder(string.format("Te faltan %d de Oro", precio - oro.Value), false)
+300: 	else
+301: 		oro.Value -= precio
+302: 		marca.Value = 1
+303: 		entregarTool(player, plantilla)
+304: 		responder(string.format("%s comprado (-%d Oro). Equipalo con la tecla %d", nombreVisible, precio, ranura), true)
+305: 		Aviso:FireClient(player, string.format("Nueva herramienta en la ranura %d: %s", ranura, nombreVisible))
+306: 	end
+307: 
+308: 	comprando[player] = nil
+309: end
+310: 
+311: ComprarDemoledor.OnServerEvent:Connect(function(player: Player, idArticulo: any)
+312: 	if idArticulo ~= NOMBRE_PICO then
+313: 		return
+314: 	end
+315: 	procesarCompra(
+316: 		player,
+317: 		npcDemoledor,
+318: 		"TienePico",
+319: 		picoTool,
+320: 		PRECIO_PICO,
+321: 		RANURA_PICO,
+322: 		"Pico de Minero",
+323: 		AbrirTiendaDemoledor,
+324: 		datosTiendaDemoledor
+325: 	)
+326: end)
+327: 
+328: ComprarMedicoBrujo.OnServerEvent:Connect(function(player: Player, idArticulo: any)
+329: 	if idArticulo ~= NOMBRE_FLAUTA then
+330: 		return
+331: 	end
+332: 	procesarCompra(
+333: 		player,
+334: 		npcMedicoBrujo,
+335: 		"TieneFlautaPan",
+336: 		flautaTool,
+337: 		PRECIO_FLAUTA,
+338: 		RANURA_FLAUTA,
+339: 		"Flauta de Pan",
+340: 		AbrirTiendaMedicoBrujo,
+341: 		datosTiendaMedicoBrujo
+342: 	)
+343: end)
+344: 
+345: if npcDemoledor then
+346: 	local prompt = npcDemoledor:FindFirstChild("HablarDemoledor", true) :: ProximityPrompt?
+347: 	if prompt then
+348: 		prompt.Triggered:Connect(function(player: Player)
+349: 			AbrirTiendaDemoledor:FireClient(player, datosTiendaDemoledor(player, nil, nil))
+350: 		end)
+351: 	end
+352: end
+353: 
+354: if npcMedicoBrujo then
+355: 	local prompt = npcMedicoBrujo:FindFirstChild("HablarMedicoBrujo", true) :: ProximityPrompt?
+356: 	if prompt then
+357: 		prompt.Triggered:Connect(function(player: Player)
+358: 			AbrirTiendaMedicoBrujo:FireClient(player, datosTiendaMedicoBrujo(player, nil, nil))
+359: 		end)
+360: 	end
+361: end
+362: 
+363: --------------------------------------------------------------------------------
+364: -- Uso del Pico y de la Flauta de Pan (efectos visibles/audibles para todos)
+365: --------------------------------------------------------------------------------
+366: 
+367: local ultimoPico: { [Player]: number } = {}
+368: local secuenciaPico: { [Player]: number } = {}
+369: 
+370: local function reproducirSonido(padre: Instance, nombre: string, soundId: string, volumen: number, pitch: number, duracionMax: number?)
+371: 	local s = padre:FindFirstChild(nombre) :: Sound?
+372: 	if not s then
+373: 		s = Instance.new("Sound")
+374: 		s.Name = nombre
+375: 		s.SoundId = soundId
+376: 		s.RollOffMaxDistance = 45
+377: 		s.Parent = padre
+378: 	end
+379: 	local sonido = s :: Sound
+380: 	sonido.Volume = volumen
+381: 	sonido.PlaybackSpeed = pitch
+382: 	sonido:Play()
+383: 	if duracionMax then
+384: 		task.delay(duracionMax, function()
+385: 			if sonido.IsPlaying then
+386: 				sonido:Stop()
+387: 			end
+388: 		end)
+389: 	end
+390: end
+391: 
+392: UsarPico.OnServerEvent:Connect(function(player: Player, procedural: any)
+393: 	local character = player.Character
+394: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+395: 	local pico = character and character:FindFirstChild(NOMBRE_PICO)
+396: 	if not character or not hum or hum.Health <= 0 or not pico or not pico:IsA("Tool") then
+397: 		return
+398: 	end
+399: 
+400: 	local ahora = os.clock()
+401: 	if ahora - (ultimoPico[player] or 0) < ENFRIAMIENTO_PICO - 0.15 then
+402: 		return
+403: 	end
+404: 	ultimoPico[player] = ahora
+405: 
+406: 	if procedural == true then
+407: 		secuenciaPico[player] = (secuenciaPico[player] or 0) + 1
+408: 		player:SetAttribute("AnimPico", secuenciaPico[player])
+409: 	end
+410: 
+411: 	local token = (pico:GetAttribute("Golpe") or 0) + 1
+412: 	pico:SetAttribute("Golpe", token)
+413: 
+414: 	-- En el instante del impacto (~44% de la animacion) emite chispas y sonido
+415: 	task.delay(DURACION_PICO * 0.44, function()
+416: 		if pico.Parent ~= character or pico:GetAttribute("Golpe") ~= token then
+417: 			return
+418: 		end
+419: 		local handle = pico:FindFirstChild("Handle")
+420: 		if not handle or not handle:IsA("BasePart") then
+421: 			return
+422: 		end
+423: 		local chispas = handle:FindFirstChild("Chispas", true)
+424: 		if chispas and chispas:IsA("ParticleEmitter") then
+425: 			chispas:Emit(14)
+426: 		end
+427: 		reproducirSonido(handle, "SonidoPico", SONIDO_PICO_ID, 0.65, 0.92 + math.random() * 0.16, 1.2)
+428: 	end)
+429: end)
+430: 
+431: local ultimaFlauta: { [Player]: number } = {}
+432: local secuenciaFlauta: { [Player]: number } = {}
+433: 
+434: UsarFlautaPan.OnServerEvent:Connect(function(player: Player, procedural: any)
+435: 	local character = player.Character
+436: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+437: 	local flauta = character and character:FindFirstChild(NOMBRE_FLAUTA)
+438: 	if not character or not hum or hum.Health <= 0 or not flauta or not flauta:IsA("Tool") then
+439: 		return
+440: 	end
+441: 
+442: 	local ahora = os.clock()
+443: 	if ahora - (ultimaFlauta[player] or 0) < ENFRIAMIENTO_FLAUTA - 0.25 then
+444: 		return
+445: 	end
+446: 	ultimaFlauta[player] = ahora
+447: 
+448: 	if procedural == true then
+449: 		secuenciaFlauta[player] = (secuenciaFlauta[player] or 0) + 1
+450: 		player:SetAttribute("AnimFlautaPan", secuenciaFlauta[player])
+451: 	end
+452: 
+453: 	local token = (flauta:GetAttribute("Melodia") or 0) + 1
+454: 	flauta:SetAttribute("Melodia", token)
+455: 
+456: 	local handle = flauta:FindFirstChild("Handle")
+457: 	local notas = handle and handle:FindFirstChild("NotasMusicales", true)
+458: 	if notas and notas:IsA("ParticleEmitter") then
+459: 		notas.Enabled = true
+460: 	end
+461: 	if handle then
+462: 		reproducirSonido(handle, "SonidoFlauta", SONIDO_FLAUTA_ID, 0.55, 1.0, DURACION_FLAUTA)
+463: 	end
+464: 
+465: 	-- Pequena curacion espiritual al terminar la melodia completa sin guardar la flauta
+466: 	task.delay(DURACION_FLAUTA * 0.85, function()
+467: 		if flauta.Parent == character and flauta:GetAttribute("Melodia") == token and hum.Health > 0 then
+468: 			if hum.Health < hum.MaxHealth then
+469: 				hum.Health = math.min(hum.MaxHealth, hum.Health + CURACION_FLAUTA)
+470: 			end
+471: 		end
+472: 	end)
+473: 
+474: 	task.delay(DURACION_FLAUTA, function()
+475: 		if notas and notas:IsA("ParticleEmitter") then
+476: 			notas.Enabled = false
+477: 		end
+478: 	end)
+479: end)
+480: 
+481: --------------------------------------------------------------------------------
+482: -- Entrega persistente al entrar / reaparecer
+483: --------------------------------------------------------------------------------
+484: 
+485: local function alEntrar(player: Player)
+486: 	for _ = 1, 100 do
+487: 		if player:GetAttribute("DatosCargados") == true or not player.Parent then
+488: 			break
+489: 		end
+490: 		task.wait(0.1)
+491: 	end
+492: 
+493: 	local function alAparecer(character: Model)
+494: 		local fin = os.clock() + 12
+495: 		while os.clock() < fin do
+496: 			if player.Character ~= character or not character.Parent or not player.Parent then
+497: 				return
+498: 			end
+499: 			if tieneObjeto(player, "TienePico") and not buscarTool(player, NOMBRE_PICO) then
+500: 				entregarTool(player, picoTool)
+501: 			end
+502: 			if tieneObjeto(player, "TieneFlautaPan") and not buscarTool(player, NOMBRE_FLAUTA) then
+503: 				entregarTool(player, flautaTool)
+504: 			end
+505: 			task.wait(0.5)
+506: 		end
+507: 	end
+508: 
+509: 	player.CharacterAdded:Connect(function(character)
+510: 		task.spawn(alAparecer, character)
+511: 	end)
+512: 	if player.Character then
+513: 		task.spawn(alAparecer, player.Character)
+514: 	end
+515: end
+516: 
+517: Players.PlayerAdded:Connect(alEntrar)
+518: for _, p in ipairs(Players:GetPlayers()) do
+519: 	task.spawn(alEntrar, p)
+520: end
+521: 
+522: Players.PlayerRemoving:Connect(function(player)
+523: 	comprando[player] = nil
+524: 	ultimaCompra[player] = nil
+525: 	ultimoPico[player] = nil
+526: 	secuenciaPico[player] = nil
+527: 	ultimaFlauta[player] = nil
+528: 	secuenciaFlauta[player] = nil
+529: end)
 </file>
 
 <file path="src/Server/TablonClasificacion.server.luau">
@@ -23165,162 +24041,287 @@ This section contains the contents of the repository's files.
  21: AnimacionesExtra.DURACION_VOLTERETA = 0.5
  22: AnimacionesExtra.DURACION_PIPA = 4
  23: AnimacionesExtra.NOMBRE_PIPA = "PipaDeFumar"
- 24: 
- 25: -- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa")
- 26: local activas: { [Model]: { [string]: RBXScriptConnection } } = {}
- 27: 
- 28: local function detener(personaje: Model, fuente: string)
- 29: 	local porFuente = activas[personaje]
- 30: 	local c = porFuente and porFuente[fuente]
- 31: 	if c then
- 32: 		c:Disconnect()
- 33: 		porFuente[fuente] = nil
- 34: 	end
- 35: 	AnimacionJugador.limpiarFuente(personaje, fuente)
- 36: end
- 37: 
- 38: -- Reproduce 'pose(personaje, u)' con u = 0..1 durante 'duracion' segundos. 'seguir' permite cortarla.
- 39: local function reproducir(personaje: Model, fuente: string, duracion: number, pose: (Model, number) -> (), seguir: ((Model, number) -> boolean)?)
- 40: 	detener(personaje, fuente)
- 41: 	local inicio = os.clock()
- 42: 	local conexion: RBXScriptConnection
- 43: 	conexion = RunService.RenderStepped:Connect(function()
- 44: 		local u = (os.clock() - inicio) / duracion
- 45: 		if u >= 1 or not personaje.Parent or (seguir and not seguir(personaje, u)) then
- 46: 			detener(personaje, fuente)
- 47: 			return
- 48: 		end
- 49: 		pose(personaje, u)
- 50: 	end)
- 51: 	activas[personaje] = activas[personaje] or {}
- 52: 	activas[personaje][fuente] = conexion
- 53: end
- 54: 
- 55: --------------------------------------------------------------------------------
- 56: -- VOLTERETA: giro completo de la raiz con el cuerpo encogido
- 57: --------------------------------------------------------------------------------
+ 24: AnimacionesExtra.DURACION_PICO = 0.65
+ 25: AnimacionesExtra.NOMBRE_PICO = "Pico"
+ 26: AnimacionesExtra.DURACION_FLAUTA = 4.5
+ 27: AnimacionesExtra.NOMBRE_FLAUTA = "FlautaDePan"
+ 28: 
+ 29: -- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa")
+ 30: local activas: { [Model]: { [string]: RBXScriptConnection } } = {}
+ 31: 
+ 32: local function detener(personaje: Model, fuente: string)
+ 33: 	local porFuente = activas[personaje]
+ 34: 	local c = porFuente and porFuente[fuente]
+ 35: 	if c then
+ 36: 		c:Disconnect()
+ 37: 		porFuente[fuente] = nil
+ 38: 	end
+ 39: 	AnimacionJugador.limpiarFuente(personaje, fuente)
+ 40: end
+ 41: 
+ 42: -- Reproduce 'pose(personaje, u)' con u = 0..1 durante 'duracion' segundos. 'seguir' permite cortarla.
+ 43: local function reproducir(personaje: Model, fuente: string, duracion: number, pose: (Model, number) -> (), seguir: ((Model, number) -> boolean)?)
+ 44: 	detener(personaje, fuente)
+ 45: 	local inicio = os.clock()
+ 46: 	local conexion: RBXScriptConnection
+ 47: 	conexion = RunService.RenderStepped:Connect(function()
+ 48: 		local u = (os.clock() - inicio) / duracion
+ 49: 		if u >= 1 or not personaje.Parent or (seguir and not seguir(personaje, u)) then
+ 50: 			detener(personaje, fuente)
+ 51: 			return
+ 52: 		end
+ 53: 		pose(personaje, u)
+ 54: 	end)
+ 55: 	activas[personaje] = activas[personaje] or {}
+ 56: 	activas[personaje][fuente] = conexion
+ 57: end
  58: 
- 59: local function poseVoltereta(personaje: Model, tipo: string, u: number)
- 60: 	local e = 1 - (1 - u) * (1 - u) -- arranca rapido y frena
- 61: 	local w = math.sin(math.pi * u) -- encogido: 0 -> 1 -> 0
- 62: 	local giro = 2 * math.pi * e
- 63: 	local rot: CFrame
- 64: 	if tipo == "Atras" then
- 65: 		rot = CFrame.Angles(giro, 0, 0)
- 66: 	elseif tipo == "Izquierda" then
- 67: 		rot = CFrame.Angles(0, 0, giro)
- 68: 	elseif tipo == "Derecha" then
- 69: 		rot = CFrame.Angles(0, 0, -giro)
- 70: 	else
- 71: 		rot = CFrame.Angles(-giro, 0, 0)
- 72: 	end
- 73: 	local F = "voltereta"
- 74: 	AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0, -1.7 * w, 0) * rot)
- 75: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(-0.5 * w, 0, 0))
- 76: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(-0.35 * w, 0, 0))
- 77: 	for _, lado in ipairs({ "Der", "Izq" }) do
- 78: 		AnimacionJugador.establecer(personaje, F, "Cadera" .. lado, CFrame.Angles(1.5 * w, 0, 0))
- 79: 		AnimacionJugador.establecer(personaje, F, "Rodilla" .. lado, CFrame.Angles(-1.9 * w, 0, 0))
- 80: 		AnimacionJugador.establecer(personaje, F, "Hombro" .. lado, CFrame.Angles(0.9 * w, 0, 0))
- 81: 		AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(1.2 * w, 0, 0))
- 82: 		for _, j in ipairs({ "Cadera", "Rodilla", "Hombro", "Codo" }) do
- 83: 			AnimacionJugador.anularAnimador(personaje, F, j .. lado, w)
- 84: 		end
- 85: 	end
- 86: end
- 87: 
- 88: -- tipo: "Adelante" | "Atras" | "Izquierda" | "Derecha" (o su indice 1..4)
- 89: function AnimacionesExtra.voltereta(personaje: Model, tipo: string | number)
- 90: 	local nombre = if type(tipo) == "number" then AnimacionesExtra.TIPOS_VOLTERETA[tipo] or "Adelante" else tipo
- 91: 	reproducir(personaje, "voltereta", AnimacionesExtra.DURACION_VOLTERETA, function(p, u)
- 92: 		poseVoltereta(p, nombre, u)
- 93: 	end)
- 94: end
- 95: 
- 96: --------------------------------------------------------------------------------
- 97: -- PIPA: fotogramas clave (fraccion de DURACION_PIPA)
- 98: --   subir a la boca -> calada (pecho y cabeza se elevan) -> apartarla y soltar el humo -> segunda
- 99: --   calada -> bajarla. Pose "Boca": angulos buscados en Studio midiendo el Attachment "Boquilla"
-100: --   respecto a la cabeza (R15): la boquilla queda en la boca y la cazoleta cuelga ante el pecho.
-101: --------------------------------------------------------------------------------
-102: 
-103: type Pose = { w: number, giro: number, alza: number, codo: number, muneca: number, cuello: number, pecho: number }
-104: 
-105: local REPOSO: Pose = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cuello = 0, pecho = 0 }
-106: local BOCA: Pose = { w = 1, giro = 1.2, alza = 0.55, codo = 1.5, muneca = -1.8, cuello = 0.04, pecho = 0 }
-107: -- cuello/pecho positivos = cabeza y pecho hacia arriba (rotacion en X de la junta)
-108: local CALADA: Pose = { w = 1, giro = 1.2, alza = 0.6, codo = 1.5, muneca = -1.8, cuello = 0.16, pecho = 0.07 }
-109: local APARTADA: Pose = { w = 1, giro = 0.85, alza = 0.3, codo = 1.25, muneca = -1.3, cuello = 0.3, pecho = 0.03 }
-110: 
-111: local FOTOGRAMAS: { { any } } = {
-112: 	{ 0.0, REPOSO },
-113: 	{ 0.1, BOCA },
-114: 	{ 0.28, CALADA },
-115: 	{ 0.36, APARTADA },
-116: 	{ 0.54, APARTADA },
-117: 	{ 0.62, BOCA },
-118: 	{ 0.74, CALADA },
-119: 	{ 0.8, APARTADA },
-120: 	{ 0.93, APARTADA },
-121: 	{ 1.0, REPOSO },
-122: }
-123: 
-124: -- Ventanas (fraccion de DURACION_PIPA) que usa el servidor para sincronizar efectos con la animacion:
-125: --   CALADAS: la brasa se aviva; EXHALACIONES: cabeza alzada con la pipa apartada -> humo por la boca.
-126: AnimacionesExtra.CALADAS_PIPA = { { 0.1, 0.28 }, { 0.62, 0.74 } }
-127: AnimacionesExtra.EXHALACIONES_PIPA = { { 0.34, 0.55 }, { 0.79, 0.95 } }
-128: 
-129: local function mezclar(a: Pose, b: Pose, k: number): Pose
-130: 	local r = {} :: any
-131: 	for clave, v in pairs(a) do
-132: 		r[clave] = v + ((b :: any)[clave] - v) * k
-133: 	end
-134: 	return r
-135: end
-136: 
-137: local function poseEn(u: number): Pose
-138: 	for i = 1, #FOTOGRAMAS - 1 do
-139: 		local t0, p0 = FOTOGRAMAS[i][1], FOTOGRAMAS[i][2]
-140: 		local t1, p1 = FOTOGRAMAS[i + 1][1], FOTOGRAMAS[i + 1][2]
-141: 		if u <= t1 then
-142: 			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
-143: 			k = k * k * (3 - 2 * k) -- suavizado (ease in-out)
-144: 			return mezclar(p0, p1, k)
-145: 		end
-146: 	end
-147: 	return REPOSO
-148: end
-149: 
-150: local function posePipa(personaje: Model, u: number)
-151: 	local p = poseEn(u)
-152: 	local F = "pipa"
-153: 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
-154: 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
-155: 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
-156: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
-157: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.pecho, 0, 0))
-158: 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
-159: 		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
-160: 	end
-161: end
-162: 
-163: -- Se corta sola si el personaje deja de llevar la pipa en la mano
-164: function AnimacionesExtra.fumar(personaje: Model)
-165: 	reproducir(personaje, "pipa", AnimacionesExtra.DURACION_PIPA, posePipa, function(p, u)
-166: 		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PIPA) ~= nil
-167: 	end)
-168: end
-169: 
-170: function AnimacionesExtra.detener(personaje: Model, fuente: string?)
-171: 	if fuente then
-172: 		detener(personaje, fuente)
-173: 	else
-174: 		detener(personaje, "voltereta")
-175: 		detener(personaje, "pipa")
-176: 	end
-177: end
-178: 
-179: return AnimacionesExtra
+ 59: --------------------------------------------------------------------------------
+ 60: -- VOLTERETA: giro completo de la raiz con el cuerpo encogido
+ 61: --------------------------------------------------------------------------------
+ 62: 
+ 63: local function poseVoltereta(personaje: Model, tipo: string, u: number)
+ 64: 	local e = 1 - (1 - u) * (1 - u) -- arranca rapido y frena
+ 65: 	local w = math.sin(math.pi * u) -- encogido: 0 -> 1 -> 0
+ 66: 	local giro = 2 * math.pi * e
+ 67: 	local rot: CFrame
+ 68: 	if tipo == "Atras" then
+ 69: 		rot = CFrame.Angles(giro, 0, 0)
+ 70: 	elseif tipo == "Izquierda" then
+ 71: 		rot = CFrame.Angles(0, 0, giro)
+ 72: 	elseif tipo == "Derecha" then
+ 73: 		rot = CFrame.Angles(0, 0, -giro)
+ 74: 	else
+ 75: 		rot = CFrame.Angles(-giro, 0, 0)
+ 76: 	end
+ 77: 	local F = "voltereta"
+ 78: 	AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0, -1.7 * w, 0) * rot)
+ 79: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(-0.5 * w, 0, 0))
+ 80: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(-0.35 * w, 0, 0))
+ 81: 	for _, lado in ipairs({ "Der", "Izq" }) do
+ 82: 		AnimacionJugador.establecer(personaje, F, "Cadera" .. lado, CFrame.Angles(1.5 * w, 0, 0))
+ 83: 		AnimacionJugador.establecer(personaje, F, "Rodilla" .. lado, CFrame.Angles(-1.9 * w, 0, 0))
+ 84: 		AnimacionJugador.establecer(personaje, F, "Hombro" .. lado, CFrame.Angles(0.9 * w, 0, 0))
+ 85: 		AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(1.2 * w, 0, 0))
+ 86: 		for _, j in ipairs({ "Cadera", "Rodilla", "Hombro", "Codo" }) do
+ 87: 			AnimacionJugador.anularAnimador(personaje, F, j .. lado, w)
+ 88: 		end
+ 89: 	end
+ 90: end
+ 91: 
+ 92: -- tipo: "Adelante" | "Atras" | "Izquierda" | "Derecha" (o su indice 1..4)
+ 93: function AnimacionesExtra.voltereta(personaje: Model, tipo: string | number)
+ 94: 	local nombre = if type(tipo) == "number" then AnimacionesExtra.TIPOS_VOLTERETA[tipo] or "Adelante" else tipo
+ 95: 	reproducir(personaje, "voltereta", AnimacionesExtra.DURACION_VOLTERETA, function(p, u)
+ 96: 		poseVoltereta(p, nombre, u)
+ 97: 	end)
+ 98: end
+ 99: 
+100: --------------------------------------------------------------------------------
+101: -- PIPA: fotogramas clave (fraccion de DURACION_PIPA)
+102: --   subir a la boca -> calada (pecho y cabeza se elevan) -> apartarla y soltar el humo -> segunda
+103: --   calada -> bajarla. Pose "Boca": angulos buscados en Studio midiendo el Attachment "Boquilla"
+104: --   respecto a la cabeza (R15): la boquilla queda en la boca y la cazoleta cuelga ante el pecho.
+105: --------------------------------------------------------------------------------
+106: 
+107: type Pose = { w: number, giro: number, alza: number, codo: number, muneca: number, cuello: number, pecho: number }
+108: 
+109: local REPOSO: Pose = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cuello = 0, pecho = 0 }
+110: local BOCA: Pose = { w = 1, giro = 1.2, alza = 0.55, codo = 1.5, muneca = -1.8, cuello = 0.04, pecho = 0 }
+111: -- cuello/pecho positivos = cabeza y pecho hacia arriba (rotacion en X de la junta)
+112: local CALADA: Pose = { w = 1, giro = 1.2, alza = 0.6, codo = 1.5, muneca = -1.8, cuello = 0.16, pecho = 0.07 }
+113: local APARTADA: Pose = { w = 1, giro = 0.85, alza = 0.3, codo = 1.25, muneca = -1.3, cuello = 0.3, pecho = 0.03 }
+114: 
+115: local FOTOGRAMAS: { { any } } = {
+116: 	{ 0.0, REPOSO },
+117: 	{ 0.1, BOCA },
+118: 	{ 0.28, CALADA },
+119: 	{ 0.36, APARTADA },
+120: 	{ 0.54, APARTADA },
+121: 	{ 0.62, BOCA },
+122: 	{ 0.74, CALADA },
+123: 	{ 0.8, APARTADA },
+124: 	{ 0.93, APARTADA },
+125: 	{ 1.0, REPOSO },
+126: }
+127: 
+128: -- Ventanas (fraccion de DURACION_PIPA) que usa el servidor para sincronizar efectos con la animacion:
+129: --   CALADAS: la brasa se aviva; EXHALACIONES: cabeza alzada con la pipa apartada -> humo por la boca.
+130: AnimacionesExtra.CALADAS_PIPA = { { 0.1, 0.28 }, { 0.62, 0.74 } }
+131: AnimacionesExtra.EXHALACIONES_PIPA = { { 0.34, 0.55 }, { 0.79, 0.95 } }
+132: 
+133: local function mezclar(a: Pose, b: Pose, k: number): Pose
+134: 	local r = {} :: any
+135: 	for clave, v in pairs(a) do
+136: 		r[clave] = v + ((b :: any)[clave] - v) * k
+137: 	end
+138: 	return r
+139: end
+140: 
+141: local function poseEn(u: number): Pose
+142: 	for i = 1, #FOTOGRAMAS - 1 do
+143: 		local t0, p0 = FOTOGRAMAS[i][1], FOTOGRAMAS[i][2]
+144: 		local t1, p1 = FOTOGRAMAS[i + 1][1], FOTOGRAMAS[i + 1][2]
+145: 		if u <= t1 then
+146: 			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
+147: 			k = k * k * (3 - 2 * k) -- suavizado (ease in-out)
+148: 			return mezclar(p0, p1, k)
+149: 		end
+150: 	end
+151: 	return REPOSO
+152: end
+153: 
+154: local function posePipa(personaje: Model, u: number)
+155: 	local p = poseEn(u)
+156: 	local F = "pipa"
+157: 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+158: 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
+159: 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
+160: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
+161: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.pecho, 0, 0))
+162: 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
+163: 		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
+164: 	end
+165: end
+166: 
+167: -- Se corta sola si el personaje deja de llevar la pipa en la mano
+168: function AnimacionesExtra.fumar(personaje: Model)
+169: 	reproducir(personaje, "pipa", AnimacionesExtra.DURACION_PIPA, posePipa, function(p, u)
+170: 		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PIPA) ~= nil
+171: 	end)
+172: end
+173: 
+174: function AnimacionesExtra.detener(personaje: Model, fuente: string?)
+175: 	if fuente then
+176: 		detener(personaje, fuente)
+177: 	else
+178: 		detener(personaje, "voltereta")
+179: 		detener(personaje, "pipa")
+180: 		detener(personaje, "pico")
+181: 		detener(personaje, "flauta")
+182: 	end
+183: end
+184: 
+185: --------------------------------------------------------------------------------
+186: -- PICO DE MINERO: alzar por encima del hombro -> golpe fuerte hacia abajo -> volver
+187: --------------------------------------------------------------------------------
+188: 
+189: type PosePico = { w: number, giro: number, alza: number, codo: number, muneca: number, cintura: number, cuello: number }
+190: 
+191: local PICO_REPOSO: PosePico = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cintura = 0, cuello = 0 }
+192: local PICO_ALZADO: PosePico = { w = 1, giro = 0.35, alza = 2.35, codo = 1.05, muneca = 0.35, cintura = 0.24, cuello = 0.18 }
+193: local PICO_IMPACTO: PosePico = { w = 1, giro = 0.45, alza = 0.42, codo = 0.25, muneca = -0.55, cintura = -0.32, cuello = -0.22 }
+194: 
+195: local FOTOGRAMAS_PICO: { { any } } = {
+196: 	{ 0.0, PICO_REPOSO },
+197: 	{ 0.28, PICO_ALZADO },
+198: 	{ 0.46, PICO_IMPACTO },
+199: 	{ 0.64, PICO_IMPACTO },
+200: 	{ 1.0, PICO_REPOSO },
+201: }
+202: 
+203: local function posePicoEn(u: number): PosePico
+204: 	for i = 1, #FOTOGRAMAS_PICO - 1 do
+205: 		local t0, p0 = FOTOGRAMAS_PICO[i][1], FOTOGRAMAS_PICO[i][2]
+206: 		local t1, p1 = FOTOGRAMAS_PICO[i + 1][1], FOTOGRAMAS_PICO[i + 1][2]
+207: 		if u <= t1 then
+208: 			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
+209: 			k = k * k * (3 - 2 * k)
+210: 			return mezclar(p0 :: any, p1 :: any, k) :: any
+211: 		end
+212: 	end
+213: 	return PICO_REPOSO
+214: end
+215: 
+216: local function posePico(personaje: Model, u: number)
+217: 	local p = posePicoEn(u)
+218: 	local F = "pico"
+219: 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+220: 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
+221: 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
+222: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura, 0, 0))
+223: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
+224: 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
+225: 		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
+226: 	end
+227: end
+228: 
+229: function AnimacionesExtra.picar(personaje: Model)
+230: 	reproducir(personaje, "pico", AnimacionesExtra.DURACION_PICO, posePico, function(p, u)
+231: 		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PICO) ~= nil
+232: 	end)
+233: end
+234: 
+235: --------------------------------------------------------------------------------
+236: -- FLAUTA DE PAN: llevar a los labios y balancearse suavemente siguiendo la melodia
+237: --------------------------------------------------------------------------------
+238: 
+239: local function poseFlauta(personaje: Model, u: number)
+240: 	-- Entrada y salida suaves (0..0.14 y 0.86..1.0)
+241: 	local entrada = math.clamp(u / 0.14, 0, 1)
+242: 	local salida = math.clamp((1 - u) / 0.14, 0, 1)
+243: 	local w = math.min(entrada, salida)
+244: 	w = w * w * (3 - 2 * w)
+245: 
+246: 	-- Vaiven musical mientras toca (desliza tubos frente a la boca y balancea cabeza/torso)
+247: 	local fase = math.max(0, u - 0.1) * math.pi * 6
+248: 	local vaiven = math.sin(fase) * w
+249: 	local pulso = math.cos(fase * 1.5) * w
+250: 
+251: 	local F = "flauta"
+252: 	AnimacionJugador.establecer(
+253: 		personaje,
+254: 		F,
+255: 		"HombroDer",
+256: 		CFrame.Angles(0, (1.22 + 0.08 * vaiven) * w, 0) * CFrame.Angles((0.56 + 0.04 * pulso) * w, 0, 0)
+257: 	)
+258: 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(1.52 * w, 0, 0))
+259: 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(-1.82 * w, 0.14 * vaiven, 0))
+260: 	-- Mano izquierda acompana levemente al frente
+261: 	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -0.55 * w, 0) * CFrame.Angles(0.45 * w, 0, 0))
+262: 	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(0.95 * w, 0, 0))
+263: 	-- Balanceo expresivo de cabeza y torso
+264: 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(0.06 * w, 0.14 * vaiven, 0.12 * vaiven))
+265: 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.03 * w, 0.07 * vaiven, 0.05 * vaiven))
+266: 
+267: 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
+268: 		AnimacionJugador.anularAnimador(personaje, F, j, w)
+269: 	end
+270: end
+271: 
+272: function AnimacionesExtra.tocarFlauta(personaje: Model)
+273: 	reproducir(personaje, "flauta", AnimacionesExtra.DURACION_FLAUTA, poseFlauta, function(p, u)
+274: 		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_FLAUTA) ~= nil
+275: 	end)
+276: end
+277: 
+278: -- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) para otros jugadores
+279: -- Replicacion automatica de animaciones procedurales (AnimPico y AnimFlautaPan) solo en cliente
+280: 
+281: if RunService:IsClient() then
+282: 	local Players = game:GetService("Players")
+283: 	local function enlazarRemoto(p: Player)
+284: 		if p == Players.LocalPlayer then
+285: 			return
+286: 		end
+287: 		p:GetAttributeChangedSignal("AnimPico"):Connect(function()
+288: 			if p.Character then
+289: 				AnimacionesExtra.picar(p.Character)
+290: 			end
+291: 		end)
+292: 		p:GetAttributeChangedSignal("AnimFlautaPan"):Connect(function()
+293: 			if p.Character then
+294: 				AnimacionesExtra.tocarFlauta(p.Character)
+295: 			end
+296: 		end)
+297: 	end
+298: 	Players.PlayerAdded:Connect(enlazarRemoto)
+299: 	for _, p in ipairs(Players:GetPlayers()) do
+300: 		enlazarRemoto(p)
+301: 	end
+302: end
+303: 
+304: return AnimacionesExtra
 </file>
 
 <file path="src/Shared/AnimacionJugador.luau">
@@ -24568,950 +25569,1227 @@ This section contains the contents of the repository's files.
 147: -- ============================================================================
 148: local NOMBRES_OBJETOS: { [string]: string } = {
 149: 	PipaDeFumar = "Pipa de Fumar",
-150: 	Espada = "Espada",
-151: 	Escudo = "Escudo",
-152: }
-153: 
-154: -- Nombre legible de un objeto: tabla propia, luego el ToolTip de la Tool y por ultimo su Name.
-155: function MedievalUI.nombreObjeto(id: string, tool: Tool?): string
-156: 	local fijo = NOMBRES_OBJETOS[id]
-157: 	if fijo then
-158: 		return fijo
-159: 	end
-160: 	if tool and tool.ToolTip ~= "" then
-161: 		return tool.ToolTip
-162: 	end
-163: 	return id
-164: end
-165: 
-166: -- Orientacion con la que se presenta cada objeto en su ViewportFrame.
-167: function MedievalUI.giroVista(nombre: string): CFrame
-168: 	if nombre == "Espada" then
-169: 		return CFrame.Angles(0, 0, math.rad(-45))
-170: 	elseif nombre == "PipaDeFumar" then
-171: 		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
-172: 	end
-173: 	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
-174: end
-175: 
-176: -- Copia visual de una Tool (sin scripts, particulas, estelas ni luces) lista para un ViewportFrame.
-177: function MedievalUI.modeloDeTool(tool: Tool): Model?
-178: 	local visual = tool:FindFirstChild("VisualEspada") or tool:FindFirstChild("VisualPipa") or tool:FindFirstChild("Handle")
-179: 	if not visual then
-180: 		return nil
-181: 	end
-182: 	local modelo = Instance.new("Model")
-183: 	local copia = visual:Clone()
-184: 	for _, d in ipairs(copia:GetDescendants()) do
-185: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-186: 			d:Destroy()
-187: 		end
-188: 	end
-189: 	copia.Parent = modelo
-190: 	return modelo
-191: end
-192: 
-193: -- Coloca `modelo` en `vista` con el giro indicado y encuadra la camara para que quepa entero.
-194: function MedievalUI.encuadrarVista(vista: ViewportFrame, modelo: Model, giro: CFrame, margen: number?)
-195: 	vista:ClearAllChildren()
-196: 	local cam = Instance.new("Camera")
-197: 	cam.FieldOfView = 30
-198: 	cam.Parent = vista
-199: 	vista.CurrentCamera = cam
-200: 	modelo:PivotTo(giro)
-201: 	modelo.Parent = vista
-202: 	local cf, tam = modelo:GetBoundingBox()
-203: 	local radio = tam.Magnitude / 2
-204: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * (margen or 1.1)
-205: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-206: end
-207: 
-208: -- Muestra una Tool en un ViewportFrame (o lo vacia si no tiene parte visual). Devuelve si pinto algo.
-209: function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?): boolean
-210: 	if not tool then
-211: 		vista:ClearAllChildren()
-212: 		return false
-213: 	end
-214: 	local modelo = MedievalUI.modeloDeTool(tool)
-215: 	if not modelo then
-216: 		vista:ClearAllChildren()
-217: 		return false
-218: 	end
-219: 	MedievalUI.encuadrarVista(vista, modelo, MedievalUI.giroVista(tool.Name), margen)
-220: 	return true
-221: end
-222: 
-223: -- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
-224: function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
-225: 	for _, contenedor in ipairs({ jugador.Character, jugador:FindFirstChildOfClass("Backpack") }) do
-226: 		if contenedor then
-227: 			local t = contenedor:FindFirstChild(nombre)
-228: 			if t and t:IsA("Tool") then
-229: 				return t
-230: 			end
-231: 		end
-232: 	end
-233: 	return nil
-234: end
-235: 
-236: return MedievalUI
+150: 	Pico = "Pico de Minero",
+151: 	FlautaDePan = "Flauta de Pan",
+152: 	Espada = "Espada",
+153: 	Escudo = "Escudo",
+154: }
+155: 
+156: -- Nombre legible de un objeto: tabla propia, luego el ToolTip de la Tool y por ultimo su Name.
+157: function MedievalUI.nombreObjeto(id: string, tool: Tool?): string
+158: 	local fijo = NOMBRES_OBJETOS[id]
+159: 	if fijo then
+160: 		return fijo
+161: 	end
+162: 	if tool and tool.ToolTip ~= "" then
+163: 		return tool.ToolTip
+164: 	end
+165: 	return id
+166: end
+167: 
+168: -- Orientacion con la que se presenta cada objeto en su ViewportFrame.
+169: function MedievalUI.giroVista(nombre: string): CFrame
+170: 	if nombre == "Espada" then
+171: 		return CFrame.Angles(0, 0, math.rad(-45))
+172: 	elseif nombre == "PipaDeFumar" then
+173: 		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+174: 	elseif nombre == "Pico" then
+175: 		return CFrame.Angles(math.rad(12), math.rad(30), math.rad(-42))
+176: 	elseif nombre == "FlautaDePan" then
+177: 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
+178: 	end
+179: 	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
+180: end
+181: 
+182: -- Copia visual de una Tool (sin scripts, particulas, estelas ni luces) lista para un ViewportFrame.
+183: function MedievalUI.modeloDeTool(tool: Tool): Model?
+184: 	local visual = tool:FindFirstChild("VisualEspada")
+185: 		or tool:FindFirstChild("VisualPipa")
+186: 		or tool:FindFirstChild("VisualPico")
+187: 		or tool:FindFirstChild("VisualFlautaPan")
+188: 		or tool:FindFirstChild("Handle")
+189: 	if not visual then
+190: 		return nil
+191: 	end
+192: 	local modelo = Instance.new("Model")
+193: 	local copia = visual:Clone()
+194: 	for _, d in ipairs(copia:GetDescendants()) do
+195: 		if d:IsA("BaseScript") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+196: 			d:Destroy()
+197: 		end
+198: 	end
+199: 	copia.Parent = modelo
+200: 	return modelo
+201: end
+202: 
+203: -- Coloca `modelo` en `vista` con el giro indicado y encuadra la camara para que quepa entero.
+204: function MedievalUI.encuadrarVista(vista: ViewportFrame, modelo: Model, giro: CFrame, margen: number?)
+205: 	vista:ClearAllChildren()
+206: 	local cam = Instance.new("Camera")
+207: 	cam.FieldOfView = 30
+208: 	cam.Parent = vista
+209: 	vista.CurrentCamera = cam
+210: 	modelo:PivotTo(giro)
+211: 	modelo.Parent = vista
+212: 	local cf, tam = modelo:GetBoundingBox()
+213: 	local radio = tam.Magnitude / 2
+214: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * (margen or 1.1)
+215: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+216: end
+217: 
+218: -- Muestra una Tool en un ViewportFrame (o lo vacia si no tiene parte visual). Devuelve si pinto algo.
+219: function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?): boolean
+220: 	if not tool then
+221: 		vista:ClearAllChildren()
+222: 		return false
+223: 	end
+224: 	local modelo = MedievalUI.modeloDeTool(tool)
+225: 	if not modelo then
+226: 		vista:ClearAllChildren()
+227: 		return false
+228: 	end
+229: 	MedievalUI.encuadrarVista(vista, modelo, MedievalUI.giroVista(tool.Name), margen)
+230: 	return true
+231: end
+232: 
+233: -- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
+234: function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
+235: 	for _, contenedor in ipairs({ jugador.Character, jugador:FindFirstChildOfClass("Backpack") }) do
+236: 		if contenedor then
+237: 			local t = contenedor:FindFirstChild(nombre)
+238: 			if t and t:IsA("Tool") then
+239: 				return t
+240: 			end
+241: 		end
+242: 	end
+243: 	return nil
+244: end
+245: 
+246: return MedievalUI
 </file>
 
 <file path="src/Shared/ModelosEquipo.luau">
-  1: --!strict
-  2: -- ModelosEquipo: modelos procedurales (solo piezas, sin assets externos) de la Espada y el Escudo.
-  3: --
-  4: --   * aplicarEspada(tool, nivel): (re)construye el aspecto de la Tool "Espada" alrededor de su Handle.
-  5: --     El Handle es una pieza invisible que se conserva, asi que se puede reconstruir con la Tool equipada.
-  6: --   * construirEscudo(nivel): devuelve un Model "EscudoDetallado" (PrimaryPart "Raiz", frente en -Z).
-  7: --
-  8: -- El nivel de la espada es Perfil.Afilado y el del escudo Perfil.NivelEscudo. El acabado cambia por
-  9: -- niveles (1, 2-3, 4-6, 7+): metal, color, gemas, runas y brillo.
- 10: 
- 11: local ModelosEquipo = {}
- 12: 
- 13: local PI = math.pi
- 14: local rad = math.rad
- 15: local V3 = Vector3.new
- 16: local CF = CFrame.new
- 17: local ANG = CFrame.Angles
- 18: local MAT = Enum.Material
- 19: 
- 20: -- Escala global de la espada (1 = diseno original de ~5.5 studs, demasiado grande para el personaje)
- 21: local ESCALA_ESPADA = 0.68
- 22: 
- 23: local function rgb(r: number, g: number, b: number): Color3
- 24: 	return Color3.fromRGB(r, g, b)
- 25: end
- 26: 
- 27: local function oscurecer(c: Color3, f: number): Color3
- 28: 	return Color3.new(c.R * f, c.G * f, c.B * f)
- 29: end
- 30: 
- 31: --------------------------------------------------------------------------------
- 32: -- Utilidades de construccion
- 33: --------------------------------------------------------------------------------
- 34: 
- 35: type Extra = {
- 36: 	forma: Enum.PartType?,
- 37: 	transparencia: number?,
- 38: 	reflejo: number?,
- 39: 	cuna: boolean?,
- 40: }
- 41: 
- 42: local function crear(
- 43: 	padre: Instance,
- 44: 	nombre: string,
- 45: 	tam: Vector3,
- 46: 	cf: CFrame,
- 47: 	mat: Enum.Material,
- 48: 	color: Color3,
- 49: 	extra: Extra?
- 50: ): BasePart
- 51: 	local p: BasePart
- 52: 	if extra and extra.cuna then
- 53: 		p = Instance.new("WedgePart")
- 54: 	else
- 55: 		local pieza = Instance.new("Part")
- 56: 		if extra and extra.forma then
- 57: 			pieza.Shape = extra.forma
- 58: 		end
- 59: 		p = pieza
- 60: 	end
- 61: 	p.Name = nombre
- 62: 	p.Anchored = false
- 63: 	p.CanCollide = false
- 64: 	p.CanQuery = false
- 65: 	p.CanTouch = false
- 66: 	p.Massless = true
- 67: 	p.TopSurface = Enum.SurfaceType.Smooth
- 68: 	p.BottomSurface = Enum.SurfaceType.Smooth
- 69: 	p.Size = tam
- 70: 	p.CFrame = cf
- 71: 	p.Material = mat
- 72: 	p.Color = color
- 73: 	if extra then
- 74: 		if extra.transparencia then
- 75: 			p.Transparency = extra.transparencia
- 76: 		end
- 77: 		if extra.reflejo then
- 78: 			p.Reflectance = extra.reflejo
- 79: 		end
- 80: 	end
- 81: 	p.Parent = padre
- 82: 	return p
- 83: end
- 84: 
- 85: local function soldar(raiz: BasePart, pieza: BasePart)
- 86: 	local w = Instance.new("WeldConstraint")
- 87: 	w.Name = "Soldadura"
- 88: 	w.Part0 = raiz
- 89: 	w.Part1 = pieza
- 90: 	w.Parent = pieza
- 91: end
- 92: 
- 93: --------------------------------------------------------------------------------
- 94: -- ESPADA
- 95: --------------------------------------------------------------------------------
- 96: 
- 97: export type AcabadoEspada = {
- 98: 	tier: number,
- 99: 	matHoja: Enum.Material,
-100: 	colHoja: Color3,
-101: 	reflejoHoja: number,
-102: 	colFilo: Color3,
-103: 	matFilo: Enum.Material,
-104: 	matGuarda: Enum.Material,
-105: 	colGuarda: Color3,
-106: 	reflejoGuarda: number,
-107: 	colGema: Color3?,
-108: 	matGema: Enum.Material,
-109: 	colAcanaladura: Color3,
-110: 	matAcanaladura: Enum.Material,
-111: 	brillo: Color3?,
-112: 	runas: boolean,
-113: }
-114: 
-115: function ModelosEquipo.acabadoEspada(nivel: number): AcabadoEspada
-116: 	local n = math.max(1, math.floor(nivel))
-117: 	if n >= 7 then
-118: 		return {
-119: 			tier = 4,
-120: 			matHoja = MAT.Metal,
-121: 			colHoja = rgb(176, 214, 255),
-122: 			reflejoHoja = 0.5,
-123: 			colFilo = rgb(240, 250, 255),
-124: 			matFilo = MAT.Foil,
-125: 			matGuarda = MAT.Foil,
-126: 			colGuarda = rgb(244, 200, 88),
-127: 			reflejoGuarda = 0.35,
-128: 			colGema = rgb(90, 220, 255),
-129: 			matGema = MAT.Neon,
-130: 			colAcanaladura = rgb(110, 205, 255),
-131: 			matAcanaladura = MAT.Neon,
-132: 			brillo = rgb(120, 205, 255),
-133: 			runas = true,
-134: 		}
-135: 	elseif n >= 4 then
-136: 		return {
-137: 			tier = 3,
-138: 			matHoja = MAT.Metal,
-139: 			colHoja = rgb(216, 226, 240),
-140: 			reflejoHoja = 0.42,
-141: 			colFilo = rgb(246, 250, 255),
-142: 			matFilo = MAT.Foil,
-143: 			matGuarda = MAT.Foil,
-144: 			colGuarda = rgb(226, 180, 72),
-145: 			reflejoGuarda = 0.3,
-146: 			colGema = rgb(214, 44, 62),
-147: 			matGema = MAT.Neon,
-148: 			colAcanaladura = rgb(120, 170, 235),
-149: 			matAcanaladura = MAT.Neon,
-150: 			brillo = nil,
-151: 			runas = false,
-152: 		}
-153: 	elseif n >= 2 then
-154: 		return {
-155: 			tier = 2,
-156: 			matHoja = MAT.Metal,
-157: 			colHoja = rgb(188, 198, 212),
-158: 			reflejoHoja = 0.3,
-159: 			colFilo = rgb(234, 240, 248),
-160: 			matFilo = MAT.Foil,
-161: 			matGuarda = MAT.Metal,
-162: 			colGuarda = rgb(198, 152, 72),
-163: 			reflejoGuarda = 0.22,
-164: 			colGema = rgb(72, 128, 232),
-165: 			matGema = MAT.Glass,
-166: 			colAcanaladura = rgb(104, 112, 126),
-167: 			matAcanaladura = MAT.Metal,
-168: 			brillo = nil,
-169: 			runas = false,
-170: 		}
-171: 	end
-172: 	return {
-173: 		tier = 1,
-174: 		matHoja = MAT.Metal,
-175: 		colHoja = rgb(150, 154, 160),
-176: 		reflejoHoja = 0.14,
-177: 		colFilo = rgb(206, 210, 216),
-178: 		matFilo = MAT.Metal,
-179: 		matGuarda = MAT.CorrodedMetal,
-180: 		colGuarda = rgb(150, 106, 56),
-181: 		reflejoGuarda = 0,
-182: 		colGema = nil,
-183: 		matGema = MAT.Glass,
-184: 		colAcanaladura = rgb(78, 82, 90),
-185: 		matAcanaladura = MAT.Metal,
-186: 		brillo = nil,
-187: 		runas = false,
-188: 	}
-189: end
-190: 
-191: -- Cilindro con eje a lo largo de Y (Handle). El largo va primero porque el eje del cilindro es X.
-192: local function cilindroY(
-193: 	padre: Instance,
-194: 	nombre: string,
-195: 	largo: number,
-196: 	radio: number,
-197: 	centro: Vector3,
-198: 	mat: Enum.Material,
-199: 	color: Color3,
-200: 	reflejo: number?
-201: ): BasePart
-202: 	return crear(
-203: 		padre,
-204: 		nombre,
-205: 		V3(largo, radio * 2, radio * 2),
-206: 		CF(centro) * ANG(0, 0, PI / 2),
-207: 		mat,
-208: 		color,
-209: 		{ forma = Enum.PartType.Cylinder, reflejo = reflejo }
-210: 	)
-211: end
-212: 
-213: -- Reconstruye el aspecto de la Tool alrededor de su Handle. Se puede llamar con la Tool equipada.
-214: function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
-215: 	local n = math.max(1, math.floor(nivel))
-216: 	local a = ModelosEquipo.acabadoEspada(n)
-217: 
-218: 	-- Handle: pieza invisible que conserva el agarre (el engine crea RightGrip sobre ella)
-219: 	local handleInst = herramienta:FindFirstChild("Handle")
-220: 	local handle: BasePart
-221: 	if handleInst and handleInst:IsA("BasePart") then
-222: 		handle = handleInst
-223: 	else
-224: 		local nuevo = Instance.new("Part")
-225: 		nuevo.Name = "Handle"
-226: 		nuevo.Parent = herramienta
-227: 		handle = nuevo
-228: 	end
-229: 	handle.Size = V3(0.3, 0.85, 0.3)
-230: 	handle.Transparency = 1
-231: 	handle.CanCollide = false
-232: 	handle.CanQuery = false
-233: 	handle.CanTouch = false
-234: 	handle.Massless = true
-235: 	handle.Anchored = false
-236: 	herramienta.RequiresHandle = true
-237: 	herramienta.ToolTip = string.format("Espada Nv.%d", n)
-238: 	herramienta:SetAttribute("NivelEspada", n)
-239: 
-240: 	-- Eliminar el aspecto previo (piezas sueltas antiguas del template y el Model anterior)
-241: 	for _, hijo in ipairs(herramienta:GetChildren()) do
-242: 		if hijo ~= handle and (hijo:IsA("BasePart") or (hijo:IsA("Model") and hijo.Name == "VisualEspada")) then
-243: 			hijo:Destroy()
-244: 		end
-245: 	end
-246: 
-247: 	local visual = Instance.new("Model")
-248: 	visual.Name = "VisualEspada"
-249: 	visual.Parent = herramienta
-250: 
-251: 	-- Todo el modelo se disena a tamano "grande" y se reduce con ESCALA_ESPADA (posiciones y tamanos),
-252: 	-- asi la espada queda proporcionada al personaje sin tocar cada medida.
-253: 	local s = ESCALA_ESPADA
-254: 	local base = handle.CFrame
-255: 	local function escalar(cf: CFrame): CFrame
-256: 		return CF(cf.Position * s) * cf.Rotation
-257: 	end
-258: 	local function pieza(
-259: 		nombre: string,
-260: 		tam: Vector3,
-261: 		local_: CFrame,
-262: 		mat: Enum.Material,
-263: 		color: Color3,
-264: 		extra: Extra?
-265: 	): BasePart
-266: 		local p = crear(visual, nombre, tam * s, base * escalar(local_), mat, color, extra)
-267: 		soldar(handle, p)
-268: 		return p
-269: 	end
-270: 	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?)
-271: 		local p = cilindroY(visual, nombre, largo * s, radio * s, (base * CF(0, y * s, 0)).Position, mat, color, reflejo)
-272: 		p.CFrame = base * CF(0, y * s, 0) * ANG(0, 0, PI / 2)
-273: 		soldar(handle, p)
-274: 		return p
-275: 	end
-276: 
-277: 	local cuero = rgb(62, 40, 26)
-278: 	local cueroClaro = rgb(92, 60, 36)
-279: 
-280: 	-- Empunadura envuelta en cuero con bandas y anillos metalicos
-281: 	cil("EmpunaduraCuero", 1.0, 0.15, 0, MAT.Fabric, cuero)
-282: 	for i, y in ipairs({ -0.38, -0.13, 0.13, 0.38 }) do
-283: 		cil("BandaCuero" .. i, 0.1, 0.168, y, MAT.Leather, if i % 2 == 0 then cuero else cueroClaro)
-284: 	end
-285: 	cil("AnilloMetalSuperior", 0.07, 0.2, 0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
-286: 	cil("AnilloMetalInferior", 0.07, 0.2, -0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
-287: 
-288: 	-- Pomo redondeado
-289: 	pieza("Pomo", V3(0.5, 0.5, 0.5), CF(0, -0.78, 0), a.matGuarda, a.colGuarda, {
-290: 		forma = Enum.PartType.Ball,
-291: 		reflejo = a.reflejoGuarda,
-292: 	})
-293: 	cil("PomoTapa", 0.1, 0.1, -1.04, a.matGuarda, oscurecer(a.colGuarda, 0.8), a.reflejoGuarda)
-294: 	if a.colGema then
-295: 		pieza("PomoGema", V3(0.16, 0.16, 0.16), CF(0, -1.12, 0), a.matGema, a.colGema, { forma = Enum.PartType.Ball })
-296: 	end
-297: 
-298: 	-- Guarda cruzada ornamentada (se extiende a lo ancho de la hoja, eje X)
-299: 	local yG = 0.66
-300: 	pieza("GuardaCentro", V3(0.5, 0.26, 0.36), CF(0, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
-301: 	for _, lado in ipairs({ -1, 1 }) do
-302: 		pieza("GuardaBrazo", V3(0.62, 0.17, 0.26), CF(lado * 0.5, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
-303: 		pieza(
-304: 			"GuardaCurva",
-305: 			V3(0.38, 0.15, 0.24),
-306: 			CF(lado * 0.92, yG + 0.07, 0) * ANG(0, 0, lado * rad(26)),
-307: 			a.matGuarda,
-308: 			a.colGuarda,
-309: 			{ reflejo = a.reflejoGuarda }
-310: 		)
-311: 		pieza("GuardaRemate", V3(0.2, 0.2, 0.2), CF(lado * 1.1, yG + 0.18, 0), a.matGuarda, oscurecer(a.colGuarda, 0.9), {
-312: 			forma = Enum.PartType.Ball,
-313: 			reflejo = a.reflejoGuarda,
-314: 		})
-315: 		pieza("GuardaPlaca", V3(0.3, 0.1, 0.4), CF(lado * 0.3, yG - 0.17, 0), a.matGuarda, oscurecer(a.colGuarda, 0.85), nil)
-316: 	end
-317: 	if a.colGema then
-318: 		for _, z in ipairs({ -0.19, 0.19 }) do
-319: 			pieza("GuardaGema", V3(0.22, 0.22, 0.1), CF(0, yG, z), a.matGema, a.colGema, {
-320: 				forma = Enum.PartType.Ball,
-321: 				transparencia = if a.matGema == MAT.Glass then 0.12 else nil,
-322: 			})
-323: 		end
-324: 	end
-325: 
-326: 	-- Hoja biselada: nucleo + biseles laterales mas finos + filo central + acanaladura + punta
-327: 	local k = math.min(n, 10) - 1
-328: 	local largo = 2.7 + 0.1 * k
-329: 	local ancho = 0.5 + 0.02 * k
-330: 	local yBase = 1.08
-331: 	local yCentro = yBase + largo / 2
-332: 	local grosor = 0.1
-333: 	local anchoNucleo = ancho - 0.2
-334: 
-335: 	pieza("Ricasso", V3(0.34, 0.3, 0.2), CF(0, yBase - 0.02, 0), a.matGuarda, oscurecer(a.colGuarda, 0.92), { reflejo = a.reflejoGuarda })
-336: 
-337: 	local hoja = pieza("HojaNucleo", V3(anchoNucleo, largo, grosor), CF(0, yCentro, 0), a.matHoja, a.colHoja, {
-338: 		reflejo = a.reflejoHoja,
-339: 	})
-340: 	for _, lado in ipairs({ -1, 1 }) do
-341: 		pieza("HojaBisel", V3(0.11, largo, 0.056), CF(lado * (anchoNucleo / 2 + 0.055), yCentro, 0), a.matFilo, a.colFilo, {
-342: 			reflejo = math.min(0.6, a.reflejoHoja + 0.15),
-343: 		})
-344: 	end
-345: 	pieza("FiloCentral", V3(0.07, largo * 0.98, 0.14), CF(0, yCentro, 0), a.matFilo, a.colFilo, {
-346: 		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
-347: 	})
-348: 	local yFuller = yBase + largo * 0.4
-349: 	for _, lado in ipairs({ -1, 1 }) do
-350: 		pieza(
-351: 			"Acanaladura",
-352: 			V3(0.045, largo * 0.72, 0.112),
-353: 			CF(lado * 0.105, yFuller, 0),
-354: 			a.matAcanaladura,
-355: 			if a.matAcanaladura == MAT.Neon then a.colAcanaladura else oscurecer(a.colHoja, 0.52),
-356: 			{ transparencia = if a.matAcanaladura == MAT.Neon then 0.25 else nil }
-357: 		)
-358: 	end
-359: 
-360: 	-- Punta: dos cunas (triangulo en el plano X-Y) que se juntan en el centro
-361: 	local altoPunta = 0.66
-362: 	local yPunta = yBase + largo
-363: 	pieza("PuntaDer", V3(grosor, altoPunta, ancho / 2), CF(ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, -PI / 2, 0), a.matHoja, a.colHoja, {
-364: 		cuna = true,
-365: 		reflejo = a.reflejoHoja,
-366: 	})
-367: 	pieza("PuntaIzq", V3(grosor, altoPunta, ancho / 2), CF(-ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, PI / 2, 0), a.matHoja, a.colHoja, {
-368: 		cuna = true,
-369: 		reflejo = a.reflejoHoja,
-370: 	})
-371: 	pieza("PuntaFilo", V3(0.05, altoPunta * 0.85, 0.12), CF(0, yPunta + altoPunta * 0.38, 0), a.matFilo, a.colFilo, {
-372: 		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
-373: 	})
-374: 
-375: 	-- Runas luminosas (solo acabado maximo) y luz suave
-376: 	if a.runas then
-377: 		for i = 1, 4 do
-378: 			pieza("Runa" .. i, V3(0.2, 0.07, 0.126), CF(0, yBase + 0.45 + (i - 1) * (largo * 0.18), 0), MAT.Neon, a.colAcanaladura, {
-379: 				transparencia = 0.15,
-380: 			})
-381: 		end
-382: 	end
-383: 	if a.brillo then
-384: 		local luz = Instance.new("PointLight")
-385: 		luz.Name = "BrilloEspada"
-386: 		luz.Color = a.brillo
-387: 		luz.Brightness = 1.2
-388: 		luz.Range = 7
-389: 		luz.Shadows = false
-390: 		luz.Parent = hoja
-391: 	end
-392: 
-393: 	-- Estela del filo: apagada por defecto; AnimacionCombate la enciende solo durante el tajo.
-394: 	local inicioEstela = Instance.new("Attachment")
-395: 	inicioEstela.Name = "EstelaInicio"
-396: 	inicioEstela.Position = V3(0, (yBase + 0.25 - yCentro) * s, 0)
-397: 	inicioEstela.Parent = hoja
-398: 	local finEstela = Instance.new("Attachment")
-399: 	finEstela.Name = "EstelaFin"
-400: 	finEstela.Position = V3(0, (yPunta + altoPunta * 0.8 - yCentro) * s, 0)
-401: 	finEstela.Parent = hoja
-402: 	local colorEstela = a.brillo or a.colFilo
-403: 	local estela = Instance.new("Trail")
-404: 	estela.Name = "EstelaEspada"
-405: 	estela.Attachment0 = inicioEstela
-406: 	estela.Attachment1 = finEstela
-407: 	estela.Enabled = false
-408: 	estela.FaceCamera = false
-409: 	estela.Lifetime = 0.16
-410: 	estela.MinLength = 0.05
-411: 	estela.LightEmission = if a.brillo then 0.8 else 0.35
-412: 	estela.LightInfluence = if a.brillo then 0.2 else 0.6
-413: 	estela.Color = ColorSequence.new(colorEstela, oscurecer(colorEstela, 0.75))
-414: 	estela.Transparency = NumberSequence.new({
-415: 		NumberSequenceKeypoint.new(0, 0.35),
-416: 		NumberSequenceKeypoint.new(0.6, 0.75),
-417: 		NumberSequenceKeypoint.new(1, 1),
-418: 	})
-419: 	estela.WidthScale = NumberSequence.new(1, 0.3)
-420: 	estela.Parent = hoja
-421: end
-422: 
-423: --------------------------------------------------------------------------------
-424: -- ESCUDO
-425: --------------------------------------------------------------------------------
-426: 
-427: export type AcabadoEscudo = {
-428: 	tier: number,
-429: 	matBorde: Enum.Material,
-430: 	colBorde: Color3,
-431: 	reflejoBorde: number,
-432: 	colRemache: Color3,
-433: 	colMadera1: Color3,
-434: 	colMadera2: Color3,
-435: 	colEmblema: Color3,
-436: 	matEmblema: Enum.Material,
-437: 	bandas: boolean,
-438: 	pua: boolean,
-439: }
-440: 
-441: function ModelosEquipo.acabadoEscudo(nivel: number): AcabadoEscudo
-442: 	local n = math.max(1, math.floor(nivel))
-443: 	if n >= 7 then
-444: 		return {
-445: 			tier = 4,
-446: 			matBorde = MAT.Foil,
-447: 			colBorde = rgb(240, 196, 84),
-448: 			reflejoBorde = 0.3,
-449: 			colRemache = rgb(255, 232, 150),
-450: 			colMadera1 = rgb(132, 92, 58),
-451: 			colMadera2 = rgb(116, 78, 48),
-452: 			colEmblema = rgb(120, 205, 255),
-453: 			matEmblema = MAT.Neon,
-454: 			bandas = true,
-455: 			pua = true,
-456: 		}
-457: 	elseif n >= 4 then
-458: 		return {
-459: 			tier = 3,
-460: 			matBorde = MAT.Metal,
-461: 			colBorde = rgb(198, 206, 218),
-462: 			reflejoBorde = 0.35,
-463: 			colRemache = rgb(232, 186, 76),
-464: 			colMadera1 = rgb(126, 88, 54),
-465: 			colMadera2 = rgb(110, 74, 46),
-466: 			colEmblema = rgb(228, 182, 72),
-467: 			matEmblema = MAT.SmoothPlastic,
-468: 			bandas = true,
-469: 			pua = true,
-470: 		}
-471: 	elseif n >= 2 then
-472: 		return {
-473: 			tier = 2,
-474: 			matBorde = MAT.DiamondPlate,
-475: 			colBorde = rgb(150, 158, 170),
-476: 			reflejoBorde = 0.12,
-477: 			colRemache = rgb(190, 196, 206),
-478: 			colMadera1 = rgb(112, 76, 46),
-479: 			colMadera2 = rgb(98, 64, 40),
-480: 			colEmblema = rgb(172, 38, 42),
-481: 			matEmblema = MAT.SmoothPlastic,
-482: 			bandas = false,
-483: 			pua = false,
-484: 		}
-485: 	end
-486: 	return {
-487: 		tier = 1,
-488: 		matBorde = MAT.Metal,
-489: 		colBorde = rgb(84, 86, 92),
-490: 		reflejoBorde = 0.05,
-491: 		colRemache = rgb(122, 124, 130),
-492: 		colMadera1 = rgb(104, 70, 42),
-493: 		colMadera2 = rgb(88, 58, 36),
-494: 		colEmblema = rgb(222, 208, 170),
-495: 		matEmblema = MAT.SmoothPlastic,
-496: 		bandas = false,
-497: 		pua = false,
-498: 	}
-499: end
-500: 
-501: -- Contorno del escudo heraldico (plano X-Y). Frente hacia -Z.
-502: local CONTORNO: { Vector2 } = {
-503: 	Vector2.new(-1.1, 1.4),
-504: 	Vector2.new(1.1, 1.4),
-505: 	Vector2.new(1.1, 0.2),
-506: 	Vector2.new(0.85, -0.6),
-507: 	Vector2.new(0, -1.65),
-508: 	Vector2.new(-0.85, -0.6),
-509: 	Vector2.new(-1.1, 0.2),
-510: }
-511: 
-512: -- Altura del borde inferior del contorno para una coordenada |x|
-513: local function bordeInferior(ax: number): number
-514: 	if ax >= 0.85 then
-515: 		return -0.6 + (math.min(ax, 1.1) - 0.85) / 0.25 * 0.8
-516: 	end
-517: 	return -1.65 + ax / 0.85 * 1.05
-518: end
-519: 
-520: function ModelosEquipo.construirEscudo(nivel: number, escala: number?): Model
-521: 	local n = math.max(1, math.floor(nivel))
-522: 	local s = escala or 0.85
-523: 	local a = ModelosEquipo.acabadoEscudo(n)
-524: 
-525: 	local modelo = Instance.new("Model")
-526: 	modelo.Name = "EscudoDetallado"
-527: 	modelo:SetAttribute("NivelEscudo", n)
-528: 
-529: 	local raiz = crear(modelo, "Raiz", V3(0.3, 0.3, 0.3), CF(), MAT.SmoothPlastic, rgb(60, 60, 60), { transparencia = 1 })
-530: 	modelo.PrimaryPart = raiz
-531: 
-532: 	-- pieza escalada y soldada a la raiz (pos y tam en unidades sin escalar; rot es solo rotacion)
-533: 	local function add(
-534: 		nombre: string,
-535: 		tam: Vector3,
-536: 		pos: Vector3,
-537: 		rot: CFrame?,
-538: 		mat: Enum.Material,
-539: 		color: Color3,
-540: 		extra: Extra?
-541: 	): BasePart
-542: 		local cf = CF(pos * s) * (rot or CFrame.identity)
-543: 		local p = crear(modelo, nombre, tam * s, cf, mat, color, extra)
-544: 		soldar(raiz, p)
-545: 		return p
-546: 	end
-547: 
-548: 	-- Tablones de madera reforzada (forma de escudo heraldico)
-549: 	for i = 1, 7 do
-550: 		local x = (i - 4) * 0.3
-551: 		local yTop = 1.4
-552: 		local yBot = bordeInferior(math.abs(x) + 0.14) + 0.04
-553: 		local alto = yTop - yBot
-554: 		add(
-555: 			"Tablon" .. i,
-556: 			V3(0.29, alto, 0.16),
-557: 			V3(x, (yTop + yBot) / 2, 0),
-558: 			nil,
-559: 			MAT.WoodPlanks,
-560: 			if i % 2 == 0 then a.colMadera1 else a.colMadera2
-561: 		)
-562: 	end
-563: 
-564: 	-- Listones traseros que unen los tablones
-565: 	add("ListonTrasero1", V3(2.0, 0.2, 0.1), V3(0, 0.95, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
-566: 	add("ListonTrasero2", V3(1.85, 0.2, 0.1), V3(0, -0.08, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
-567: 
-568: 	-- Bandas de refuerzo (acabados altos)
-569: 	if a.bandas then
-570: 		for i, y in ipairs({ 1.02, -0.38 }) do
-571: 			add("BandaHierro" .. i, V3(if i == 1 then 2.0 else 1.7, 0.13, 0.2), V3(0, y, -0.01), nil, a.matBorde, a.colBorde, {
-572: 				reflejo = a.reflejoBorde,
-573: 			})
-574: 		end
-575: 	end
-576: 
-577: 	-- Borde perimetral remachado
-578: 	for i = 1, #CONTORNO do
-579: 		local p1 = CONTORNO[i]
-580: 		local p2 = CONTORNO[(i % #CONTORNO) + 1]
-581: 		local d = p2 - p1
-582: 		local largo = d.Magnitude
-583: 		local medio = (p1 + p2) / 2
-584: 		local angulo = math.atan2(d.Y, d.X)
-585: 		add(
-586: 			"BordeMetal" .. i,
-587: 			V3(largo + 0.13, 0.15, 0.24),
-588: 			V3(medio.X, medio.Y, 0),
-589: 			ANG(0, 0, angulo),
-590: 			a.matBorde,
-591: 			a.colBorde,
-592: 			{ reflejo = a.reflejoBorde }
-593: 		)
-594: 		-- remaches en el vertice y en el centro de cada tramo
-595: 		add("Remache", V3(0.13, 0.13, 0.13), V3(p1.X, p1.Y, -0.13), nil, MAT.Metal, a.colRemache, {
-596: 			forma = Enum.PartType.Ball,
-597: 			reflejo = 0.3,
-598: 		})
-599: 		add("Remache", V3(0.11, 0.11, 0.11), V3(medio.X, medio.Y, -0.13), nil, MAT.Metal, a.colRemache, {
-600: 			forma = Enum.PartType.Ball,
-601: 			reflejo = 0.3,
-602: 		})
-603: 	end
-604: 
-605: 	-- Cruz / emblema frontal en relieve
-606: 	add("EmblemaVertical", V3(0.2, 2.35, 0.08), V3(0, 0.1, -0.12), nil, a.matEmblema, a.colEmblema)
-607: 	add("EmblemaHorizontal", V3(1.55, 0.2, 0.08), V3(0, 0.62, -0.12), nil, a.matEmblema, a.colEmblema)
-608: 	for _, p in ipairs({ V3(0, 1.28, 0), V3(0, -1.08, 0), V3(-0.78, 0.62, 0), V3(0.78, 0.62, 0) }) do
-609: 		add("EmblemaRemate", V3(0.26, 0.26, 0.1), V3(p.X, p.Y, -0.12), ANG(0, 0, PI / 4), a.matEmblema, a.colEmblema)
-610: 	end
-611: 
-612: 	-- Umbo central metalico (aro + cupula + punta)
-613: 	add("UmboAro", V3(0.12, 0.92, 0.92), V3(0, 0.62, -0.17), ANG(0, PI / 2, 0), a.matBorde, a.colBorde, {
-614: 		forma = Enum.PartType.Cylinder,
-615: 		reflejo = a.reflejoBorde,
-616: 	})
-617: 	add("UmboCupula", V3(0.62, 0.62, 0.62), V3(0, 0.62, -0.3), nil, MAT.Metal, a.colRemache, {
-618: 		forma = Enum.PartType.Ball,
-619: 		reflejo = 0.4,
-620: 	})
-621: 	if a.pua then
-622: 		add("UmboPua", V3(0.16, 0.16, 0.3), V3(0, 0.62, -0.58), nil, MAT.Metal, a.colRemache, {
-623: 			forma = Enum.PartType.Ball,
-624: 			reflejo = 0.4,
-625: 		})
-626: 	end
-627: 
-628: 	-- Correas traseras de cuero (brazo y mano)
-629: 	add("CorreaBrazo", V3(1.1, 0.17, 0.14), V3(0, 0.55, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
-630: 	add("CorreaBrazoBorde", V3(1.14, 0.06, 0.16), V3(0, 0.66, 0.22), nil, MAT.Leather, rgb(40, 26, 18))
-631: 	add("HebillaCorrea", V3(0.14, 0.2, 0.18), V3(0.42, 0.55, 0.24), nil, MAT.Metal, a.colRemache, { reflejo = 0.25 })
-632: 	add("CorreaMano", V3(0.17, 0.75, 0.14), V3(0, -0.12, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
-633: 	add("AsaMano", V3(0.55, 0.14, 0.14), V3(0, -0.12, 0.36), nil, MAT.Wood, rgb(80, 54, 34), nil)
-634: 	for _, lado in ipairs({ -1, 1 }) do
-635: 		add("SoporteAsa", V3(0.1, 0.1, 0.2), V3(lado * 0.27, -0.12, 0.3), nil, MAT.Metal, a.colBorde)
-636: 	end
-637: 
-638: 	-- Resplandor al bloquear (lo activa SistemaCombate con Bloqueando)
-639: 	local resplandor = Instance.new("Highlight")
-640: 	resplandor.Name = "Resplandor"
-641: 	resplandor.FillColor = rgb(110, 205, 255)
-642: 	resplandor.FillTransparency = 0.82
-643: 	resplandor.OutlineColor = rgb(160, 225, 255)
-644: 	resplandor.OutlineTransparency = 0.3
-645: 	resplandor.DepthMode = Enum.HighlightDepthMode.Occluded
-646: 	resplandor.Enabled = false
-647: 	resplandor.Adornee = modelo
-648: 	resplandor.Parent = modelo
-649: 
-650: 	return modelo
-651: end
-652: 
-653: --------------------------------------------------------------------------------
-654: -- ENFUNDADO (copias visuales sin scripts que se sueldan al cuerpo)
-655: --------------------------------------------------------------------------------
-656: 
-657: -- Copia visual de la Tool "Espada" (Handle + VisualEspada) para llevarla en la cintura.
-658: -- Devuelve un Model "EspadaEnfundada" con PrimaryPart = copia del Handle (eje Y = hoja).
-659: function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
-660: 	local handle = herramienta:FindFirstChild("Handle")
-661: 	local visual = herramienta:FindFirstChild("VisualEspada")
-662: 	if not handle or not handle:IsA("BasePart") or not visual then
-663: 		return nil
-664: 	end
-665: 	local modelo = Instance.new("Model")
-666: 	modelo.Name = "EspadaEnfundada"
-667: 	local raiz = handle:Clone()
-668: 	raiz:ClearAllChildren() -- sin TouchInterest, sonidos ni scripts
-669: 	raiz.Name = "Raiz"
-670: 	raiz.Parent = modelo
-671: 	modelo.PrimaryPart = raiz
-672: 	local copia = visual:Clone()
-673: 	copia.Parent = modelo
-674: 	for _, d in ipairs(copia:GetDescendants()) do
-675: 		if d:IsA("BaseScript") or d:IsA("ModuleScript") then
-676: 			d:Destroy()
-677: 		elseif d:IsA("Trail") then
-678: 			d.Enabled = false
-679: 		elseif d:IsA("WeldConstraint") and d.Part0 == handle then
-680: 			d.Part0 = raiz -- las piezas estaban soldadas al Handle original
-681: 		elseif d:IsA("BasePart") then
-682: 			d.Anchored = false
-683: 			d.CanCollide = false
-684: 			d.CanQuery = false
-685: 			d.CanTouch = false
-686: 			d.Massless = true
-687: 		end
-688: 	end
-689: 	raiz.Anchored = false
-690: 	raiz.CanCollide = false
-691: 	raiz.CanQuery = false
-692: 	raiz.CanTouch = false
-693: 	raiz.Massless = true
-694: 	return modelo
-695: end
-696: 
-697: -- Escudo para la espalda: el mismo modelo heraldico, sin el resaltado de bloqueo.
-698: function ModelosEquipo.crearEscudoEnfundado(nivel: number): Model
-699: 	local modelo = ModelosEquipo.construirEscudo(nivel)
-700: 	modelo.Name = "EscudoEnfundado"
-701: 	local resplandor = modelo:FindFirstChild("Resplandor")
-702: 	if resplandor then
-703: 		resplandor:Destroy()
-704: 	end
-705: 	return modelo
-706: end
-707: 
-708: --------------------------------------------------------------------------------
-709: -- PIPA DE FUMAR
-710: --------------------------------------------------------------------------------
-711: -- Ejes del modelo (relativos al Handle): la boquilla mira a +Y (hacia la boca), la cazoleta queda
-712: -- en -Y con la abertura hacia -Z. Tool.Grip coloca el Handle en la mano (ver SistemaAlquimista).
-713: -- Humo: un unico ParticleEmitter "Humo" en el Attachment "Cazoleta" (el extremo de la pipa). Empieza
-714: -- apagado; lo enciende el servidor al usarla y suelta bocanadas con Emit. "Boquilla" (la punta que va a
-715: -- la boca) es solo una referencia para colocar la animacion.
-716: 
-717: local function emisorHumo(padre: Attachment, nombre: string, ritmo: number, tam: number): ParticleEmitter
-718: 	local e = Instance.new("ParticleEmitter")
-719: 	e.Name = nombre
-720: 	e.Enabled = false
-721: 	e.Rate = ritmo
-722: 	e.Lifetime = NumberRange.new(1.6, 2.6)
-723: 	e.Speed = NumberRange.new(0.6, 1.4)
-724: 	e.SpreadAngle = Vector2.new(18, 18)
-725: 	e.Acceleration = V3(0.3, 1.6, 0)
-726: 	e.Drag = 1.2
-727: 	e.RotSpeed = NumberRange.new(-40, 40)
-728: 	e.Rotation = NumberRange.new(0, 360)
-729: 	e.LightInfluence = 0.6
-730: 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-731: 	e.Color = ColorSequence.new(rgb(235, 235, 240), rgb(170, 170, 180))
-732: 	e.Size = NumberSequence.new({
-733: 		NumberSequenceKeypoint.new(0, tam * 0.25),
-734: 		NumberSequenceKeypoint.new(0.4, tam),
-735: 		NumberSequenceKeypoint.new(1, tam * 1.8),
-736: 	})
-737: 	e.Transparency = NumberSequence.new({
-738: 		NumberSequenceKeypoint.new(0, 0.55),
-739: 		NumberSequenceKeypoint.new(0.5, 0.75),
-740: 		NumberSequenceKeypoint.new(1, 1),
-741: 	})
-742: 	e.Parent = padre
-743: 	return e
-744: end
-745: 
-746: -- (Re)construye el aspecto de la Tool "PipaDeFumar" alrededor de su Handle.
-747: function ModelosEquipo.aplicarPipa(herramienta: Tool)
-748: 	local handleInst = herramienta:FindFirstChild("Handle")
-749: 	local handle: BasePart
-750: 	if handleInst and handleInst:IsA("BasePart") then
-751: 		handle = handleInst
-752: 	else
-753: 		local nuevo = Instance.new("Part")
-754: 		nuevo.Name = "Handle"
-755: 		nuevo.Parent = herramienta
-756: 		handle = nuevo
-757: 	end
-758: 	handle.Size = V3(0.2, 0.5, 0.2)
-759: 	handle.Transparency = 1
-760: 	handle.CanCollide = false
-761: 	handle.CanQuery = false
-762: 	handle.CanTouch = false
-763: 	handle.Massless = true
-764: 	handle.Anchored = false
-765: 	herramienta.RequiresHandle = true
-766: 	herramienta.CanBeDropped = false
-767: 	herramienta.ToolTip = "Pipa de fumar"
-768: 
-769: 	for _, hijo in ipairs(herramienta:GetChildren()) do
-770: 		if hijo:IsA("Model") and hijo.Name == "VisualPipa" then
-771: 			hijo:Destroy()
-772: 		end
-773: 	end
-774: 	for _, hijo in ipairs(handle:GetChildren()) do
-775: 		if hijo:IsA("Attachment") then
-776: 			hijo:Destroy()
-777: 		end
-778: 	end
-779: 
-780: 	local visual = Instance.new("Model")
-781: 	visual.Name = "VisualPipa"
-782: 	visual.Parent = herramienta
-783: 	local base = handle.CFrame
-784: 
-785: 	local madera = rgb(104, 62, 34)
-786: 	local maderaOscura = rgb(66, 38, 22)
-787: 	local ebano = rgb(28, 24, 22)
-788: 	local laton = rgb(196, 160, 82)
-789: 
-790: 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
-791: 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
-792: 		soldar(handle, p)
-793: 		return p
-794: 	end
-795: 	-- cilindro con su eje a lo largo de Y local
-796: 	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
-797: 		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
-798: 			forma = Enum.PartType.Cylinder,
-799: 			reflejo = reflejo,
-800: 		})
-801: 	end
-802: 
-803: 	-- Cana (de la boquilla a la cazoleta), anillo de laton y boquilla de ebano
-804: 	cil("Cana", 0.95, 0.065, CF(0, 0.05, 0), MAT.Wood, madera)
-805: 	cil("AnilloLaton", 0.08, 0.085, CF(0, 0.5, 0), MAT.Metal, laton, 0.25)
-806: 	cil("Boquilla", 0.34, 0.05, CF(0, 0.7, 0), MAT.SmoothPlastic, ebano)
-807: 	pieza("BoquillaPunta", V3(0.1, 0.05, 0.13), CF(0, 0.88, 0), MAT.SmoothPlastic, ebano)
-808: 
-809: 	-- Codo curvado y cazoleta (abertura hacia -Z)
-810: 	cil("Codo", 0.22, 0.085, CF(0, -0.46, -0.06) * ANG(rad(-35), 0, 0), MAT.Wood, madera)
-811: 	local yCaz, zCaz = -0.56, -0.26
-812: 	pieza("Cazoleta", V3(0.36, 0.36, 0.42), CF(0, yCaz, zCaz) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Wood, madera, {
-813: 		forma = Enum.PartType.Cylinder,
-814: 	})
-815: 	pieza("CazoletaFondo", V3(0.3, 0.3, 0.3), CF(0, yCaz, zCaz + 0.17), MAT.Wood, maderaOscura, { forma = Enum.PartType.Ball })
-816: 	pieza("AroCazoleta", V3(0.05, 0.4, 0.4), CF(0, yCaz, zCaz - 0.2) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Metal, laton, {
-817: 		forma = Enum.PartType.Cylinder,
-818: 		reflejo = 0.25,
-819: 	})
-820: 	pieza("Tabaco", V3(0.03, 0.26, 0.26), CF(0, yCaz, zCaz - 0.215) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Grass, rgb(120, 70, 30), {
-821: 		forma = Enum.PartType.Cylinder,
-822: 	})
-823: 
-824: 	-- Brasa: brillo tenue que el servidor aviva mientras se fuma
-825: 	local brasa = pieza("Brasa", V3(0.02, 0.18, 0.18), CF(0, yCaz, zCaz - 0.225) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Neon, rgb(255, 120, 40), {
-826: 		forma = Enum.PartType.Cylinder,
-827: 		transparencia = 0.6,
-828: 	})
-829: 	local luz = Instance.new("PointLight")
-830: 	luz.Name = "LuzBrasa"
-831: 	luz.Color = rgb(255, 140, 60)
-832: 	luz.Brightness = 0
-833: 	luz.Range = 4
-834: 	luz.Shadows = false
-835: 	luz.Parent = brasa
-836: 
-837: 	-- Boquilla: solo como referencia (la punta que va a la boca); no echa humo
-838: 	local boquilla = Instance.new("Attachment")
-839: 	boquilla.Name = "Boquilla"
-840: 	boquilla.Position = V3(0, 0.92, 0)
-841: 	boquilla.Parent = handle
-842: 
-843: 	-- El humo sale solo del extremo de la pipa (la abertura de la cazoleta). El +Y del Attachment
-844: 	-- apunta hacia fuera de la abertura (-Z del Handle), que es la direccion de emision.
-845: 	local cazoleta = Instance.new("Attachment")
-846: 	cazoleta.Name = "Cazoleta"
-847: 	cazoleta.CFrame = CF(0, yCaz, zCaz - 0.24) * ANG(-PI / 2, 0, 0)
-848: 	cazoleta.Parent = handle
-849: 	local humo = emisorHumo(cazoleta, "Humo", 5, 0.4)
-850: 	humo.SpreadAngle = Vector2.new(10, 10)
-851: 	humo.Speed = NumberRange.new(0.5, 1.1)
-852: end
-853: 
-854: return ModelosEquipo
+   1: --!strict
+   2: -- ModelosEquipo: modelos procedurales (solo piezas, sin assets externos) de la Espada y el Escudo.
+   3: --
+   4: --   * aplicarEspada(tool, nivel): (re)construye el aspecto de la Tool "Espada" alrededor de su Handle.
+   5: --     El Handle es una pieza invisible que se conserva, asi que se puede reconstruir con la Tool equipada.
+   6: --   * construirEscudo(nivel): devuelve un Model "EscudoDetallado" (PrimaryPart "Raiz", frente en -Z).
+   7: --
+   8: -- El nivel de la espada es Perfil.Afilado y el del escudo Perfil.NivelEscudo. El acabado cambia por
+   9: -- niveles (1, 2-3, 4-6, 7+): metal, color, gemas, runas y brillo.
+  10: 
+  11: local ModelosEquipo = {}
+  12: 
+  13: local PI = math.pi
+  14: local rad = math.rad
+  15: local V3 = Vector3.new
+  16: local CF = CFrame.new
+  17: local ANG = CFrame.Angles
+  18: local MAT = Enum.Material
+  19: 
+  20: -- Escala global de la espada (1 = diseno original de ~5.5 studs, demasiado grande para el personaje)
+  21: local ESCALA_ESPADA = 0.68
+  22: 
+  23: local function rgb(r: number, g: number, b: number): Color3
+  24: 	return Color3.fromRGB(r, g, b)
+  25: end
+  26: 
+  27: local function oscurecer(c: Color3, f: number): Color3
+  28: 	return Color3.new(c.R * f, c.G * f, c.B * f)
+  29: end
+  30: 
+  31: --------------------------------------------------------------------------------
+  32: -- Utilidades de construccion
+  33: --------------------------------------------------------------------------------
+  34: 
+  35: type Extra = {
+  36: 	forma: Enum.PartType?,
+  37: 	transparencia: number?,
+  38: 	reflejo: number?,
+  39: 	cuna: boolean?,
+  40: }
+  41: 
+  42: local function crear(
+  43: 	padre: Instance,
+  44: 	nombre: string,
+  45: 	tam: Vector3,
+  46: 	cf: CFrame,
+  47: 	mat: Enum.Material,
+  48: 	color: Color3,
+  49: 	extra: Extra?
+  50: ): BasePart
+  51: 	local p: BasePart
+  52: 	if extra and extra.cuna then
+  53: 		p = Instance.new("WedgePart")
+  54: 	else
+  55: 		local pieza = Instance.new("Part")
+  56: 		if extra and extra.forma then
+  57: 			pieza.Shape = extra.forma
+  58: 		end
+  59: 		p = pieza
+  60: 	end
+  61: 	p.Name = nombre
+  62: 	p.Anchored = false
+  63: 	p.CanCollide = false
+  64: 	p.CanQuery = false
+  65: 	p.CanTouch = false
+  66: 	p.Massless = true
+  67: 	p.TopSurface = Enum.SurfaceType.Smooth
+  68: 	p.BottomSurface = Enum.SurfaceType.Smooth
+  69: 	p.Size = tam
+  70: 	p.CFrame = cf
+  71: 	p.Material = mat
+  72: 	p.Color = color
+  73: 	if extra then
+  74: 		if extra.transparencia then
+  75: 			p.Transparency = extra.transparencia
+  76: 		end
+  77: 		if extra.reflejo then
+  78: 			p.Reflectance = extra.reflejo
+  79: 		end
+  80: 	end
+  81: 	p.Parent = padre
+  82: 	return p
+  83: end
+  84: 
+  85: local function soldar(raiz: BasePart, pieza: BasePart)
+  86: 	local w = Instance.new("WeldConstraint")
+  87: 	w.Name = "Soldadura"
+  88: 	w.Part0 = raiz
+  89: 	w.Part1 = pieza
+  90: 	w.Parent = pieza
+  91: end
+  92: 
+  93: --------------------------------------------------------------------------------
+  94: -- ESPADA
+  95: --------------------------------------------------------------------------------
+  96: 
+  97: export type AcabadoEspada = {
+  98: 	tier: number,
+  99: 	matHoja: Enum.Material,
+ 100: 	colHoja: Color3,
+ 101: 	reflejoHoja: number,
+ 102: 	colFilo: Color3,
+ 103: 	matFilo: Enum.Material,
+ 104: 	matGuarda: Enum.Material,
+ 105: 	colGuarda: Color3,
+ 106: 	reflejoGuarda: number,
+ 107: 	colGema: Color3?,
+ 108: 	matGema: Enum.Material,
+ 109: 	colAcanaladura: Color3,
+ 110: 	matAcanaladura: Enum.Material,
+ 111: 	brillo: Color3?,
+ 112: 	runas: boolean,
+ 113: }
+ 114: 
+ 115: function ModelosEquipo.acabadoEspada(nivel: number): AcabadoEspada
+ 116: 	local n = math.max(1, math.floor(nivel))
+ 117: 	if n >= 7 then
+ 118: 		return {
+ 119: 			tier = 4,
+ 120: 			matHoja = MAT.Metal,
+ 121: 			colHoja = rgb(176, 214, 255),
+ 122: 			reflejoHoja = 0.5,
+ 123: 			colFilo = rgb(240, 250, 255),
+ 124: 			matFilo = MAT.Foil,
+ 125: 			matGuarda = MAT.Foil,
+ 126: 			colGuarda = rgb(244, 200, 88),
+ 127: 			reflejoGuarda = 0.35,
+ 128: 			colGema = rgb(90, 220, 255),
+ 129: 			matGema = MAT.Neon,
+ 130: 			colAcanaladura = rgb(110, 205, 255),
+ 131: 			matAcanaladura = MAT.Neon,
+ 132: 			brillo = rgb(120, 205, 255),
+ 133: 			runas = true,
+ 134: 		}
+ 135: 	elseif n >= 4 then
+ 136: 		return {
+ 137: 			tier = 3,
+ 138: 			matHoja = MAT.Metal,
+ 139: 			colHoja = rgb(216, 226, 240),
+ 140: 			reflejoHoja = 0.42,
+ 141: 			colFilo = rgb(246, 250, 255),
+ 142: 			matFilo = MAT.Foil,
+ 143: 			matGuarda = MAT.Foil,
+ 144: 			colGuarda = rgb(226, 180, 72),
+ 145: 			reflejoGuarda = 0.3,
+ 146: 			colGema = rgb(214, 44, 62),
+ 147: 			matGema = MAT.Neon,
+ 148: 			colAcanaladura = rgb(120, 170, 235),
+ 149: 			matAcanaladura = MAT.Neon,
+ 150: 			brillo = nil,
+ 151: 			runas = false,
+ 152: 		}
+ 153: 	elseif n >= 2 then
+ 154: 		return {
+ 155: 			tier = 2,
+ 156: 			matHoja = MAT.Metal,
+ 157: 			colHoja = rgb(188, 198, 212),
+ 158: 			reflejoHoja = 0.3,
+ 159: 			colFilo = rgb(234, 240, 248),
+ 160: 			matFilo = MAT.Foil,
+ 161: 			matGuarda = MAT.Metal,
+ 162: 			colGuarda = rgb(198, 152, 72),
+ 163: 			reflejoGuarda = 0.22,
+ 164: 			colGema = rgb(72, 128, 232),
+ 165: 			matGema = MAT.Glass,
+ 166: 			colAcanaladura = rgb(104, 112, 126),
+ 167: 			matAcanaladura = MAT.Metal,
+ 168: 			brillo = nil,
+ 169: 			runas = false,
+ 170: 		}
+ 171: 	end
+ 172: 	return {
+ 173: 		tier = 1,
+ 174: 		matHoja = MAT.Metal,
+ 175: 		colHoja = rgb(150, 154, 160),
+ 176: 		reflejoHoja = 0.14,
+ 177: 		colFilo = rgb(206, 210, 216),
+ 178: 		matFilo = MAT.Metal,
+ 179: 		matGuarda = MAT.CorrodedMetal,
+ 180: 		colGuarda = rgb(150, 106, 56),
+ 181: 		reflejoGuarda = 0,
+ 182: 		colGema = nil,
+ 183: 		matGema = MAT.Glass,
+ 184: 		colAcanaladura = rgb(78, 82, 90),
+ 185: 		matAcanaladura = MAT.Metal,
+ 186: 		brillo = nil,
+ 187: 		runas = false,
+ 188: 	}
+ 189: end
+ 190: 
+ 191: -- Cilindro con eje a lo largo de Y (Handle). El largo va primero porque el eje del cilindro es X.
+ 192: local function cilindroY(
+ 193: 	padre: Instance,
+ 194: 	nombre: string,
+ 195: 	largo: number,
+ 196: 	radio: number,
+ 197: 	centro: Vector3,
+ 198: 	mat: Enum.Material,
+ 199: 	color: Color3,
+ 200: 	reflejo: number?
+ 201: ): BasePart
+ 202: 	return crear(
+ 203: 		padre,
+ 204: 		nombre,
+ 205: 		V3(largo, radio * 2, radio * 2),
+ 206: 		CF(centro) * ANG(0, 0, PI / 2),
+ 207: 		mat,
+ 208: 		color,
+ 209: 		{ forma = Enum.PartType.Cylinder, reflejo = reflejo }
+ 210: 	)
+ 211: end
+ 212: 
+ 213: -- Reconstruye el aspecto de la Tool alrededor de su Handle. Se puede llamar con la Tool equipada.
+ 214: function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
+ 215: 	local n = math.max(1, math.floor(nivel))
+ 216: 	local a = ModelosEquipo.acabadoEspada(n)
+ 217: 
+ 218: 	-- Handle: pieza invisible que conserva el agarre (el engine crea RightGrip sobre ella)
+ 219: 	local handleInst = herramienta:FindFirstChild("Handle")
+ 220: 	local handle: BasePart
+ 221: 	if handleInst and handleInst:IsA("BasePart") then
+ 222: 		handle = handleInst
+ 223: 	else
+ 224: 		local nuevo = Instance.new("Part")
+ 225: 		nuevo.Name = "Handle"
+ 226: 		nuevo.Parent = herramienta
+ 227: 		handle = nuevo
+ 228: 	end
+ 229: 	handle.Size = V3(0.3, 0.85, 0.3)
+ 230: 	handle.Transparency = 1
+ 231: 	handle.CanCollide = false
+ 232: 	handle.CanQuery = false
+ 233: 	handle.CanTouch = false
+ 234: 	handle.Massless = true
+ 235: 	handle.Anchored = false
+ 236: 	herramienta.RequiresHandle = true
+ 237: 	herramienta.ToolTip = string.format("Espada Nv.%d", n)
+ 238: 	herramienta:SetAttribute("NivelEspada", n)
+ 239: 
+ 240: 	-- Eliminar el aspecto previo (piezas sueltas antiguas del template y el Model anterior)
+ 241: 	for _, hijo in ipairs(herramienta:GetChildren()) do
+ 242: 		if hijo ~= handle and (hijo:IsA("BasePart") or (hijo:IsA("Model") and hijo.Name == "VisualEspada")) then
+ 243: 			hijo:Destroy()
+ 244: 		end
+ 245: 	end
+ 246: 
+ 247: 	local visual = Instance.new("Model")
+ 248: 	visual.Name = "VisualEspada"
+ 249: 	visual.Parent = herramienta
+ 250: 
+ 251: 	-- Todo el modelo se disena a tamano "grande" y se reduce con ESCALA_ESPADA (posiciones y tamanos),
+ 252: 	-- asi la espada queda proporcionada al personaje sin tocar cada medida.
+ 253: 	local s = ESCALA_ESPADA
+ 254: 	local base = handle.CFrame
+ 255: 	local function escalar(cf: CFrame): CFrame
+ 256: 		return CF(cf.Position * s) * cf.Rotation
+ 257: 	end
+ 258: 	local function pieza(
+ 259: 		nombre: string,
+ 260: 		tam: Vector3,
+ 261: 		local_: CFrame,
+ 262: 		mat: Enum.Material,
+ 263: 		color: Color3,
+ 264: 		extra: Extra?
+ 265: 	): BasePart
+ 266: 		local p = crear(visual, nombre, tam * s, base * escalar(local_), mat, color, extra)
+ 267: 		soldar(handle, p)
+ 268: 		return p
+ 269: 	end
+ 270: 	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?)
+ 271: 		local p = cilindroY(visual, nombre, largo * s, radio * s, (base * CF(0, y * s, 0)).Position, mat, color, reflejo)
+ 272: 		p.CFrame = base * CF(0, y * s, 0) * ANG(0, 0, PI / 2)
+ 273: 		soldar(handle, p)
+ 274: 		return p
+ 275: 	end
+ 276: 
+ 277: 	local cuero = rgb(62, 40, 26)
+ 278: 	local cueroClaro = rgb(92, 60, 36)
+ 279: 
+ 280: 	-- Empunadura envuelta en cuero con bandas y anillos metalicos
+ 281: 	cil("EmpunaduraCuero", 1.0, 0.15, 0, MAT.Fabric, cuero)
+ 282: 	for i, y in ipairs({ -0.38, -0.13, 0.13, 0.38 }) do
+ 283: 		cil("BandaCuero" .. i, 0.1, 0.168, y, MAT.Leather, if i % 2 == 0 then cuero else cueroClaro)
+ 284: 	end
+ 285: 	cil("AnilloMetalSuperior", 0.07, 0.2, 0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
+ 286: 	cil("AnilloMetalInferior", 0.07, 0.2, -0.53, a.matGuarda, a.colGuarda, a.reflejoGuarda)
+ 287: 
+ 288: 	-- Pomo redondeado
+ 289: 	pieza("Pomo", V3(0.5, 0.5, 0.5), CF(0, -0.78, 0), a.matGuarda, a.colGuarda, {
+ 290: 		forma = Enum.PartType.Ball,
+ 291: 		reflejo = a.reflejoGuarda,
+ 292: 	})
+ 293: 	cil("PomoTapa", 0.1, 0.1, -1.04, a.matGuarda, oscurecer(a.colGuarda, 0.8), a.reflejoGuarda)
+ 294: 	if a.colGema then
+ 295: 		pieza("PomoGema", V3(0.16, 0.16, 0.16), CF(0, -1.12, 0), a.matGema, a.colGema, { forma = Enum.PartType.Ball })
+ 296: 	end
+ 297: 
+ 298: 	-- Guarda cruzada ornamentada (se extiende a lo ancho de la hoja, eje X)
+ 299: 	local yG = 0.66
+ 300: 	pieza("GuardaCentro", V3(0.5, 0.26, 0.36), CF(0, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
+ 301: 	for _, lado in ipairs({ -1, 1 }) do
+ 302: 		pieza("GuardaBrazo", V3(0.62, 0.17, 0.26), CF(lado * 0.5, yG, 0), a.matGuarda, a.colGuarda, { reflejo = a.reflejoGuarda })
+ 303: 		pieza(
+ 304: 			"GuardaCurva",
+ 305: 			V3(0.38, 0.15, 0.24),
+ 306: 			CF(lado * 0.92, yG + 0.07, 0) * ANG(0, 0, lado * rad(26)),
+ 307: 			a.matGuarda,
+ 308: 			a.colGuarda,
+ 309: 			{ reflejo = a.reflejoGuarda }
+ 310: 		)
+ 311: 		pieza("GuardaRemate", V3(0.2, 0.2, 0.2), CF(lado * 1.1, yG + 0.18, 0), a.matGuarda, oscurecer(a.colGuarda, 0.9), {
+ 312: 			forma = Enum.PartType.Ball,
+ 313: 			reflejo = a.reflejoGuarda,
+ 314: 		})
+ 315: 		pieza("GuardaPlaca", V3(0.3, 0.1, 0.4), CF(lado * 0.3, yG - 0.17, 0), a.matGuarda, oscurecer(a.colGuarda, 0.85), nil)
+ 316: 	end
+ 317: 	if a.colGema then
+ 318: 		for _, z in ipairs({ -0.19, 0.19 }) do
+ 319: 			pieza("GuardaGema", V3(0.22, 0.22, 0.1), CF(0, yG, z), a.matGema, a.colGema, {
+ 320: 				forma = Enum.PartType.Ball,
+ 321: 				transparencia = if a.matGema == MAT.Glass then 0.12 else nil,
+ 322: 			})
+ 323: 		end
+ 324: 	end
+ 325: 
+ 326: 	-- Hoja biselada: nucleo + biseles laterales mas finos + filo central + acanaladura + punta
+ 327: 	local k = math.min(n, 10) - 1
+ 328: 	local largo = 2.7 + 0.1 * k
+ 329: 	local ancho = 0.5 + 0.02 * k
+ 330: 	local yBase = 1.08
+ 331: 	local yCentro = yBase + largo / 2
+ 332: 	local grosor = 0.1
+ 333: 	local anchoNucleo = ancho - 0.2
+ 334: 
+ 335: 	pieza("Ricasso", V3(0.34, 0.3, 0.2), CF(0, yBase - 0.02, 0), a.matGuarda, oscurecer(a.colGuarda, 0.92), { reflejo = a.reflejoGuarda })
+ 336: 
+ 337: 	local hoja = pieza("HojaNucleo", V3(anchoNucleo, largo, grosor), CF(0, yCentro, 0), a.matHoja, a.colHoja, {
+ 338: 		reflejo = a.reflejoHoja,
+ 339: 	})
+ 340: 	for _, lado in ipairs({ -1, 1 }) do
+ 341: 		pieza("HojaBisel", V3(0.11, largo, 0.056), CF(lado * (anchoNucleo / 2 + 0.055), yCentro, 0), a.matFilo, a.colFilo, {
+ 342: 			reflejo = math.min(0.6, a.reflejoHoja + 0.15),
+ 343: 		})
+ 344: 	end
+ 345: 	pieza("FiloCentral", V3(0.07, largo * 0.98, 0.14), CF(0, yCentro, 0), a.matFilo, a.colFilo, {
+ 346: 		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
+ 347: 	})
+ 348: 	local yFuller = yBase + largo * 0.4
+ 349: 	for _, lado in ipairs({ -1, 1 }) do
+ 350: 		pieza(
+ 351: 			"Acanaladura",
+ 352: 			V3(0.045, largo * 0.72, 0.112),
+ 353: 			CF(lado * 0.105, yFuller, 0),
+ 354: 			a.matAcanaladura,
+ 355: 			if a.matAcanaladura == MAT.Neon then a.colAcanaladura else oscurecer(a.colHoja, 0.52),
+ 356: 			{ transparencia = if a.matAcanaladura == MAT.Neon then 0.25 else nil }
+ 357: 		)
+ 358: 	end
+ 359: 
+ 360: 	-- Punta: dos cunas (triangulo en el plano X-Y) que se juntan en el centro
+ 361: 	local altoPunta = 0.66
+ 362: 	local yPunta = yBase + largo
+ 363: 	pieza("PuntaDer", V3(grosor, altoPunta, ancho / 2), CF(ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, -PI / 2, 0), a.matHoja, a.colHoja, {
+ 364: 		cuna = true,
+ 365: 		reflejo = a.reflejoHoja,
+ 366: 	})
+ 367: 	pieza("PuntaIzq", V3(grosor, altoPunta, ancho / 2), CF(-ancho / 4, yPunta + altoPunta / 2, 0) * ANG(0, PI / 2, 0), a.matHoja, a.colHoja, {
+ 368: 		cuna = true,
+ 369: 		reflejo = a.reflejoHoja,
+ 370: 	})
+ 371: 	pieza("PuntaFilo", V3(0.05, altoPunta * 0.85, 0.12), CF(0, yPunta + altoPunta * 0.38, 0), a.matFilo, a.colFilo, {
+ 372: 		reflejo = math.min(0.65, a.reflejoHoja + 0.2),
+ 373: 	})
+ 374: 
+ 375: 	-- Runas luminosas (solo acabado maximo) y luz suave
+ 376: 	if a.runas then
+ 377: 		for i = 1, 4 do
+ 378: 			pieza("Runa" .. i, V3(0.2, 0.07, 0.126), CF(0, yBase + 0.45 + (i - 1) * (largo * 0.18), 0), MAT.Neon, a.colAcanaladura, {
+ 379: 				transparencia = 0.15,
+ 380: 			})
+ 381: 		end
+ 382: 	end
+ 383: 	if a.brillo then
+ 384: 		local luz = Instance.new("PointLight")
+ 385: 		luz.Name = "BrilloEspada"
+ 386: 		luz.Color = a.brillo
+ 387: 		luz.Brightness = 1.2
+ 388: 		luz.Range = 7
+ 389: 		luz.Shadows = false
+ 390: 		luz.Parent = hoja
+ 391: 	end
+ 392: 
+ 393: 	-- Estela del filo: apagada por defecto; AnimacionCombate la enciende solo durante el tajo.
+ 394: 	local inicioEstela = Instance.new("Attachment")
+ 395: 	inicioEstela.Name = "EstelaInicio"
+ 396: 	inicioEstela.Position = V3(0, (yBase + 0.25 - yCentro) * s, 0)
+ 397: 	inicioEstela.Parent = hoja
+ 398: 	local finEstela = Instance.new("Attachment")
+ 399: 	finEstela.Name = "EstelaFin"
+ 400: 	finEstela.Position = V3(0, (yPunta + altoPunta * 0.8 - yCentro) * s, 0)
+ 401: 	finEstela.Parent = hoja
+ 402: 	local colorEstela = a.brillo or a.colFilo
+ 403: 	local estela = Instance.new("Trail")
+ 404: 	estela.Name = "EstelaEspada"
+ 405: 	estela.Attachment0 = inicioEstela
+ 406: 	estela.Attachment1 = finEstela
+ 407: 	estela.Enabled = false
+ 408: 	estela.FaceCamera = false
+ 409: 	estela.Lifetime = 0.16
+ 410: 	estela.MinLength = 0.05
+ 411: 	estela.LightEmission = if a.brillo then 0.8 else 0.35
+ 412: 	estela.LightInfluence = if a.brillo then 0.2 else 0.6
+ 413: 	estela.Color = ColorSequence.new(colorEstela, oscurecer(colorEstela, 0.75))
+ 414: 	estela.Transparency = NumberSequence.new({
+ 415: 		NumberSequenceKeypoint.new(0, 0.35),
+ 416: 		NumberSequenceKeypoint.new(0.6, 0.75),
+ 417: 		NumberSequenceKeypoint.new(1, 1),
+ 418: 	})
+ 419: 	estela.WidthScale = NumberSequence.new(1, 0.3)
+ 420: 	estela.Parent = hoja
+ 421: end
+ 422: 
+ 423: --------------------------------------------------------------------------------
+ 424: -- ESCUDO
+ 425: --------------------------------------------------------------------------------
+ 426: 
+ 427: export type AcabadoEscudo = {
+ 428: 	tier: number,
+ 429: 	matBorde: Enum.Material,
+ 430: 	colBorde: Color3,
+ 431: 	reflejoBorde: number,
+ 432: 	colRemache: Color3,
+ 433: 	colMadera1: Color3,
+ 434: 	colMadera2: Color3,
+ 435: 	colEmblema: Color3,
+ 436: 	matEmblema: Enum.Material,
+ 437: 	bandas: boolean,
+ 438: 	pua: boolean,
+ 439: }
+ 440: 
+ 441: function ModelosEquipo.acabadoEscudo(nivel: number): AcabadoEscudo
+ 442: 	local n = math.max(1, math.floor(nivel))
+ 443: 	if n >= 7 then
+ 444: 		return {
+ 445: 			tier = 4,
+ 446: 			matBorde = MAT.Foil,
+ 447: 			colBorde = rgb(240, 196, 84),
+ 448: 			reflejoBorde = 0.3,
+ 449: 			colRemache = rgb(255, 232, 150),
+ 450: 			colMadera1 = rgb(132, 92, 58),
+ 451: 			colMadera2 = rgb(116, 78, 48),
+ 452: 			colEmblema = rgb(120, 205, 255),
+ 453: 			matEmblema = MAT.Neon,
+ 454: 			bandas = true,
+ 455: 			pua = true,
+ 456: 		}
+ 457: 	elseif n >= 4 then
+ 458: 		return {
+ 459: 			tier = 3,
+ 460: 			matBorde = MAT.Metal,
+ 461: 			colBorde = rgb(198, 206, 218),
+ 462: 			reflejoBorde = 0.35,
+ 463: 			colRemache = rgb(232, 186, 76),
+ 464: 			colMadera1 = rgb(126, 88, 54),
+ 465: 			colMadera2 = rgb(110, 74, 46),
+ 466: 			colEmblema = rgb(228, 182, 72),
+ 467: 			matEmblema = MAT.SmoothPlastic,
+ 468: 			bandas = true,
+ 469: 			pua = true,
+ 470: 		}
+ 471: 	elseif n >= 2 then
+ 472: 		return {
+ 473: 			tier = 2,
+ 474: 			matBorde = MAT.DiamondPlate,
+ 475: 			colBorde = rgb(150, 158, 170),
+ 476: 			reflejoBorde = 0.12,
+ 477: 			colRemache = rgb(190, 196, 206),
+ 478: 			colMadera1 = rgb(112, 76, 46),
+ 479: 			colMadera2 = rgb(98, 64, 40),
+ 480: 			colEmblema = rgb(172, 38, 42),
+ 481: 			matEmblema = MAT.SmoothPlastic,
+ 482: 			bandas = false,
+ 483: 			pua = false,
+ 484: 		}
+ 485: 	end
+ 486: 	return {
+ 487: 		tier = 1,
+ 488: 		matBorde = MAT.Metal,
+ 489: 		colBorde = rgb(84, 86, 92),
+ 490: 		reflejoBorde = 0.05,
+ 491: 		colRemache = rgb(122, 124, 130),
+ 492: 		colMadera1 = rgb(104, 70, 42),
+ 493: 		colMadera2 = rgb(88, 58, 36),
+ 494: 		colEmblema = rgb(222, 208, 170),
+ 495: 		matEmblema = MAT.SmoothPlastic,
+ 496: 		bandas = false,
+ 497: 		pua = false,
+ 498: 	}
+ 499: end
+ 500: 
+ 501: -- Contorno del escudo heraldico (plano X-Y). Frente hacia -Z.
+ 502: local CONTORNO: { Vector2 } = {
+ 503: 	Vector2.new(-1.1, 1.4),
+ 504: 	Vector2.new(1.1, 1.4),
+ 505: 	Vector2.new(1.1, 0.2),
+ 506: 	Vector2.new(0.85, -0.6),
+ 507: 	Vector2.new(0, -1.65),
+ 508: 	Vector2.new(-0.85, -0.6),
+ 509: 	Vector2.new(-1.1, 0.2),
+ 510: }
+ 511: 
+ 512: -- Altura del borde inferior del contorno para una coordenada |x|
+ 513: local function bordeInferior(ax: number): number
+ 514: 	if ax >= 0.85 then
+ 515: 		return -0.6 + (math.min(ax, 1.1) - 0.85) / 0.25 * 0.8
+ 516: 	end
+ 517: 	return -1.65 + ax / 0.85 * 1.05
+ 518: end
+ 519: 
+ 520: function ModelosEquipo.construirEscudo(nivel: number, escala: number?): Model
+ 521: 	local n = math.max(1, math.floor(nivel))
+ 522: 	local s = escala or 0.85
+ 523: 	local a = ModelosEquipo.acabadoEscudo(n)
+ 524: 
+ 525: 	local modelo = Instance.new("Model")
+ 526: 	modelo.Name = "EscudoDetallado"
+ 527: 	modelo:SetAttribute("NivelEscudo", n)
+ 528: 
+ 529: 	local raiz = crear(modelo, "Raiz", V3(0.3, 0.3, 0.3), CF(), MAT.SmoothPlastic, rgb(60, 60, 60), { transparencia = 1 })
+ 530: 	modelo.PrimaryPart = raiz
+ 531: 
+ 532: 	-- pieza escalada y soldada a la raiz (pos y tam en unidades sin escalar; rot es solo rotacion)
+ 533: 	local function add(
+ 534: 		nombre: string,
+ 535: 		tam: Vector3,
+ 536: 		pos: Vector3,
+ 537: 		rot: CFrame?,
+ 538: 		mat: Enum.Material,
+ 539: 		color: Color3,
+ 540: 		extra: Extra?
+ 541: 	): BasePart
+ 542: 		local cf = CF(pos * s) * (rot or CFrame.identity)
+ 543: 		local p = crear(modelo, nombre, tam * s, cf, mat, color, extra)
+ 544: 		soldar(raiz, p)
+ 545: 		return p
+ 546: 	end
+ 547: 
+ 548: 	-- Tablones de madera reforzada (forma de escudo heraldico)
+ 549: 	for i = 1, 7 do
+ 550: 		local x = (i - 4) * 0.3
+ 551: 		local yTop = 1.4
+ 552: 		local yBot = bordeInferior(math.abs(x) + 0.14) + 0.04
+ 553: 		local alto = yTop - yBot
+ 554: 		add(
+ 555: 			"Tablon" .. i,
+ 556: 			V3(0.29, alto, 0.16),
+ 557: 			V3(x, (yTop + yBot) / 2, 0),
+ 558: 			nil,
+ 559: 			MAT.WoodPlanks,
+ 560: 			if i % 2 == 0 then a.colMadera1 else a.colMadera2
+ 561: 		)
+ 562: 	end
+ 563: 
+ 564: 	-- Listones traseros que unen los tablones
+ 565: 	add("ListonTrasero1", V3(2.0, 0.2, 0.1), V3(0, 0.95, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
+ 566: 	add("ListonTrasero2", V3(1.85, 0.2, 0.1), V3(0, -0.08, 0.12), nil, MAT.Wood, oscurecer(a.colMadera2, 0.8))
+ 567: 
+ 568: 	-- Bandas de refuerzo (acabados altos)
+ 569: 	if a.bandas then
+ 570: 		for i, y in ipairs({ 1.02, -0.38 }) do
+ 571: 			add("BandaHierro" .. i, V3(if i == 1 then 2.0 else 1.7, 0.13, 0.2), V3(0, y, -0.01), nil, a.matBorde, a.colBorde, {
+ 572: 				reflejo = a.reflejoBorde,
+ 573: 			})
+ 574: 		end
+ 575: 	end
+ 576: 
+ 577: 	-- Borde perimetral remachado
+ 578: 	for i = 1, #CONTORNO do
+ 579: 		local p1 = CONTORNO[i]
+ 580: 		local p2 = CONTORNO[(i % #CONTORNO) + 1]
+ 581: 		local d = p2 - p1
+ 582: 		local largo = d.Magnitude
+ 583: 		local medio = (p1 + p2) / 2
+ 584: 		local angulo = math.atan2(d.Y, d.X)
+ 585: 		add(
+ 586: 			"BordeMetal" .. i,
+ 587: 			V3(largo + 0.13, 0.15, 0.24),
+ 588: 			V3(medio.X, medio.Y, 0),
+ 589: 			ANG(0, 0, angulo),
+ 590: 			a.matBorde,
+ 591: 			a.colBorde,
+ 592: 			{ reflejo = a.reflejoBorde }
+ 593: 		)
+ 594: 		-- remaches en el vertice y en el centro de cada tramo
+ 595: 		add("Remache", V3(0.13, 0.13, 0.13), V3(p1.X, p1.Y, -0.13), nil, MAT.Metal, a.colRemache, {
+ 596: 			forma = Enum.PartType.Ball,
+ 597: 			reflejo = 0.3,
+ 598: 		})
+ 599: 		add("Remache", V3(0.11, 0.11, 0.11), V3(medio.X, medio.Y, -0.13), nil, MAT.Metal, a.colRemache, {
+ 600: 			forma = Enum.PartType.Ball,
+ 601: 			reflejo = 0.3,
+ 602: 		})
+ 603: 	end
+ 604: 
+ 605: 	-- Cruz / emblema frontal en relieve
+ 606: 	add("EmblemaVertical", V3(0.2, 2.35, 0.08), V3(0, 0.1, -0.12), nil, a.matEmblema, a.colEmblema)
+ 607: 	add("EmblemaHorizontal", V3(1.55, 0.2, 0.08), V3(0, 0.62, -0.12), nil, a.matEmblema, a.colEmblema)
+ 608: 	for _, p in ipairs({ V3(0, 1.28, 0), V3(0, -1.08, 0), V3(-0.78, 0.62, 0), V3(0.78, 0.62, 0) }) do
+ 609: 		add("EmblemaRemate", V3(0.26, 0.26, 0.1), V3(p.X, p.Y, -0.12), ANG(0, 0, PI / 4), a.matEmblema, a.colEmblema)
+ 610: 	end
+ 611: 
+ 612: 	-- Umbo central metalico (aro + cupula + punta)
+ 613: 	add("UmboAro", V3(0.12, 0.92, 0.92), V3(0, 0.62, -0.17), ANG(0, PI / 2, 0), a.matBorde, a.colBorde, {
+ 614: 		forma = Enum.PartType.Cylinder,
+ 615: 		reflejo = a.reflejoBorde,
+ 616: 	})
+ 617: 	add("UmboCupula", V3(0.62, 0.62, 0.62), V3(0, 0.62, -0.3), nil, MAT.Metal, a.colRemache, {
+ 618: 		forma = Enum.PartType.Ball,
+ 619: 		reflejo = 0.4,
+ 620: 	})
+ 621: 	if a.pua then
+ 622: 		add("UmboPua", V3(0.16, 0.16, 0.3), V3(0, 0.62, -0.58), nil, MAT.Metal, a.colRemache, {
+ 623: 			forma = Enum.PartType.Ball,
+ 624: 			reflejo = 0.4,
+ 625: 		})
+ 626: 	end
+ 627: 
+ 628: 	-- Correas traseras de cuero (brazo y mano)
+ 629: 	add("CorreaBrazo", V3(1.1, 0.17, 0.14), V3(0, 0.55, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
+ 630: 	add("CorreaBrazoBorde", V3(1.14, 0.06, 0.16), V3(0, 0.66, 0.22), nil, MAT.Leather, rgb(40, 26, 18))
+ 631: 	add("HebillaCorrea", V3(0.14, 0.2, 0.18), V3(0.42, 0.55, 0.24), nil, MAT.Metal, a.colRemache, { reflejo = 0.25 })
+ 632: 	add("CorreaMano", V3(0.17, 0.75, 0.14), V3(0, -0.12, 0.22), nil, MAT.Leather, rgb(70, 44, 28))
+ 633: 	add("AsaMano", V3(0.55, 0.14, 0.14), V3(0, -0.12, 0.36), nil, MAT.Wood, rgb(80, 54, 34), nil)
+ 634: 	for _, lado in ipairs({ -1, 1 }) do
+ 635: 		add("SoporteAsa", V3(0.1, 0.1, 0.2), V3(lado * 0.27, -0.12, 0.3), nil, MAT.Metal, a.colBorde)
+ 636: 	end
+ 637: 
+ 638: 	-- Resplandor al bloquear (lo activa SistemaCombate con Bloqueando)
+ 639: 	local resplandor = Instance.new("Highlight")
+ 640: 	resplandor.Name = "Resplandor"
+ 641: 	resplandor.FillColor = rgb(110, 205, 255)
+ 642: 	resplandor.FillTransparency = 0.82
+ 643: 	resplandor.OutlineColor = rgb(160, 225, 255)
+ 644: 	resplandor.OutlineTransparency = 0.3
+ 645: 	resplandor.DepthMode = Enum.HighlightDepthMode.Occluded
+ 646: 	resplandor.Enabled = false
+ 647: 	resplandor.Adornee = modelo
+ 648: 	resplandor.Parent = modelo
+ 649: 
+ 650: 	return modelo
+ 651: end
+ 652: 
+ 653: --------------------------------------------------------------------------------
+ 654: -- ENFUNDADO (copias visuales sin scripts que se sueldan al cuerpo)
+ 655: --------------------------------------------------------------------------------
+ 656: 
+ 657: -- Copia visual de la Tool "Espada" (Handle + VisualEspada) para llevarla en la cintura.
+ 658: -- Devuelve un Model "EspadaEnfundada" con PrimaryPart = copia del Handle (eje Y = hoja).
+ 659: function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
+ 660: 	local handle = herramienta:FindFirstChild("Handle")
+ 661: 	local visual = herramienta:FindFirstChild("VisualEspada")
+ 662: 	if not handle or not handle:IsA("BasePart") or not visual then
+ 663: 		return nil
+ 664: 	end
+ 665: 	local modelo = Instance.new("Model")
+ 666: 	modelo.Name = "EspadaEnfundada"
+ 667: 	local raiz = handle:Clone()
+ 668: 	raiz:ClearAllChildren() -- sin TouchInterest, sonidos ni scripts
+ 669: 	raiz.Name = "Raiz"
+ 670: 	raiz.Parent = modelo
+ 671: 	modelo.PrimaryPart = raiz
+ 672: 	local copia = visual:Clone()
+ 673: 	copia.Parent = modelo
+ 674: 	for _, d in ipairs(copia:GetDescendants()) do
+ 675: 		if d:IsA("BaseScript") or d:IsA("ModuleScript") then
+ 676: 			d:Destroy()
+ 677: 		elseif d:IsA("Trail") then
+ 678: 			d.Enabled = false
+ 679: 		elseif d:IsA("WeldConstraint") and d.Part0 == handle then
+ 680: 			d.Part0 = raiz -- las piezas estaban soldadas al Handle original
+ 681: 		elseif d:IsA("BasePart") then
+ 682: 			d.Anchored = false
+ 683: 			d.CanCollide = false
+ 684: 			d.CanQuery = false
+ 685: 			d.CanTouch = false
+ 686: 			d.Massless = true
+ 687: 		end
+ 688: 	end
+ 689: 	raiz.Anchored = false
+ 690: 	raiz.CanCollide = false
+ 691: 	raiz.CanQuery = false
+ 692: 	raiz.CanTouch = false
+ 693: 	raiz.Massless = true
+ 694: 	return modelo
+ 695: end
+ 696: 
+ 697: -- Escudo para la espalda: el mismo modelo heraldico, sin el resaltado de bloqueo.
+ 698: function ModelosEquipo.crearEscudoEnfundado(nivel: number): Model
+ 699: 	local modelo = ModelosEquipo.construirEscudo(nivel)
+ 700: 	modelo.Name = "EscudoEnfundado"
+ 701: 	local resplandor = modelo:FindFirstChild("Resplandor")
+ 702: 	if resplandor then
+ 703: 		resplandor:Destroy()
+ 704: 	end
+ 705: 	return modelo
+ 706: end
+ 707: 
+ 708: --------------------------------------------------------------------------------
+ 709: -- PIPA DE FUMAR
+ 710: --------------------------------------------------------------------------------
+ 711: -- Ejes del modelo (relativos al Handle): la boquilla mira a +Y (hacia la boca), la cazoleta queda
+ 712: -- en -Y con la abertura hacia -Z. Tool.Grip coloca el Handle en la mano (ver SistemaAlquimista).
+ 713: -- Humo: un unico ParticleEmitter "Humo" en el Attachment "Cazoleta" (el extremo de la pipa). Empieza
+ 714: -- apagado; lo enciende el servidor al usarla y suelta bocanadas con Emit. "Boquilla" (la punta que va a
+ 715: -- la boca) es solo una referencia para colocar la animacion.
+ 716: 
+ 717: local function emisorHumo(padre: Attachment, nombre: string, ritmo: number, tam: number): ParticleEmitter
+ 718: 	local e = Instance.new("ParticleEmitter")
+ 719: 	e.Name = nombre
+ 720: 	e.Enabled = false
+ 721: 	e.Rate = ritmo
+ 722: 	e.Lifetime = NumberRange.new(1.6, 2.6)
+ 723: 	e.Speed = NumberRange.new(0.6, 1.4)
+ 724: 	e.SpreadAngle = Vector2.new(18, 18)
+ 725: 	e.Acceleration = V3(0.3, 1.6, 0)
+ 726: 	e.Drag = 1.2
+ 727: 	e.RotSpeed = NumberRange.new(-40, 40)
+ 728: 	e.Rotation = NumberRange.new(0, 360)
+ 729: 	e.LightInfluence = 0.6
+ 730: 	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+ 731: 	e.Color = ColorSequence.new(rgb(235, 235, 240), rgb(170, 170, 180))
+ 732: 	e.Size = NumberSequence.new({
+ 733: 		NumberSequenceKeypoint.new(0, tam * 0.25),
+ 734: 		NumberSequenceKeypoint.new(0.4, tam),
+ 735: 		NumberSequenceKeypoint.new(1, tam * 1.8),
+ 736: 	})
+ 737: 	e.Transparency = NumberSequence.new({
+ 738: 		NumberSequenceKeypoint.new(0, 0.55),
+ 739: 		NumberSequenceKeypoint.new(0.5, 0.75),
+ 740: 		NumberSequenceKeypoint.new(1, 1),
+ 741: 	})
+ 742: 	e.Parent = padre
+ 743: 	return e
+ 744: end
+ 745: 
+ 746: -- (Re)construye el aspecto de la Tool "PipaDeFumar" alrededor de su Handle.
+ 747: function ModelosEquipo.aplicarPipa(herramienta: Tool)
+ 748: 	local handleInst = herramienta:FindFirstChild("Handle")
+ 749: 	local handle: BasePart
+ 750: 	if handleInst and handleInst:IsA("BasePart") then
+ 751: 		handle = handleInst
+ 752: 	else
+ 753: 		local nuevo = Instance.new("Part")
+ 754: 		nuevo.Name = "Handle"
+ 755: 		nuevo.Parent = herramienta
+ 756: 		handle = nuevo
+ 757: 	end
+ 758: 	handle.Size = V3(0.2, 0.5, 0.2)
+ 759: 	handle.Transparency = 1
+ 760: 	handle.CanCollide = false
+ 761: 	handle.CanQuery = false
+ 762: 	handle.CanTouch = false
+ 763: 	handle.Massless = true
+ 764: 	handle.Anchored = false
+ 765: 	herramienta.RequiresHandle = true
+ 766: 	herramienta.CanBeDropped = false
+ 767: 	herramienta.ToolTip = "Pipa de fumar"
+ 768: 
+ 769: 	for _, hijo in ipairs(herramienta:GetChildren()) do
+ 770: 		if hijo:IsA("Model") and hijo.Name == "VisualPipa" then
+ 771: 			hijo:Destroy()
+ 772: 		end
+ 773: 	end
+ 774: 	for _, hijo in ipairs(handle:GetChildren()) do
+ 775: 		if hijo:IsA("Attachment") then
+ 776: 			hijo:Destroy()
+ 777: 		end
+ 778: 	end
+ 779: 
+ 780: 	local visual = Instance.new("Model")
+ 781: 	visual.Name = "VisualPipa"
+ 782: 	visual.Parent = herramienta
+ 783: 	local base = handle.CFrame
+ 784: 
+ 785: 	local madera = rgb(104, 62, 34)
+ 786: 	local maderaOscura = rgb(66, 38, 22)
+ 787: 	local ebano = rgb(28, 24, 22)
+ 788: 	local laton = rgb(196, 160, 82)
+ 789: 
+ 790: 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+ 791: 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+ 792: 		soldar(handle, p)
+ 793: 		return p
+ 794: 	end
+ 795: 	-- cilindro con su eje a lo largo de Y local
+ 796: 	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+ 797: 		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+ 798: 			forma = Enum.PartType.Cylinder,
+ 799: 			reflejo = reflejo,
+ 800: 		})
+ 801: 	end
+ 802: 
+ 803: 	-- Cana (de la boquilla a la cazoleta), anillo de laton y boquilla de ebano
+ 804: 	cil("Cana", 0.95, 0.065, CF(0, 0.05, 0), MAT.Wood, madera)
+ 805: 	cil("AnilloLaton", 0.08, 0.085, CF(0, 0.5, 0), MAT.Metal, laton, 0.25)
+ 806: 	cil("Boquilla", 0.34, 0.05, CF(0, 0.7, 0), MAT.SmoothPlastic, ebano)
+ 807: 	pieza("BoquillaPunta", V3(0.1, 0.05, 0.13), CF(0, 0.88, 0), MAT.SmoothPlastic, ebano)
+ 808: 
+ 809: 	-- Codo curvado y cazoleta (abertura hacia -Z)
+ 810: 	cil("Codo", 0.22, 0.085, CF(0, -0.46, -0.06) * ANG(rad(-35), 0, 0), MAT.Wood, madera)
+ 811: 	local yCaz, zCaz = -0.56, -0.26
+ 812: 	pieza("Cazoleta", V3(0.36, 0.36, 0.42), CF(0, yCaz, zCaz) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Wood, madera, {
+ 813: 		forma = Enum.PartType.Cylinder,
+ 814: 	})
+ 815: 	pieza("CazoletaFondo", V3(0.3, 0.3, 0.3), CF(0, yCaz, zCaz + 0.17), MAT.Wood, maderaOscura, { forma = Enum.PartType.Ball })
+ 816: 	pieza("AroCazoleta", V3(0.05, 0.4, 0.4), CF(0, yCaz, zCaz - 0.2) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Metal, laton, {
+ 817: 		forma = Enum.PartType.Cylinder,
+ 818: 		reflejo = 0.25,
+ 819: 	})
+ 820: 	pieza("Tabaco", V3(0.03, 0.26, 0.26), CF(0, yCaz, zCaz - 0.215) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Grass, rgb(120, 70, 30), {
+ 821: 		forma = Enum.PartType.Cylinder,
+ 822: 	})
+ 823: 
+ 824: 	-- Brasa: brillo tenue que el servidor aviva mientras se fuma
+ 825: 	local brasa = pieza("Brasa", V3(0.02, 0.18, 0.18), CF(0, yCaz, zCaz - 0.225) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Neon, rgb(255, 120, 40), {
+ 826: 		forma = Enum.PartType.Cylinder,
+ 827: 		transparencia = 0.6,
+ 828: 	})
+ 829: 	local luz = Instance.new("PointLight")
+ 830: 	luz.Name = "LuzBrasa"
+ 831: 	luz.Color = rgb(255, 140, 60)
+ 832: 	luz.Brightness = 0
+ 833: 	luz.Range = 4
+ 834: 	luz.Shadows = false
+ 835: 	luz.Parent = brasa
+ 836: 
+ 837: 	-- Boquilla: solo como referencia (la punta que va a la boca); no echa humo
+ 838: 	local boquilla = Instance.new("Attachment")
+ 839: 	boquilla.Name = "Boquilla"
+ 840: 	boquilla.Position = V3(0, 0.92, 0)
+ 841: 	boquilla.Parent = handle
+ 842: 
+ 843: 	-- El humo sale solo del extremo de la pipa (la abertura de la cazoleta). El +Y del Attachment
+ 844: 	-- apunta hacia fuera de la abertura (-Z del Handle), que es la direccion de emision.
+ 845: 	local cazoleta = Instance.new("Attachment")
+ 846: 	cazoleta.Name = "Cazoleta"
+ 847: 	cazoleta.CFrame = CF(0, yCaz, zCaz - 0.24) * ANG(-PI / 2, 0, 0)
+ 848: 	cazoleta.Parent = handle
+ 849: 	local humo = emisorHumo(cazoleta, "Humo", 5, 0.4)
+ 850: 	humo.SpreadAngle = Vector2.new(10, 10)
+ 851: 	humo.Speed = NumberRange.new(0.5, 1.1)
+ 852: end
+ 853: 
+ 854: --------------------------------------------------------------------------------
+ 855: -- PICO DE MINERO
+ 856: --------------------------------------------------------------------------------
+ 857: -- Ejes del modelo (relativos al Handle): el mango va a lo largo de Y, la cabeza queda en +Y
+ 858: -- con la punta afilada mirando hacia -Z (golpea el suelo al bajar el brazo) y la pala en +Z.
+ 859: 
+ 860: function ModelosEquipo.aplicarPico(herramienta: Tool)
+ 861: 	local handleInst = herramienta:FindFirstChild("Handle")
+ 862: 	local handle: BasePart
+ 863: 	if handleInst and handleInst:IsA("BasePart") then
+ 864: 		handle = handleInst
+ 865: 	else
+ 866: 		local nuevo = Instance.new("Part")
+ 867: 		nuevo.Name = "Handle"
+ 868: 		nuevo.Parent = herramienta
+ 869: 		handle = nuevo
+ 870: 	end
+ 871: 	handle.Size = V3(0.24, 1.1, 0.24)
+ 872: 	handle.Transparency = 1
+ 873: 	handle.CanCollide = false
+ 874: 	handle.CanQuery = false
+ 875: 	handle.CanTouch = false
+ 876: 	handle.Massless = true
+ 877: 	handle.Anchored = false
+ 878: 	herramienta.RequiresHandle = true
+ 879: 	herramienta.CanBeDropped = false
+ 880: 	herramienta.ToolTip = "Pico de minero"
+ 881: 
+ 882: 	for _, hijo in ipairs(herramienta:GetChildren()) do
+ 883: 		if hijo:IsA("Model") and hijo.Name == "VisualPico" then
+ 884: 			hijo:Destroy()
+ 885: 		end
+ 886: 	end
+ 887: 	for _, hijo in ipairs(handle:GetChildren()) do
+ 888: 		if hijo:IsA("Attachment") then
+ 889: 			hijo:Destroy()
+ 890: 		end
+ 891: 	end
+ 892: 
+ 893: 	local visual = Instance.new("Model")
+ 894: 	visual.Name = "VisualPico"
+ 895: 	visual.Parent = herramienta
+ 896: 	local base = handle.CFrame
+ 897: 
+ 898: 	local madera = rgb(112, 72, 40)
+ 899: 	local maderaOscura = rgb(78, 48, 26)
+ 900: 	local cuero = rgb(58, 36, 22)
+ 901: 	local hierro = rgb(138, 146, 158)
+ 902: 	local aceroFilo = rgb(202, 212, 224)
+ 903: 	local laton = rgb(186, 148, 72)
+ 904: 
+ 905: 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+ 906: 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+ 907: 		soldar(handle, p)
+ 908: 		return p
+ 909: 	end
+ 910: 
+ 911: 	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+ 912: 		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+ 913: 			forma = Enum.PartType.Cylinder,
+ 914: 			reflejo = reflejo,
+ 915: 		})
+ 916: 	end
+ 917: 
+ 918: 	-- Mango largo de madera, agarre envuelto en cuero y casquillo inferior
+ 919: 	cil("Mango", 2.45, 0.075, CF(0, 0.12, 0), MAT.Wood, madera)
+ 920: 	for i, y in ipairs({ -0.58, -0.42, -0.26, -0.1 }) do
+ 921: 		cil("AgarreCuero" .. i, 0.1, 0.088, CF(0, y, 0), MAT.Leather, if i % 2 == 0 then cuero else maderaOscura)
+ 922: 	end
+ 923: 	cil("CasquilloInferior", 0.14, 0.092, CF(0, -1.08, 0), MAT.Metal, hierro, 0.2)
+ 924: 	pieza("PomoInferior", V3(0.2, 0.2, 0.2), CF(0, -1.16, 0), MAT.Metal, laton, {
+ 925: 		forma = Enum.PartType.Ball,
+ 926: 		reflejo = 0.25,
+ 927: 	})
+ 928: 	cil("RemateSuperior", 0.12, 0.095, CF(0, 1.36, 0), MAT.Metal, hierro, 0.2)
+ 929: 
+ 930: 	-- Cubo central de la cabeza del pico (y = 1.12)
+ 931: 	local yCab = 1.12
+ 932: 	pieza("OjoPico", V3(0.26, 0.3, 0.34), CF(0, yCab, 0), MAT.CorrodedMetal, oscurecer(hierro, 0.82), { reflejo = 0.15 })
+ 933: 	for _, lado in ipairs({ -1, 1 }) do
+ 934: 		pieza("RemacheOjo" .. lado, V3(0.08, 0.1, 0.1), CF(lado * 0.14, yCab, 0), MAT.Metal, laton, {
+ 935: 			forma = Enum.PartType.Ball,
+ 936: 			reflejo = 0.3,
+ 937: 		})
+ 938: 	end
+ 939: 
+ 940: 	-- Brazo delantero en punta (-Z, ligeramente inclinado hacia abajo)
+ 941: 	pieza("BrazoPuntaBase", V3(0.18, 0.2, 0.56), CF(0, yCab - 0.03, -0.42) * ANG(rad(-8), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
+ 942: 	pieza(
+ 943: 		"PuntaAfilada",
+ 944: 		V3(0.12, 0.16, 0.52),
+ 945: 		CF(0, yCab - 0.11, -0.92) * ANG(rad(-16), 0, 0),
+ 946: 		MAT.Metal,
+ 947: 		aceroFilo,
+ 948: 		{ reflejo = 0.35 }
+ 949: 	)
+ 950: 	pieza(
+ 951: 		"PuntaExtremo",
+ 952: 		V3(0.07, 0.09, 0.22),
+ 953: 		CF(0, yCab - 0.19, -1.24) * ANG(rad(-22), 0, 0),
+ 954: 		MAT.Foil,
+ 955: 		aceroFilo,
+ 956: 		{ reflejo = 0.45 }
+ 957: 	)
+ 958: 
+ 959: 	-- Brazo trasero tipo cincel / pala estrecha (+Z)
+ 960: 	pieza("BrazoPalaBase", V3(0.18, 0.18, 0.48), CF(0, yCab - 0.02, 0.38) * ANG(rad(7), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
+ 961: 	pieza("PalaCincel", V3(0.24, 0.08, 0.38), CF(0, yCab - 0.08, 0.76) * ANG(rad(14), 0, 0), MAT.Metal, aceroFilo, { reflejo = 0.35 })
+ 962: 
+ 963: 	-- Attachment en la punta del pico para chispas y polvo al picar
+ 964: 	local puntaAtt = Instance.new("Attachment")
+ 965: 	puntaAtt.Name = "PuntaPico"
+ 966: 	puntaAtt.Position = V3(0, yCab - 0.2, -1.32)
+ 967: 	puntaAtt.Parent = handle
+ 968: 
+ 969: 	local chispas = Instance.new("ParticleEmitter")
+ 970: 	chispas.Name = "Chispas"
+ 971: 	chispas.Enabled = false
+ 972: 	chispas.Rate = 0
+ 973: 	chispas.Lifetime = NumberRange.new(0.25, 0.55)
+ 974: 	chispas.Speed = NumberRange.new(6, 14)
+ 975: 	chispas.SpreadAngle = Vector2.new(65, 65)
+ 976: 	chispas.Acceleration = V3(0, -24, 0)
+ 977: 	chispas.LightEmission = 0.85
+ 978: 	chispas.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+ 979: 	chispas.Color = ColorSequence.new(rgb(255, 220, 110), rgb(255, 130, 40))
+ 980: 	chispas.Size = NumberSequence.new({
+ 981: 		NumberSequenceKeypoint.new(0, 0.28),
+ 982: 		NumberSequenceKeypoint.new(1, 0.04),
+ 983: 	})
+ 984: 	chispas.Transparency = NumberSequence.new({
+ 985: 		NumberSequenceKeypoint.new(0, 0),
+ 986: 		NumberSequenceKeypoint.new(1, 1),
+ 987: 	})
+ 988: 	chispas.Parent = puntaAtt
+ 989: end
+ 990: 
+ 991: --------------------------------------------------------------------------------
+ 992: -- FLAUTA DE PAN
+ 993: --------------------------------------------------------------------------------
+ 994: -- Ejes del modelo (relativos al Handle): las boquillas superiores de los 7 tubos quedan alineadas
+ 995: -- cerca de y = +0.90 (misma altura de boca que la Pipa) y los tubos caen escalonados hacia -Y.
+ 996: 
+ 997: function ModelosEquipo.aplicarFlautaPan(herramienta: Tool)
+ 998: 	local handleInst = herramienta:FindFirstChild("Handle")
+ 999: 	local handle: BasePart
+1000: 	if handleInst and handleInst:IsA("BasePart") then
+1001: 		handle = handleInst
+1002: 	else
+1003: 		local nuevo = Instance.new("Part")
+1004: 		nuevo.Name = "Handle"
+1005: 		nuevo.Parent = herramienta
+1006: 		handle = nuevo
+1007: 	end
+1008: 	handle.Size = V3(0.65, 0.75, 0.18)
+1009: 	handle.Transparency = 1
+1010: 	handle.CanCollide = false
+1011: 	handle.CanQuery = false
+1012: 	handle.CanTouch = false
+1013: 	handle.Massless = true
+1014: 	handle.Anchored = false
+1015: 	herramienta.RequiresHandle = true
+1016: 	herramienta.CanBeDropped = false
+1017: 	herramienta.ToolTip = "Flauta de Pan"
+1018: 
+1019: 	for _, hijo in ipairs(herramienta:GetChildren()) do
+1020: 		if hijo:IsA("Model") and hijo.Name == "VisualFlautaPan" then
+1021: 			hijo:Destroy()
+1022: 		end
+1023: 	end
+1024: 	for _, hijo in ipairs(handle:GetChildren()) do
+1025: 		if hijo:IsA("Attachment") then
+1026: 			hijo:Destroy()
+1027: 		end
+1028: 	end
+1029: 
+1030: 	local visual = Instance.new("Model")
+1031: 	visual.Name = "VisualFlautaPan"
+1032: 	visual.Parent = herramienta
+1033: 	local base = handle.CFrame
+1034: 
+1035: 	local bambuClaro = rgb(208, 174, 108)
+1036: 	local bambuMedio = rgb(184, 146, 82)
+1037: 	local maderaAtadura = rgb(98, 60, 32)
+1038: 	local cuerda = rgb(72, 46, 26)
+1039: 	local huecoOscuro = rgb(28, 20, 14)
+1040: 	local jade = rgb(72, 206, 178)
+1041: 
+1042: 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+1043: 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+1044: 		soldar(handle, p)
+1045: 		return p
+1046: 	end
+1047: 
+1048: 	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3): BasePart
+1049: 		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
+1050: 			forma = Enum.PartType.Cylinder,
+1051: 		})
+1052: 	end
+1053: 
+1054: 	-- 7 tubos de cana escalonados (boquilla arriba en yTop = 0.90, largo decreciente de izq a der)
+1055: 	local numTubos = 7
+1056: 	local pasoX = 0.115
+1057: 	local yTop = 0.90
+1058: 	for i = 1, numTubos do
+1059: 		local x = (i - (numTubos + 1) / 2) * pasoX
+1060: 		local largo = 1.08 - (i - 1) * 0.085
+1061: 		local yCentro = yTop - largo / 2
+1062: 		local colorTubo = if i % 2 == 0 then bambuMedio else bambuClaro
+1063: 
+1064: 		cil("Tubo" .. i, largo, 0.052, CF(x, yCentro, 0), MAT.Wood, colorTubo)
+1065: 		-- Orificio superior de soplo
+1066: 		cil("BocaTubo" .. i, 0.02, 0.036, CF(x, yTop + 0.004, 0), MAT.SmoothPlastic, huecoOscuro)
+1067: 		-- Nudo natural del bambu a media altura
+1068: 		cil("NudoTubo" .. i, 0.035, 0.057, CF(x, yTop - largo * 0.56, 0), MAT.WoodPlanks, oscurecer(colorTubo, 0.82))
+1069: 	end
+1070: 
+1071: 	-- Dos listones transversales (delante y detras) que sujetan la hilera de tubos
+1072: 	local anchoTotal = numTubos * pasoX + 0.08
+1073: 	for _, z in ipairs({ -0.058, 0.058 }) do
+1074: 		pieza("ListonSuperior", V3(anchoTotal, 0.08, 0.026), CF(0, 0.68, z), MAT.Wood, maderaAtadura)
+1075: 		pieza("ListonInferior", V3(anchoTotal * 0.96, 0.075, 0.026), CF(0, 0.44, z) * ANG(0, 0, rad(8)), MAT.Wood, maderaAtadura)
+1076: 	end
+1077: 
+1078: 	-- Ataduras de fibra en los extremos y abalorio jade del Medico Brujo
+1079: 	for _, lado in ipairs({ -1, 1 }) do
+1080: 		local xExt = lado * (anchoTotal / 2 - 0.04)
+1081: 		pieza("AtaduraSup", V3(0.07, 0.11, 0.145), CF(xExt, 0.68, 0), MAT.Fabric, cuerda)
+1082: 		pieza("AtaduraInf", V3(0.07, 0.1, 0.145), CF(xExt, 0.44 + lado * 0.02, 0), MAT.Fabric, cuerda)
+1083: 	end
+1084: 	pieza("CordonColgante", V3(0.025, 0.22, 0.025), CF(-anchoTotal / 2 + 0.03, 0.30, 0), MAT.Fabric, cuerda)
+1085: 	pieza("AbalorioJade", V3(0.09, 0.13, 0.09), CF(-anchoTotal / 2 + 0.03, 0.17, 0), MAT.Glass, jade, {
+1086: 		forma = Enum.PartType.Ball,
+1087: 	})
+1088: 
+1089: 	-- Attachment sobre las boquillas para emitir notas/particulas espirituales al tocar
+1090: 	local boquilla = Instance.new("Attachment")
+1091: 	boquilla.Name = "BoquillaFlauta"
+1092: 	boquilla.CFrame = CF(0, yTop + 0.05, 0)
+1093: 	boquilla.Parent = handle
+1094: 
+1095: 	local notas = Instance.new("ParticleEmitter")
+1096: 	notas.Name = "NotasMusicales"
+1097: 	notas.Enabled = false
+1098: 	notas.Rate = 10
+1099: 	notas.Lifetime = NumberRange.new(1.2, 1.9)
+1100: 	notas.Speed = NumberRange.new(1.1, 2.2)
+1101: 	notas.SpreadAngle = Vector2.new(28, 28)
+1102: 	notas.Acceleration = V3(0, 1.4, 0)
+1103: 	notas.RotSpeed = NumberRange.new(-60, 60)
+1104: 	notas.Rotation = NumberRange.new(0, 360)
+1105: 	notas.LightEmission = 0.75
+1106: 	notas.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+1107: 	notas.Color = ColorSequence.new(rgb(115, 245, 205), rgb(255, 224, 120))
+1108: 	notas.Size = NumberSequence.new({
+1109: 		NumberSequenceKeypoint.new(0, 0.16),
+1110: 		NumberSequenceKeypoint.new(0.45, 0.42),
+1111: 		NumberSequenceKeypoint.new(1, 0.05),
+1112: 	})
+1113: 	notas.Transparency = NumberSequence.new({
+1114: 		NumberSequenceKeypoint.new(0, 0.15),
+1115: 		NumberSequenceKeypoint.new(0.7, 0.55),
+1116: 		NumberSequenceKeypoint.new(1, 1),
+1117: 	})
+1118: 	notas.Parent = boquilla
+1119: end
+1120: 
+1121: return ModelosEquipo
 </file>
 
 <file path="default.project.json">
@@ -25849,9 +27127,27 @@ This section contains the contents of the repository's files.
 28: 
 29: Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar los cambios en Studio. `Keep Unknowns = true` protege todo lo no declarado (mapa, remotes, etc.).
 30: 
-31: ## Documentacion
+31: ### Repomix
 32: 
-33: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
+33: `repomix-output.xml` es el paquete completo (se regenera con `npx repomix`). Para pasarle a la IA solo los archivos que interesan en un momento dado:
+34: 
+35: ```powershell
+36: .\repomix-focus.ps1 TiendaChozas Voltereta
+37: ```
+38: 
+39: Genera `repomix-focus.xml` con **unicamente** esos archivos. Acepta rutas relativas (`src/Client/TiendaChozas.client.luau`), fragmentos del nombre (`TiendaChozas`) o globs (`**/AnimacionesExtra.luau`). Se puede cambiar el destino con `-Output repomix-chozas.xml`. Los archivos `repomix-focus*.xml` son ignorados por Git.
+40: 
+41: Equivalente manual:
+42: 
+43: ```bash
+44: npx repomix --config repomix.focus.config.json --include "src/Client/TiendaChozas.client.luau,src/Client/Voltereta.client.luau" --output repomix-focus.xml
+45: ```
+46: 
+47: `repomix.focus.config.json` tiene `include` vacio a proposito: asi `--include` manda y no se mezcla con los patrones del config completo.
+48: 
+49: ## Documentacion
+50: 
+51: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
 </file>
 
 </files>

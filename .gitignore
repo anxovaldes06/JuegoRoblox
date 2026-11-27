@@ -16,6 +16,9 @@
 # Misc
 .DS_Store
 
+# Repomix focalizado (se regenera bajo demanda)
+/repomix-focus*.xml
+
 # Noise: diseno 3D y backups locales (no son codigo del juego)
 /diseño3d/
 /RobloxBackups/
