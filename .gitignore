@@ -16,5 +16,9 @@
 # Misc
 .DS_Store
 
+# Noise: diseno 3D y backups locales (no son codigo del juego)
+/diseño3d/
+/RobloxBackups/
+
 # Mallas exportadas para subir a Open Cloud (se regeneran con PulirChozaMinero, modo "exportar")
 /mallas_subida/

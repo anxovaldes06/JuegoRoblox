@@ -34,7 +34,7 @@ The content is organized as follows:
 - Some files may have been excluded based on .gitignore rules and Repomix's configuration
 - Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
 - Only files matching these patterns are included: default.project.json, **/*.lua, **/*.luau, **/*.md
-- Files matching these patterns are excluded: **/*.rbxl, **/*.rbxlx, **/backup/**, repomix-output.xml, repomix.config.json
+- Files matching these patterns are excluded: **/*.rbxl, **/*.rbxlx, **/backup/**, diseño3d/**, RobloxBackups/**, repomix-output.xml, repomix.config.json
 - Files matching patterns in .gitignore are excluded
 - Files matching default ignore patterns are excluded
 - Line numbers have been added to the beginning of each line
@@ -12536,42 +12536,6 @@ This section contains the contents of the repository's files.
 227: return ConfigEnemigos
 </file>
 
-<file path="README.md">
- 1: # MI JUEGO (Roblox / Argon)
- 2: 
- 3: Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`).
- 4: 
- 5: `src/` es la fuente de verdad. `default.project.json` decide que se sincroniza con Roblox Studio mediante Argon. `sourcemap.json` es generado y esta ignorado por Git.
- 6: 
- 7: ## Estructura
- 8: 
- 9: ```
-10: src/
-11:   Client/       Main (StarterPlayerScripts)
-12:   Equipamiento/ ControlArma + ControlEscudo (inputs de cliente)
-13:   Gui/          ScreenGuis de StarterGui
-14:   Server/       SistemaCombate (espada + escudo + dano), economia, misiones...
-15:   ServerStorage/HerramientasMapa/   Constructor del mapa
-16:   Shared/       ModuleScripts de ReplicatedStorage
-17: ```
-18: 
-19: El arbol de arriba es un resumen; el inventario completo de los 52 archivos esta en `docs/ESTADO_ACTUAL.md`.
-20: 
-21: ## Comandos
-22: 
-23: ```bash
-24: argon sourcemap   # regenerar sourcemap.json tras cambiar default.project.json
-25: argon serve       # servidor local para el plugin de Argon en Studio
-26: argon build       # construir el place
-27: ```
-28: 
-29: Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar los cambios en Studio. `Keep Unknowns = true` protege todo lo no declarado (mapa, remotes, etc.).
-30: 
-31: ## Documentacion
-32: 
-33: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
-</file>
-
 <file path="src/Client/Main.client.luau">
  1: --!strict
  2: -- Control global de ataque por Click izquierdo. El Escudo lo gestiona ControlEscudo.
@@ -19258,6 +19222,42 @@ This section contains the contents of the repository's files.
 852: end
 853: 
 854: return ModelosEquipo
+</file>
+
+<file path="README.md">
+ 1: # MI JUEGO (Roblox / Argon)
+ 2: 
+ 3: Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`).
+ 4: 
+ 5: `src/` es la fuente de verdad. `default.project.json` decide que se sincroniza con Roblox Studio mediante Argon. `sourcemap.json` es generado y esta ignorado por Git.
+ 6: 
+ 7: ## Estructura
+ 8: 
+ 9: ```
+10: src/
+11:   Client/       Main (StarterPlayerScripts)
+12:   Equipamiento/ ControlArma + ControlEscudo (inputs de cliente)
+13:   Gui/          ScreenGuis de StarterGui
+14:   Server/       SistemaCombate (espada + escudo + dano), economia, misiones...
+15:   ServerStorage/HerramientasMapa/   Constructor del mapa
+16:   Shared/       ModuleScripts de ReplicatedStorage
+17: ```
+18: 
+19: El arbol de arriba es un resumen; el inventario completo de los 52 archivos esta en `docs/ESTADO_ACTUAL.md`.
+20: 
+21: ## Comandos
+22: 
+23: ```bash
+24: argon sourcemap   # regenerar sourcemap.json tras cambiar default.project.json
+25: argon serve       # servidor local para el plugin de Argon en Studio
+26: argon build       # construir el place
+27: ```
+28: 
+29: Con el plugin de Argon conectado a `localhost:8000`, acepta el diff para aplicar los cambios en Studio. `Keep Unknowns = true` protege todo lo no declarado (mapa, remotes, etc.).
+30: 
+31: ## Documentacion
+32: 
+33: - `docs/ESTADO_ACTUAL.md` — estado actual, inventario y verificacion de sincronizacion.
 </file>
 
 <file path="src/Gui/MenuJuego/MenuJuego.client.lua">
