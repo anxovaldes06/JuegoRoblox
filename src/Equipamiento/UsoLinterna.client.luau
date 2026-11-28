@@ -87,8 +87,8 @@ tool.Equipped:Connect(function()
 		local luz = obtenerLuz()
 		if luz and tool:GetAttribute("Encendida") ~= false then
 			local parpadeo = math.sin(t * 11.5) * 0.14 + math.sin(t * 23.3) * 0.08
-			luz.Brightness = 2.4 + parpadeo
-			luz.Range = 30 + parpadeo * 4
+			luz.Brightness = 1.8 + parpadeo * 0.75
+			luz.Range = 22.5 + parpadeo * 3
 		end
 
 		-- 2) Balanceo pendular suave al caminar

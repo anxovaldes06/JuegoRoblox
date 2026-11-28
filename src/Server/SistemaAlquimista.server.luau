@@ -46,7 +46,7 @@ local Aviso = asegurarRemote("Aviso")
 local NOMBRE_CASA = "CasaAlquimista"
 local NOMBRE_NPC = "NPC_Alquimista"
 local NOMBRE_PIPA = "PipaDeFumar"
-local PRECIO_PIPA = 100
+local PRECIO_PIPA = 150 -- antes 100; todos los precios de compra x1.5
 local RANURA_PIPA = 3
 local ALCANCE_TIENDA = 18 -- studs del NPC para poder comprar (el prompt se activa a 10)
 -- Duracion y ventanas de calada / exhalacion: las mismas que usa la animacion (AnimacionesExtra)

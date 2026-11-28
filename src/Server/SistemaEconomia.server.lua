@@ -38,9 +38,10 @@ local COOLDOWN_RECURSO = 18
 local ALCANCE_RECOLECCION = 14
 local ALCANCE_HERRERO = 18
 
+-- Recoleccion: Oro x0.7; la XP por recurso se mantiene (solo sube en contratos y pase).
 local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
-	Tela = { xp = 20, oro = 15 },
-	Savia = { xp = 25, oro = 20 },
+	Tela = { xp = 20, oro = 11 },
+	Savia = { xp = 25, oro = 14 },
 }
 
 --------------------------------------------------------------------------------
@@ -188,7 +189,8 @@ end)
 -- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla R o boton del HUD).
 --------------------------------------------------------------------------------
 
-local PRECIO_POCION = 35
+-- Precios de compra x1.5. Afilado y NivelEscudo se dejan igual (85 + (nivel-1)*65).
+local PRECIO_POCION = 53
 local MAX_POCIONES = 20 -- debe coincidir con EstadisticasJugador
 local FRACCION_CURACION = 0.5 -- 50% de la vida maxima...
 local CURACION_MINIMA = 60 -- ...con un minimo de +60 HP
@@ -273,15 +275,15 @@ end)
 --------------------------------------------------------------------------------
 
 local function precioEstamina(player: Player): number
-	return 60 + (valor(player, "Estamina") - 1) * 45
+	return 90 + (valor(player, "Estamina") - 1) * 68
 end
 
 local function precioFuerza(player: Player): number
-	return 90 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 55
+	return 135 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 83
 end
 
 local function precioDefensa(player: Player): number
-	return 75 + (valor(player, "Defensa") - 1) * 50
+	return 113 + (valor(player, "Defensa") - 1) * 75
 end
 
 local function generarCatalogo(player: Player)
@@ -386,12 +388,18 @@ end)
 
 local NIVELES_PASE = 10
 
+-- Pase: Oro x0.7 y XP x1.5 (mismo criterio que contratos y subida de nivel).
+local function recompensaPase(tier: number): (number, number)
+	return math.floor(120 * tier * 0.7), math.floor(60 * tier * 1.5)
+end
+
 local function construirEstadoPase(player: Player)
 	local nivel = valorStat(player, "Nivel")
 	local reclamado = valor(player, "PaseReclamado")
 	local tiers = {}
 	for i = 1, NIVELES_PASE do
 		local requisito = i * 2
+		local oroPase, xpPase = recompensaPase(i)
 		local estado = if i <= reclamado
 			then "reclamado"
 			elseif nivel >= requisito then "disponible"
@@ -399,8 +407,8 @@ local function construirEstadoPase(player: Player)
 		table.insert(tiers, {
 			tier = i,
 			requisito = requisito,
-			oro = 120 * i,
-			xp = 60 * i,
+			oro = oroPase,
+			xp = xpPase,
 			estado = estado,
 		})
 	end
@@ -428,10 +436,11 @@ ReclamarPase.OnServerEvent:Connect(function(player: Player)
 		Aviso:FireClient(player, string.format("Requiere Nivel %d para reclamar", siguiente * 2))
 		return
 	end
+	local oroPase, xpPase = recompensaPase(siguiente)
 	sumarPerfil(player, "PaseReclamado", 1)
-	sumarStat(player, "Oro", 120 * siguiente)
-	sumarStat(player, "XP", 60 * siguiente)
-	Aviso:FireClient(player, string.format("Recompensa Pase %d reclamada: +%d Oro, +%d XP", siguiente, 120 * siguiente, 60 * siguiente))
+	sumarStat(player, "Oro", oroPase)
+	sumarStat(player, "XP", xpPase)
+	Aviso:FireClient(player, string.format("Recompensa Pase %d reclamada: +%d Oro, +%d XP", siguiente, oroPase, xpPase))
 	EstadoPase:FireClient(player, construirEstadoPase(player))
 end)
 
@@ -539,7 +548,7 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 	ocultarRecurso(modelo)
 
 	local tipo = info.tipo
-	local recompensa = RECOMPENSA_RECURSO[tipo] or { xp = 20, oro = 15 }
+	local recompensa = RECOMPENSA_RECURSO[tipo] or { xp = 20, oro = 11 }
 
 	sumarPerfil(player, tipo, 1)
 	sumarStat(player, "XP", recompensa.xp)

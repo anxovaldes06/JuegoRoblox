@@ -4,13 +4,14 @@
 -- SistemaCombate lee de aqui la vida maxima (la aplica al registrar cada enemigo), el dano por golpe,
 -- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
 --
--- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s):
---   Nv 1 Duende   (Goblin)  90 HP, 15 dano, 1 golpe cada 1.40 s  -> 7 tajos; te tumba en 7 golpes
---   Nv 2 Bandido          160 HP, 22 dano, 1 golpe cada 1.15 s  -> 12 tajos; te tumba en 5 golpes
---   Nv 3 Arana            240 HP, 28 dano, 1 golpe cada 1.10 s  -> 18 tajos; te tumba en 4 golpes
---   Nv 4 Lobo             360 HP, 36 dano, 1 golpe cada 0.95 s  -> 26 tajos; te tumba en 3 golpes
---   Nv 5 Golem de Cuarzo  900 HP, 60 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
---   Nv 6 Golem de Carbon 1300 HP, 70 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
+-- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s).
+-- Vida y dano x1.5 y Oro x0.7 respecto a la curva original; la XP por baja no cambia:
+--   Nv 1 Duende   (Goblin) 135 HP, 23 dano, 1 golpe cada 1.40 s  -> 10 tajos; te tumba en 5 golpes
+--   Nv 2 Bandido          240 HP, 33 dano, 1 golpe cada 1.15 s  -> 18 tajos; te tumba en 4 golpes
+--   Nv 3 Arana            360 HP, 42 dano, 1 golpe cada 1.10 s  -> 26 tajos; te tumba en 3 golpes
+--   Nv 4 Lobo             540 HP, 54 dano, 1 golpe cada 0.95 s  -> 43 tajos; te tumba en 2 golpes
+--   Nv 5 Golem de Cuarzo 1350 HP, 90 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
+--   Nv 6 Golem de Carbon 1950 HP, 105 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
 --        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
 --        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
 --          media distancia (12-28 studs); arrolla a quien encuentre en el camino.
@@ -85,11 +86,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Goblin = {
 		nivel = 1,
 		nombreMostrar = "Duende",
-		vidaMaxima = 90,
-		dano = 15,
+		vidaMaxima = 135,
+		dano = 23,
 		resistencia = 0,
 		xp = 30,
-		oro = 20,
+		oro = 14,
 		velocidad = 14,
 		alcance = 5,
 		cooldown = 1.4,
@@ -103,18 +104,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.4,
 		radianesPorStud = 0.8,
-		danoRespaldo = 15,
+		danoRespaldo = 23,
 		aggro = 30,
 	},
 	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
 	Bandido = {
 		nivel = 2,
 		nombreMostrar = "Bandido",
-		vidaMaxima = 160,
-		dano = 22,
+		vidaMaxima = 240,
+		dano = 33,
 		resistencia = 0,
 		xp = 55,
-		oro = 38,
+		oro = 27,
 		velocidad = 16,
 		alcance = 5.5,
 		cooldown = 1.15,
@@ -128,18 +129,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 12,
 		sacudida = 0.5,
 		radianesPorStud = 0.75,
-		danoRespaldo = 22,
+		danoRespaldo = 33,
 		aggro = 38,
 	},
 	-- Nv 3: rapida y letal. Mucha movilidad, embestida larga y alcance mayor: castiga quedarse quieto.
 	Arana = {
 		nivel = 3,
 		nombreMostrar = "Araña",
-		vidaMaxima = 240,
-		dano = 28,
+		vidaMaxima = 360,
+		dano = 42,
 		resistencia = 0,
 		xp = 85,
-		oro = 60,
+		oro = 42,
 		velocidad = 18,
 		alcance = 6.5,
 		cooldown = 1.1,
@@ -153,18 +154,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 16,
 		sacudida = 0.6,
 		radianesPorStud = 1.1,
-		danoRespaldo = 28,
+		danoRespaldo = 42,
 		aggro = 40,
 	},
 	-- Nv 4: depredador de elite. Gran reserva de vida, dano muy alto y presion constante.
 	Lobo = {
 		nivel = 4,
 		nombreMostrar = "Lobo",
-		vidaMaxima = 360,
-		dano = 36,
+		vidaMaxima = 540,
+		dano = 54,
 		resistencia = 0.1,
 		xp = 140,
-		oro = 95,
+		oro = 67,
 		velocidad = 21,
 		alcance = 6,
 		cooldown = 0.95,
@@ -178,18 +179,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 18,
 		sacudida = 0.75,
 		radianesPorStud = 0.6,
-		danoRespaldo = 36,
+		danoRespaldo = 54,
 		aggro = 45,
 	},
 	-- Nv 5: jefe / tanque final. Vida masiva, golpes devastadores y lentos, 30% de resistencia.
 	Golem = {
 		nivel = 5,
 		nombreMostrar = "Gólem de Cuarzo",
-		vidaMaxima = 900,
-		dano = 60,
+		vidaMaxima = 1350,
+		dano = 90,
 		resistencia = 0.3,
 		xp = 350,
-		oro = 250,
+		oro = 175,
 		velocidad = 9,
 		alcance = 7.5,
 		cooldown = 2.4,
@@ -203,7 +204,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 30,
 		sacudida = 1.25,
 		radianesPorStud = 0.55,
-		danoRespaldo = 60,
+		danoRespaldo = 90,
 		aggro = 40,
 		pesado = true,
 	},
@@ -212,11 +213,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	GolemCarbon = {
 		nivel = 6,
 		nombreMostrar = "Gólem de Carbón",
-		vidaMaxima = 1300,
-		dano = 70,
+		vidaMaxima = 1950,
+		dano = 105,
 		resistencia = 0.35,
 		xp = 500,
-		oro = 360,
+		oro = 252,
 		velocidad = 10,
 		alcance = 8,
 		cooldown = 2.6,
@@ -230,7 +231,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 26,
 		sacudida = 1.4,
 		radianesPorStud = 0.5,
-		danoRespaldo = 70,
+		danoRespaldo = 105,
 		aggro = 44,
 		pesado = true,
 		radioArea = 11,

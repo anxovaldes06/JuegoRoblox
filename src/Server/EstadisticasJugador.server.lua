@@ -204,8 +204,8 @@ local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
 
 	local subio = false
-	while xp.Value >= nivel.Value * 100 do
-		xp.Value -= nivel.Value * 100
+	while xp.Value >= nivel.Value * 150 do
+		xp.Value -= nivel.Value * 150
 		nivel.Value += 1
 		puntos.Value += PUNTOS_POR_NIVEL
 		subio = true

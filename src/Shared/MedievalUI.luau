@@ -222,8 +222,8 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "Pico" then
 		return CFrame.Angles(math.rad(12), math.rad(30), math.rad(-42))
 	elseif nombre == "Linterna" then
-		-- Angulo 3/4 ligeramente elevado para que luzcan el globo con la vela, las dos asas laterales y el semicirculo superior
-		return CFrame.Angles(math.rad(-10), math.rad(28), 0)
+		-- Vista 3/4 derecha (sin inclinacion) para que el farol se vea recto en su ranura del inventario
+		return CFrame.Angles(0, math.rad(28), 0)
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
 	end

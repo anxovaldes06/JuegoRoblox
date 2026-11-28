@@ -1448,8 +1448,8 @@ function ModelosEquipo.aplicarLinterna(tool: Tool)
 	local luz = Instance.new("PointLight")
 	luz.Name = "LuzLinterna"
 	luz.Color = COLOR_LUZ_CALIDA
-	luz.Brightness = 2.4
-	luz.Range = 30
+	luz.Brightness = 1.8 -- 25% menos que el valor original (2.4)
+	luz.Range = 22.5 -- 25% menos que el alcance original (30)
 	luz.Shadows = true
 	luz.Enabled = true
 	luz.Parent = llama

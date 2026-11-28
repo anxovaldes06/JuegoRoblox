@@ -64,7 +64,7 @@ local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar o agotar la gu
 -- Vida, dano, resistencia y recompensas de cada enemigo: ReplicatedStorage.ConfigEnemigos
 -- (curva Duende -> Bandido -> Arana -> Lobo -> Golem de Cuarzo).
 -- Valores si el modelo no es de ningun tipo conocido (no deberia ocurrir):
-local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 30, danoBase = 15 }
+local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 21, danoBase = 23 }
 
 local plantillaEspada = ServerStorage:FindFirstChild("Espada")
 local golpeReciente: { [Player]: number } = {}

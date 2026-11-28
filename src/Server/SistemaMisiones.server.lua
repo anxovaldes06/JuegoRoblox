@@ -33,8 +33,9 @@ local META_INICIAL = 5
 local META_MAXIMA = 50
 local PASO_META = 5
 
+-- Curva nueva: Oro x0.7 y XP x1.5 (la subida de nivel cuesta n*150 XP).
 local function recompensaMercader(meta: number): (number, number)
-	return 60 + meta * 12, 40 + meta * 8
+	return math.floor((60 + meta * 12) * 0.7), math.floor((40 + meta * 8) * 1.5)
 end
 
 local npcMercader = Workspace:FindFirstChild("NPC_Mercader")

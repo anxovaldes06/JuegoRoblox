@@ -369,7 +369,7 @@ end
 
 local function actualizarStats()
 	local nivel = vNivel.Value
-	local metaXP = nivel * 100
+	local metaXP = nivel * 150
 	lblNivelNum.Text = tostring(nivel)
 	lblNivelTitulo.Text = "NIVEL " .. tostring(nivel)
 	lblXPTexto.Text = string.format("XP %d / %d", vXP.Value, metaXP)

@@ -258,7 +258,7 @@ This section contains the contents of the repository's files.
 119: - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
 120: - **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). Las animaciones de espada y escudo estan descritas en "Animaciones de jugador replicadas" (el golpe se envia al servidor en el instante del tajo, sincronizado con el cooldown de 0.45 s).
 121: - **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
-122: - **Linterna del Demoledor (2026-11-28)**: objeto unico de 90 Oro vendido por el Demoledor junto al Pico (`TiendaChozas` muestra ahora una lista desplazable de articulos). `Perfil.TieneLinterna` controla la posesion y `ObjetosUnicos` la da por perdida si desaparece con el personaje vivo; se reentrega al reaparecer. La plantilla `ServerStorage.Linterna` lleva `UsoLinterna` y `ModelosEquipo.aplicarLinterna` construye por codigo el farol (`VisualLinterna`: globo con vela y llama `LlamaLinterna`, asas, emisores, `PointLight` y sonido) y fija el `Grip` del asa. `UsoLinterna` envia `UsarLinterna` con `"equipar"`, `"desequipar"` o `"alternar"`; el servidor valida distancia/estado, publica el atributo `LinternaEquipada` para todos y enciende o apaga luz, particulas y sonido (`establecerLuzLinterna`), con enfriamiento de 0.25 s solo para los clics. `AnimacionJugadores` posa el brazo derecho de cada jugador con la fuente `"linterna"` de `AnimacionJugador`; `MedievalUI` anade el nombre visible, el giro de la vista 3/4 y el modelo en el inventario. La ranura preferida es H4 (la barra solo tiene H3..H5; `SistemaInventario` usa la primera libre si esta ocupada): anadir una sexta tecla exigiria cambiar `Hotbar`, `SistemaInventario` y `ControladorInputs`.
+122: - **Linterna del Demoledor (2026-11-28)**: objeto unico de 90 Oro vendido por el Demoledor junto al Pico (`TiendaChozas` muestra ahora una lista desplazable de articulos). `Perfil.TieneLinterna` controla la posesion y `ObjetosUnicos` la da por perdida si desaparece con el personaje vivo; se reentrega al reaparecer. La plantilla `ServerStorage.Linterna` lleva `UsoLinterna` y `ModelosEquipo.aplicarLinterna` construye por codigo el farol (`VisualLinterna`: globo con vela y llama `LlamaLinterna`, asas, emisores, `PointLight` y sonido) y fija el `Grip` del asa. `UsoLinterna` envia `UsarLinterna` con `"equipar"`, `"desequipar"` o `"alternar"`; el servidor valida distancia/estado, publica el atributo `LinternaEquipada` para todos y enciende o apaga luz, particulas y sonido (`establecerLuzLinterna`), con enfriamiento de 0.25 s solo para los clics. `AnimacionJugadores` posa el brazo derecho de cada jugador con la fuente `"linterna"` de `AnimacionJugador`; `MedievalUI` anade el nombre visible, el giro de la vista 3/4 (derecho, sin inclinacion) y el modelo en el inventario; la luz se bajo un 25% (1.8 de brillo, 22.5 de alcance). La ranura preferida es H4 (la barra solo tiene H3..H5; `SistemaInventario` usa la primera libre si esta ocupada): anadir una sexta tecla exigiria cambiar `Hotbar`, `SistemaInventario` y `ControladorInputs`.
 123: - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
 124: - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
 125:   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
@@ -340,7 +340,7 @@ This section contains the contents of the repository's files.
 201:   | 4 | Lobo | 360 | 36 | 0.95 s | 21 | 10% | 140 / 95 |
 202:   | 5 | Golem de Cuarzo | 900 | 60 | 2.40 s | 9 | 30% | 350 / 250 |
 203: 
-204:   Antes: Goblin 25 HP / 13, Bandido 35 / 14, Arana 80 / 12, Lobo 100 / 16, Golem 220 / 28 (el Goblin daba mas XP que el Bandido). La resistencia reduce cada tajo del jugador (`aplicarGolpeEnemigo`). `ConfigEnemigos.tipoDeNombre` reconoce tambien "duende" y "araña".
+204:   Antes: Goblin 25 HP / 13, Bandido 35 / 14, Arana 80 / 12, Lobo 100 / 16, Golem 220 / 28 (el Goblin daba mas XP que el Bandido). La resistencia reduce cada tajo del jugador (`aplicarGolpeEnemigo`). `ConfigEnemigos.tipoDeNombre` reconoce tambien "duende" y "araña". **Esta tabla es la del 2026-11-26**: el 2026-11-28 se subio la dificultad (ver la entrada al final de "Verificacion de sincronizacion").
 205: - **Mision del Duende**: el Duende no tenia contrato. `HunterQuestService.ENEMIGOS` = Duende, Bandido, Araña, Lobo, Golem (orden de dificultad), id `Caza_Duende`, mismas fases 5 / 15 / 30. Recompensas por fase reescaladas: Duende 40/60, 110/170, 260/400; Bandido 70/100, 200/290, 460/680; Araña 100/150, 290/430, 680/1000; Lobo 150/220, 430/640, 1000/1500; Golem 260/380, 750/1100, 1750/2600 (Oro/XP). Los avisos usan el nombre visible ("Duende derrotado").
 206: - Verificado en Play: 20 enemigos con vida, nivel y barra nuevos; dano recibido Duende 15, Bandido 22, Arana 28, Lobo 36, Golem 60; un tajo de 14 al Golem quita 10; menu del Cazador con 5 contratos, aceptar Duende -> HUD "Cazar Duendes (Fase 1/3) 0/5"; baja de un Duende -> +30 XP, +20 Oro, 1/5. Blindaje: `Anchored = false`, mover 30 studs y una explosion de radio 30 no la mueven; borrar `Madera` o sacarla de Workspace la restaura entera y sigue protegida. Consola: solo avisos de DataStore. Coinciden byte a byte `ConfigEnemigos` `7253|904488841`, `SistemaCombate` `43562|425069724`, `HunterQuestService` `13839|329747146`, `SistemaMisiones` `11886|952561832`, `RastreadorCaza` `1887|395282886`, `ProteccionEstructuras` `4293|1366643729` (nuevo), `IntegrarEstructuras` `14935|214993955` (nuevo). Studio guardo la version 186. Las capturas de pantalla del MCP daban timeout: falta revisar a ojo las 6 estructuras.
 207: 
@@ -395,18 +395,20 @@ This section contains the contents of the repository's files.
 256: 
 257: Linterna y verificacion del 2026-11-28: se revisaron los 10 archivos tocados (9 modificados y `UsoLinterna.client.luau`, nuevo) y se corrigieron cuatro fallos antes de sincronizar: una llamada a `p` sin definir en `AnimacionJugadores` que rompia el LocalScript, `AnimacionJugador.aplicar` (no existe) y juntas inglesas en `sostenerLinterna` (ahora `HombroDer`/`CodoDer`/`MunecaDer`), el campo `tool` en vez de `nombre` en la definicion de `Linterna` de `ObjetosUnicos`, y un `GRIP_LINTERNA` de servidor que anulaba el `Grip` disenado en `ModelosEquipo`. La ranura baja de 6 a 4 porque `SistemaInventario` solo tiene H3..H5; la tecla 6 no existia y el objeto caia en la mochila. Los 10 scripts coinciden byte a byte con Studio con el hash `h=(h*31+byte)%2147483647` (recalculado sobre LF, porque algunos archivos tienen CRLF en disco): `AnimacionJugadores` `7172|706849453`, `TiendaChozas` `12261|2013970921`, `EstadisticasJugador` `11918|1690252991`, `ObjetosUnicos` `8449|1661776973`, `SistemaNPCsChozas` `23719|95435274`, `AnimacionJugador` `14618|645718666`, `AnimacionesExtra` `27587|679415680`, `MedievalUI` `10892|1555249387`, `ModelosEquipo` `52826|1768802285` y `UsoLinterna` `3709|1654881475` (nuevo). `ServerStorage.Linterna` es una Tool con `CanBeDropped = false`, `UsoLinterna` y, en Play, `Handle` + `VisualLinterna` creados por `aplicarLinterna` (Grip girado, `Ranura = 4`, `Encendida = true`); `ReplicatedStorage.Remotes.UsarLinterna` es un RemoteEvent. En Play arranca sin errores de scripts: `Perfil.TieneLinterna = 0`, `LinternaEquipada` sin fijar, los tres LocalScripts clientes activos y Hotbar presente; la consola solo muestra el `Hello world` del servidor. Se detuvo la prueba y Studio guardo la version 232. Se regeno `repomix-output.xml` con `npx repomix` e incluye `UsoLinterna`.
 258: 
-259: ## Backups
+259: Subida de dificultad y ajuste de la linterna (2026-11-28): factor comun **vida y dano de enemigos x1.5, Oro x0.7, precios de compra x1.5, XP necesaria x1.5**. `ConfigEnemigos` pasa a Duende 135 HP / 23 dano / 14 Oro, Bandido 240 / 33 / 27, Arana 360 / 42 / 42, Lobo 540 / 54 / 67, Golem de Cuarzo 1350 / 90 / 175 y Golem de Carbon 1950 / 105 / 252 (XP por baja sin cambiar y `danoRespaldo` sincronizado; fallback de `SistemaCombate` 21 Oro / 23 dano). Cadencia, velocidad, resistencia, aggro y reaparicion no se tocan; las mejoras de **Afilado y NivelEscudo** siguen costando `85 + (nivel-1)*65` y dando los mismos bonuses, igual que la espada y el escudo. Subir de nivel cuesta ahora `nivel * 150` XP (`EstadisticasJugador` y la barra de `HUDMisionNivel`): con 749 XP en nivel 5 no sube y al llegar a 750 pasa a nivel 6 con 0 XP y 1 punto. Precios: pocion 35 -> 53, Fuerza 90 + 55 por tramo -> 135 + 83, Estamina 60 + 45 -> 90 + 68, Defensa 75 + 50 -> 113 + 75, Pipa 100 -> 150, Pico 120 -> 180, Flauta 150 -> 225 y Linterna 90 -> 135; venta de recursos y precios de herreria intactos. Recoleccion: Tela 15 -> 11 y Savia 20 -> 14 Oro (XP sin cambiar). Contratos del Cazador y pase: Oro x0.7 y XP x1.5 (p.ej. Golem de Carbon fase 3: 1785 Oro / 5700 XP), con la misma regla en la mision del Mercader; solo la XP de bajas y recoleccion se mantiene para que subir de nivel cueste mas bajas. La linterna baja su luz un 25% (`Brightness` 2.4 -> 1.8, `Range` 30 -> 22.5, parpadeo escalado en `UsoLinterna`) y su vista 3D del inventario se endereza (`MedievalUI.giroVista("Linterna")` sin inclinacion X, solo el giro de 28 grados). Coinciden byte a byte con Studio los 12 archivos tocados: `ConfigEnemigos` `9563|1873858204`, `SistemaCombate` `44237|1520449175`, `EstadisticasJugador` `11918|1455084163`, `HUDMisionNivel` `22131|1047238771`, `HunterQuestService` `18596|79442278`, `SistemaMisiones` `12059|1176107677`, `SistemaEconomia` `30358|1416438035`, `SistemaAlquimista` `16373|1139821827`, `SistemaNPCsChozas` `23792|367903417`, `ModelosEquipo` `52911|404793684`, `UsoLinterna` `3718|2112889339` y `MedievalUI` `10857|861715286`. Verificado en Play: los 6 tipos con su vida/dano/oro nuevos, `LuzLinterna` a 1.8/22.5, giro de la vista con X = 0, curva de XP 749 -> 750 y consola sin errores. Studio guardo la version 234.
 260: 
-261: | Archivo | Fecha |
-262: |---|---|
-263: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-264: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-265: 
-266: No hay copias `.rbxl` dentro del repositorio.
+261: ## Backups
+262: 
+263: | Archivo | Fecha |
+264: |---|---|
+265: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+266: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
 267: 
-268: ## Historico
+268: No hay copias `.rbxl` dentro del repositorio.
 269: 
-270: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+270: ## Historico
+271: 
+272: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -2635,8 +2637,8 @@ This section contains the contents of the repository's files.
  87: 		local luz = obtenerLuz()
  88: 		if luz and tool:GetAttribute("Encendida") ~= false then
  89: 			local parpadeo = math.sin(t * 11.5) * 0.14 + math.sin(t * 23.3) * 0.08
- 90: 			luz.Brightness = 2.4 + parpadeo
- 91: 			luz.Range = 30 + parpadeo * 4
+ 90: 			luz.Brightness = 1.8 + parpadeo * 0.75
+ 91: 			luz.Range = 22.5 + parpadeo * 3
  92: 		end
  93: 
  94: 		-- 2) Balanceo pendular suave al caminar
@@ -4654,7 +4656,7 @@ This section contains the contents of the repository's files.
 369: 
 370: local function actualizarStats()
 371: 	local nivel = vNivel.Value
-372: 	local metaXP = nivel * 100
+372: 	local metaXP = nivel * 150
 373: 	lblNivelNum.Text = tostring(nivel)
 374: 	lblNivelTitulo.Text = "NIVEL " .. tostring(nivel)
 375: 	lblXPTexto.Text = string.format("XP %d / %d", vXP.Value, metaXP)
@@ -7595,8 +7597,8 @@ This section contains the contents of the repository's files.
 204: 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
 205: 
 206: 	local subio = false
-207: 	while xp.Value >= nivel.Value * 100 do
-208: 		xp.Value -= nivel.Value * 100
+207: 	while xp.Value >= nivel.Value * 150 do
+208: 		xp.Value -= nivel.Value * 150
 209: 		nivel.Value += 1
 210: 		puntos.Value += PUNTOS_POR_NIVEL
 211: 		subio = true
@@ -7860,564 +7862,565 @@ This section contains the contents of the repository's files.
  59: }
  60: 
  61: -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
- 62: HunterQuestService.RECOMPENSAS = {
- 63: 	Duende = {
- 64: 		{ oro = 40, xp = 60 },
- 65: 		{ oro = 110, xp = 170 },
- 66: 		{ oro = 260, xp = 400 },
- 67: 	},
- 68: 	Bandido = {
- 69: 		{ oro = 70, xp = 100 },
- 70: 		{ oro = 200, xp = 290 },
- 71: 		{ oro = 460, xp = 680 },
- 72: 	},
- 73: 	["Araña"] = {
- 74: 		{ oro = 100, xp = 150 },
- 75: 		{ oro = 290, xp = 430 },
- 76: 		{ oro = 680, xp = 1000 },
- 77: 	},
- 78: 	Lobo = {
- 79: 		{ oro = 150, xp = 220 },
- 80: 		{ oro = 430, xp = 640 },
- 81: 		{ oro = 1000, xp = 1500 },
- 82: 	},
- 83: 	Golem = {
- 84: 		{ oro = 260, xp = 380 },
- 85: 		{ oro = 750, xp = 1100 },
- 86: 		{ oro = 1750, xp = 2600 },
- 87: 	},
- 88: 	-- Nv 6 (1300 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
- 89: 	GolemCarbon = {
- 90: 		{ oro = 380, xp = 550 },
- 91: 		{ oro = 1090, xp = 1600 },
- 92: 		{ oro = 2550, xp = 3800 },
- 93: 	},
- 94: } :: { [string]: { RecompensaFase } }
- 95: 
- 96: HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
- 97: 
- 98: local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
- 99: local ultimoEnemigoJugador: { [Player]: string } = {}
-100: local ultimoTeleportPlaza: { [Player]: number } = {}
-101: 
-102: local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-103: if not remotesFolder then
-104: 	remotesFolder = Instance.new("Folder")
-105: 	remotesFolder.Name = "Remotes"
-106: 	remotesFolder.Parent = ReplicatedStorage
-107: end
-108: 
-109: local function asegurarRemoteEvent(nombre: string): RemoteEvent
-110: 	local ev = remotesFolder:FindFirstChild(nombre)
-111: 	if ev and ev:IsA("RemoteEvent") then
-112: 		return ev
-113: 	end
-114: 	local nuevo = Instance.new("RemoteEvent")
-115: 	nuevo.Name = nombre
-116: 	nuevo.Parent = remotesFolder
-117: 	return nuevo
-118: end
-119: 
-120: local function asegurarRemoteFunction(nombre: string): RemoteFunction
-121: 	local rf = remotesFolder:FindFirstChild(nombre)
-122: 	if rf and rf:IsA("RemoteFunction") then
-123: 		return rf
-124: 	end
-125: 	local nuevo = Instance.new("RemoteFunction")
-126: 	nuevo.Name = nombre
-127: 	nuevo.Parent = remotesFolder
-128: 	return nuevo
-129: end
-130: 
-131: local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
-132: local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
-133: local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
-134: 
-135: local function esParteDeArgonTest(inst: Instance): boolean
-136: 	local actual: Instance? = inst
-137: 	while actual and actual ~= Workspace do
-138: 		if string.find(string.lower(actual.Name), "argon", 1, true) then
-139: 			return true
-140: 		end
-141: 		actual = actual.Parent
-142: 	end
-143: 	return false
-144: end
-145: 
-146: local function desactivarSpawnsArgonTest()
-147: 	for _, desc in ipairs(Workspace:GetDescendants()) do
-148: 		if desc:IsA("SpawnLocation") and esParteDeArgonTest(desc) then
-149: 			desc.Enabled = false
-150: 		end
-151: 	end
-152: end
-153: 
-154: local function obtenerDestinoPlaza(): CFrame
-155: 	-- 1. Buscar un SpawnLocation real de la base (ignorando ArgonTest)
-156: 	local spawnElegido: SpawnLocation? = nil
-157: 	for _, desc in ipairs(Workspace:GetDescendants()) do
-158: 		if desc:IsA("SpawnLocation") and not esParteDeArgonTest(desc) then
-159: 			local nombreLower = string.lower(desc.Name)
-160: 			if string.find(nombreLower, "plaza", 1, true) or string.find(nombreLower, "base", 1, true) then
-161: 				spawnElegido = desc
-162: 				break
-163: 			end
-164: 			if not spawnElegido and desc.Enabled then
-165: 				spawnElegido = desc
-166: 			end
-167: 		end
-168: 	end
-169: 	if spawnElegido then
-170: 		return spawnElegido.CFrame + Vector3.new(0, 4, 0)
-171: 	end
-172: 
-173: 	-- 2. Buscar un modelo o parte llamada Plaza / Base / Aldea
-174: 	for _, nombreZona in ipairs({ "Plaza", "Base", "Aldea", "SpawnPlaza" }) do
-175: 		local zona = Workspace:FindFirstChild(nombreZona, true)
-176: 		if zona and not esParteDeArgonTest(zona) then
-177: 			if zona:IsA("BasePart") then
-178: 				return zona.CFrame + Vector3.new(0, 4, 0)
-179: 			elseif zona:IsA("Model") then
-180: 				return zona:GetPivot() + Vector3.new(0, 4, 0)
-181: 			end
-182: 		end
-183: 	end
-184: 
-185: 	-- 3. Usar los NPCs de la aldea como referencia directa de la base
-186: 	for _, nombreNPC in ipairs({ "NPC_Mercader", "NPC_Cazador", "NPC_Herrero" }) do
-187: 		local npc = Workspace:FindFirstChild(nombreNPC, true)
-188: 		if npc and not esParteDeArgonTest(npc) then
-189: 			if npc:IsA("Model") then
-190: 				return npc:GetPivot() * CFrame.new(0, 3, -8)
-191: 			elseif npc:IsA("BasePart") then
-192: 				return npc.CFrame * CFrame.new(0, 3, -8)
-193: 			end
-194: 		end
-195: 	end
-196: 
-197: 	return CFrame.new(0, 6, 0)
-198: end
-199: 
-200: local function normalizarEnemigo(tipo: string): string?
-201: 	local limpio = string.lower(tipo)
-202: 	-- "carbon" antes que "golem": el modelo GolemCarbon (y el id Caza_GolemCarbon) contienen ambas
-203: 	if string.find(limpio, "carbon", 1, true) or string.find(limpio, "carbón", 1, true) then
-204: 		return "GolemCarbon"
-205: 	elseif string.find(limpio, "golem", 1, true) then
-206: 		return "Golem"
-207: 	elseif string.find(limpio, "lobo", 1, true) then
-208: 		return "Lobo"
-209: 	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
-210: 		return "Araña"
-211: 	elseif string.find(limpio, "bandido", 1, true) then
-212: 		return "Bandido"
-213: 	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
-214: 		return "Duende" -- los modelos del campamento se llaman "Goblin"
-215: 	end
-216: 	return nil
-217: end
-218: 
-219: local function crearEstadoInicial(): { [string]: DatosCadena }
-220: 	local estado: { [string]: DatosCadena } = {}
-221: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-222: 		estado[enemigo] = {
-223: 			estado = "Disponible",
-224: 			fase = 1,
-225: 			progreso = 0,
-226: 			objetivo = HunterQuestService.METAS_FASE[1],
-227: 			completada = false,
-228: 		}
-229: 	end
-230: 	return estado
-231: end
-232: 
-233: function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCadena }
-234: 	if not progresoJugadores[player] then
-235: 		progresoJugadores[player] = crearEstadoInicial()
-236: 	end
-237: 	return progresoJugadores[player]
-238: end
-239: 
-240: function HunterQuestService:ObtenerUltimoEnemigo(player: Player): string?
-241: 	return ultimoEnemigoJugador[player]
-242: end
-243: 
-244: local function notificarCliente(player: Player, extra: { [string]: any }?)
-245: 	local payload: { [string]: any } = {
-246: 		estado = HunterQuestService:ObtenerProgreso(player),
-247: 	}
-248: 	if extra then
-249: 		for k, v in pairs(extra) do
-250: 			payload[k] = v
-251: 		end
-252: 	end
-253: 	SincronizarCaza:FireClient(player, payload)
-254: end
-255: 
-256: local function clave(player: Player): string
-257: 	return "jugador_" .. tostring(player.UserId)
-258: end
-259: 
-260: local function conReintentos<T>(operacion: () -> T): (boolean, any)
-261: 	local ok, resultado
-262: 	for intento = 1, MAX_REINTENTOS do
-263: 		ok, resultado = pcall(operacion)
-264: 		if ok then
-265: 			return true, resultado
-266: 		end
-267: 		if intento < MAX_REINTENTOS then
-268: 			task.wait(intento * 1.5)
-269: 		end
-270: 	end
-271: 	return false, resultado
-272: end
-273: 
-274: local function cargarProgreso(player: Player)
-275: 	local estado = crearEstadoInicial()
-276: 	local ok, guardado = conReintentos(function()
-277: 		return storeCaza:GetAsync(clave(player))
-278: 	end)
-279: 
-280: 	-- El jugador pudo salir mientras esperabamos al DataStore: no resucitar su progreso.
-281: 	if not player.Parent then
-282: 		return
-283: 	end
-284: 
-285: 	if not ok then
-286: 		warn("[HunterQuestService] Error al cargar datos de " .. player.Name .. ": " .. tostring(guardado))
-287: 		progresoJugadores[player] = estado
-288: 		datosCargados[player] = false
-289: 		return
-290: 	end
-291: 
-292: 	if type(guardado) == "table" then
-293: 		for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-294: 			local g = guardado[enemigo]
-295: 			if type(g) == "table" then
-296: 				local fase = if type(g.fase) == "number"
-297: 					then math.clamp(math.floor(g.fase), 1, #HunterQuestService.METAS_FASE)
-298: 					else 1
-299: 				local objetivo = HunterQuestService.METAS_FASE[fase] or 5
-300: 				local progreso = if type(g.progreso) == "number"
-301: 					then math.clamp(math.floor(g.progreso), 0, objetivo)
-302: 					else 0
-303: 				local completada = g.completada == true
-304: 				local estadoTexto: EstadoContrato = "Disponible"
-305: 
-306: 				if completada then
-307: 					estadoTexto = "Completada"
-308: 					progreso = objetivo
-309: 				elseif g.estado == "EnCurso" or g.estado == "ListaParaEntregar" then
-310: 					estadoTexto = g.estado
-311: 				end
-312: 
-313: 				estado[enemigo] = {
-314: 					estado = estadoTexto,
-315: 					fase = fase,
-316: 					progreso = progreso,
-317: 					objetivo = objetivo,
-318: 					completada = completada,
-319: 				}
-320: 			end
-321: 		end
-322: 	end
-323: 
-324: 	progresoJugadores[player] = estado
-325: 	datosCargados[player] = true
-326: 	datosSucios[player] = false
-327: 	notificarCliente(player)
-328: end
-329: 
-330: local function guardarProgreso(player: Player, forzar: boolean?)
-331: 	if not datosCargados[player] then
-332: 		return
-333: 	end
-334: 	if not forzar and not datosSucios[player] then
-335: 		return
-336: 	end
-337: 
-338: 	local estado = progresoJugadores[player]
-339: 	if not estado then
-340: 		return
-341: 	end
-342: 
-343: 	local copia: { [string]: DatosCadena } = {}
-344: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-345: 		local c = estado[enemigo]
-346: 		if c then
-347: 			copia[enemigo] = {
-348: 				estado = c.estado,
-349: 				fase = c.fase,
-350: 				progreso = c.progreso,
-351: 				objetivo = c.objetivo,
-352: 				completada = c.completada,
-353: 			}
-354: 		end
-355: 	end
-356: 
-357: 	local ok, err = conReintentos(function()
-358: 		return storeCaza:UpdateAsync(clave(player), function()
-359: 			return copia
-360: 		end)
-361: 	end)
-362: 
-363: 	if ok then
-364: 		datosSucios[player] = false
-365: 	else
-366: 		warn("[HunterQuestService] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
-367: 	end
-368: end
-369: 
-370: function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
-371: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-372: 	if not enemigo then
-373: 		return false
-374: 	end
-375: 	local estadoJugador = self:ObtenerProgreso(player)
-376: 	local cadena = estadoJugador[enemigo]
-377: 	if not cadena or cadena.completada or cadena.estado ~= "Disponible" then
-378: 		return false
-379: 	end
-380: 
-381: 	cadena.estado = "EnCurso"
-382: 	cadena.progreso = 0
-383: 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
-384: 	ultimoEnemigoJugador[player] = enemigo
-385: 	datosSucios[player] = true
-386: 
-387: 	notificarCliente(player, { ultimoEnemigo = enemigo })
-388: 	return true
-389: end
-390: 
-391: function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string): boolean
-392: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-393: 	if not enemigo then
-394: 		return false
-395: 	end
-396: 	local estadoJugador = self:ObtenerProgreso(player)
-397: 	local cadena = estadoJugador[enemigo]
-398: 	if not cadena or cadena.estado ~= "ListaParaEntregar" then
-399: 		return false
-400: 	end
-401: 
-402: 	local faseEntregada = cadena.fase
-403: 	local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
-404: 	local recompensa: RecompensaFase = if tablaRec and tablaRec[faseEntregada]
-405: 		then tablaRec[faseEntregada]
-406: 		else { oro = 50, xp = 50 }
-407: 
-408: 	if HunterQuestService.OnEntregarRecompensa then
-409: 		task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigo, faseEntregada, recompensa)
-410: 	else
-411: 		local stats = player:FindFirstChild("leaderstats")
-412: 		local xpVal = stats and stats:FindFirstChild("XP")
-413: 		if xpVal and xpVal:IsA("IntValue") then
-414: 			xpVal.Value += recompensa.xp
-415: 		end
-416: 		local perfil = player:FindFirstChild("Perfil")
-417: 		local oroVal = perfil and perfil:FindFirstChild("Oro")
-418: 		if oroVal and oroVal:IsA("IntValue") then
-419: 			oroVal.Value += recompensa.oro
-420: 		end
-421: 	end
-422: 
-423: 	if cadena.fase < #HunterQuestService.METAS_FASE then
-424: 		cadena.fase += 1
-425: 		cadena.progreso = 0
-426: 		cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
-427: 		cadena.estado = "EnCurso"
-428: 		ultimoEnemigoJugador[player] = enemigo
-429: 	else
-430: 		cadena.progreso = cadena.objetivo
-431: 		cadena.completada = true
-432: 		cadena.estado = "Completada"
-433: 		if ultimoEnemigoJugador[player] == enemigo then
-434: 			ultimoEnemigoJugador[player] = nil
-435: 		end
-436: 	end
-437: 
-438: 	datosSucios[player] = true
-439: 
-440: 	notificarCliente(player, {
-441: 		ultimoEnemigo = enemigo,
-442: 		faseEntregada = faseEntregada,
-443: 		recompensa = recompensa,
-444: 	})
-445: 	return true
-446: end
-447: 
-448: function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
-449: 	if not player or not player:IsDescendantOf(Players) then
-450: 		return
-451: 	end
-452: 
-453: 	local enemigo = normalizarEnemigo(tipoEnemigo)
-454: 	if not enemigo then
-455: 		return
-456: 	end
-457: 
-458: 	local estadoJugador = self:ObtenerProgreso(player)
-459: 	local cadena = estadoJugador[enemigo]
-460: 	if not cadena or cadena.estado ~= "EnCurso" then
-461: 		return
-462: 	end
-463: 
-464: 	cadena.progreso = math.min(cadena.objetivo, cadena.progreso + 1)
-465: 	ultimoEnemigoJugador[player] = enemigo
-466: 	local listaParaEntregar = false
-467: 
-468: 	if cadena.progreso >= cadena.objetivo then
-469: 		cadena.estado = "ListaParaEntregar"
-470: 		listaParaEntregar = true
-471: 	end
-472: 
-473: 	datosSucios[player] = true
-474: 
-475: 	notificarCliente(player, {
-476: 		ultimoEnemigo = enemigo,
-477: 		listaParaEntregar = listaParaEntregar,
-478: 	})
-479: end
-480: 
-481: function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: any } }
-482: 	local estadoJugador = self:ObtenerProgreso(player)
-483: 	local opciones: { { [string]: any } } = {}
-484: 
-485: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-486: 		local cadena = estadoJugador[enemigo]
-487: 		local plural = PLURALES[enemigo] or enemigo
-488: 		local metaInfo = ICONOS_NPC[enemigo]
-489: 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
-490: 		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 50, xp = 50 }
-491: 
-492: 		local estadoTexto = "DISPONIBLE"
-493: 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
-494: 		local habilitado = true
-495: 
-496: 		if cadena.estado == "EnCurso" then
-497: 			estadoTexto = string.format("EN CURSO (%d/%d)", cadena.progreso, cadena.objetivo)
-498: 			textoBoton = string.format("%d / %d", cadena.progreso, cadena.objetivo)
-499: 			habilitado = false
-500: 		elseif cadena.estado == "ListaParaEntregar" then
-501: 			estadoTexto = string.format("¡LISTA! (%d/%d)", cadena.progreso, cadena.objetivo)
-502: 			textoBoton = "ENTREGAR"
-503: 			habilitado = true
-504: 		elseif cadena.estado == "Completada" then
-505: 			estadoTexto = "COMPLETADA (3/3)"
-506: 			textoBoton = "MAESTRÍA"
-507: 			habilitado = false
-508: 		end
-509: 
-510: 		local subtituloFase = if cadena.completada
-511: 			then "Todas las cacerías de " .. string.lower(plural) .. " completadas."
-512: 			else string.format("Misión %d/3: Mata %d %s (%d/%d)", cadena.fase, cadena.objetivo, string.lower(plural), cadena.progreso, cadena.objetivo)
-513: 
-514: 		table.insert(opciones, {
-515: 			id = metaInfo.idMenu,
-516: 			nombre = "Caza de " .. plural,
-517: 			descripcion = subtituloFase,
-518: 			detalleTexto = string.format("Recompensa: +%d Oro, +%d XP  |  %s", rec.oro, rec.xp, estadoTexto),
-519: 			textoBoton = textoBoton,
-520: 			habilitado = habilitado,
-521: 			iconoTexto = metaInfo.texto,
-522: 			colorPreview = metaInfo.color,
-523: 		})
-524: 	end
-525: 
-526: 	return opciones
-527: end
-528: 
-529: function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string): boolean
-530: 	local enemigo = normalizarEnemigo(itemId)
-531: 	if not enemigo then
-532: 		return false
-533: 	end
-534: 	local cadena = self:ObtenerProgreso(player)[enemigo]
-535: 	if not cadena then
-536: 		return false
-537: 	end
-538: 	if cadena.estado == "Disponible" then
-539: 		return self:AceptarContrato(player, enemigo)
-540: 	elseif cadena.estado == "ListaParaEntregar" then
-541: 		return self:EntregarContrato(player, enemigo)
-542: 	end
-543: 	return false
-544: end
-545: 
-546: function HunterQuestService:Iniciar()
-547: 	desactivarSpawnsArgonTest()
-548: 
-549: 	Players.PlayerAdded:Connect(function(player: Player)
-550: 		task.spawn(cargarProgreso, player)
-551: 	end)
-552: 
-553: 	Players.PlayerRemoving:Connect(function(player: Player)
-554: 		guardarProgreso(player, true)
-555: 		progresoJugadores[player] = nil
-556: 		ultimoEnemigoJugador[player] = nil
-557: 		ultimoTeleportPlaza[player] = nil
-558: 		datosCargados[player] = nil
-559: 		datosSucios[player] = nil
-560: 	end)
-561: 
-562: 	for _, p in ipairs(Players:GetPlayers()) do
-563: 		if not progresoJugadores[p] then
-564: 			task.spawn(cargarProgreso, p)
-565: 		end
-566: 	end
-567: 
-568: 	task.spawn(function()
-569: 		while true do
-570: 			task.wait(INTERVALO_AUTOGUARDADO)
-571: 			for _, p in ipairs(Players:GetPlayers()) do
-572: 				task.spawn(guardarProgreso, p, false)
-573: 			end
-574: 		end
-575: 	end)
-576: 
-577: 	game:BindToClose(function()
-578: 		if RunService:IsStudio() then
-579: 			task.wait(1)
-580: 			return
-581: 		end
-582: 		local jugadores = Players:GetPlayers()
-583: 		local pendientes = #jugadores
-584: 		if pendientes == 0 then
-585: 			return
-586: 		end
-587: 		for _, p in ipairs(jugadores) do
-588: 			task.spawn(function()
-589: 				guardarProgreso(p, true)
-590: 				pendientes -= 1
-591: 			end)
-592: 		end
-593: 		local inicio = os.clock()
-594: 		while pendientes > 0 and (os.clock() - inicio) < 25 do
-595: 			task.wait(0.1)
-596: 		end
-597: 	end)
-598: 
-599: 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
-600: 		return self:ObtenerProgreso(player)
-601: 	end
-602: 
-603: 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
-604: 		local ahora = os.clock()
-605: 		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 3 then
-606: 			return
-607: 		end
-608: 		ultimoTeleportPlaza[player] = ahora
-609: 
-610: 		local char = player.Character
-611: 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-612: 		if hrp and hrp:IsA("BasePart") then
-613: 			hrp.AssemblyLinearVelocity = Vector3.zero
-614: 			hrp.CFrame = obtenerDestinoPlaza()
-615: 		end
-616: 	end)
-617: end
-618: 
-619: return HunterQuestService
+ 62: -- Curva nueva: Oro x0.7 y XP x1.5 (la subida de nivel cuesta ahora n*150 XP).
+ 63: HunterQuestService.RECOMPENSAS = {
+ 64: 	Duende = {
+ 65: 		{ oro = 28, xp = 90 },
+ 66: 		{ oro = 77, xp = 255 },
+ 67: 		{ oro = 182, xp = 600 },
+ 68: 	},
+ 69: 	Bandido = {
+ 70: 		{ oro = 49, xp = 150 },
+ 71: 		{ oro = 140, xp = 435 },
+ 72: 		{ oro = 322, xp = 1020 },
+ 73: 	},
+ 74: 	["Araña"] = {
+ 75: 		{ oro = 70, xp = 225 },
+ 76: 		{ oro = 203, xp = 645 },
+ 77: 		{ oro = 476, xp = 1500 },
+ 78: 	},
+ 79: 	Lobo = {
+ 80: 		{ oro = 105, xp = 330 },
+ 81: 		{ oro = 301, xp = 960 },
+ 82: 		{ oro = 700, xp = 2250 },
+ 83: 	},
+ 84: 	Golem = {
+ 85: 		{ oro = 182, xp = 570 },
+ 86: 		{ oro = 525, xp = 1650 },
+ 87: 		{ oro = 1225, xp = 3900 },
+ 88: 	},
+ 89: 	-- Nv 6 (1950 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
+ 90: 	GolemCarbon = {
+ 91: 		{ oro = 266, xp = 825 },
+ 92: 		{ oro = 763, xp = 2400 },
+ 93: 		{ oro = 1785, xp = 5700 },
+ 94: 	},
+ 95: } :: { [string]: { RecompensaFase } }
+ 96: 
+ 97: HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
+ 98: 
+ 99: local progresoJugadores: { [Player]: { [string]: DatosCadena } } = {}
+100: local ultimoEnemigoJugador: { [Player]: string } = {}
+101: local ultimoTeleportPlaza: { [Player]: number } = {}
+102: 
+103: local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+104: if not remotesFolder then
+105: 	remotesFolder = Instance.new("Folder")
+106: 	remotesFolder.Name = "Remotes"
+107: 	remotesFolder.Parent = ReplicatedStorage
+108: end
+109: 
+110: local function asegurarRemoteEvent(nombre: string): RemoteEvent
+111: 	local ev = remotesFolder:FindFirstChild(nombre)
+112: 	if ev and ev:IsA("RemoteEvent") then
+113: 		return ev
+114: 	end
+115: 	local nuevo = Instance.new("RemoteEvent")
+116: 	nuevo.Name = nombre
+117: 	nuevo.Parent = remotesFolder
+118: 	return nuevo
+119: end
+120: 
+121: local function asegurarRemoteFunction(nombre: string): RemoteFunction
+122: 	local rf = remotesFolder:FindFirstChild(nombre)
+123: 	if rf and rf:IsA("RemoteFunction") then
+124: 		return rf
+125: 	end
+126: 	local nuevo = Instance.new("RemoteFunction")
+127: 	nuevo.Name = nombre
+128: 	nuevo.Parent = remotesFolder
+129: 	return nuevo
+130: end
+131: 
+132: local SincronizarCaza = asegurarRemoteEvent("SincronizarCaza")
+133: local ObtenerEstadoCaza = asegurarRemoteFunction("ObtenerEstadoCaza")
+134: local VolverAPlaza = asegurarRemoteEvent("VolverAPlaza")
+135: 
+136: local function esParteDeArgonTest(inst: Instance): boolean
+137: 	local actual: Instance? = inst
+138: 	while actual and actual ~= Workspace do
+139: 		if string.find(string.lower(actual.Name), "argon", 1, true) then
+140: 			return true
+141: 		end
+142: 		actual = actual.Parent
+143: 	end
+144: 	return false
+145: end
+146: 
+147: local function desactivarSpawnsArgonTest()
+148: 	for _, desc in ipairs(Workspace:GetDescendants()) do
+149: 		if desc:IsA("SpawnLocation") and esParteDeArgonTest(desc) then
+150: 			desc.Enabled = false
+151: 		end
+152: 	end
+153: end
+154: 
+155: local function obtenerDestinoPlaza(): CFrame
+156: 	-- 1. Buscar un SpawnLocation real de la base (ignorando ArgonTest)
+157: 	local spawnElegido: SpawnLocation? = nil
+158: 	for _, desc in ipairs(Workspace:GetDescendants()) do
+159: 		if desc:IsA("SpawnLocation") and not esParteDeArgonTest(desc) then
+160: 			local nombreLower = string.lower(desc.Name)
+161: 			if string.find(nombreLower, "plaza", 1, true) or string.find(nombreLower, "base", 1, true) then
+162: 				spawnElegido = desc
+163: 				break
+164: 			end
+165: 			if not spawnElegido and desc.Enabled then
+166: 				spawnElegido = desc
+167: 			end
+168: 		end
+169: 	end
+170: 	if spawnElegido then
+171: 		return spawnElegido.CFrame + Vector3.new(0, 4, 0)
+172: 	end
+173: 
+174: 	-- 2. Buscar un modelo o parte llamada Plaza / Base / Aldea
+175: 	for _, nombreZona in ipairs({ "Plaza", "Base", "Aldea", "SpawnPlaza" }) do
+176: 		local zona = Workspace:FindFirstChild(nombreZona, true)
+177: 		if zona and not esParteDeArgonTest(zona) then
+178: 			if zona:IsA("BasePart") then
+179: 				return zona.CFrame + Vector3.new(0, 4, 0)
+180: 			elseif zona:IsA("Model") then
+181: 				return zona:GetPivot() + Vector3.new(0, 4, 0)
+182: 			end
+183: 		end
+184: 	end
+185: 
+186: 	-- 3. Usar los NPCs de la aldea como referencia directa de la base
+187: 	for _, nombreNPC in ipairs({ "NPC_Mercader", "NPC_Cazador", "NPC_Herrero" }) do
+188: 		local npc = Workspace:FindFirstChild(nombreNPC, true)
+189: 		if npc and not esParteDeArgonTest(npc) then
+190: 			if npc:IsA("Model") then
+191: 				return npc:GetPivot() * CFrame.new(0, 3, -8)
+192: 			elseif npc:IsA("BasePart") then
+193: 				return npc.CFrame * CFrame.new(0, 3, -8)
+194: 			end
+195: 		end
+196: 	end
+197: 
+198: 	return CFrame.new(0, 6, 0)
+199: end
+200: 
+201: local function normalizarEnemigo(tipo: string): string?
+202: 	local limpio = string.lower(tipo)
+203: 	-- "carbon" antes que "golem": el modelo GolemCarbon (y el id Caza_GolemCarbon) contienen ambas
+204: 	if string.find(limpio, "carbon", 1, true) or string.find(limpio, "carbón", 1, true) then
+205: 		return "GolemCarbon"
+206: 	elseif string.find(limpio, "golem", 1, true) then
+207: 		return "Golem"
+208: 	elseif string.find(limpio, "lobo", 1, true) then
+209: 		return "Lobo"
+210: 	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
+211: 		return "Araña"
+212: 	elseif string.find(limpio, "bandido", 1, true) then
+213: 		return "Bandido"
+214: 	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
+215: 		return "Duende" -- los modelos del campamento se llaman "Goblin"
+216: 	end
+217: 	return nil
+218: end
+219: 
+220: local function crearEstadoInicial(): { [string]: DatosCadena }
+221: 	local estado: { [string]: DatosCadena } = {}
+222: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+223: 		estado[enemigo] = {
+224: 			estado = "Disponible",
+225: 			fase = 1,
+226: 			progreso = 0,
+227: 			objetivo = HunterQuestService.METAS_FASE[1],
+228: 			completada = false,
+229: 		}
+230: 	end
+231: 	return estado
+232: end
+233: 
+234: function HunterQuestService:ObtenerProgreso(player: Player): { [string]: DatosCadena }
+235: 	if not progresoJugadores[player] then
+236: 		progresoJugadores[player] = crearEstadoInicial()
+237: 	end
+238: 	return progresoJugadores[player]
+239: end
+240: 
+241: function HunterQuestService:ObtenerUltimoEnemigo(player: Player): string?
+242: 	return ultimoEnemigoJugador[player]
+243: end
+244: 
+245: local function notificarCliente(player: Player, extra: { [string]: any }?)
+246: 	local payload: { [string]: any } = {
+247: 		estado = HunterQuestService:ObtenerProgreso(player),
+248: 	}
+249: 	if extra then
+250: 		for k, v in pairs(extra) do
+251: 			payload[k] = v
+252: 		end
+253: 	end
+254: 	SincronizarCaza:FireClient(player, payload)
+255: end
+256: 
+257: local function clave(player: Player): string
+258: 	return "jugador_" .. tostring(player.UserId)
+259: end
+260: 
+261: local function conReintentos<T>(operacion: () -> T): (boolean, any)
+262: 	local ok, resultado
+263: 	for intento = 1, MAX_REINTENTOS do
+264: 		ok, resultado = pcall(operacion)
+265: 		if ok then
+266: 			return true, resultado
+267: 		end
+268: 		if intento < MAX_REINTENTOS then
+269: 			task.wait(intento * 1.5)
+270: 		end
+271: 	end
+272: 	return false, resultado
+273: end
+274: 
+275: local function cargarProgreso(player: Player)
+276: 	local estado = crearEstadoInicial()
+277: 	local ok, guardado = conReintentos(function()
+278: 		return storeCaza:GetAsync(clave(player))
+279: 	end)
+280: 
+281: 	-- El jugador pudo salir mientras esperabamos al DataStore: no resucitar su progreso.
+282: 	if not player.Parent then
+283: 		return
+284: 	end
+285: 
+286: 	if not ok then
+287: 		warn("[HunterQuestService] Error al cargar datos de " .. player.Name .. ": " .. tostring(guardado))
+288: 		progresoJugadores[player] = estado
+289: 		datosCargados[player] = false
+290: 		return
+291: 	end
+292: 
+293: 	if type(guardado) == "table" then
+294: 		for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+295: 			local g = guardado[enemigo]
+296: 			if type(g) == "table" then
+297: 				local fase = if type(g.fase) == "number"
+298: 					then math.clamp(math.floor(g.fase), 1, #HunterQuestService.METAS_FASE)
+299: 					else 1
+300: 				local objetivo = HunterQuestService.METAS_FASE[fase] or 5
+301: 				local progreso = if type(g.progreso) == "number"
+302: 					then math.clamp(math.floor(g.progreso), 0, objetivo)
+303: 					else 0
+304: 				local completada = g.completada == true
+305: 				local estadoTexto: EstadoContrato = "Disponible"
+306: 
+307: 				if completada then
+308: 					estadoTexto = "Completada"
+309: 					progreso = objetivo
+310: 				elseif g.estado == "EnCurso" or g.estado == "ListaParaEntregar" then
+311: 					estadoTexto = g.estado
+312: 				end
+313: 
+314: 				estado[enemigo] = {
+315: 					estado = estadoTexto,
+316: 					fase = fase,
+317: 					progreso = progreso,
+318: 					objetivo = objetivo,
+319: 					completada = completada,
+320: 				}
+321: 			end
+322: 		end
+323: 	end
+324: 
+325: 	progresoJugadores[player] = estado
+326: 	datosCargados[player] = true
+327: 	datosSucios[player] = false
+328: 	notificarCliente(player)
+329: end
+330: 
+331: local function guardarProgreso(player: Player, forzar: boolean?)
+332: 	if not datosCargados[player] then
+333: 		return
+334: 	end
+335: 	if not forzar and not datosSucios[player] then
+336: 		return
+337: 	end
+338: 
+339: 	local estado = progresoJugadores[player]
+340: 	if not estado then
+341: 		return
+342: 	end
+343: 
+344: 	local copia: { [string]: DatosCadena } = {}
+345: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+346: 		local c = estado[enemigo]
+347: 		if c then
+348: 			copia[enemigo] = {
+349: 				estado = c.estado,
+350: 				fase = c.fase,
+351: 				progreso = c.progreso,
+352: 				objetivo = c.objetivo,
+353: 				completada = c.completada,
+354: 			}
+355: 		end
+356: 	end
+357: 
+358: 	local ok, err = conReintentos(function()
+359: 		return storeCaza:UpdateAsync(clave(player), function()
+360: 			return copia
+361: 		end)
+362: 	end)
+363: 
+364: 	if ok then
+365: 		datosSucios[player] = false
+366: 	else
+367: 		warn("[HunterQuestService] Error al guardar datos de " .. player.Name .. ": " .. tostring(err))
+368: 	end
+369: end
+370: 
+371: function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string): boolean
+372: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+373: 	if not enemigo then
+374: 		return false
+375: 	end
+376: 	local estadoJugador = self:ObtenerProgreso(player)
+377: 	local cadena = estadoJugador[enemigo]
+378: 	if not cadena or cadena.completada or cadena.estado ~= "Disponible" then
+379: 		return false
+380: 	end
+381: 
+382: 	cadena.estado = "EnCurso"
+383: 	cadena.progreso = 0
+384: 	cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase] or 5
+385: 	ultimoEnemigoJugador[player] = enemigo
+386: 	datosSucios[player] = true
+387: 
+388: 	notificarCliente(player, { ultimoEnemigo = enemigo })
+389: 	return true
+390: end
+391: 
+392: function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string): boolean
+393: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+394: 	if not enemigo then
+395: 		return false
+396: 	end
+397: 	local estadoJugador = self:ObtenerProgreso(player)
+398: 	local cadena = estadoJugador[enemigo]
+399: 	if not cadena or cadena.estado ~= "ListaParaEntregar" then
+400: 		return false
+401: 	end
+402: 
+403: 	local faseEntregada = cadena.fase
+404: 	local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
+405: 	local recompensa: RecompensaFase = if tablaRec and tablaRec[faseEntregada]
+406: 		then tablaRec[faseEntregada]
+407: 		else { oro = 35, xp = 75 }
+408: 
+409: 	if HunterQuestService.OnEntregarRecompensa then
+410: 		task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigo, faseEntregada, recompensa)
+411: 	else
+412: 		local stats = player:FindFirstChild("leaderstats")
+413: 		local xpVal = stats and stats:FindFirstChild("XP")
+414: 		if xpVal and xpVal:IsA("IntValue") then
+415: 			xpVal.Value += recompensa.xp
+416: 		end
+417: 		local perfil = player:FindFirstChild("Perfil")
+418: 		local oroVal = perfil and perfil:FindFirstChild("Oro")
+419: 		if oroVal and oroVal:IsA("IntValue") then
+420: 			oroVal.Value += recompensa.oro
+421: 		end
+422: 	end
+423: 
+424: 	if cadena.fase < #HunterQuestService.METAS_FASE then
+425: 		cadena.fase += 1
+426: 		cadena.progreso = 0
+427: 		cadena.objetivo = HunterQuestService.METAS_FASE[cadena.fase]
+428: 		cadena.estado = "EnCurso"
+429: 		ultimoEnemigoJugador[player] = enemigo
+430: 	else
+431: 		cadena.progreso = cadena.objetivo
+432: 		cadena.completada = true
+433: 		cadena.estado = "Completada"
+434: 		if ultimoEnemigoJugador[player] == enemigo then
+435: 			ultimoEnemigoJugador[player] = nil
+436: 		end
+437: 	end
+438: 
+439: 	datosSucios[player] = true
+440: 
+441: 	notificarCliente(player, {
+442: 		ultimoEnemigo = enemigo,
+443: 		faseEntregada = faseEntregada,
+444: 		recompensa = recompensa,
+445: 	})
+446: 	return true
+447: end
+448: 
+449: function HunterQuestService:RegistrarBaja(player: Player, tipoEnemigo: string)
+450: 	if not player or not player:IsDescendantOf(Players) then
+451: 		return
+452: 	end
+453: 
+454: 	local enemigo = normalizarEnemigo(tipoEnemigo)
+455: 	if not enemigo then
+456: 		return
+457: 	end
+458: 
+459: 	local estadoJugador = self:ObtenerProgreso(player)
+460: 	local cadena = estadoJugador[enemigo]
+461: 	if not cadena or cadena.estado ~= "EnCurso" then
+462: 		return
+463: 	end
+464: 
+465: 	cadena.progreso = math.min(cadena.objetivo, cadena.progreso + 1)
+466: 	ultimoEnemigoJugador[player] = enemigo
+467: 	local listaParaEntregar = false
+468: 
+469: 	if cadena.progreso >= cadena.objetivo then
+470: 		cadena.estado = "ListaParaEntregar"
+471: 		listaParaEntregar = true
+472: 	end
+473: 
+474: 	datosSucios[player] = true
+475: 
+476: 	notificarCliente(player, {
+477: 		ultimoEnemigo = enemigo,
+478: 		listaParaEntregar = listaParaEntregar,
+479: 	})
+480: end
+481: 
+482: function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: any } }
+483: 	local estadoJugador = self:ObtenerProgreso(player)
+484: 	local opciones: { { [string]: any } } = {}
+485: 
+486: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+487: 		local cadena = estadoJugador[enemigo]
+488: 		local plural = PLURALES[enemigo] or enemigo
+489: 		local metaInfo = ICONOS_NPC[enemigo]
+490: 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
+491: 		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 35, xp = 75 }
+492: 
+493: 		local estadoTexto = "DISPONIBLE"
+494: 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
+495: 		local habilitado = true
+496: 
+497: 		if cadena.estado == "EnCurso" then
+498: 			estadoTexto = string.format("EN CURSO (%d/%d)", cadena.progreso, cadena.objetivo)
+499: 			textoBoton = string.format("%d / %d", cadena.progreso, cadena.objetivo)
+500: 			habilitado = false
+501: 		elseif cadena.estado == "ListaParaEntregar" then
+502: 			estadoTexto = string.format("¡LISTA! (%d/%d)", cadena.progreso, cadena.objetivo)
+503: 			textoBoton = "ENTREGAR"
+504: 			habilitado = true
+505: 		elseif cadena.estado == "Completada" then
+506: 			estadoTexto = "COMPLETADA (3/3)"
+507: 			textoBoton = "MAESTRÍA"
+508: 			habilitado = false
+509: 		end
+510: 
+511: 		local subtituloFase = if cadena.completada
+512: 			then "Todas las cacerías de " .. string.lower(plural) .. " completadas."
+513: 			else string.format("Misión %d/3: Mata %d %s (%d/%d)", cadena.fase, cadena.objetivo, string.lower(plural), cadena.progreso, cadena.objetivo)
+514: 
+515: 		table.insert(opciones, {
+516: 			id = metaInfo.idMenu,
+517: 			nombre = "Caza de " .. plural,
+518: 			descripcion = subtituloFase,
+519: 			detalleTexto = string.format("Recompensa: +%d Oro, +%d XP  |  %s", rec.oro, rec.xp, estadoTexto),
+520: 			textoBoton = textoBoton,
+521: 			habilitado = habilitado,
+522: 			iconoTexto = metaInfo.texto,
+523: 			colorPreview = metaInfo.color,
+524: 		})
+525: 	end
+526: 
+527: 	return opciones
+528: end
+529: 
+530: function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string): boolean
+531: 	local enemigo = normalizarEnemigo(itemId)
+532: 	if not enemigo then
+533: 		return false
+534: 	end
+535: 	local cadena = self:ObtenerProgreso(player)[enemigo]
+536: 	if not cadena then
+537: 		return false
+538: 	end
+539: 	if cadena.estado == "Disponible" then
+540: 		return self:AceptarContrato(player, enemigo)
+541: 	elseif cadena.estado == "ListaParaEntregar" then
+542: 		return self:EntregarContrato(player, enemigo)
+543: 	end
+544: 	return false
+545: end
+546: 
+547: function HunterQuestService:Iniciar()
+548: 	desactivarSpawnsArgonTest()
+549: 
+550: 	Players.PlayerAdded:Connect(function(player: Player)
+551: 		task.spawn(cargarProgreso, player)
+552: 	end)
+553: 
+554: 	Players.PlayerRemoving:Connect(function(player: Player)
+555: 		guardarProgreso(player, true)
+556: 		progresoJugadores[player] = nil
+557: 		ultimoEnemigoJugador[player] = nil
+558: 		ultimoTeleportPlaza[player] = nil
+559: 		datosCargados[player] = nil
+560: 		datosSucios[player] = nil
+561: 	end)
+562: 
+563: 	for _, p in ipairs(Players:GetPlayers()) do
+564: 		if not progresoJugadores[p] then
+565: 			task.spawn(cargarProgreso, p)
+566: 		end
+567: 	end
+568: 
+569: 	task.spawn(function()
+570: 		while true do
+571: 			task.wait(INTERVALO_AUTOGUARDADO)
+572: 			for _, p in ipairs(Players:GetPlayers()) do
+573: 				task.spawn(guardarProgreso, p, false)
+574: 			end
+575: 		end
+576: 	end)
+577: 
+578: 	game:BindToClose(function()
+579: 		if RunService:IsStudio() then
+580: 			task.wait(1)
+581: 			return
+582: 		end
+583: 		local jugadores = Players:GetPlayers()
+584: 		local pendientes = #jugadores
+585: 		if pendientes == 0 then
+586: 			return
+587: 		end
+588: 		for _, p in ipairs(jugadores) do
+589: 			task.spawn(function()
+590: 				guardarProgreso(p, true)
+591: 				pendientes -= 1
+592: 			end)
+593: 		end
+594: 		local inicio = os.clock()
+595: 		while pendientes > 0 and (os.clock() - inicio) < 25 do
+596: 			task.wait(0.1)
+597: 		end
+598: 	end)
+599: 
+600: 	ObtenerEstadoCaza.OnServerInvoke = function(player: Player)
+601: 		return self:ObtenerProgreso(player)
+602: 	end
+603: 
+604: 	VolverAPlaza.OnServerEvent:Connect(function(player: Player)
+605: 		local ahora = os.clock()
+606: 		if ultimoTeleportPlaza[player] and (ahora - ultimoTeleportPlaza[player]) < 3 then
+607: 			return
+608: 		end
+609: 		ultimoTeleportPlaza[player] = ahora
+610: 
+611: 		local char = player.Character
+612: 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+613: 		if hrp and hrp:IsA("BasePart") then
+614: 			hrp.AssemblyLinearVelocity = Vector3.zero
+615: 			hrp.CFrame = obtenerDestinoPlaza()
+616: 		end
+617: 	end)
+618: end
+619: 
+620: return HunterQuestService
 </file>
 
 <file path="src/Server/IAEnemigos.server.luau">
@@ -10696,7 +10699,7 @@ This section contains the contents of the repository's files.
  46: local NOMBRE_CASA = "CasaAlquimista"
  47: local NOMBRE_NPC = "NPC_Alquimista"
  48: local NOMBRE_PIPA = "PipaDeFumar"
- 49: local PRECIO_PIPA = 100
+ 49: local PRECIO_PIPA = 150 -- antes 100; todos los precios de compra x1.5
  50: local RANURA_PIPA = 3
  51: local ALCANCE_TIENDA = 18 -- studs del NPC para poder comprar (el prompt se activa a 10)
  52: -- Duracion y ventanas de calada / exhalacion: las mismas que usa la animacion (AnimacionesExtra)
@@ -11159,7 +11162,7 @@ This section contains the contents of the repository's files.
   64: -- Vida, dano, resistencia y recompensas de cada enemigo: ReplicatedStorage.ConfigEnemigos
   65: -- (curva Duende -> Bandido -> Arana -> Lobo -> Golem de Cuarzo).
   66: -- Valores si el modelo no es de ningun tipo conocido (no deberia ocurrir):
-  67: local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 30, danoBase = 15 }
+  67: local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 21, danoBase = 23 }
   68: 
   69: local plantillaEspada = ServerStorage:FindFirstChild("Espada")
   70: local golpeReciente: { [Player]: number } = {}
@@ -12364,870 +12367,879 @@ This section contains the contents of the repository's files.
  38: local ALCANCE_RECOLECCION = 14
  39: local ALCANCE_HERRERO = 18
  40: 
- 41: local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
- 42: 	Tela = { xp = 20, oro = 15 },
- 43: 	Savia = { xp = 25, oro = 20 },
- 44: }
- 45: 
- 46: --------------------------------------------------------------------------------
- 47: -- Utilidades de perfil y stats
- 48: --------------------------------------------------------------------------------
- 49: 
- 50: local function perfil(player: Player): Folder?
- 51: 	return player:FindFirstChild("Perfil") :: Folder?
- 52: end
- 53: 
- 54: local function valor(player: Player, nombre: string): number
- 55: 	local p = perfil(player)
- 56: 	local v = p and p:FindFirstChild(nombre)
- 57: 	return if v and v:IsA("IntValue") then v.Value else 0
- 58: end
- 59: 
- 60: local function sumarPerfil(player: Player, nombre: string, cantidad: number)
- 61: 	local p = perfil(player)
- 62: 	local v = p and p:FindFirstChild(nombre)
- 63: 	if v and v:IsA("IntValue") then
- 64: 		v.Value = math.max(0, v.Value + cantidad)
- 65: 	end
- 66: end
- 67: 
- 68: local function valorStat(player: Player, nombre: string): number
- 69: 	local stats = player:FindFirstChild("leaderstats")
- 70: 	local v = stats and stats:FindFirstChild(nombre)
- 71: 	return if v and v:IsA("IntValue") then v.Value else 0
- 72: end
- 73: 
- 74: local function sumarStat(player: Player, nombre: string, cantidad: number)
- 75: 	local stats = player:FindFirstChild("leaderstats")
- 76: 	local v = stats and stats:FindFirstChild(nombre)
- 77: 	if v and v:IsA("IntValue") then
- 78: 		v.Value = math.max(0, v.Value + cantidad)
- 79: 	end
- 80: end
- 81: 
- 82: --------------------------------------------------------------------------------
- 83: -- Herreria (Mejora de Espada y Escudo a cambio de Oro)
- 84: --------------------------------------------------------------------------------
- 85: 
- 86: local function precioEspada(player: Player): number
- 87: 	return 85 + (valor(player, "Afilado") - 1) * 65
- 88: end
- 89: 
- 90: local function precioEscudo(player: Player): number
- 91: 	return 85 + (valor(player, "NivelEscudo") - 1) * 65
- 92: end
- 93: 
- 94: local function generarHerreria(player: Player)
- 95: 	local oroActual = valorStat(player, "Oro")
- 96: 	local nvEspada = math.max(1, valor(player, "Afilado"))
- 97: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
- 98: 	local cEspada = precioEspada(player)
- 99: 	local cEscudo = precioEscudo(player)
-100: 
-101: 	return {
-102: 		oro = oroActual,
-103: 		items = {
-104: 			{
-105: 				id = "Espada",
-106: 				nombre = string.format("Forjar Espada (Nivel %d -> %d)", nvEspada, nvEspada + 1),
-107: 				detalle = string.format("Aumenta +4 de dano con espada (Bono actual: +%d)", nvEspada * 4),
-108: 				costoOro = cEspada,
-109: 				puede = oroActual >= cEspada,
-110: 			},
-111: 			{
-112: 				id = "Escudo",
-113: 				nombre = string.format("Reforzar Escudo (Nivel %d -> %d)", nvEscudo, nvEscudo + 1),
-114: 				detalle = "Escudo (F): -6% enfriamiento, -1 estamina al alzarlo y +1 Defensa",
-115: 				costoOro = cEscudo,
-116: 				puede = oroActual >= cEscudo,
-117: 			},
-118: 		},
-119: 	}
-120: end
-121: 
-122: local function enviarHerreria(player: Player)
-123: 	CatalogoHerreria:FireClient(player, generarHerreria(player))
-124: end
-125: 
-126: local cooldownForja: { [Player]: number } = {}
-127: 
-128: local function cercaDeNPC(player: Player, nombre: string, alcance: number): boolean
-129: 	local npc = Workspace:FindFirstChild(nombre)
-130: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-131: 	if not npc or not raiz or not npc:IsA("Model") then
-132: 		return true
-133: 	end
-134: 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= alcance
-135: end
-136: 
-137: local function forjarEquipo(player: Player, equipoId: any)
-138: 	if type(equipoId) ~= "string" then
-139: 		return
-140: 	end
-141: 	local oroActual = valorStat(player, "Oro")
-142: 	if equipoId == "Espada" then
-143: 		local costo = precioEspada(player)
-144: 		if oroActual < costo then
-145: 			Aviso:FireClient(player, "Oro insuficiente para mejorar la Espada")
-146: 			return
-147: 		end
-148: 		sumarStat(player, "Oro", -costo)
-149: 		sumarPerfil(player, "Afilado", 1)
-150: 		Aviso:FireClient(player, string.format("Espada mejorada a Nivel %d (-%d Oro)", valor(player, "Afilado"), costo))
-151: 	elseif equipoId == "Escudo" then
-152: 		local costo = precioEscudo(player)
-153: 		if oroActual < costo then
-154: 			Aviso:FireClient(player, "Oro insuficiente para mejorar el Escudo")
-155: 			return
-156: 		end
-157: 		sumarStat(player, "Oro", -costo)
-158: 		sumarPerfil(player, "NivelEscudo", 1)
-159: 		sumarPerfil(player, "Defensa", 1)
-160: 		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
-161: 	else
-162: 		return
-163: 	end
-164: 
-165: 	enviarHerreria(player)
-166: end
-167: 
-168: MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
-169: 	local ahora = os.clock()
-170: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
-171: 		return
-172: 	end
-173: 	cooldownForja[player] = ahora
-174: 	if not cercaDeNPC(player, "NPC_Herrero", ALCANCE_HERRERO) then
-175: 		Aviso:FireClient(player, "Acercate al Herrero para forjar")
-176: 		return
-177: 	end
-178: 	forjarEquipo(player, equipoId)
-179: end)
-180: 
-181: PedirHerreria.OnServerEvent:Connect(function(player: Player)
-182: 	enviarHerreria(player)
-183: end)
-184: 
-185: --------------------------------------------------------------------------------
-186: -- Pociones de Curacion
-187: -- Una sola logica de compra para el catalogo de la Tienda (MenuJuego) y el menu del Mercader
-188: -- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla R o boton del HUD).
-189: --------------------------------------------------------------------------------
-190: 
-191: local PRECIO_POCION = 35
-192: local MAX_POCIONES = 20 -- debe coincidir con EstadisticasJugador
-193: local FRACCION_CURACION = 0.5 -- 50% de la vida maxima...
-194: local CURACION_MINIMA = 60 -- ...con un minimo de +60 HP
-195: local COOLDOWN_POCION = 2
-196: 
-197: local function precioPocion(): number
-198: 	return PRECIO_POCION
-199: end
-200: 
-201: local function curacionPocion(humanoid: Humanoid): number
-202: 	return math.max(CURACION_MINIMA, math.floor(humanoid.MaxHealth * FRACCION_CURACION))
-203: end
-204: 
-205: -- Consumible: se puede comprar tantas veces como se quiera (hasta MAX_POCIONES en el inventario).
-206: -- No pasa por ObjetosUnicos: es un contador del Perfil, no una Tool unica.
-207: local function comprarPocion(player: Player): boolean
-208: 	if player:GetAttribute("DatosCargados") ~= true then
-209: 		Aviso:FireClient(player, "Tus datos aun se estan cargando")
-210: 		return false
-211: 	end
-212: 	if valor(player, "Pociones") >= MAX_POCIONES then
-213: 		Aviso:FireClient(player, string.format("Llevas el maximo de pociones (%d)", MAX_POCIONES))
-214: 		return false
-215: 	end
-216: 	local costo = precioPocion()
-217: 	if valorStat(player, "Oro") < costo then
-218: 		Aviso:FireClient(player, "Oro insuficiente para la Pocion de Curacion")
-219: 		return false
-220: 	end
-221: 	sumarStat(player, "Oro", -costo)
-222: 	sumarPerfil(player, "Pociones", 1)
-223: 	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa R para usarla", costo))
-224: 	return true
-225: end
-226: 
-227: local cooldownPocion: { [Player]: number } = {}
-228: local ultimoAvisoPocion: { [Player]: number } = {}
-229: 
-230: -- Los avisos de rechazo se limitan para que mantener R pulsada no inunde el HUD
-231: local function avisoPocion(player: Player, texto: string)
-232: 	local ahora = os.clock()
-233: 	if ahora - (ultimoAvisoPocion[player] or 0) < 0.8 then
-234: 		return
-235: 	end
-236: 	ultimoAvisoPocion[player] = ahora
-237: 	Aviso:FireClient(player, texto)
-238: end
-239: 
-240: -- Validacion estricta en servidor: vivo, con pociones, sin la vida al 100% y fuera de cooldown.
-241: -- El cliente no envia ningun dato: la cantidad curada y el descuento los decide solo el servidor.
-242: UsarPocion.OnServerEvent:Connect(function(player: Player)
-243: 	local character = player.Character
-244: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
-245: 	if not hum or hum.Health <= 0 then
-246: 		return
-247: 	end
-248: 	if os.clock() - (cooldownPocion[player] or 0) < COOLDOWN_POCION then
-249: 		avisoPocion(player, "Pocion en enfriamiento")
-250: 		return
-251: 	end
-252: 	if valor(player, "Pociones") <= 0 then
-253: 		avisoPocion(player, "No tienes pociones (comprala al Mercader)")
-254: 		return
-255: 	end
-256: 	if hum.Health >= hum.MaxHealth then
-257: 		avisoPocion(player, "Ya tienes la vida al maximo")
-258: 		return
-259: 	end
-260: 
-261: 	cooldownPocion[player] = os.clock()
-262: 	sumarPerfil(player, "Pociones", -1)
-263: 	local antes = hum.Health
-264: 	hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
-265: 	local curado = math.floor(hum.Health - antes + 0.5)
-266: 	local restantes = valor(player, "Pociones")
-267: 	Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", curado, restantes))
-268: 	UsarPocion:FireClient(player, { curado = curado, restantes = restantes })
-269: end)
-270: 
-271: --------------------------------------------------------------------------------
-272: -- Tienda (objetos y mejoras con Oro)
+ 41: -- Recoleccion: Oro x0.7; la XP por recurso se mantiene (solo sube en contratos y pase).
+ 42: local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
+ 43: 	Tela = { xp = 20, oro = 11 },
+ 44: 	Savia = { xp = 25, oro = 14 },
+ 45: }
+ 46: 
+ 47: --------------------------------------------------------------------------------
+ 48: -- Utilidades de perfil y stats
+ 49: --------------------------------------------------------------------------------
+ 50: 
+ 51: local function perfil(player: Player): Folder?
+ 52: 	return player:FindFirstChild("Perfil") :: Folder?
+ 53: end
+ 54: 
+ 55: local function valor(player: Player, nombre: string): number
+ 56: 	local p = perfil(player)
+ 57: 	local v = p and p:FindFirstChild(nombre)
+ 58: 	return if v and v:IsA("IntValue") then v.Value else 0
+ 59: end
+ 60: 
+ 61: local function sumarPerfil(player: Player, nombre: string, cantidad: number)
+ 62: 	local p = perfil(player)
+ 63: 	local v = p and p:FindFirstChild(nombre)
+ 64: 	if v and v:IsA("IntValue") then
+ 65: 		v.Value = math.max(0, v.Value + cantidad)
+ 66: 	end
+ 67: end
+ 68: 
+ 69: local function valorStat(player: Player, nombre: string): number
+ 70: 	local stats = player:FindFirstChild("leaderstats")
+ 71: 	local v = stats and stats:FindFirstChild(nombre)
+ 72: 	return if v and v:IsA("IntValue") then v.Value else 0
+ 73: end
+ 74: 
+ 75: local function sumarStat(player: Player, nombre: string, cantidad: number)
+ 76: 	local stats = player:FindFirstChild("leaderstats")
+ 77: 	local v = stats and stats:FindFirstChild(nombre)
+ 78: 	if v and v:IsA("IntValue") then
+ 79: 		v.Value = math.max(0, v.Value + cantidad)
+ 80: 	end
+ 81: end
+ 82: 
+ 83: --------------------------------------------------------------------------------
+ 84: -- Herreria (Mejora de Espada y Escudo a cambio de Oro)
+ 85: --------------------------------------------------------------------------------
+ 86: 
+ 87: local function precioEspada(player: Player): number
+ 88: 	return 85 + (valor(player, "Afilado") - 1) * 65
+ 89: end
+ 90: 
+ 91: local function precioEscudo(player: Player): number
+ 92: 	return 85 + (valor(player, "NivelEscudo") - 1) * 65
+ 93: end
+ 94: 
+ 95: local function generarHerreria(player: Player)
+ 96: 	local oroActual = valorStat(player, "Oro")
+ 97: 	local nvEspada = math.max(1, valor(player, "Afilado"))
+ 98: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+ 99: 	local cEspada = precioEspada(player)
+100: 	local cEscudo = precioEscudo(player)
+101: 
+102: 	return {
+103: 		oro = oroActual,
+104: 		items = {
+105: 			{
+106: 				id = "Espada",
+107: 				nombre = string.format("Forjar Espada (Nivel %d -> %d)", nvEspada, nvEspada + 1),
+108: 				detalle = string.format("Aumenta +4 de dano con espada (Bono actual: +%d)", nvEspada * 4),
+109: 				costoOro = cEspada,
+110: 				puede = oroActual >= cEspada,
+111: 			},
+112: 			{
+113: 				id = "Escudo",
+114: 				nombre = string.format("Reforzar Escudo (Nivel %d -> %d)", nvEscudo, nvEscudo + 1),
+115: 				detalle = "Escudo (F): -6% enfriamiento, -1 estamina al alzarlo y +1 Defensa",
+116: 				costoOro = cEscudo,
+117: 				puede = oroActual >= cEscudo,
+118: 			},
+119: 		},
+120: 	}
+121: end
+122: 
+123: local function enviarHerreria(player: Player)
+124: 	CatalogoHerreria:FireClient(player, generarHerreria(player))
+125: end
+126: 
+127: local cooldownForja: { [Player]: number } = {}
+128: 
+129: local function cercaDeNPC(player: Player, nombre: string, alcance: number): boolean
+130: 	local npc = Workspace:FindFirstChild(nombre)
+131: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+132: 	if not npc or not raiz or not npc:IsA("Model") then
+133: 		return true
+134: 	end
+135: 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= alcance
+136: end
+137: 
+138: local function forjarEquipo(player: Player, equipoId: any)
+139: 	if type(equipoId) ~= "string" then
+140: 		return
+141: 	end
+142: 	local oroActual = valorStat(player, "Oro")
+143: 	if equipoId == "Espada" then
+144: 		local costo = precioEspada(player)
+145: 		if oroActual < costo then
+146: 			Aviso:FireClient(player, "Oro insuficiente para mejorar la Espada")
+147: 			return
+148: 		end
+149: 		sumarStat(player, "Oro", -costo)
+150: 		sumarPerfil(player, "Afilado", 1)
+151: 		Aviso:FireClient(player, string.format("Espada mejorada a Nivel %d (-%d Oro)", valor(player, "Afilado"), costo))
+152: 	elseif equipoId == "Escudo" then
+153: 		local costo = precioEscudo(player)
+154: 		if oroActual < costo then
+155: 			Aviso:FireClient(player, "Oro insuficiente para mejorar el Escudo")
+156: 			return
+157: 		end
+158: 		sumarStat(player, "Oro", -costo)
+159: 		sumarPerfil(player, "NivelEscudo", 1)
+160: 		sumarPerfil(player, "Defensa", 1)
+161: 		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
+162: 	else
+163: 		return
+164: 	end
+165: 
+166: 	enviarHerreria(player)
+167: end
+168: 
+169: MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
+170: 	local ahora = os.clock()
+171: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
+172: 		return
+173: 	end
+174: 	cooldownForja[player] = ahora
+175: 	if not cercaDeNPC(player, "NPC_Herrero", ALCANCE_HERRERO) then
+176: 		Aviso:FireClient(player, "Acercate al Herrero para forjar")
+177: 		return
+178: 	end
+179: 	forjarEquipo(player, equipoId)
+180: end)
+181: 
+182: PedirHerreria.OnServerEvent:Connect(function(player: Player)
+183: 	enviarHerreria(player)
+184: end)
+185: 
+186: --------------------------------------------------------------------------------
+187: -- Pociones de Curacion
+188: -- Una sola logica de compra para el catalogo de la Tienda (MenuJuego) y el menu del Mercader
+189: -- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla R o boton del HUD).
+190: --------------------------------------------------------------------------------
+191: 
+192: -- Precios de compra x1.5. Afilado y NivelEscudo se dejan igual (85 + (nivel-1)*65).
+193: local PRECIO_POCION = 53
+194: local MAX_POCIONES = 20 -- debe coincidir con EstadisticasJugador
+195: local FRACCION_CURACION = 0.5 -- 50% de la vida maxima...
+196: local CURACION_MINIMA = 60 -- ...con un minimo de +60 HP
+197: local COOLDOWN_POCION = 2
+198: 
+199: local function precioPocion(): number
+200: 	return PRECIO_POCION
+201: end
+202: 
+203: local function curacionPocion(humanoid: Humanoid): number
+204: 	return math.max(CURACION_MINIMA, math.floor(humanoid.MaxHealth * FRACCION_CURACION))
+205: end
+206: 
+207: -- Consumible: se puede comprar tantas veces como se quiera (hasta MAX_POCIONES en el inventario).
+208: -- No pasa por ObjetosUnicos: es un contador del Perfil, no una Tool unica.
+209: local function comprarPocion(player: Player): boolean
+210: 	if player:GetAttribute("DatosCargados") ~= true then
+211: 		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+212: 		return false
+213: 	end
+214: 	if valor(player, "Pociones") >= MAX_POCIONES then
+215: 		Aviso:FireClient(player, string.format("Llevas el maximo de pociones (%d)", MAX_POCIONES))
+216: 		return false
+217: 	end
+218: 	local costo = precioPocion()
+219: 	if valorStat(player, "Oro") < costo then
+220: 		Aviso:FireClient(player, "Oro insuficiente para la Pocion de Curacion")
+221: 		return false
+222: 	end
+223: 	sumarStat(player, "Oro", -costo)
+224: 	sumarPerfil(player, "Pociones", 1)
+225: 	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa R para usarla", costo))
+226: 	return true
+227: end
+228: 
+229: local cooldownPocion: { [Player]: number } = {}
+230: local ultimoAvisoPocion: { [Player]: number } = {}
+231: 
+232: -- Los avisos de rechazo se limitan para que mantener R pulsada no inunde el HUD
+233: local function avisoPocion(player: Player, texto: string)
+234: 	local ahora = os.clock()
+235: 	if ahora - (ultimoAvisoPocion[player] or 0) < 0.8 then
+236: 		return
+237: 	end
+238: 	ultimoAvisoPocion[player] = ahora
+239: 	Aviso:FireClient(player, texto)
+240: end
+241: 
+242: -- Validacion estricta en servidor: vivo, con pociones, sin la vida al 100% y fuera de cooldown.
+243: -- El cliente no envia ningun dato: la cantidad curada y el descuento los decide solo el servidor.
+244: UsarPocion.OnServerEvent:Connect(function(player: Player)
+245: 	local character = player.Character
+246: 	local hum = character and character:FindFirstChildOfClass("Humanoid")
+247: 	if not hum or hum.Health <= 0 then
+248: 		return
+249: 	end
+250: 	if os.clock() - (cooldownPocion[player] or 0) < COOLDOWN_POCION then
+251: 		avisoPocion(player, "Pocion en enfriamiento")
+252: 		return
+253: 	end
+254: 	if valor(player, "Pociones") <= 0 then
+255: 		avisoPocion(player, "No tienes pociones (comprala al Mercader)")
+256: 		return
+257: 	end
+258: 	if hum.Health >= hum.MaxHealth then
+259: 		avisoPocion(player, "Ya tienes la vida al maximo")
+260: 		return
+261: 	end
+262: 
+263: 	cooldownPocion[player] = os.clock()
+264: 	sumarPerfil(player, "Pociones", -1)
+265: 	local antes = hum.Health
+266: 	hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
+267: 	local curado = math.floor(hum.Health - antes + 0.5)
+268: 	local restantes = valor(player, "Pociones")
+269: 	Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", curado, restantes))
+270: 	UsarPocion:FireClient(player, { curado = curado, restantes = restantes })
+271: end)
+272: 
 273: --------------------------------------------------------------------------------
-274: 
-275: local function precioEstamina(player: Player): number
-276: 	return 60 + (valor(player, "Estamina") - 1) * 45
-277: end
-278: 
-279: local function precioFuerza(player: Player): number
-280: 	return 90 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 55
-281: end
-282: 
-283: local function precioDefensa(player: Player): number
-284: 	return 75 + (valor(player, "Defensa") - 1) * 50
-285: end
-286: 
-287: local function generarCatalogo(player: Player)
-288: 	local oroActual = valorStat(player, "Oro")
-289: 	local items = {
-290: 		{
-291: 			id = "Pocion",
-292: 			nombre = "Pocion de Curacion",
-293: 			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla R)", CURACION_MINIMA, valor(player, "Pociones")),
-294: 			costoOro = precioPocion(),
-295: 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
-296: 		},
-297: 		{
-298: 			id = "Fuerza",
-299: 			nombre = "Entrenamiento de Fuerza",
-300: 			detalle = string.format("Actual: %d (+5 Fuerza permanente)", valorStat(player, "Fuerza")),
-301: 			costoOro = precioFuerza(player),
-302: 			puede = oroActual >= precioFuerza(player),
-303: 		},
-304: 		{
-305: 			id = "Estamina",
-306: 			nombre = "Elixir de Estamina",
-307: 			detalle = string.format("Nivel %d (+10 Estamina maxima)", valor(player, "Estamina")),
-308: 			costoOro = precioEstamina(player),
-309: 			puede = oroActual >= precioEstamina(player),
-310: 		},
-311: 		{
-312: 			id = "Defensa",
-313: 			nombre = "Refuerzo de Armadura",
-314: 			detalle = string.format("Nivel %d (+1 Defensa)", valor(player, "Defensa")),
-315: 			costoOro = precioDefensa(player),
-316: 			puede = oroActual >= precioDefensa(player),
-317: 		},
-318: 	}
-319: 	return {
-320: 		oro = oroActual,
-321: 		items = items,
-322: 	}
-323: end
-324: 
-325: local function enviarCatalogo(player: Player)
-326: 	CatalogoTienda:FireClient(player, generarCatalogo(player))
-327: end
-328: 
-329: local cooldownCompra: { [Player]: number } = {}
+274: -- Tienda (objetos y mejoras con Oro)
+275: --------------------------------------------------------------------------------
+276: 
+277: local function precioEstamina(player: Player): number
+278: 	return 90 + (valor(player, "Estamina") - 1) * 68
+279: end
+280: 
+281: local function precioFuerza(player: Player): number
+282: 	return 135 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 83
+283: end
+284: 
+285: local function precioDefensa(player: Player): number
+286: 	return 113 + (valor(player, "Defensa") - 1) * 75
+287: end
+288: 
+289: local function generarCatalogo(player: Player)
+290: 	local oroActual = valorStat(player, "Oro")
+291: 	local items = {
+292: 		{
+293: 			id = "Pocion",
+294: 			nombre = "Pocion de Curacion",
+295: 			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla R)", CURACION_MINIMA, valor(player, "Pociones")),
+296: 			costoOro = precioPocion(),
+297: 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
+298: 		},
+299: 		{
+300: 			id = "Fuerza",
+301: 			nombre = "Entrenamiento de Fuerza",
+302: 			detalle = string.format("Actual: %d (+5 Fuerza permanente)", valorStat(player, "Fuerza")),
+303: 			costoOro = precioFuerza(player),
+304: 			puede = oroActual >= precioFuerza(player),
+305: 		},
+306: 		{
+307: 			id = "Estamina",
+308: 			nombre = "Elixir de Estamina",
+309: 			detalle = string.format("Nivel %d (+10 Estamina maxima)", valor(player, "Estamina")),
+310: 			costoOro = precioEstamina(player),
+311: 			puede = oroActual >= precioEstamina(player),
+312: 		},
+313: 		{
+314: 			id = "Defensa",
+315: 			nombre = "Refuerzo de Armadura",
+316: 			detalle = string.format("Nivel %d (+1 Defensa)", valor(player, "Defensa")),
+317: 			costoOro = precioDefensa(player),
+318: 			puede = oroActual >= precioDefensa(player),
+319: 		},
+320: 	}
+321: 	return {
+322: 		oro = oroActual,
+323: 		items = items,
+324: 	}
+325: end
+326: 
+327: local function enviarCatalogo(player: Player)
+328: 	CatalogoTienda:FireClient(player, generarCatalogo(player))
+329: end
 330: 
-331: Comprar.OnServerEvent:Connect(function(player: Player, itemId: any)
-332: 	if type(itemId) ~= "string" then
-333: 		return
-334: 	end
-335: 	local ahora = os.clock()
-336: 	if ahora - (cooldownCompra[player] or 0) < 0.2 then
-337: 		return
-338: 	end
-339: 	cooldownCompra[player] = ahora
-340: 
-341: 	local oroActual = valorStat(player, "Oro")
+331: local cooldownCompra: { [Player]: number } = {}
+332: 
+333: Comprar.OnServerEvent:Connect(function(player: Player, itemId: any)
+334: 	if type(itemId) ~= "string" then
+335: 		return
+336: 	end
+337: 	local ahora = os.clock()
+338: 	if ahora - (cooldownCompra[player] or 0) < 0.2 then
+339: 		return
+340: 	end
+341: 	cooldownCompra[player] = ahora
 342: 
-343: 	if itemId == "Pocion" or itemId == "PocionVida" then
-344: 		comprarPocion(player) -- misma compra que el menu del Mercader
-345: 	elseif itemId == "Fuerza" then
-346: 		local costo = precioFuerza(player)
-347: 		if oroActual < costo then
-348: 			Aviso:FireClient(player, "Oro insuficiente")
-349: 			return
-350: 		end
-351: 		sumarStat(player, "Oro", -costo)
-352: 		sumarStat(player, "Fuerza", 5)
-353: 		Aviso:FireClient(player, string.format("Fuerza +5 (-%d Oro)", costo))
-354: 	elseif itemId == "Estamina" then
-355: 		local costo = precioEstamina(player)
-356: 		if oroActual < costo then
-357: 			Aviso:FireClient(player, "Oro insuficiente")
-358: 			return
-359: 		end
-360: 		sumarStat(player, "Oro", -costo)
-361: 		sumarPerfil(player, "Estamina", 1)
-362: 		Aviso:FireClient(player, string.format("Estamina mejorada (-%d Oro)", costo))
-363: 	elseif itemId == "Defensa" then
-364: 		local costo = precioDefensa(player)
-365: 		if oroActual < costo then
-366: 			Aviso:FireClient(player, "Oro insuficiente")
-367: 			return
-368: 		end
-369: 		sumarStat(player, "Oro", -costo)
-370: 		sumarPerfil(player, "Defensa", 1)
-371: 		Aviso:FireClient(player, string.format("Defensa +1 (-%d Oro)", costo))
-372: 	else
-373: 		return
-374: 	end
-375: 
-376: 	enviarCatalogo(player)
-377: end)
-378: 
-379: PedirCatalogo.OnServerEvent:Connect(function(player: Player)
-380: 	enviarCatalogo(player)
-381: end)
-382: 
-383: --------------------------------------------------------------------------------
-384: -- Pase de Batalla
+343: 	local oroActual = valorStat(player, "Oro")
+344: 
+345: 	if itemId == "Pocion" or itemId == "PocionVida" then
+346: 		comprarPocion(player) -- misma compra que el menu del Mercader
+347: 	elseif itemId == "Fuerza" then
+348: 		local costo = precioFuerza(player)
+349: 		if oroActual < costo then
+350: 			Aviso:FireClient(player, "Oro insuficiente")
+351: 			return
+352: 		end
+353: 		sumarStat(player, "Oro", -costo)
+354: 		sumarStat(player, "Fuerza", 5)
+355: 		Aviso:FireClient(player, string.format("Fuerza +5 (-%d Oro)", costo))
+356: 	elseif itemId == "Estamina" then
+357: 		local costo = precioEstamina(player)
+358: 		if oroActual < costo then
+359: 			Aviso:FireClient(player, "Oro insuficiente")
+360: 			return
+361: 		end
+362: 		sumarStat(player, "Oro", -costo)
+363: 		sumarPerfil(player, "Estamina", 1)
+364: 		Aviso:FireClient(player, string.format("Estamina mejorada (-%d Oro)", costo))
+365: 	elseif itemId == "Defensa" then
+366: 		local costo = precioDefensa(player)
+367: 		if oroActual < costo then
+368: 			Aviso:FireClient(player, "Oro insuficiente")
+369: 			return
+370: 		end
+371: 		sumarStat(player, "Oro", -costo)
+372: 		sumarPerfil(player, "Defensa", 1)
+373: 		Aviso:FireClient(player, string.format("Defensa +1 (-%d Oro)", costo))
+374: 	else
+375: 		return
+376: 	end
+377: 
+378: 	enviarCatalogo(player)
+379: end)
+380: 
+381: PedirCatalogo.OnServerEvent:Connect(function(player: Player)
+382: 	enviarCatalogo(player)
+383: end)
+384: 
 385: --------------------------------------------------------------------------------
-386: 
-387: local NIVELES_PASE = 10
+386: -- Pase de Batalla
+387: --------------------------------------------------------------------------------
 388: 
-389: local function construirEstadoPase(player: Player)
-390: 	local nivel = valorStat(player, "Nivel")
-391: 	local reclamado = valor(player, "PaseReclamado")
-392: 	local tiers = {}
-393: 	for i = 1, NIVELES_PASE do
-394: 		local requisito = i * 2
-395: 		local estado = if i <= reclamado
-396: 			then "reclamado"
-397: 			elseif nivel >= requisito then "disponible"
-398: 			else "bloqueado"
-399: 		table.insert(tiers, {
-400: 			tier = i,
-401: 			requisito = requisito,
-402: 			oro = 120 * i,
-403: 			xp = 60 * i,
-404: 			estado = estado,
-405: 		})
-406: 	end
-407: 	return {
-408: 		nivel = nivel,
-409: 		reclamado = reclamado,
-410: 		maxTiers = NIVELES_PASE,
-411: 		tiers = tiers,
-412: 	}
-413: end
-414: 
-415: PedirPase.OnServerEvent:Connect(function(player: Player)
-416: 	EstadoPase:FireClient(player, construirEstadoPase(player))
-417: end)
-418: 
-419: ReclamarPase.OnServerEvent:Connect(function(player: Player)
-420: 	local nivel = valorStat(player, "Nivel")
-421: 	local reclamado = valor(player, "PaseReclamado")
-422: 	local siguiente = reclamado + 1
-423: 	if siguiente > NIVELES_PASE then
-424: 		Aviso:FireClient(player, "Pase completado al 100%")
-425: 		return
-426: 	end
-427: 	if nivel < siguiente * 2 then
-428: 		Aviso:FireClient(player, string.format("Requiere Nivel %d para reclamar", siguiente * 2))
-429: 		return
-430: 	end
-431: 	sumarPerfil(player, "PaseReclamado", 1)
-432: 	sumarStat(player, "Oro", 120 * siguiente)
-433: 	sumarStat(player, "XP", 60 * siguiente)
-434: 	Aviso:FireClient(player, string.format("Recompensa Pase %d reclamada: +%d Oro, +%d XP", siguiente, 120 * siguiente, 60 * siguiente))
-435: 	EstadoPase:FireClient(player, construirEstadoPase(player))
-436: end)
-437: 
-438: --------------------------------------------------------------------------------
-439: -- Recoleccion en MapaMedieval (Tela y Savia con tecla E)
-440: -- SOLO disponible si el jugador tiene aceptada la mision activa de recursos.
-441: -- El Cuarzo NO se recoge con E: igual que el Carbon, solo se obtiene picando su veta con el Pico
-442: -- (Mineria). Aqui solo se limpian los prompts antiguos que pudieran quedar en esas vetas.
-443: --------------------------------------------------------------------------------
-444: 
-445: local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
+389: local NIVELES_PASE = 10
+390: 
+391: -- Pase: Oro x0.7 y XP x1.5 (mismo criterio que contratos y subida de nivel).
+392: local function recompensaPase(tier: number): (number, number)
+393: 	return math.floor(120 * tier * 0.7), math.floor(60 * tier * 1.5)
+394: end
+395: 
+396: local function construirEstadoPase(player: Player)
+397: 	local nivel = valorStat(player, "Nivel")
+398: 	local reclamado = valor(player, "PaseReclamado")
+399: 	local tiers = {}
+400: 	for i = 1, NIVELES_PASE do
+401: 		local requisito = i * 2
+402: 		local oroPase, xpPase = recompensaPase(i)
+403: 		local estado = if i <= reclamado
+404: 			then "reclamado"
+405: 			elseif nivel >= requisito then "disponible"
+406: 			else "bloqueado"
+407: 		table.insert(tiers, {
+408: 			tier = i,
+409: 			requisito = requisito,
+410: 			oro = oroPase,
+411: 			xp = xpPase,
+412: 			estado = estado,
+413: 		})
+414: 	end
+415: 	return {
+416: 		nivel = nivel,
+417: 		reclamado = reclamado,
+418: 		maxTiers = NIVELES_PASE,
+419: 		tiers = tiers,
+420: 	}
+421: end
+422: 
+423: PedirPase.OnServerEvent:Connect(function(player: Player)
+424: 	EstadoPase:FireClient(player, construirEstadoPase(player))
+425: end)
+426: 
+427: ReclamarPase.OnServerEvent:Connect(function(player: Player)
+428: 	local nivel = valorStat(player, "Nivel")
+429: 	local reclamado = valor(player, "PaseReclamado")
+430: 	local siguiente = reclamado + 1
+431: 	if siguiente > NIVELES_PASE then
+432: 		Aviso:FireClient(player, "Pase completado al 100%")
+433: 		return
+434: 	end
+435: 	if nivel < siguiente * 2 then
+436: 		Aviso:FireClient(player, string.format("Requiere Nivel %d para reclamar", siguiente * 2))
+437: 		return
+438: 	end
+439: 	local oroPase, xpPase = recompensaPase(siguiente)
+440: 	sumarPerfil(player, "PaseReclamado", 1)
+441: 	sumarStat(player, "Oro", oroPase)
+442: 	sumarStat(player, "XP", xpPase)
+443: 	Aviso:FireClient(player, string.format("Recompensa Pase %d reclamada: +%d Oro, +%d XP", siguiente, oroPase, xpPase))
+444: 	EstadoPase:FireClient(player, construirEstadoPase(player))
+445: end)
 446: 
-447: local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
-448: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
-449: 	local bindable = internos and internos:FindFirstChild("OnRecursoRecolectado")
-450: 	if bindable and bindable:IsA("BindableEvent") then
-451: 		bindable:Fire(player, tipoRecurso, xp, oro)
-452: 	end
-453: end
-454: 
-455: local function tieneMisionRecursosActiva(player: Player): boolean
-456: 	return player:GetAttribute("MisionRecursosActiva") == true
-457: end
-458: 
-459: local function esParteRecolectable(parte: BasePart, tipo: string): boolean
-460: 	if tipo == "Savia" then
-461: 		return string.find(parte.Name, "Savia", 1, true) ~= nil
-462: 			or string.find(parte.Name, "Cubo", 1, true) ~= nil
-463: 			or string.find(parte.Name, "Espita", 1, true) ~= nil
-464: 	elseif tipo == "Tela" then
-465: 		return string.find(parte.Name, "Tela", 1, true) ~= nil
-466: 			or string.find(parte.Name, "Capullo", 1, true) ~= nil
-467: 			or string.find(parte.Name, "HiloTela", 1, true) ~= nil
-468: 	end
-469: 	return true
-470: end
-471: 
-472: local function ocultarRecurso(modelo: Model)
-473: 	local info = nodosRegistrados[modelo]
-474: 	if not info then
-475: 		return
-476: 	end
-477: 	modelo:SetAttribute("Disponible", false)
-478: 	info.prompt.Enabled = false
-479: 	for parte, _ in pairs(info.partes) do
-480: 		if parte.Parent then
-481: 			parte.Transparency = 1
-482: 			parte.CanQuery = false
-483: 		end
-484: 	end
-485: 	for _, desc in ipairs(modelo:GetDescendants()) do
-486: 		if desc:IsA("PointLight") then
-487: 			desc.Enabled = false
-488: 		end
-489: 	end
-490: end
-491: 
-492: local function restaurarRecurso(modelo: Model)
-493: 	local info = nodosRegistrados[modelo]
-494: 	if not info then
-495: 		return
-496: 	end
-497: 	modelo:SetAttribute("Disponible", true)
-498: 	info.prompt.Enabled = true
-499: 	for parte, transOriginal in pairs(info.partes) do
-500: 		if parte.Parent then
-501: 			parte.Transparency = transOriginal
-502: 			parte.CanQuery = true
-503: 		end
-504: 	end
-505: 	for _, desc in ipairs(modelo:GetDescendants()) do
-506: 		if desc:IsA("PointLight") then
-507: 			desc.Enabled = true
-508: 		end
-509: 	end
-510: end
-511: 
-512: local function procesarRecoleccion(player: Player, modelo: Model)
-513: 	local info = nodosRegistrados[modelo]
-514: 	if not info or not modelo:GetAttribute("Disponible") then
-515: 		return
-516: 	end
-517: 	-- Veta agotada a golpe de Pico (Mineria): no se puede recolectar hasta que se regenere
-518: 	if modelo:GetAttribute("Agotada") == true then
-519: 		Aviso:FireClient(player, "Esta veta esta agotada: espera a que vuelva a brillar")
-520: 		return
-521: 	end
-522: 
-523: 	-- Validacion estricta en servidor: requiere mision activa de recursos
-524: 	if not tieneMisionRecursosActiva(player) then
-525: 		Aviso:FireClient(player, "Acepta primero la mision de recursos del Mercader")
-526: 		return
-527: 	end
-528: 
-529: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-530: 	if not raiz then
-531: 		return
-532: 	end
-533: 
-534: 	local posNodo = modelo:GetPivot().Position
-535: 	if (raiz.Position - posNodo).Magnitude > ALCANCE_RECOLECCION then
-536: 		return
-537: 	end
-538: 
-539: 	ocultarRecurso(modelo)
-540: 
-541: 	local tipo = info.tipo
-542: 	local recompensa = RECOMPENSA_RECURSO[tipo] or { xp = 20, oro = 15 }
-543: 
-544: 	sumarPerfil(player, tipo, 1)
-545: 	sumarStat(player, "XP", recompensa.xp)
-546: 	sumarStat(player, "Oro", recompensa.oro)
-547: 	notificarMisionRecurso(player, tipo, recompensa.xp, recompensa.oro)
-548: 
-549: 	task.delay(COOLDOWN_RECURSO, function()
-550: 		if modelo.Parent then
-551: 			restaurarRecurso(modelo)
-552: 		end
-553: 	end)
-554: end
-555: 
-556: local function registrarNodoRecurso(modelo: Model, tipo: string)
-557: 	if nodosRegistrados[modelo] then
-558: 		return
-559: 	end
-560: 
-561: 	local partes: { [BasePart]: number } = {}
-562: 	local anclaPrompt: BasePart? = nil
-563: 
-564: 	for _, desc in ipairs(modelo:GetDescendants()) do
-565: 		if desc:IsA("BasePart") and esParteRecolectable(desc, tipo) then
-566: 			partes[desc] = desc.Transparency
-567: 			if not anclaPrompt then
-568: 				anclaPrompt = desc
-569: 			end
-570: 		end
-571: 	end
+447: --------------------------------------------------------------------------------
+448: -- Recoleccion en MapaMedieval (Tela y Savia con tecla E)
+449: -- SOLO disponible si el jugador tiene aceptada la mision activa de recursos.
+450: -- El Cuarzo NO se recoge con E: igual que el Carbon, solo se obtiene picando su veta con el Pico
+451: -- (Mineria). Aqui solo se limpian los prompts antiguos que pudieran quedar en esas vetas.
+452: --------------------------------------------------------------------------------
+453: 
+454: local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
+455: 
+456: local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
+457: 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
+458: 	local bindable = internos and internos:FindFirstChild("OnRecursoRecolectado")
+459: 	if bindable and bindable:IsA("BindableEvent") then
+460: 		bindable:Fire(player, tipoRecurso, xp, oro)
+461: 	end
+462: end
+463: 
+464: local function tieneMisionRecursosActiva(player: Player): boolean
+465: 	return player:GetAttribute("MisionRecursosActiva") == true
+466: end
+467: 
+468: local function esParteRecolectable(parte: BasePart, tipo: string): boolean
+469: 	if tipo == "Savia" then
+470: 		return string.find(parte.Name, "Savia", 1, true) ~= nil
+471: 			or string.find(parte.Name, "Cubo", 1, true) ~= nil
+472: 			or string.find(parte.Name, "Espita", 1, true) ~= nil
+473: 	elseif tipo == "Tela" then
+474: 		return string.find(parte.Name, "Tela", 1, true) ~= nil
+475: 			or string.find(parte.Name, "Capullo", 1, true) ~= nil
+476: 			or string.find(parte.Name, "HiloTela", 1, true) ~= nil
+477: 	end
+478: 	return true
+479: end
+480: 
+481: local function ocultarRecurso(modelo: Model)
+482: 	local info = nodosRegistrados[modelo]
+483: 	if not info then
+484: 		return
+485: 	end
+486: 	modelo:SetAttribute("Disponible", false)
+487: 	info.prompt.Enabled = false
+488: 	for parte, _ in pairs(info.partes) do
+489: 		if parte.Parent then
+490: 			parte.Transparency = 1
+491: 			parte.CanQuery = false
+492: 		end
+493: 	end
+494: 	for _, desc in ipairs(modelo:GetDescendants()) do
+495: 		if desc:IsA("PointLight") then
+496: 			desc.Enabled = false
+497: 		end
+498: 	end
+499: end
+500: 
+501: local function restaurarRecurso(modelo: Model)
+502: 	local info = nodosRegistrados[modelo]
+503: 	if not info then
+504: 		return
+505: 	end
+506: 	modelo:SetAttribute("Disponible", true)
+507: 	info.prompt.Enabled = true
+508: 	for parte, transOriginal in pairs(info.partes) do
+509: 		if parte.Parent then
+510: 			parte.Transparency = transOriginal
+511: 			parte.CanQuery = true
+512: 		end
+513: 	end
+514: 	for _, desc in ipairs(modelo:GetDescendants()) do
+515: 		if desc:IsA("PointLight") then
+516: 			desc.Enabled = true
+517: 		end
+518: 	end
+519: end
+520: 
+521: local function procesarRecoleccion(player: Player, modelo: Model)
+522: 	local info = nodosRegistrados[modelo]
+523: 	if not info or not modelo:GetAttribute("Disponible") then
+524: 		return
+525: 	end
+526: 	-- Veta agotada a golpe de Pico (Mineria): no se puede recolectar hasta que se regenere
+527: 	if modelo:GetAttribute("Agotada") == true then
+528: 		Aviso:FireClient(player, "Esta veta esta agotada: espera a que vuelva a brillar")
+529: 		return
+530: 	end
+531: 
+532: 	-- Validacion estricta en servidor: requiere mision activa de recursos
+533: 	if not tieneMisionRecursosActiva(player) then
+534: 		Aviso:FireClient(player, "Acepta primero la mision de recursos del Mercader")
+535: 		return
+536: 	end
+537: 
+538: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+539: 	if not raiz then
+540: 		return
+541: 	end
+542: 
+543: 	local posNodo = modelo:GetPivot().Position
+544: 	if (raiz.Position - posNodo).Magnitude > ALCANCE_RECOLECCION then
+545: 		return
+546: 	end
+547: 
+548: 	ocultarRecurso(modelo)
+549: 
+550: 	local tipo = info.tipo
+551: 	local recompensa = RECOMPENSA_RECURSO[tipo] or { xp = 20, oro = 11 }
+552: 
+553: 	sumarPerfil(player, tipo, 1)
+554: 	sumarStat(player, "XP", recompensa.xp)
+555: 	sumarStat(player, "Oro", recompensa.oro)
+556: 	notificarMisionRecurso(player, tipo, recompensa.xp, recompensa.oro)
+557: 
+558: 	task.delay(COOLDOWN_RECURSO, function()
+559: 		if modelo.Parent then
+560: 			restaurarRecurso(modelo)
+561: 		end
+562: 	end)
+563: end
+564: 
+565: local function registrarNodoRecurso(modelo: Model, tipo: string)
+566: 	if nodosRegistrados[modelo] then
+567: 		return
+568: 	end
+569: 
+570: 	local partes: { [BasePart]: number } = {}
+571: 	local anclaPrompt: BasePart? = nil
 572: 
-573: 	if not anclaPrompt then
-574: 		anclaPrompt = modelo:FindFirstChildWhichIsA("BasePart")
-575: 	end
-576: 	if not anclaPrompt then
-577: 		return
-578: 	end
-579: 
-580: 	local prompt = anclaPrompt:FindFirstChild("PromptRecolectar") :: ProximityPrompt?
-581: 	if not prompt then
-582: 		prompt = Instance.new("ProximityPrompt")
-583: 		prompt.Name = "PromptRecolectar"
-584: 		prompt.KeyboardKeyCode = Enum.KeyCode.E
-585: 		prompt.ActionText = "Recolectar (Mision)"
-586: 		prompt.ObjectText = tipo
-587: 		prompt.HoldDuration = 0.25
-588: 		prompt.MaxActivationDistance = 11
-589: 		prompt.RequiresLineOfSight = false
-590: 		prompt.Parent = anclaPrompt
-591: 	end
-592: 
-593: 	modelo:SetAttribute("Disponible", true)
-594: 	modelo:SetAttribute("TipoRecurso", tipo)
-595: 
-596: 	nodosRegistrados[modelo] = {
-597: 		tipo = tipo,
-598: 		partes = partes,
-599: 		prompt = prompt,
-600: 	}
+573: 	for _, desc in ipairs(modelo:GetDescendants()) do
+574: 		if desc:IsA("BasePart") and esParteRecolectable(desc, tipo) then
+575: 			partes[desc] = desc.Transparency
+576: 			if not anclaPrompt then
+577: 				anclaPrompt = desc
+578: 			end
+579: 		end
+580: 	end
+581: 
+582: 	if not anclaPrompt then
+583: 		anclaPrompt = modelo:FindFirstChildWhichIsA("BasePart")
+584: 	end
+585: 	if not anclaPrompt then
+586: 		return
+587: 	end
+588: 
+589: 	local prompt = anclaPrompt:FindFirstChild("PromptRecolectar") :: ProximityPrompt?
+590: 	if not prompt then
+591: 		prompt = Instance.new("ProximityPrompt")
+592: 		prompt.Name = "PromptRecolectar"
+593: 		prompt.KeyboardKeyCode = Enum.KeyCode.E
+594: 		prompt.ActionText = "Recolectar (Mision)"
+595: 		prompt.ObjectText = tipo
+596: 		prompt.HoldDuration = 0.25
+597: 		prompt.MaxActivationDistance = 11
+598: 		prompt.RequiresLineOfSight = false
+599: 		prompt.Parent = anclaPrompt
+600: 	end
 601: 
-602: 	prompt.Triggered:Connect(function(player: Player)
-603: 		procesarRecoleccion(player, modelo)
-604: 	end)
-605: end
-606: 
-607: local function configurarZonasRecoleccion(mapa: Instance)
-608: 	-- 1. ZonaTela: Nodos de tela y arboles con TieneTela
-609: 	local zonaTela = mapa:FindFirstChild("ZonaTela")
-610: 	if zonaTela then
-611: 		for _, desc in ipairs(zonaTela:GetDescendants()) do
-612: 			if desc:IsA("Model") then
-613: 				if desc:GetAttribute("TipoRecurso") == "Tela" or string.find(desc.Name, "NodoTela", 1, true) or desc:GetAttribute("TieneTela") then
-614: 					registrarNodoRecurso(desc, "Tela")
-615: 				end
-616: 			end
-617: 		end
-618: 	end
-619: 
-620: 	-- 2. Cuarzo y Carbon: NO se recogen con E (solo con el Pico, Mineria). Se quitan los prompts de
-621: 	--    recoleccion que pudieran haber quedado guardados en sus vetas.
-622: 	for _, desc in ipairs(mapa:GetDescendants()) do
-623: 		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
-624: 			local veta = desc:FindFirstAncestorWhichIsA("Model")
-625: 			local tipo = veta and veta:GetAttribute("TipoRecurso")
-626: 			if tipo == "Cuarzo" or tipo == "Carbon" then
-627: 				desc:Destroy()
-628: 			end
-629: 		end
-630: 	end
-631: 
-632: 	-- 3. ZonaBosque: Unico bosque de lobos con arboles seleccionados de savia
-633: 	local zonaBosque = mapa:FindFirstChild("ZonaBosque")
-634: 	if zonaBosque then
-635: 		for _, desc in ipairs(zonaBosque:GetDescendants()) do
-636: 			if desc:IsA("Model") then
-637: 				if desc:GetAttribute("TieneSavia") or string.find(desc.Name, "ArbolSavia", 1, true) then
-638: 					registrarNodoRecurso(desc, "Savia")
-639: 				end
-640: 			end
-641: 		end
-642: 	end
-643: end
-644: 
-645: Recolectar.OnServerEvent:Connect(function(player: Player, objetivo: any)
-646: 	if typeof(objetivo) == "Instance" then
-647: 		local modelo = if objetivo:IsA("Model") then objetivo else objetivo:FindFirstAncestorOfClass("Model")
-648: 		if modelo and nodosRegistrados[modelo] then
-649: 			procesarRecoleccion(player, modelo)
+602: 	modelo:SetAttribute("Disponible", true)
+603: 	modelo:SetAttribute("TipoRecurso", tipo)
+604: 
+605: 	nodosRegistrados[modelo] = {
+606: 		tipo = tipo,
+607: 		partes = partes,
+608: 		prompt = prompt,
+609: 	}
+610: 
+611: 	prompt.Triggered:Connect(function(player: Player)
+612: 		procesarRecoleccion(player, modelo)
+613: 	end)
+614: end
+615: 
+616: local function configurarZonasRecoleccion(mapa: Instance)
+617: 	-- 1. ZonaTela: Nodos de tela y arboles con TieneTela
+618: 	local zonaTela = mapa:FindFirstChild("ZonaTela")
+619: 	if zonaTela then
+620: 		for _, desc in ipairs(zonaTela:GetDescendants()) do
+621: 			if desc:IsA("Model") then
+622: 				if desc:GetAttribute("TipoRecurso") == "Tela" or string.find(desc.Name, "NodoTela", 1, true) or desc:GetAttribute("TieneTela") then
+623: 					registrarNodoRecurso(desc, "Tela")
+624: 				end
+625: 			end
+626: 		end
+627: 	end
+628: 
+629: 	-- 2. Cuarzo y Carbon: NO se recogen con E (solo con el Pico, Mineria). Se quitan los prompts de
+630: 	--    recoleccion que pudieran haber quedado guardados en sus vetas.
+631: 	for _, desc in ipairs(mapa:GetDescendants()) do
+632: 		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
+633: 			local veta = desc:FindFirstAncestorWhichIsA("Model")
+634: 			local tipo = veta and veta:GetAttribute("TipoRecurso")
+635: 			if tipo == "Cuarzo" or tipo == "Carbon" then
+636: 				desc:Destroy()
+637: 			end
+638: 		end
+639: 	end
+640: 
+641: 	-- 3. ZonaBosque: Unico bosque de lobos con arboles seleccionados de savia
+642: 	local zonaBosque = mapa:FindFirstChild("ZonaBosque")
+643: 	if zonaBosque then
+644: 		for _, desc in ipairs(zonaBosque:GetDescendants()) do
+645: 			if desc:IsA("Model") then
+646: 				if desc:GetAttribute("TieneSavia") or string.find(desc.Name, "ArbolSavia", 1, true) then
+647: 					registrarNodoRecurso(desc, "Savia")
+648: 				end
+649: 			end
 650: 		end
 651: 	end
-652: end)
+652: end
 653: 
-654: local mapaInicial = Workspace:FindFirstChild("MapaMedieval")
-655: if mapaInicial then
-656: 	configurarZonasRecoleccion(mapaInicial)
-657: end
-658: 
-659: Workspace.ChildAdded:Connect(function(child)
-660: 	if child.Name == "MapaMedieval" then
-661: 		task.wait(0.2)
-662: 		configurarZonasRecoleccion(child)
-663: 	end
-664: end)
-665: 
-666: 
-667: -- ============================================================================
-668: -- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
-669: -- ============================================================================
-670: local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
-671: local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
-672: 
-673: local function enviarMenuNPC(player: Player, tipo: string)
-674: 	local oro = valorStat(player, "Oro")
-675: 	local nvEspada = math.max(1, valor(player, "Afilado"))	
-676: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
-677: 	local nvEstamina = math.max(1, valor(player, "Estamina"))
-678: 	local cuarzo = valor(player, "Cuarzo")
-679: 	local carbon = valor(player, "Carbon")
-680: 	local tela   = valor(player, "Tela")
-681: 	local savia  = valor(player, "Savia")
-682: 
-683: 	if tipo == "Herrero" then
-684: 		local cEsp = precioEspada(player)
-685: 		local cEsc = precioEscudo(player)
-686: 		AbrirMenuNPC:FireClient(player, {
-687: 			tipo = "Herrero",
-688: 			titulo = "HERRERO - FORJA DE EQUIPO",
-689: 			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
-690: 			opciones = {
-691: 				{
-692: 					id = "Espada",
-693: 					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
-694: 					descripcion = "Aumenta el dano de todos tus golpes.",
-695: 					iconoTexto = "ESPADA",
-696: 					colorPreview = Color3.fromRGB(168, 72, 54),
-697: 					costeTexto = tostring(cEsp) .. " Oro",
-698: 					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
-699: 					textoBoton = "MEJORAR",
-700: 					habilitado = oro >= cEsp,
-701: 				},
-702: 				{
-703: 					id = "Escudo",
-704: 					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
-705: 					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
-706: 					iconoTexto = "ESCUDO",
-707: 					colorPreview = Color3.fromRGB(58, 102, 168),
-708: 					costeTexto = tostring(cEsc) .. " Oro",
-709: 					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
-710: 					textoBoton = "MEJORAR",
-711: 					habilitado = oro >= cEsc,
-712: 				},
-713: 			},
-714: 		})
-715: 	elseif tipo == "Mercader" then
-716: 		local cEst = precioEstamina(player)
-717: 		local pociones = valor(player, "Pociones")
-718: 		local cPocion = precioPocion()
-719: 		local pocionesLlenas = pociones >= MAX_POCIONES
-720: 		AbrirMenuNPC:FireClient(player, {
-721: 			tipo = "Mercader",
-722: 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
-723: 			resumen = string.format(
-724: 				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
-725: 				oro,
-726: 				pociones,
-727: 				cuarzo,
-728: 				carbon,
-729: 				tela,
-730: 				savia,
-731: 				nvEstamina
-732: 			),
-733: 			opciones = {
-734: 				{
-735: 					id = "Pocion",
-736: 					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
-737: 					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
-738: 					iconoTexto = "POCION",
-739: 					colorPreview = Color3.fromRGB(176, 52, 62),
-740: 					costeTexto = tostring(cPocion) .. " Oro",
-741: 					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
-742: 					textoBoton = "COMPRAR",
-743: 					habilitado = oro >= cPocion and not pocionesLlenas,
-744: 				},
-745: 				{
-746: 					id = "VenderCuarzo",
-747: 					nombre = "Vender Cuarzo (x1)",
-748: 					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
-749: 					iconoTexto = "CUARZO",
-750: 					colorPreview = Color3.fromRGB(164, 114, 186),
-751: 					costeTexto = "1 Cuarzo",
-752: 					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
-753: 					textoBoton = "VENDER",
-754: 					habilitado = cuarzo >= 1,
-755: 				},
-756: 				{
-757: 					id = "VenderCarbon",
-758: 					nombre = "Vender Carbón (x1)",
-759: 					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
-760: 					iconoTexto = "CARBÓN",
-761: 					colorPreview = Color3.fromRGB(52, 48, 50),
-762: 					costeTexto = "1 Carbón",
-763: 					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
-764: 					textoBoton = "VENDER",
-765: 					habilitado = carbon >= 1,
-766: 				},
-767: 				{
-768: 					id = "VenderTela",
-769: 					nombre = "Vender Telarana (x1)",
-770: 					descripcion = "Entrega 1 Tela por 35 Oro.",
-771: 					iconoTexto = "TELA",
-772: 					colorPreview = Color3.fromRGB(130, 140, 160),
-773: 					costeTexto = "1 Tela",
-774: 					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
-775: 					textoBoton = "VENDER",
-776: 					habilitado = tela >= 1,
-777: 				},
-778: 				{
-779: 					id = "VenderSavia",
-780: 					nombre = "Vender Savia (x1)",
-781: 					descripcion = "Entrega 1 Savia por 30 Oro.",
-782: 					iconoTexto = "SAVIA",
-783: 					colorPreview = Color3.fromRGB(90, 186, 120),
-784: 					costeTexto = "1 Savia",
-785: 					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
-786: 					textoBoton = "VENDER",
-787: 					habilitado = savia >= 1,
-788: 				},
-789: 				{
-790: 					id = "Estamina",
-791: 					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
-792: 					descripcion = "+10 Estamina maxima para Escudo y combate.",
-793: 					iconoTexto = "ELIXIR",
-794: 					colorPreview = Color3.fromRGB(56, 146, 86),
-795: 					costeTexto = tostring(cEst) .. " Oro",
-796: 					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
-797: 					textoBoton = "COMPRAR",
-798: 					habilitado = oro >= cEst,
-799: 				},
-800: 			},
-801: 		})
-802: 	end
-803: 	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
-804: end
-805: 
-806: local NPCS_MENU: { [string]: string } = {
-807: 	Herrero = "NPC_Herrero",
-808: 	Mercader = "NPC_Mercader",
-809: 	Cazador = "NPC_Cazador",
-810: }
-811: 
-812: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
-813: 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
-814: 		return
-815: 	end
-816: 	if tipo == "Cazador" then
-817: 		return -- los contratos de caza los procesa SistemaMisiones
-818: 	end
-819: 	local ahora = os.clock()
-820: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
-821: 		return
-822: 	end
-823: 	cooldownForja[player] = ahora
-824: 
-825: 	local nombreNPC = NPCS_MENU[tipo]
-826: 	if not nombreNPC then
-827: 		return
-828: 	end
-829: 	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
-830: 		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
-831: 		return
-832: 	end
+654: Recolectar.OnServerEvent:Connect(function(player: Player, objetivo: any)
+655: 	if typeof(objetivo) == "Instance" then
+656: 		local modelo = if objetivo:IsA("Model") then objetivo else objetivo:FindFirstAncestorOfClass("Model")
+657: 		if modelo and nodosRegistrados[modelo] then
+658: 			procesarRecoleccion(player, modelo)
+659: 		end
+660: 	end
+661: end)
+662: 
+663: local mapaInicial = Workspace:FindFirstChild("MapaMedieval")
+664: if mapaInicial then
+665: 	configurarZonasRecoleccion(mapaInicial)
+666: end
+667: 
+668: Workspace.ChildAdded:Connect(function(child)
+669: 	if child.Name == "MapaMedieval" then
+670: 		task.wait(0.2)
+671: 		configurarZonasRecoleccion(child)
+672: 	end
+673: end)
+674: 
+675: 
+676: -- ============================================================================
+677: -- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
+678: -- ============================================================================
+679: local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
+680: local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
+681: 
+682: local function enviarMenuNPC(player: Player, tipo: string)
+683: 	local oro = valorStat(player, "Oro")
+684: 	local nvEspada = math.max(1, valor(player, "Afilado"))	
+685: 	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+686: 	local nvEstamina = math.max(1, valor(player, "Estamina"))
+687: 	local cuarzo = valor(player, "Cuarzo")
+688: 	local carbon = valor(player, "Carbon")
+689: 	local tela   = valor(player, "Tela")
+690: 	local savia  = valor(player, "Savia")
+691: 
+692: 	if tipo == "Herrero" then
+693: 		local cEsp = precioEspada(player)
+694: 		local cEsc = precioEscudo(player)
+695: 		AbrirMenuNPC:FireClient(player, {
+696: 			tipo = "Herrero",
+697: 			titulo = "HERRERO - FORJA DE EQUIPO",
+698: 			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
+699: 			opciones = {
+700: 				{
+701: 					id = "Espada",
+702: 					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
+703: 					descripcion = "Aumenta el dano de todos tus golpes.",
+704: 					iconoTexto = "ESPADA",
+705: 					colorPreview = Color3.fromRGB(168, 72, 54),
+706: 					costeTexto = tostring(cEsp) .. " Oro",
+707: 					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
+708: 					textoBoton = "MEJORAR",
+709: 					habilitado = oro >= cEsp,
+710: 				},
+711: 				{
+712: 					id = "Escudo",
+713: 					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
+714: 					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
+715: 					iconoTexto = "ESCUDO",
+716: 					colorPreview = Color3.fromRGB(58, 102, 168),
+717: 					costeTexto = tostring(cEsc) .. " Oro",
+718: 					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
+719: 					textoBoton = "MEJORAR",
+720: 					habilitado = oro >= cEsc,
+721: 				},
+722: 			},
+723: 		})
+724: 	elseif tipo == "Mercader" then
+725: 		local cEst = precioEstamina(player)
+726: 		local pociones = valor(player, "Pociones")
+727: 		local cPocion = precioPocion()
+728: 		local pocionesLlenas = pociones >= MAX_POCIONES
+729: 		AbrirMenuNPC:FireClient(player, {
+730: 			tipo = "Mercader",
+731: 			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
+732: 			resumen = string.format(
+733: 				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
+734: 				oro,
+735: 				pociones,
+736: 				cuarzo,
+737: 				carbon,
+738: 				tela,
+739: 				savia,
+740: 				nvEstamina
+741: 			),
+742: 			opciones = {
+743: 				{
+744: 					id = "Pocion",
+745: 					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
+746: 					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
+747: 					iconoTexto = "POCION",
+748: 					colorPreview = Color3.fromRGB(176, 52, 62),
+749: 					costeTexto = tostring(cPocion) .. " Oro",
+750: 					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
+751: 					textoBoton = "COMPRAR",
+752: 					habilitado = oro >= cPocion and not pocionesLlenas,
+753: 				},
+754: 				{
+755: 					id = "VenderCuarzo",
+756: 					nombre = "Vender Cuarzo (x1)",
+757: 					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
+758: 					iconoTexto = "CUARZO",
+759: 					colorPreview = Color3.fromRGB(164, 114, 186),
+760: 					costeTexto = "1 Cuarzo",
+761: 					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
+762: 					textoBoton = "VENDER",
+763: 					habilitado = cuarzo >= 1,
+764: 				},
+765: 				{
+766: 					id = "VenderCarbon",
+767: 					nombre = "Vender Carbón (x1)",
+768: 					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
+769: 					iconoTexto = "CARBÓN",
+770: 					colorPreview = Color3.fromRGB(52, 48, 50),
+771: 					costeTexto = "1 Carbón",
+772: 					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
+773: 					textoBoton = "VENDER",
+774: 					habilitado = carbon >= 1,
+775: 				},
+776: 				{
+777: 					id = "VenderTela",
+778: 					nombre = "Vender Telarana (x1)",
+779: 					descripcion = "Entrega 1 Tela por 35 Oro.",
+780: 					iconoTexto = "TELA",
+781: 					colorPreview = Color3.fromRGB(130, 140, 160),
+782: 					costeTexto = "1 Tela",
+783: 					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
+784: 					textoBoton = "VENDER",
+785: 					habilitado = tela >= 1,
+786: 				},
+787: 				{
+788: 					id = "VenderSavia",
+789: 					nombre = "Vender Savia (x1)",
+790: 					descripcion = "Entrega 1 Savia por 30 Oro.",
+791: 					iconoTexto = "SAVIA",
+792: 					colorPreview = Color3.fromRGB(90, 186, 120),
+793: 					costeTexto = "1 Savia",
+794: 					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
+795: 					textoBoton = "VENDER",
+796: 					habilitado = savia >= 1,
+797: 				},
+798: 				{
+799: 					id = "Estamina",
+800: 					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
+801: 					descripcion = "+10 Estamina maxima para Escudo y combate.",
+802: 					iconoTexto = "ELIXIR",
+803: 					colorPreview = Color3.fromRGB(56, 146, 86),
+804: 					costeTexto = tostring(cEst) .. " Oro",
+805: 					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
+806: 					textoBoton = "COMPRAR",
+807: 					habilitado = oro >= cEst,
+808: 				},
+809: 			},
+810: 		})
+811: 	end
+812: 	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
+813: end
+814: 
+815: local NPCS_MENU: { [string]: string } = {
+816: 	Herrero = "NPC_Herrero",
+817: 	Mercader = "NPC_Mercader",
+818: 	Cazador = "NPC_Cazador",
+819: }
+820: 
+821: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
+822: 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
+823: 		return
+824: 	end
+825: 	if tipo == "Cazador" then
+826: 		return -- los contratos de caza los procesa SistemaMisiones
+827: 	end
+828: 	local ahora = os.clock()
+829: 	if ahora - (cooldownForja[player] or 0) < 0.25 then
+830: 		return
+831: 	end
+832: 	cooldownForja[player] = ahora
 833: 
-834: 	if tipo == "Herrero" then
-835: 		forjarEquipo(player, idAccion)
-836: 	elseif tipo == "Mercader" then
-837: 		if idAccion == "Pocion" then
-838: 			comprarPocion(player) -- misma compra que el catalogo de la Tienda
-839: 		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
-840: 			sumarPerfil(player, "Cuarzo", -1)
-841: 			sumarStat(player, "Oro", 45)
-842: 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
-843: 		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
-844: 			sumarPerfil(player, "Carbon", -1)
-845: 			sumarStat(player, "Oro", 25)
-846: 			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
-847: 		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
-848: 			sumarPerfil(player, "Tela", -1)
-849: 			sumarStat(player, "Oro", 35)
-850: 			Aviso:FireClient(player, "Tela vendida: +35 Oro")
-851: 		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
-852: 			sumarPerfil(player, "Savia", -1)
-853: 			sumarStat(player, "Oro", 30)
-854: 			Aviso:FireClient(player, "Savia vendida: +30 Oro")
-855: 		elseif idAccion == "Estamina" then
-856: 			local c = precioEstamina(player)
-857: 			if valorStat(player, "Oro") >= c then
-858: 				sumarStat(player, "Oro", -c)
-859: 				sumarPerfil(player, "Estamina", 1)
-860: 				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
-861: 			else
-862: 				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
-863: 			end
-864: 		end
-865: 	end
-866: 	-- La mision del Cazador la gestiona SistemaMisiones mediante AceptarMision.
-867: 	enviarMenuNPC(player, tipo)
-868: end)
-869: 
-870: local promptsMenuConectados: { [Instance]: boolean } = {}
-871: local function conectarMenuPrompt(nombreNPC: string, nombrePrompt: string, tipoMenu: string)
-872: 	local function intentar(npc: Instance?)
-873: 		if not npc or promptsMenuConectados[npc] then
-874: 			return
-875: 		end
-876: 		local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
-877: 		local prompt = torso and torso:FindFirstChild(nombrePrompt)
-878: 		if not prompt or not prompt:IsA("ProximityPrompt") then
-879: 			return
-880: 		end
-881: 		promptsMenuConectados[npc] = true
-882: 		prompt.Triggered:Connect(function(player: Player)
-883: 			enviarMenuNPC(player, tipoMenu)
-884: 		end)
-885: 	end
-886: 	intentar(Workspace:FindFirstChild(nombreNPC))
-887: 	Workspace.ChildAdded:Connect(function(child)
-888: 		if child.Name == nombreNPC then
-889: 			task.wait(0.1)
-890: 			intentar(child)
-891: 		end
-892: 	end)
-893: end
-894: 
-895: conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
-896: conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
-897: -- NPC_Cazador: el prompt lo conecta SistemaMisiones para abrir los contratos de caza.
-898: 
-899: Players.PlayerRemoving:Connect(function(player)
-900: 	cooldownCompra[player] = nil
-901: 	cooldownForja[player] = nil
-902: 	cooldownPocion[player] = nil
-903: 	ultimoAvisoPocion[player] = nil
-904: end)
+834: 	local nombreNPC = NPCS_MENU[tipo]
+835: 	if not nombreNPC then
+836: 		return
+837: 	end
+838: 	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
+839: 		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
+840: 		return
+841: 	end
+842: 
+843: 	if tipo == "Herrero" then
+844: 		forjarEquipo(player, idAccion)
+845: 	elseif tipo == "Mercader" then
+846: 		if idAccion == "Pocion" then
+847: 			comprarPocion(player) -- misma compra que el catalogo de la Tienda
+848: 		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
+849: 			sumarPerfil(player, "Cuarzo", -1)
+850: 			sumarStat(player, "Oro", 45)
+851: 			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
+852: 		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
+853: 			sumarPerfil(player, "Carbon", -1)
+854: 			sumarStat(player, "Oro", 25)
+855: 			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
+856: 		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
+857: 			sumarPerfil(player, "Tela", -1)
+858: 			sumarStat(player, "Oro", 35)
+859: 			Aviso:FireClient(player, "Tela vendida: +35 Oro")
+860: 		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
+861: 			sumarPerfil(player, "Savia", -1)
+862: 			sumarStat(player, "Oro", 30)
+863: 			Aviso:FireClient(player, "Savia vendida: +30 Oro")
+864: 		elseif idAccion == "Estamina" then
+865: 			local c = precioEstamina(player)
+866: 			if valorStat(player, "Oro") >= c then
+867: 				sumarStat(player, "Oro", -c)
+868: 				sumarPerfil(player, "Estamina", 1)
+869: 				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
+870: 			else
+871: 				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
+872: 			end
+873: 		end
+874: 	end
+875: 	-- La mision del Cazador la gestiona SistemaMisiones mediante AceptarMision.
+876: 	enviarMenuNPC(player, tipo)
+877: end)
+878: 
+879: local promptsMenuConectados: { [Instance]: boolean } = {}
+880: local function conectarMenuPrompt(nombreNPC: string, nombrePrompt: string, tipoMenu: string)
+881: 	local function intentar(npc: Instance?)
+882: 		if not npc or promptsMenuConectados[npc] then
+883: 			return
+884: 		end
+885: 		local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
+886: 		local prompt = torso and torso:FindFirstChild(nombrePrompt)
+887: 		if not prompt or not prompt:IsA("ProximityPrompt") then
+888: 			return
+889: 		end
+890: 		promptsMenuConectados[npc] = true
+891: 		prompt.Triggered:Connect(function(player: Player)
+892: 			enviarMenuNPC(player, tipoMenu)
+893: 		end)
+894: 	end
+895: 	intentar(Workspace:FindFirstChild(nombreNPC))
+896: 	Workspace.ChildAdded:Connect(function(child)
+897: 		if child.Name == nombreNPC then
+898: 			task.wait(0.1)
+899: 			intentar(child)
+900: 		end
+901: 	end)
+902: end
+903: 
+904: conectarMenuPrompt("NPC_Herrero", "HablarHerrero", "Herrero")
+905: conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
+906: -- NPC_Cazador: el prompt lo conecta SistemaMisiones para abrir los contratos de caza.
+907: 
+908: Players.PlayerRemoving:Connect(function(player)
+909: 	cooldownCompra[player] = nil
+910: 	cooldownForja[player] = nil
+911: 	cooldownPocion[player] = nil
+912: 	ultimoAvisoPocion[player] = nil
+913: end)
 </file>
 
 <file path="src/Server/SistemaInventario.server.luau">
@@ -13869,317 +13881,318 @@ This section contains the contents of the repository's files.
  33: local META_MAXIMA = 50
  34: local PASO_META = 5
  35: 
- 36: local function recompensaMercader(meta: number): (number, number)
- 37: 	return 60 + meta * 12, 40 + meta * 8
- 38: end
- 39: 
- 40: local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
- 41: local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
- 42: 
- 43: type EstadoMision = { estado: string, progreso: number }
- 44: type EstadoJugador = { mercader: EstadoMision, ultima: string }
- 45: local estados: { [Player]: EstadoJugador } = {}
- 46: 
- 47: local PLURALES_CAZA: { [string]: string } = {
- 48: 	Duende = "Duendes",
- 49: 	Bandido = "Bandidos",
- 50: 	["Araña"] = "Arañas",
- 51: 	Lobo = "Lobos",
- 52: 	Golem = "Gólems de Cuarzo",
- 53: 	GolemCarbon = "Gólems de Carbón",
- 54: }
- 55: 
- 56: -- Nombre visible de un enemigo a partir del nombre de su modelo ("Goblin" -> "Duende").
- 57: local function nombreVisibleEnemigo(nombreModelo: string): string
- 58: 	local tipo = ConfigEnemigos.tipoDeNombre(nombreModelo)
- 59: 	local cfg = if tipo then ConfigEnemigos.TIPOS[tipo] else nil
- 60: 	return if cfg then cfg.nombreMostrar else nombreModelo
- 61: end
- 62: 
- 63: local function estadoDe(player: Player): EstadoJugador
- 64: 	local e = estados[player]
- 65: 	if not e then
- 66: 		e = {
- 67: 			mercader = { estado = "inactiva", progreso = 0 },
- 68: 			ultima = "",
- 69: 		}
- 70: 		estados[player] = e
- 71: 	end
- 72: 	return e
- 73: end
- 74: 
- 75: local function tieneContratoCazadorActivo(player: Player): boolean
- 76: 	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
- 77: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
- 78: 		local c = progresoCaza[enemigo]
- 79: 		if c and (c.estado == "EnCurso" or c.estado == "ListaParaEntregar") then
- 80: 			return true
- 81: 		end
- 82: 	end
- 83: 	return false
- 84: end
- 85: 
- 86: local function sincronizarAtributosMision(player: Player)
- 87: 	local e = estadoDe(player)
- 88: 	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
- 89: 	player:SetAttribute("MisionCazadorActiva", tieneContratoCazadorActivo(player))
- 90: end
- 91: 
- 92: local function stat(player: Player, nombre: string): IntValue?
- 93: 	local stats = player:FindFirstChild("leaderstats")
- 94: 	return stats and stats:FindFirstChild(nombre) :: IntValue?
- 95: end
- 96: 
- 97: local function objetivo(player: Player, rama: string): number
- 98: 	local perfil = player:FindFirstChild("Perfil")
- 99: 	local v = perfil and perfil:FindFirstChild(rama)
-100: 	return if v and v:IsA("IntValue") then math.clamp(v.Value, META_INICIAL, META_MAXIMA) else META_INICIAL
-101: end
-102: 
-103: local function avanzarObjetivo(player: Player, rama: string)
-104: 	local perfil = player:FindFirstChild("Perfil")
-105: 	local v = perfil and perfil:FindFirstChild(rama)
-106: 	if v and v:IsA("IntValue") then
-107: 		v.Value = math.min(META_MAXIMA, v.Value + PASO_META)
-108: 	end
-109: end
-110: 
-111: local function sumar(player: Player, nombre: string, cantidad: number)
-112: 	local valor = stat(player, nombre)
-113: 	if valor then
-114: 		valor.Value += cantidad
-115: 	end
-116: end
-117: 
-118: -- ============================================================================
-119: -- INICIALIZACIÓN DE MISIONES DEL CAZADOR POR FASES (5 -> 15 -> 30)
-120: -- ============================================================================
-121: HunterQuestService.OnEntregarRecompensa = function(player: Player, tipoEnemigo: string, fase: number, recompensa)
-122: 	sumar(player, "Oro", recompensa.oro)
-123: 	sumar(player, "XP", recompensa.xp)
-124: 	print(string.format("[Cazador] %s completó Fase %d de %s (+%d Oro, +%d XP)", player.Name, fase, tipoEnemigo, recompensa.oro, recompensa.xp))
-125: end
-126: 
-127: HunterQuestService:Iniciar()
-128: 
-129: local function obtenerContratoDestacado(player: Player): (string?, string, number, number)
-130: 	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
-131: 	local reciente = HunterQuestService:ObtenerUltimoEnemigo(player)
-132: 
-133: 	-- Prioridad 1: contrato listo para entregar
-134: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-135: 		local c = progresoCaza[enemigo]
-136: 		if c and c.estado == "ListaParaEntregar" then
-137: 			local plural = PLURALES_CAZA[enemigo] or enemigo
-138: 			return "Cazador", string.format("Entregar caza de %s", plural), c.progreso, c.objetivo
-139: 		end
-140: 	end
-141: 
-142: 	-- Prioridad 2: ultimo contrato de caza aceptado o golpeado
-143: 	if reciente and progresoCaza[reciente] and progresoCaza[reciente].estado == "EnCurso" then
-144: 		local c = progresoCaza[reciente]
-145: 		local plural = PLURALES_CAZA[reciente] or reciente
-146: 		return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
-147: 	end
-148: 
-149: 	-- Prioridad 3: cualquier otro contrato en curso
-150: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
-151: 		local c = progresoCaza[enemigo]
-152: 		if c and c.estado == "EnCurso" then
-153: 			local plural = PLURALES_CAZA[enemigo] or enemigo
-154: 			return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
-155: 		end
-156: 	end
-157: 
-158: 	return nil, "", 0, 0
-159: end
-160: 
-161: local function enviarProgreso(player: Player, mensaje: string?)
-162: 	local e = estadoDe(player)
-163: 	sincronizarAtributosMision(player)
-164: 
-165: 	local mision: string? = nil
-166: 	local titulo = ""
-167: 	local progreso = 0
-168: 	local meta = 0
-169: 
-170: 	if e.mercader.estado == "activa" then
-171: 		mision = "Mercader"
-172: 		titulo = "Recolectar Tela y Savia"
-173: 		progreso = e.mercader.progreso
-174: 		meta = objetivo(player, "MisionMercader")
-175: 	else
-176: 		mision, titulo, progreso, meta = obtenerContratoDestacado(player)
-177: 	end
-178: 
-179: 	ProgresoActualizado:FireClient(player, {
-180: 		mision = mision,
-181: 		titulo = titulo,
-182: 		progreso = progreso,
-183: 		meta = meta,
-184: 		mensaje = mensaje or "",
-185: 	})
-186: end
-187: 
-188: local function cercaDe(player: Player, posicion: Vector3, radio: number): boolean
-189: 	local character = player.Character
-190: 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-191: 	return root ~= nil and (root.Position - posicion).Magnitude <= radio
-192: end
-193: 
-194: -- BindableEvents internos
-195: local EventosInternos = ReplicatedStorage:FindFirstChild("EventosInternos")
-196: if not EventosInternos then
-197: 	EventosInternos = Instance.new("Folder")
-198: 	EventosInternos.Name = "EventosInternos"
-199: 	EventosInternos.Parent = ReplicatedStorage
-200: end
-201: 
-202: local OnEnemigoDerrotado = Instance.new("BindableEvent")
-203: OnEnemigoDerrotado.Name = "OnEnemigoDerrotado"
-204: OnEnemigoDerrotado.Parent = EventosInternos
-205: 
-206: local OnRecursoRecolectado = Instance.new("BindableEvent")
-207: OnRecursoRecolectado.Name = "OnRecursoRecolectado"
-208: OnRecursoRecolectado.Parent = EventosInternos
-209: 
-210: OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string, xpGanado: number, oroGanado: number)
-211: 	if not player or not player.Parent then
-212: 		return
-213: 	end
-214: 
-215: 	-- Registra la baja en los contratos de caza activos (Duende, Bandido, Araña, Lobo, Golem)
-216: 	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
-217: 
-218: 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreVisibleEnemigo(nombreEnemigo), xpGanado, oroGanado)
-219: 	enviarProgreso(player, mensaje)
-220: end)
-221: 
-222: OnRecursoRecolectado.Event:Connect(function(player: Player, tipoRecurso: string, xpGanado: number, oroGanado: number)
-223: 	if not player or not player.Parent then
-224: 		return
-225: 	end
-226: 	local st = estadoDe(player).mercader
-227: 	local meta = objetivo(player, "MisionMercader")
-228: 	local mensaje = string.format("+1 %s (+%d XP, +%d Oro)", tipoRecurso, xpGanado, oroGanado)
-229: 	if st.estado == "activa" and st.progreso < meta then
-230: 		st.progreso += 1
-231: 		estadoDe(player).ultima = "mercader"
-232: 		mensaje = string.format("Recursos %d/%d (+1 %s)", st.progreso, meta, tipoRecurso)
-233: 	end
-234: 	enviarProgreso(player, mensaje)
-235: end)
-236: 
-237: --------------------------------------------------------------------------------
-238: -- Dialogo y Menus de Misiones
-239: --------------------------------------------------------------------------------
-240: 
-241: local function hablarMercader(player: Player)
-242: 	local e = estadoDe(player)
-243: 	local st = e.mercader
-244: 	local meta = objetivo(player, "MisionMercader")
-245: 	e.ultima = "mercader"
-246: 	if st.estado == "activa" then
-247: 		if st.progreso >= meta then
-248: 			st.estado = "completada"
-249: 			local oro, xp = recompensaMercader(meta)
-250: 			sumar(player, "Oro", oro)
-251: 			sumar(player, "XP", xp)
-252: 			avanzarObjetivo(player, "MisionMercader")
-253: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
-254: 		else
-255: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela o Savia).", meta - st.progreso))
-256: 		end
-257: 	else
-258: 		st.estado = "activa"
-259: 		st.progreso = 0
-260: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela o Savia) con E.", meta))
-261: 	end
-262: end
-263: 
-264: local function abrirMenuCazador(player: Player)
-265: 	AbrirMenuNPC:FireClient(player, {
-266: 		tipo = "Cazador",
-267: 		titulo = "CONTRATOS DEL CAZADOR",
-268: 		resumen = "Elige una presa (5 -> 15 -> 30 bajas). Vuelve aqui para entregar y desbloquear la siguiente fase.",
-269: 		opciones = HunterQuestService:ObtenerOpcionesMenu(player),
-270: 	})
-271: end
-272: 
-273: local function hablarCazador(player: Player)
-274: 	abrirMenuCazador(player)
-275: end
-276: 
-277: local function conectarPrompt(npc: Instance?, nombrePrompt: string, accion: (Player) -> ())
-278: 	if not npc then
-279: 		return
-280: 	end
-281: 	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
-282: 	local prompt = torso and torso:FindFirstChild(nombrePrompt)
-283: 	if prompt and prompt:IsA("ProximityPrompt") then
-284: 		prompt.Triggered:Connect(accion)
-285: 	end
-286: end
-287: 
-288: conectarPrompt(npcMercader, "HablarMercader", hablarMercader)
-289: conectarPrompt(npcCazador, "HablarCazador", hablarCazador)
-290: 
-291: local function solicitarHablar(player: Player, npcId: any)
-292: 	if type(npcId) ~= "string" then
-293: 		return
-294: 	end
-295: 	if npcId == "Mercader" and npcMercader and npcMercader:IsA("Model") and cercaDe(player, npcMercader:GetPivot().Position, 18) then
-296: 		hablarMercader(player)
-297: 	elseif npcId == "Cazador" then
-298: 		if not npcCazador or not npcCazador:IsA("Model") or cercaDe(player, npcCazador:GetPivot().Position, 20) then
-299: 			abrirMenuCazador(player)
-300: 		end
-301: 	end
-302: end
-303: 
-304: AceptarMision.OnServerEvent:Connect(solicitarHablar)
-305: EntregarMision.OnServerEvent:Connect(solicitarHablar)
-306: 
-307: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, itemId: any)
-308: 	if tipo ~= "Cazador" or type(itemId) ~= "string" then
-309: 		return
-310: 	end
-311: 	if npcCazador and npcCazador:IsA("Model") and not cercaDe(player, npcCazador:GetPivot().Position, 22) then
-312: 		return
-313: 	end
-314: 
-315: 	local procesado = HunterQuestService:ProcesarAccionCazador(player, itemId)
-316: 	if procesado then
-317: 		enviarProgreso(player, "Contrato de caza actualizado.")
-318: 		abrirMenuCazador(player)
-319: 	end
-320: end)
-321: 
-322: --------------------------------------------------------------------------------
-323: -- Ciclo de vida del jugador
-324: --------------------------------------------------------------------------------
-325: 
-326: local function alEntrarJugador(player: Player)
-327: 	if estados[player] then
-328: 		return
-329: 	end
-330: 	estadoDe(player)
-331: 	sincronizarAtributosMision(player)
-332: 	task.delay(1.2, function()
-333: 		if player.Parent then
-334: 			enviarProgreso(player)
-335: 		end
-336: 	end)
-337: end
-338: 
-339: Players.PlayerAdded:Connect(alEntrarJugador)
-340: for _, jugador in ipairs(Players:GetPlayers()) do
-341: 	task.spawn(alEntrarJugador, jugador)
-342: end
-343: 
-344: Players.PlayerRemoving:Connect(function(player)
-345: 	estados[player] = nil
-346: end)
+ 36: -- Curva nueva: Oro x0.7 y XP x1.5 (la subida de nivel cuesta n*150 XP).
+ 37: local function recompensaMercader(meta: number): (number, number)
+ 38: 	return math.floor((60 + meta * 12) * 0.7), math.floor((40 + meta * 8) * 1.5)
+ 39: end
+ 40: 
+ 41: local npcMercader = Workspace:FindFirstChild("NPC_Mercader")
+ 42: local npcCazador = Workspace:FindFirstChild("NPC_Cazador")
+ 43: 
+ 44: type EstadoMision = { estado: string, progreso: number }
+ 45: type EstadoJugador = { mercader: EstadoMision, ultima: string }
+ 46: local estados: { [Player]: EstadoJugador } = {}
+ 47: 
+ 48: local PLURALES_CAZA: { [string]: string } = {
+ 49: 	Duende = "Duendes",
+ 50: 	Bandido = "Bandidos",
+ 51: 	["Araña"] = "Arañas",
+ 52: 	Lobo = "Lobos",
+ 53: 	Golem = "Gólems de Cuarzo",
+ 54: 	GolemCarbon = "Gólems de Carbón",
+ 55: }
+ 56: 
+ 57: -- Nombre visible de un enemigo a partir del nombre de su modelo ("Goblin" -> "Duende").
+ 58: local function nombreVisibleEnemigo(nombreModelo: string): string
+ 59: 	local tipo = ConfigEnemigos.tipoDeNombre(nombreModelo)
+ 60: 	local cfg = if tipo then ConfigEnemigos.TIPOS[tipo] else nil
+ 61: 	return if cfg then cfg.nombreMostrar else nombreModelo
+ 62: end
+ 63: 
+ 64: local function estadoDe(player: Player): EstadoJugador
+ 65: 	local e = estados[player]
+ 66: 	if not e then
+ 67: 		e = {
+ 68: 			mercader = { estado = "inactiva", progreso = 0 },
+ 69: 			ultima = "",
+ 70: 		}
+ 71: 		estados[player] = e
+ 72: 	end
+ 73: 	return e
+ 74: end
+ 75: 
+ 76: local function tieneContratoCazadorActivo(player: Player): boolean
+ 77: 	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
+ 78: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+ 79: 		local c = progresoCaza[enemigo]
+ 80: 		if c and (c.estado == "EnCurso" or c.estado == "ListaParaEntregar") then
+ 81: 			return true
+ 82: 		end
+ 83: 	end
+ 84: 	return false
+ 85: end
+ 86: 
+ 87: local function sincronizarAtributosMision(player: Player)
+ 88: 	local e = estadoDe(player)
+ 89: 	player:SetAttribute("MisionRecursosActiva", e.mercader.estado == "activa")
+ 90: 	player:SetAttribute("MisionCazadorActiva", tieneContratoCazadorActivo(player))
+ 91: end
+ 92: 
+ 93: local function stat(player: Player, nombre: string): IntValue?
+ 94: 	local stats = player:FindFirstChild("leaderstats")
+ 95: 	return stats and stats:FindFirstChild(nombre) :: IntValue?
+ 96: end
+ 97: 
+ 98: local function objetivo(player: Player, rama: string): number
+ 99: 	local perfil = player:FindFirstChild("Perfil")
+100: 	local v = perfil and perfil:FindFirstChild(rama)
+101: 	return if v and v:IsA("IntValue") then math.clamp(v.Value, META_INICIAL, META_MAXIMA) else META_INICIAL
+102: end
+103: 
+104: local function avanzarObjetivo(player: Player, rama: string)
+105: 	local perfil = player:FindFirstChild("Perfil")
+106: 	local v = perfil and perfil:FindFirstChild(rama)
+107: 	if v and v:IsA("IntValue") then
+108: 		v.Value = math.min(META_MAXIMA, v.Value + PASO_META)
+109: 	end
+110: end
+111: 
+112: local function sumar(player: Player, nombre: string, cantidad: number)
+113: 	local valor = stat(player, nombre)
+114: 	if valor then
+115: 		valor.Value += cantidad
+116: 	end
+117: end
+118: 
+119: -- ============================================================================
+120: -- INICIALIZACIÓN DE MISIONES DEL CAZADOR POR FASES (5 -> 15 -> 30)
+121: -- ============================================================================
+122: HunterQuestService.OnEntregarRecompensa = function(player: Player, tipoEnemigo: string, fase: number, recompensa)
+123: 	sumar(player, "Oro", recompensa.oro)
+124: 	sumar(player, "XP", recompensa.xp)
+125: 	print(string.format("[Cazador] %s completó Fase %d de %s (+%d Oro, +%d XP)", player.Name, fase, tipoEnemigo, recompensa.oro, recompensa.xp))
+126: end
+127: 
+128: HunterQuestService:Iniciar()
+129: 
+130: local function obtenerContratoDestacado(player: Player): (string?, string, number, number)
+131: 	local progresoCaza = HunterQuestService:ObtenerProgreso(player)
+132: 	local reciente = HunterQuestService:ObtenerUltimoEnemigo(player)
+133: 
+134: 	-- Prioridad 1: contrato listo para entregar
+135: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+136: 		local c = progresoCaza[enemigo]
+137: 		if c and c.estado == "ListaParaEntregar" then
+138: 			local plural = PLURALES_CAZA[enemigo] or enemigo
+139: 			return "Cazador", string.format("Entregar caza de %s", plural), c.progreso, c.objetivo
+140: 		end
+141: 	end
+142: 
+143: 	-- Prioridad 2: ultimo contrato de caza aceptado o golpeado
+144: 	if reciente and progresoCaza[reciente] and progresoCaza[reciente].estado == "EnCurso" then
+145: 		local c = progresoCaza[reciente]
+146: 		local plural = PLURALES_CAZA[reciente] or reciente
+147: 		return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
+148: 	end
+149: 
+150: 	-- Prioridad 3: cualquier otro contrato en curso
+151: 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+152: 		local c = progresoCaza[enemigo]
+153: 		if c and c.estado == "EnCurso" then
+154: 			local plural = PLURALES_CAZA[enemigo] or enemigo
+155: 			return "Cazador", string.format("Cazar %s (Fase %d/3)", plural, c.fase), c.progreso, c.objetivo
+156: 		end
+157: 	end
+158: 
+159: 	return nil, "", 0, 0
+160: end
+161: 
+162: local function enviarProgreso(player: Player, mensaje: string?)
+163: 	local e = estadoDe(player)
+164: 	sincronizarAtributosMision(player)
+165: 
+166: 	local mision: string? = nil
+167: 	local titulo = ""
+168: 	local progreso = 0
+169: 	local meta = 0
+170: 
+171: 	if e.mercader.estado == "activa" then
+172: 		mision = "Mercader"
+173: 		titulo = "Recolectar Tela y Savia"
+174: 		progreso = e.mercader.progreso
+175: 		meta = objetivo(player, "MisionMercader")
+176: 	else
+177: 		mision, titulo, progreso, meta = obtenerContratoDestacado(player)
+178: 	end
+179: 
+180: 	ProgresoActualizado:FireClient(player, {
+181: 		mision = mision,
+182: 		titulo = titulo,
+183: 		progreso = progreso,
+184: 		meta = meta,
+185: 		mensaje = mensaje or "",
+186: 	})
+187: end
+188: 
+189: local function cercaDe(player: Player, posicion: Vector3, radio: number): boolean
+190: 	local character = player.Character
+191: 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+192: 	return root ~= nil and (root.Position - posicion).Magnitude <= radio
+193: end
+194: 
+195: -- BindableEvents internos
+196: local EventosInternos = ReplicatedStorage:FindFirstChild("EventosInternos")
+197: if not EventosInternos then
+198: 	EventosInternos = Instance.new("Folder")
+199: 	EventosInternos.Name = "EventosInternos"
+200: 	EventosInternos.Parent = ReplicatedStorage
+201: end
+202: 
+203: local OnEnemigoDerrotado = Instance.new("BindableEvent")
+204: OnEnemigoDerrotado.Name = "OnEnemigoDerrotado"
+205: OnEnemigoDerrotado.Parent = EventosInternos
+206: 
+207: local OnRecursoRecolectado = Instance.new("BindableEvent")
+208: OnRecursoRecolectado.Name = "OnRecursoRecolectado"
+209: OnRecursoRecolectado.Parent = EventosInternos
+210: 
+211: OnEnemigoDerrotado.Event:Connect(function(player: Player, nombreEnemigo: string, xpGanado: number, oroGanado: number)
+212: 	if not player or not player.Parent then
+213: 		return
+214: 	end
+215: 
+216: 	-- Registra la baja en los contratos de caza activos (Duende, Bandido, Araña, Lobo, Golem)
+217: 	HunterQuestService:RegistrarBaja(player, nombreEnemigo)
+218: 
+219: 	local mensaje = string.format("%s derrotado: +%d XP, +%d Oro", nombreVisibleEnemigo(nombreEnemigo), xpGanado, oroGanado)
+220: 	enviarProgreso(player, mensaje)
+221: end)
+222: 
+223: OnRecursoRecolectado.Event:Connect(function(player: Player, tipoRecurso: string, xpGanado: number, oroGanado: number)
+224: 	if not player or not player.Parent then
+225: 		return
+226: 	end
+227: 	local st = estadoDe(player).mercader
+228: 	local meta = objetivo(player, "MisionMercader")
+229: 	local mensaje = string.format("+1 %s (+%d XP, +%d Oro)", tipoRecurso, xpGanado, oroGanado)
+230: 	if st.estado == "activa" and st.progreso < meta then
+231: 		st.progreso += 1
+232: 		estadoDe(player).ultima = "mercader"
+233: 		mensaje = string.format("Recursos %d/%d (+1 %s)", st.progreso, meta, tipoRecurso)
+234: 	end
+235: 	enviarProgreso(player, mensaje)
+236: end)
+237: 
+238: --------------------------------------------------------------------------------
+239: -- Dialogo y Menus de Misiones
+240: --------------------------------------------------------------------------------
+241: 
+242: local function hablarMercader(player: Player)
+243: 	local e = estadoDe(player)
+244: 	local st = e.mercader
+245: 	local meta = objetivo(player, "MisionMercader")
+246: 	e.ultima = "mercader"
+247: 	if st.estado == "activa" then
+248: 		if st.progreso >= meta then
+249: 			st.estado = "completada"
+250: 			local oro, xp = recompensaMercader(meta)
+251: 			sumar(player, "Oro", oro)
+252: 			sumar(player, "XP", xp)
+253: 			avanzarObjetivo(player, "MisionMercader")
+254: 			enviarProgreso(player, string.format("Mision entregada! +%d Oro y +%d XP - proxima meta %d", oro, xp, objetivo(player, "MisionMercader")))
+255: 		else
+256: 			enviarProgreso(player, string.format("Te faltan %d recursos (Tela o Savia).", meta - st.progreso))
+257: 		end
+258: 	else
+259: 		st.estado = "activa"
+260: 		st.progreso = 0
+261: 		enviarProgreso(player, string.format("Mision aceptada: recolecta %d recursos (Tela o Savia) con E.", meta))
+262: 	end
+263: end
+264: 
+265: local function abrirMenuCazador(player: Player)
+266: 	AbrirMenuNPC:FireClient(player, {
+267: 		tipo = "Cazador",
+268: 		titulo = "CONTRATOS DEL CAZADOR",
+269: 		resumen = "Elige una presa (5 -> 15 -> 30 bajas). Vuelve aqui para entregar y desbloquear la siguiente fase.",
+270: 		opciones = HunterQuestService:ObtenerOpcionesMenu(player),
+271: 	})
+272: end
+273: 
+274: local function hablarCazador(player: Player)
+275: 	abrirMenuCazador(player)
+276: end
+277: 
+278: local function conectarPrompt(npc: Instance?, nombrePrompt: string, accion: (Player) -> ())
+279: 	if not npc then
+280: 		return
+281: 	end
+282: 	local torso = npc:FindFirstChild("Torso") or npc:FindFirstChild("HumanoidRootPart")
+283: 	local prompt = torso and torso:FindFirstChild(nombrePrompt)
+284: 	if prompt and prompt:IsA("ProximityPrompt") then
+285: 		prompt.Triggered:Connect(accion)
+286: 	end
+287: end
+288: 
+289: conectarPrompt(npcMercader, "HablarMercader", hablarMercader)
+290: conectarPrompt(npcCazador, "HablarCazador", hablarCazador)
+291: 
+292: local function solicitarHablar(player: Player, npcId: any)
+293: 	if type(npcId) ~= "string" then
+294: 		return
+295: 	end
+296: 	if npcId == "Mercader" and npcMercader and npcMercader:IsA("Model") and cercaDe(player, npcMercader:GetPivot().Position, 18) then
+297: 		hablarMercader(player)
+298: 	elseif npcId == "Cazador" then
+299: 		if not npcCazador or not npcCazador:IsA("Model") or cercaDe(player, npcCazador:GetPivot().Position, 20) then
+300: 			abrirMenuCazador(player)
+301: 		end
+302: 	end
+303: end
+304: 
+305: AceptarMision.OnServerEvent:Connect(solicitarHablar)
+306: EntregarMision.OnServerEvent:Connect(solicitarHablar)
+307: 
+308: AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, itemId: any)
+309: 	if tipo ~= "Cazador" or type(itemId) ~= "string" then
+310: 		return
+311: 	end
+312: 	if npcCazador and npcCazador:IsA("Model") and not cercaDe(player, npcCazador:GetPivot().Position, 22) then
+313: 		return
+314: 	end
+315: 
+316: 	local procesado = HunterQuestService:ProcesarAccionCazador(player, itemId)
+317: 	if procesado then
+318: 		enviarProgreso(player, "Contrato de caza actualizado.")
+319: 		abrirMenuCazador(player)
+320: 	end
+321: end)
+322: 
+323: --------------------------------------------------------------------------------
+324: -- Ciclo de vida del jugador
+325: --------------------------------------------------------------------------------
+326: 
+327: local function alEntrarJugador(player: Player)
+328: 	if estados[player] then
+329: 		return
+330: 	end
+331: 	estadoDe(player)
+332: 	sincronizarAtributosMision(player)
+333: 	task.delay(1.2, function()
+334: 		if player.Parent then
+335: 			enviarProgreso(player)
+336: 		end
+337: 	end)
+338: end
+339: 
+340: Players.PlayerAdded:Connect(alEntrarJugador)
+341: for _, jugador in ipairs(Players:GetPlayers()) do
+342: 	task.spawn(alEntrarJugador, jugador)
+343: end
+344: 
+345: Players.PlayerRemoving:Connect(function(player)
+346: 	estados[player] = nil
+347: end)
 </file>
 
 <file path="src/Server/SistemaNPCsChozas.server.luau">
@@ -14241,7 +14254,7 @@ This section contains the contents of the repository's files.
  56: local ENFRIAMIENTO_PROMPT = 0.6 -- un mismo jugador no reabre la tienda mas rapido que esto
  57: 
  58: local NOMBRE_PICO = AnimacionesExtra.NOMBRE_PICO
- 59: local PRECIO_PICO = 120
+ 59: local PRECIO_PICO = 180 -- antes 120; todos los precios de compra x1.5
  60: local RANURA_PICO = 4
  61: local GRIP_PICO = CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-75), 0, 0)
  62: local DURACION_PICO = AnimacionesExtra.DURACION_PICO
@@ -14249,7 +14262,7 @@ This section contains the contents of the repository's files.
  64: local ENFRIAMIENTO_PICO = DURACION_PICO + 0.1
  65: 
  66: local NOMBRE_FLAUTA = AnimacionesExtra.NOMBRE_FLAUTA
- 67: local PRECIO_FLAUTA = 150
+ 67: local PRECIO_FLAUTA = 225 -- antes 150
  68: local RANURA_FLAUTA = 5
  69: local GRIP_FLAUTA = CFrame.new(0, -0.05, 0.1) * CFrame.Angles(math.rad(-90), 0, 0)
  70: local DURACION_FLAUTA = AnimacionesExtra.DURACION_FLAUTA
@@ -14257,7 +14270,7 @@ This section contains the contents of the repository's files.
  72: local CURACION_FLAUTA = 10 -- Vida recuperada al completar una melodia
  73: 
  74: local NOMBRE_LINTERNA = "Linterna"
- 75: local PRECIO_LINTERNA = 90
+ 75: local PRECIO_LINTERNA = 135 -- antes 90
  76: -- H4 si esta libre; si no, SistemaInventario la coloca en la primera ranura libre de Hotbar/Mochila.
  77: local RANURA_LINTERNA = 4
  78: local ENFRIAMIENTO_LINTERNA = 0.25
@@ -29025,288 +29038,289 @@ This section contains the contents of the repository's files.
   4: -- SistemaCombate lee de aqui la vida maxima (la aplica al registrar cada enemigo), el dano por golpe,
   5: -- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
   6: --
-  7: -- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s):
-  8: --   Nv 1 Duende   (Goblin)  90 HP, 15 dano, 1 golpe cada 1.40 s  -> 7 tajos; te tumba en 7 golpes
-  9: --   Nv 2 Bandido          160 HP, 22 dano, 1 golpe cada 1.15 s  -> 12 tajos; te tumba en 5 golpes
- 10: --   Nv 3 Arana            240 HP, 28 dano, 1 golpe cada 1.10 s  -> 18 tajos; te tumba en 4 golpes
- 11: --   Nv 4 Lobo             360 HP, 36 dano, 1 golpe cada 0.95 s  -> 26 tajos; te tumba en 3 golpes
- 12: --   Nv 5 Golem de Cuarzo  900 HP, 60 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
- 13: --   Nv 6 Golem de Carbon 1300 HP, 70 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
- 14: --        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
- 15: --        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
- 16: --          media distancia (12-28 studs); arrolla a quien encuentre en el camino.
- 17: -- El Duende se sigue llamando "Goblin" internamente (modelos, poses y colores); solo cambia el nombre visible.
- 18: 
- 19: export type ConfigTipo = {
- 20: 	-- Balance
- 21: 	nivel: number, -- posicion en la curva de dificultad (1..5)
- 22: 	nombreMostrar: string, -- nombre de la barra de vida y de los avisos
- 23: 	vidaMaxima: number, -- Humanoid.MaxHealth que aplica SistemaCombate al registrar el enemigo
- 24: 	dano: number, -- dano bruto por golpe (antes del escudo y de la Defensa del jugador)
- 25: 	resistencia: number, -- fraccion del dano de espada que absorbe (0 = ninguna, 0.3 = -30%)
- 26: 	xp: number, -- XP por baja
- 27: 	oro: number, -- Oro por baja
- 28: 	-- IA y animacion
- 29: 	velocidad: number, -- WalkSpeed al perseguir/regresar
- 30: 	alcance: number, -- distancia horizontal (centro a centro) para atacar
- 31: 	cooldown: number, -- segundos entre ataques
- 32: 	duracionAtaque: number, -- duracion total de la animacion de ataque
- 33: 	impacto: number, -- segundo (desde el inicio del ataque) en que se resuelve el golpe
- 34: 	embestida: number, -- velocidad del impulso hacia delante durante el golpe (0 = sin impulso)
- 35: 	duracionEmbestida: number,
- 36: 	salto: boolean, -- si salta durante la embestida (Lobo)
- 37: 	potenciaSalto: number,
- 38: 	knockback: number, -- velocidad horizontal del retroceso aplicado al jugador
- 39: 	knockbackVertical: number,
- 40: 	sacudida: number, -- intensidad de la sacudida de camara (0..1.5)
- 41: 	radianesPorStud: number, -- frecuencia de zancada en funcion de la velocidad real
- 42: 	danoRespaldo: number, -- solo se usa si SistemaCombate no responde (igual a dano)
- 43: 	aggro: number?, -- radio de aggro propio (opcional)
- 44: 	pesado: boolean?, -- golems: no saltan, no se aturden con un tajo y rebotan menos al bloquear
- 45: 	radioArea: number?, -- si existe, el golpe dana a todos los jugadores en este radio (onda de choque)
- 46: 	rodar: ConfigRodar?, -- si existe, puede hacer una embestida rodante
- 47: }
- 48: 
- 49: export type ConfigRodar = {
- 50: 	distanciaMin: number, -- solo rueda si el objetivo esta entre estas distancias
- 51: 	distanciaMax: number,
- 52: 	velocidad: number, -- WalkSpeed durante la rodada
- 53: 	duracion: number, -- segundos rodando
- 54: 	preparacion: number, -- segundos encogiendose antes de rodar (telegrafiado)
- 55: 	radioGolpe: number, -- studs alrededor del cuerpo que arrollan
- 56: 	enfriamiento: number,
- 57: }
- 58: 
- 59: local ConfigEnemigos = {}
- 60: 
- 61: ConfigEnemigos.ETIQUETA = "EnemigoIA" -- tag de CollectionService que usa el cliente
- 62: ConfigEnemigos.RADIO_AGGRO = 35
- 63: ConfigEnemigos.RADIO_DESAGGRO = 55
- 64: ConfigEnemigos.CORREA_SPAWN = 85 -- distancia maxima al spawn antes de abandonar la persecucion
- 65: ConfigEnemigos.TICK_IA = 0.1
- 66: ConfigEnemigos.TOLERANCIA_IMPACTO = 2.0
- 67: ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
- 68: ConfigEnemigos.CURAR_AL_REGRESAR = true
- 69: ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
- 70: 
- 71: -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
- 72: -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
- 73: ConfigEnemigos.ORDEN = { "Arana", "GolemCarbon", "Golem", "Lobo", "Bandido", "Goblin" }
- 74: -- Orden de la curva de dificultad (de menor a mayor).
- 75: ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem", "GolemCarbon" }
- 76: 
- 77: -- Otros nombres que identifican a un tipo (en minusculas).
- 78: local ALIAS: { [string]: string } = {
- 79: 	duende = "Goblin",
- 80: 	["araña"] = "Arana",
- 81: }
- 82: 
- 83: local TIPOS: { [string]: ConfigTipo } = {
- 84: 	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
- 85: 	Goblin = {
- 86: 		nivel = 1,
- 87: 		nombreMostrar = "Duende",
- 88: 		vidaMaxima = 90,
- 89: 		dano = 15,
- 90: 		resistencia = 0,
- 91: 		xp = 30,
- 92: 		oro = 20,
- 93: 		velocidad = 14,
- 94: 		alcance = 5,
- 95: 		cooldown = 1.4,
- 96: 		duracionAtaque = 0.8,
- 97: 		impacto = 0.40,
- 98: 		embestida = 18,
- 99: 		duracionEmbestida = 0.18,
-100: 		salto = false,
-101: 		potenciaSalto = 0,
-102: 		knockback = 28,
-103: 		knockbackVertical = 10,
-104: 		sacudida = 0.4,
-105: 		radianesPorStud = 0.8,
-106: 		danoRespaldo = 15,
-107: 		aggro = 30,
-108: 	},
-109: 	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
-110: 	Bandido = {
-111: 		nivel = 2,
-112: 		nombreMostrar = "Bandido",
-113: 		vidaMaxima = 160,
-114: 		dano = 22,
-115: 		resistencia = 0,
-116: 		xp = 55,
-117: 		oro = 38,
-118: 		velocidad = 16,
-119: 		alcance = 5.5,
-120: 		cooldown = 1.15,
-121: 		duracionAtaque = 0.75,
-122: 		impacto = 0.36,
-123: 		embestida = 18,
-124: 		duracionEmbestida = 0.18,
-125: 		salto = false,
-126: 		potenciaSalto = 0,
-127: 		knockback = 34,
-128: 		knockbackVertical = 12,
-129: 		sacudida = 0.5,
-130: 		radianesPorStud = 0.75,
-131: 		danoRespaldo = 22,
-132: 		aggro = 38,
-133: 	},
-134: 	-- Nv 3: rapida y letal. Mucha movilidad, embestida larga y alcance mayor: castiga quedarse quieto.
-135: 	Arana = {
-136: 		nivel = 3,
-137: 		nombreMostrar = "Araña",
-138: 		vidaMaxima = 240,
-139: 		dano = 28,
-140: 		resistencia = 0,
-141: 		xp = 85,
-142: 		oro = 60,
-143: 		velocidad = 18,
-144: 		alcance = 6.5,
-145: 		cooldown = 1.1,
-146: 		duracionAtaque = 0.8,
-147: 		impacto = 0.38,
-148: 		embestida = 32,
-149: 		duracionEmbestida = 0.22,
-150: 		salto = false,
-151: 		potenciaSalto = 0,
-152: 		knockback = 40,
-153: 		knockbackVertical = 16,
-154: 		sacudida = 0.6,
-155: 		radianesPorStud = 1.1,
-156: 		danoRespaldo = 28,
-157: 		aggro = 40,
-158: 	},
-159: 	-- Nv 4: depredador de elite. Gran reserva de vida, dano muy alto y presion constante.
-160: 	Lobo = {
-161: 		nivel = 4,
-162: 		nombreMostrar = "Lobo",
-163: 		vidaMaxima = 360,
-164: 		dano = 36,
-165: 		resistencia = 0.1,
-166: 		xp = 140,
-167: 		oro = 95,
-168: 		velocidad = 21,
-169: 		alcance = 6,
-170: 		cooldown = 0.95,
-171: 		duracionAtaque = 0.7,
-172: 		impacto = 0.34,
-173: 		embestida = 34,
-174: 		duracionEmbestida = 0.2,
-175: 		salto = true,
-176: 		potenciaSalto = 32,
-177: 		knockback = 46,
-178: 		knockbackVertical = 18,
-179: 		sacudida = 0.75,
-180: 		radianesPorStud = 0.6,
-181: 		danoRespaldo = 36,
-182: 		aggro = 45,
-183: 	},
-184: 	-- Nv 5: jefe / tanque final. Vida masiva, golpes devastadores y lentos, 30% de resistencia.
-185: 	Golem = {
-186: 		nivel = 5,
-187: 		nombreMostrar = "Gólem de Cuarzo",
-188: 		vidaMaxima = 900,
-189: 		dano = 60,
-190: 		resistencia = 0.3,
-191: 		xp = 350,
-192: 		oro = 250,
-193: 		velocidad = 9,
-194: 		alcance = 7.5,
-195: 		cooldown = 2.4,
-196: 		duracionAtaque = 1.4,
-197: 		impacto = 0.85,
-198: 		embestida = 0,
-199: 		duracionEmbestida = 0,
-200: 		salto = false,
-201: 		potenciaSalto = 0,
-202: 		knockback = 70,
-203: 		knockbackVertical = 30,
-204: 		sacudida = 1.25,
-205: 		radianesPorStud = 0.55,
-206: 		danoRespaldo = 60,
-207: 		aggro = 40,
-208: 		pesado = true,
-209: 	},
-210: 	-- Nv 6: coloso de roca y carbon con nucleo de brasas (zona sur). Lento pero con golpes en area y una
-211: 	-- embestida rodante que castiga quedarse a media distancia.
-212: 	GolemCarbon = {
-213: 		nivel = 6,
-214: 		nombreMostrar = "Gólem de Carbón",
-215: 		vidaMaxima = 1300,
-216: 		dano = 70,
-217: 		resistencia = 0.35,
-218: 		xp = 500,
-219: 		oro = 360,
-220: 		velocidad = 10,
-221: 		alcance = 8,
-222: 		cooldown = 2.6,
-223: 		duracionAtaque = 1.5,
-224: 		impacto = 0.95,
-225: 		embestida = 0,
-226: 		duracionEmbestida = 0,
-227: 		salto = false,
-228: 		potenciaSalto = 0,
-229: 		knockback = 58, -- con 80 el pisoton lanzaba al jugador a ~42 studs, fuera de la zona
-230: 		knockbackVertical = 26,
-231: 		sacudida = 1.4,
-232: 		radianesPorStud = 0.5,
-233: 		danoRespaldo = 70,
-234: 		aggro = 44,
-235: 		pesado = true,
-236: 		radioArea = 11,
-237: 		rodar = {
-238: 			distanciaMin = 12,
-239: 			distanciaMax = 28,
-240: 			velocidad = 34,
-241: 			duracion = 1.3,
-242: 			preparacion = 0.55,
-243: 			radioGolpe = 5.5,
-244: 			enfriamiento = 7,
-245: 		},
-246: 	},
-247: }
-248: ConfigEnemigos.TIPOS = TIPOS
-249: 
-250: -- Golems (cuarzo y carbon): mismo rig (planGolem) y comportamiento pesado.
-251: function ConfigEnemigos.esGolem(tipo: string?): boolean
-252: 	return tipo == "Golem" or tipo == "GolemCarbon"
-253: end
-254: 
-255: -- Devuelve el tipo interno ("Arana", "Golem", "Lobo", "Bandido", "Goblin") a partir de un nombre.
-256: function ConfigEnemigos.tipoDeNombre(nombre: string): string?
-257: 	local bajo = string.lower(nombre)
-258: 	for _, tipo in ipairs(ConfigEnemigos.ORDEN) do
-259: 		if string.find(bajo, string.lower(tipo), 1, true) then
-260: 			return tipo
-261: 		end
-262: 	end
-263: 	for alias, tipo in pairs(ALIAS) do
-264: 		if string.find(bajo, alias, 1, true) then
-265: 			return tipo
-266: 		end
-267: 	end
-268: 	return nil
-269: end
-270: 
-271: -- Devuelve "Arana", "Golem", "Lobo", "Bandido", "Goblin" o nil.
-272: -- Se puede forzar el tipo con el atributo TipoEnemigo en el Model.
-273: function ConfigEnemigos.tipoDeModelo(modelo: Instance): string?
-274: 	if not modelo:IsA("Model") then
-275: 		return nil
-276: 	end
-277: 	local forzado = modelo:GetAttribute("TipoEnemigo")
-278: 	if type(forzado) == "string" and TIPOS[forzado] then
-279: 		return forzado
-280: 	end
-281: 	return ConfigEnemigos.tipoDeNombre(modelo.Name)
-282: end
-283: 
-284: function ConfigEnemigos.obtener(tipo: string): ConfigTipo
-285: 	return TIPOS[tipo] or TIPOS.Bandido
-286: end
-287: 
-288: return ConfigEnemigos
+  7: -- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s).
+  8: -- Vida y dano x1.5 y Oro x0.7 respecto a la curva original; la XP por baja no cambia:
+  9: --   Nv 1 Duende   (Goblin) 135 HP, 23 dano, 1 golpe cada 1.40 s  -> 10 tajos; te tumba en 5 golpes
+ 10: --   Nv 2 Bandido          240 HP, 33 dano, 1 golpe cada 1.15 s  -> 18 tajos; te tumba en 4 golpes
+ 11: --   Nv 3 Arana            360 HP, 42 dano, 1 golpe cada 1.10 s  -> 26 tajos; te tumba en 3 golpes
+ 12: --   Nv 4 Lobo             540 HP, 54 dano, 1 golpe cada 0.95 s  -> 43 tajos; te tumba en 2 golpes
+ 13: --   Nv 5 Golem de Cuarzo 1350 HP, 90 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
+ 14: --   Nv 6 Golem de Carbon 1950 HP, 105 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
+ 15: --        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
+ 16: --        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
+ 17: --          media distancia (12-28 studs); arrolla a quien encuentre en el camino.
+ 18: -- El Duende se sigue llamando "Goblin" internamente (modelos, poses y colores); solo cambia el nombre visible.
+ 19: 
+ 20: export type ConfigTipo = {
+ 21: 	-- Balance
+ 22: 	nivel: number, -- posicion en la curva de dificultad (1..5)
+ 23: 	nombreMostrar: string, -- nombre de la barra de vida y de los avisos
+ 24: 	vidaMaxima: number, -- Humanoid.MaxHealth que aplica SistemaCombate al registrar el enemigo
+ 25: 	dano: number, -- dano bruto por golpe (antes del escudo y de la Defensa del jugador)
+ 26: 	resistencia: number, -- fraccion del dano de espada que absorbe (0 = ninguna, 0.3 = -30%)
+ 27: 	xp: number, -- XP por baja
+ 28: 	oro: number, -- Oro por baja
+ 29: 	-- IA y animacion
+ 30: 	velocidad: number, -- WalkSpeed al perseguir/regresar
+ 31: 	alcance: number, -- distancia horizontal (centro a centro) para atacar
+ 32: 	cooldown: number, -- segundos entre ataques
+ 33: 	duracionAtaque: number, -- duracion total de la animacion de ataque
+ 34: 	impacto: number, -- segundo (desde el inicio del ataque) en que se resuelve el golpe
+ 35: 	embestida: number, -- velocidad del impulso hacia delante durante el golpe (0 = sin impulso)
+ 36: 	duracionEmbestida: number,
+ 37: 	salto: boolean, -- si salta durante la embestida (Lobo)
+ 38: 	potenciaSalto: number,
+ 39: 	knockback: number, -- velocidad horizontal del retroceso aplicado al jugador
+ 40: 	knockbackVertical: number,
+ 41: 	sacudida: number, -- intensidad de la sacudida de camara (0..1.5)
+ 42: 	radianesPorStud: number, -- frecuencia de zancada en funcion de la velocidad real
+ 43: 	danoRespaldo: number, -- solo se usa si SistemaCombate no responde (igual a dano)
+ 44: 	aggro: number?, -- radio de aggro propio (opcional)
+ 45: 	pesado: boolean?, -- golems: no saltan, no se aturden con un tajo y rebotan menos al bloquear
+ 46: 	radioArea: number?, -- si existe, el golpe dana a todos los jugadores en este radio (onda de choque)
+ 47: 	rodar: ConfigRodar?, -- si existe, puede hacer una embestida rodante
+ 48: }
+ 49: 
+ 50: export type ConfigRodar = {
+ 51: 	distanciaMin: number, -- solo rueda si el objetivo esta entre estas distancias
+ 52: 	distanciaMax: number,
+ 53: 	velocidad: number, -- WalkSpeed durante la rodada
+ 54: 	duracion: number, -- segundos rodando
+ 55: 	preparacion: number, -- segundos encogiendose antes de rodar (telegrafiado)
+ 56: 	radioGolpe: number, -- studs alrededor del cuerpo que arrollan
+ 57: 	enfriamiento: number,
+ 58: }
+ 59: 
+ 60: local ConfigEnemigos = {}
+ 61: 
+ 62: ConfigEnemigos.ETIQUETA = "EnemigoIA" -- tag de CollectionService que usa el cliente
+ 63: ConfigEnemigos.RADIO_AGGRO = 35
+ 64: ConfigEnemigos.RADIO_DESAGGRO = 55
+ 65: ConfigEnemigos.CORREA_SPAWN = 85 -- distancia maxima al spawn antes de abandonar la persecucion
+ 66: ConfigEnemigos.TICK_IA = 0.1
+ 67: ConfigEnemigos.TOLERANCIA_IMPACTO = 2.0
+ 68: ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
+ 69: ConfigEnemigos.CURAR_AL_REGRESAR = true
+ 70: ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
+ 71: 
+ 72: -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
+ 73: -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
+ 74: ConfigEnemigos.ORDEN = { "Arana", "GolemCarbon", "Golem", "Lobo", "Bandido", "Goblin" }
+ 75: -- Orden de la curva de dificultad (de menor a mayor).
+ 76: ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem", "GolemCarbon" }
+ 77: 
+ 78: -- Otros nombres que identifican a un tipo (en minusculas).
+ 79: local ALIAS: { [string]: string } = {
+ 80: 	duende = "Goblin",
+ 81: 	["araña"] = "Arana",
+ 82: }
+ 83: 
+ 84: local TIPOS: { [string]: ConfigTipo } = {
+ 85: 	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
+ 86: 	Goblin = {
+ 87: 		nivel = 1,
+ 88: 		nombreMostrar = "Duende",
+ 89: 		vidaMaxima = 135,
+ 90: 		dano = 23,
+ 91: 		resistencia = 0,
+ 92: 		xp = 30,
+ 93: 		oro = 14,
+ 94: 		velocidad = 14,
+ 95: 		alcance = 5,
+ 96: 		cooldown = 1.4,
+ 97: 		duracionAtaque = 0.8,
+ 98: 		impacto = 0.40,
+ 99: 		embestida = 18,
+100: 		duracionEmbestida = 0.18,
+101: 		salto = false,
+102: 		potenciaSalto = 0,
+103: 		knockback = 28,
+104: 		knockbackVertical = 10,
+105: 		sacudida = 0.4,
+106: 		radianesPorStud = 0.8,
+107: 		danoRespaldo = 23,
+108: 		aggro = 30,
+109: 	},
+110: 	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
+111: 	Bandido = {
+112: 		nivel = 2,
+113: 		nombreMostrar = "Bandido",
+114: 		vidaMaxima = 240,
+115: 		dano = 33,
+116: 		resistencia = 0,
+117: 		xp = 55,
+118: 		oro = 27,
+119: 		velocidad = 16,
+120: 		alcance = 5.5,
+121: 		cooldown = 1.15,
+122: 		duracionAtaque = 0.75,
+123: 		impacto = 0.36,
+124: 		embestida = 18,
+125: 		duracionEmbestida = 0.18,
+126: 		salto = false,
+127: 		potenciaSalto = 0,
+128: 		knockback = 34,
+129: 		knockbackVertical = 12,
+130: 		sacudida = 0.5,
+131: 		radianesPorStud = 0.75,
+132: 		danoRespaldo = 33,
+133: 		aggro = 38,
+134: 	},
+135: 	-- Nv 3: rapida y letal. Mucha movilidad, embestida larga y alcance mayor: castiga quedarse quieto.
+136: 	Arana = {
+137: 		nivel = 3,
+138: 		nombreMostrar = "Araña",
+139: 		vidaMaxima = 360,
+140: 		dano = 42,
+141: 		resistencia = 0,
+142: 		xp = 85,
+143: 		oro = 42,
+144: 		velocidad = 18,
+145: 		alcance = 6.5,
+146: 		cooldown = 1.1,
+147: 		duracionAtaque = 0.8,
+148: 		impacto = 0.38,
+149: 		embestida = 32,
+150: 		duracionEmbestida = 0.22,
+151: 		salto = false,
+152: 		potenciaSalto = 0,
+153: 		knockback = 40,
+154: 		knockbackVertical = 16,
+155: 		sacudida = 0.6,
+156: 		radianesPorStud = 1.1,
+157: 		danoRespaldo = 42,
+158: 		aggro = 40,
+159: 	},
+160: 	-- Nv 4: depredador de elite. Gran reserva de vida, dano muy alto y presion constante.
+161: 	Lobo = {
+162: 		nivel = 4,
+163: 		nombreMostrar = "Lobo",
+164: 		vidaMaxima = 540,
+165: 		dano = 54,
+166: 		resistencia = 0.1,
+167: 		xp = 140,
+168: 		oro = 67,
+169: 		velocidad = 21,
+170: 		alcance = 6,
+171: 		cooldown = 0.95,
+172: 		duracionAtaque = 0.7,
+173: 		impacto = 0.34,
+174: 		embestida = 34,
+175: 		duracionEmbestida = 0.2,
+176: 		salto = true,
+177: 		potenciaSalto = 32,
+178: 		knockback = 46,
+179: 		knockbackVertical = 18,
+180: 		sacudida = 0.75,
+181: 		radianesPorStud = 0.6,
+182: 		danoRespaldo = 54,
+183: 		aggro = 45,
+184: 	},
+185: 	-- Nv 5: jefe / tanque final. Vida masiva, golpes devastadores y lentos, 30% de resistencia.
+186: 	Golem = {
+187: 		nivel = 5,
+188: 		nombreMostrar = "Gólem de Cuarzo",
+189: 		vidaMaxima = 1350,
+190: 		dano = 90,
+191: 		resistencia = 0.3,
+192: 		xp = 350,
+193: 		oro = 175,
+194: 		velocidad = 9,
+195: 		alcance = 7.5,
+196: 		cooldown = 2.4,
+197: 		duracionAtaque = 1.4,
+198: 		impacto = 0.85,
+199: 		embestida = 0,
+200: 		duracionEmbestida = 0,
+201: 		salto = false,
+202: 		potenciaSalto = 0,
+203: 		knockback = 70,
+204: 		knockbackVertical = 30,
+205: 		sacudida = 1.25,
+206: 		radianesPorStud = 0.55,
+207: 		danoRespaldo = 90,
+208: 		aggro = 40,
+209: 		pesado = true,
+210: 	},
+211: 	-- Nv 6: coloso de roca y carbon con nucleo de brasas (zona sur). Lento pero con golpes en area y una
+212: 	-- embestida rodante que castiga quedarse a media distancia.
+213: 	GolemCarbon = {
+214: 		nivel = 6,
+215: 		nombreMostrar = "Gólem de Carbón",
+216: 		vidaMaxima = 1950,
+217: 		dano = 105,
+218: 		resistencia = 0.35,
+219: 		xp = 500,
+220: 		oro = 252,
+221: 		velocidad = 10,
+222: 		alcance = 8,
+223: 		cooldown = 2.6,
+224: 		duracionAtaque = 1.5,
+225: 		impacto = 0.95,
+226: 		embestida = 0,
+227: 		duracionEmbestida = 0,
+228: 		salto = false,
+229: 		potenciaSalto = 0,
+230: 		knockback = 58, -- con 80 el pisoton lanzaba al jugador a ~42 studs, fuera de la zona
+231: 		knockbackVertical = 26,
+232: 		sacudida = 1.4,
+233: 		radianesPorStud = 0.5,
+234: 		danoRespaldo = 105,
+235: 		aggro = 44,
+236: 		pesado = true,
+237: 		radioArea = 11,
+238: 		rodar = {
+239: 			distanciaMin = 12,
+240: 			distanciaMax = 28,
+241: 			velocidad = 34,
+242: 			duracion = 1.3,
+243: 			preparacion = 0.55,
+244: 			radioGolpe = 5.5,
+245: 			enfriamiento = 7,
+246: 		},
+247: 	},
+248: }
+249: ConfigEnemigos.TIPOS = TIPOS
+250: 
+251: -- Golems (cuarzo y carbon): mismo rig (planGolem) y comportamiento pesado.
+252: function ConfigEnemigos.esGolem(tipo: string?): boolean
+253: 	return tipo == "Golem" or tipo == "GolemCarbon"
+254: end
+255: 
+256: -- Devuelve el tipo interno ("Arana", "Golem", "Lobo", "Bandido", "Goblin") a partir de un nombre.
+257: function ConfigEnemigos.tipoDeNombre(nombre: string): string?
+258: 	local bajo = string.lower(nombre)
+259: 	for _, tipo in ipairs(ConfigEnemigos.ORDEN) do
+260: 		if string.find(bajo, string.lower(tipo), 1, true) then
+261: 			return tipo
+262: 		end
+263: 	end
+264: 	for alias, tipo in pairs(ALIAS) do
+265: 		if string.find(bajo, alias, 1, true) then
+266: 			return tipo
+267: 		end
+268: 	end
+269: 	return nil
+270: end
+271: 
+272: -- Devuelve "Arana", "Golem", "Lobo", "Bandido", "Goblin" o nil.
+273: -- Se puede forzar el tipo con el atributo TipoEnemigo en el Model.
+274: function ConfigEnemigos.tipoDeModelo(modelo: Instance): string?
+275: 	if not modelo:IsA("Model") then
+276: 		return nil
+277: 	end
+278: 	local forzado = modelo:GetAttribute("TipoEnemigo")
+279: 	if type(forzado) == "string" and TIPOS[forzado] then
+280: 		return forzado
+281: 	end
+282: 	return ConfigEnemigos.tipoDeNombre(modelo.Name)
+283: end
+284: 
+285: function ConfigEnemigos.obtener(tipo: string): ConfigTipo
+286: 	return TIPOS[tipo] or TIPOS.Bandido
+287: end
+288: 
+289: return ConfigEnemigos
 </file>
 
 <file path="src/Shared/ControladorInputs.luau">
@@ -29661,8 +29675,8 @@ This section contains the contents of the repository's files.
 222: 	elseif nombre == "Pico" then
 223: 		return CFrame.Angles(math.rad(12), math.rad(30), math.rad(-42))
 224: 	elseif nombre == "Linterna" then
-225: 		-- Angulo 3/4 ligeramente elevado para que luzcan el globo con la vela, las dos asas laterales y el semicirculo superior
-226: 		return CFrame.Angles(math.rad(-10), math.rad(28), 0)
+225: 		-- Vista 3/4 derecha (sin inclinacion) para que el farol se vea recto en su ranura del inventario
+226: 		return CFrame.Angles(0, math.rad(28), 0)
 227: 	elseif nombre == "FlautaDePan" then
 228: 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
 229: 	end
@@ -31200,8 +31214,8 @@ This section contains the contents of the repository's files.
 1448: 	local luz = Instance.new("PointLight")
 1449: 	luz.Name = "LuzLinterna"
 1450: 	luz.Color = COLOR_LUZ_CALIDA
-1451: 	luz.Brightness = 2.4
-1452: 	luz.Range = 30
+1451: 	luz.Brightness = 1.8 -- 25% menos que el valor original (2.4)
+1452: 	luz.Range = 22.5 -- 25% menos que el alcance original (30)
 1453: 	luz.Shadows = true
 1454: 	luz.Enabled = true
 1455: 	luz.Parent = llama

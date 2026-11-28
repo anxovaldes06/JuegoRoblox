@@ -59,37 +59,38 @@ local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } }
 }
 
 -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
+-- Curva nueva: Oro x0.7 y XP x1.5 (la subida de nivel cuesta ahora n*150 XP).
 HunterQuestService.RECOMPENSAS = {
 	Duende = {
-		{ oro = 40, xp = 60 },
-		{ oro = 110, xp = 170 },
-		{ oro = 260, xp = 400 },
+		{ oro = 28, xp = 90 },
+		{ oro = 77, xp = 255 },
+		{ oro = 182, xp = 600 },
 	},
 	Bandido = {
-		{ oro = 70, xp = 100 },
-		{ oro = 200, xp = 290 },
-		{ oro = 460, xp = 680 },
+		{ oro = 49, xp = 150 },
+		{ oro = 140, xp = 435 },
+		{ oro = 322, xp = 1020 },
 	},
 	["Araña"] = {
-		{ oro = 100, xp = 150 },
-		{ oro = 290, xp = 430 },
-		{ oro = 680, xp = 1000 },
+		{ oro = 70, xp = 225 },
+		{ oro = 203, xp = 645 },
+		{ oro = 476, xp = 1500 },
 	},
 	Lobo = {
-		{ oro = 150, xp = 220 },
-		{ oro = 430, xp = 640 },
-		{ oro = 1000, xp = 1500 },
+		{ oro = 105, xp = 330 },
+		{ oro = 301, xp = 960 },
+		{ oro = 700, xp = 2250 },
 	},
 	Golem = {
-		{ oro = 260, xp = 380 },
-		{ oro = 750, xp = 1100 },
-		{ oro = 1750, xp = 2600 },
+		{ oro = 182, xp = 570 },
+		{ oro = 525, xp = 1650 },
+		{ oro = 1225, xp = 3900 },
 	},
-	-- Nv 6 (1300 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
+	-- Nv 6 (1950 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
 	GolemCarbon = {
-		{ oro = 380, xp = 550 },
-		{ oro = 1090, xp = 1600 },
-		{ oro = 2550, xp = 3800 },
+		{ oro = 266, xp = 825 },
+		{ oro = 763, xp = 2400 },
+		{ oro = 1785, xp = 5700 },
 	},
 } :: { [string]: { RecompensaFase } }
 
@@ -403,7 +404,7 @@ function HunterQuestService:EntregarContrato(player: Player, tipoEnemigo: string
 	local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
 	local recompensa: RecompensaFase = if tablaRec and tablaRec[faseEntregada]
 		then tablaRec[faseEntregada]
-		else { oro = 50, xp = 50 }
+		else { oro = 35, xp = 75 }
 
 	if HunterQuestService.OnEntregarRecompensa then
 		task.spawn(HunterQuestService.OnEntregarRecompensa, player, enemigo, faseEntregada, recompensa)
@@ -487,7 +488,7 @@ function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: a
 		local plural = PLURALES[enemigo] or enemigo
 		local metaInfo = ICONOS_NPC[enemigo]
 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
-		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 50, xp = 50 }
+		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 35, xp = 75 }
 
 		local estadoTexto = "DISPONIBLE"
 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
