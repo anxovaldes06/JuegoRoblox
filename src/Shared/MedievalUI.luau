@@ -249,6 +249,28 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		end
 	end
 	copia.Parent = modelo
+
+	-- Linterna: un Model sin PrimaryPart hereda el pivote de su primera pieza (un tramo girado del asa,
+	-- con su "arriba" en -X), y giroVista la dejaba tumbada de lado. Se usa el Handle como referencia:
+	-- su +Y es la vertical del farol. Ademas el cuerpo cuelga de un Motor6D que se balancea al andar;
+	-- si la Tool se guardo a mitad del vaiven, se devuelven a la vertical las piezas soldadas al ancla.
+	local handle = tool:FindFirstChild("Handle")
+	if copia.Name == "VisualLinterna" and handle and handle:IsA("BasePart") then
+		local giroHandle = handle.CFrame.Rotation
+		local ancla = copia:FindFirstChild("AnclaCuerpo")
+		if ancla and ancla:IsA("BasePart") then
+			local delta = (CFrame.new(ancla.Position) * giroHandle) * ancla.CFrame:Inverse()
+			for _, pieza in ipairs(copia:GetDescendants()) do
+				if pieza:IsA("BasePart") then
+					local w = pieza:FindFirstChildOfClass("WeldConstraint")
+					if pieza == ancla or (w and w.Part0 == ancla) then
+						pieza.CFrame = delta * pieza.CFrame
+					end
+				end
+			end
+		end
+		modelo.WorldPivot = CFrame.new(handle.Position) * giroHandle
+	end
 	return modelo
 end
 

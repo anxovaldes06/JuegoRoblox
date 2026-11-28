@@ -258,7 +258,7 @@ This section contains the contents of the repository's files.
 119: - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
 120: - **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). Las animaciones de espada y escudo estan descritas en "Animaciones de jugador replicadas" (el golpe se envia al servidor en el instante del tajo, sincronizado con el cooldown de 0.45 s).
 121: - **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
-122: - **Linterna del Demoledor (2026-11-28)**: objeto unico de 90 Oro vendido por el Demoledor junto al Pico (`TiendaChozas` muestra ahora una lista desplazable de articulos). `Perfil.TieneLinterna` controla la posesion y `ObjetosUnicos` la da por perdida si desaparece con el personaje vivo; se reentrega al reaparecer. La plantilla `ServerStorage.Linterna` lleva `UsoLinterna` y `ModelosEquipo.aplicarLinterna` construye por codigo el farol (`VisualLinterna`: globo con vela y llama `LlamaLinterna`, asas, emisores, `PointLight` y sonido) y fija el `Grip` del asa. `UsoLinterna` envia `UsarLinterna` con `"equipar"`, `"desequipar"` o `"alternar"`; el servidor valida distancia/estado, publica el atributo `LinternaEquipada` para todos y enciende o apaga luz, particulas y sonido (`establecerLuzLinterna`), con enfriamiento de 0.25 s solo para los clics. `AnimacionJugadores` posa el brazo derecho de cada jugador con la fuente `"linterna"` de `AnimacionJugador`; `MedievalUI` anade el nombre visible, el giro de la vista 3/4 (derecho, sin inclinacion) y el modelo en el inventario; la luz se bajo un 25% (1.8 de brillo, 22.5 de alcance). La ranura preferida es H4 (la barra solo tiene H3..H5; `SistemaInventario` usa la primera libre si esta ocupada): anadir una sexta tecla exigiria cambiar `Hotbar`, `SistemaInventario` y `ControladorInputs`.
+122: - **Linterna del Demoledor (2026-11-28)**: objeto unico de 90 Oro vendido por el Demoledor junto al Pico (`TiendaChozas` muestra ahora una lista desplazable de articulos). `Perfil.TieneLinterna` controla la posesion y `ObjetosUnicos` la da por perdida si desaparece con el personaje vivo; se reentrega al reaparecer. La plantilla `ServerStorage.Linterna` lleva `UsoLinterna` y `ModelosEquipo.aplicarLinterna` construye por codigo el farol (`VisualLinterna`: globo con vela y llama `LlamaLinterna`, asas, emisores, `PointLight` y sonido) y fija el `Grip` del asa. `UsoLinterna` envia `UsarLinterna` con `"equipar"`, `"desequipar"` o `"alternar"`; el servidor valida distancia/estado, publica el atributo `LinternaEquipada` para todos y enciende o apaga luz, particulas y sonido (`establecerLuzLinterna`), con enfriamiento de 0.25 s solo para los clics. `AnimacionJugadores` posa el brazo derecho de cada jugador con la fuente `"linterna"` de `AnimacionJugador`; `MedievalUI` anade el nombre visible, el giro de la vista 3/4 (derecho, sin inclinacion) y el modelo en el inventario; para la linterna `modeloDeTool` toma el pivote del `Handle` (un Model sin PrimaryPart heredaba el de un tramo girado del asa y el farol salia tumbado) y devuelve el cuerpo a la vertical si la Tool se guardo a mitad del balanceo. La luz se bajo un 25% (1.8 de brillo, 22.5 de alcance). La ranura preferida es H4 (la barra solo tiene H3..H5; `SistemaInventario` usa la primera libre si esta ocupada): anadir una sexta tecla exigiria cambiar `Hotbar`, `SistemaInventario` y `ControladorInputs`.
 123: - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
 124: - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
 125:   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
@@ -397,18 +397,23 @@ This section contains the contents of the repository's files.
 258: 
 259: Subida de dificultad y ajuste de la linterna (2026-11-28): factor comun **vida y dano de enemigos x1.5, Oro x0.7, precios de compra x1.5, XP necesaria x1.5**. `ConfigEnemigos` pasa a Duende 135 HP / 23 dano / 14 Oro, Bandido 240 / 33 / 27, Arana 360 / 42 / 42, Lobo 540 / 54 / 67, Golem de Cuarzo 1350 / 90 / 175 y Golem de Carbon 1950 / 105 / 252 (XP por baja sin cambiar y `danoRespaldo` sincronizado; fallback de `SistemaCombate` 21 Oro / 23 dano). Cadencia, velocidad, resistencia, aggro y reaparicion no se tocan; las mejoras de **Afilado y NivelEscudo** siguen costando `85 + (nivel-1)*65` y dando los mismos bonuses, igual que la espada y el escudo. Subir de nivel cuesta ahora `nivel * 150` XP (`EstadisticasJugador` y la barra de `HUDMisionNivel`): con 749 XP en nivel 5 no sube y al llegar a 750 pasa a nivel 6 con 0 XP y 1 punto. Precios: pocion 35 -> 53, Fuerza 90 + 55 por tramo -> 135 + 83, Estamina 60 + 45 -> 90 + 68, Defensa 75 + 50 -> 113 + 75, Pipa 100 -> 150, Pico 120 -> 180, Flauta 150 -> 225 y Linterna 90 -> 135; venta de recursos y precios de herreria intactos. Recoleccion: Tela 15 -> 11 y Savia 20 -> 14 Oro (XP sin cambiar). Contratos del Cazador y pase: Oro x0.7 y XP x1.5 (p.ej. Golem de Carbon fase 3: 1785 Oro / 5700 XP), con la misma regla en la mision del Mercader; solo la XP de bajas y recoleccion se mantiene para que subir de nivel cueste mas bajas. La linterna baja su luz un 25% (`Brightness` 2.4 -> 1.8, `Range` 30 -> 22.5, parpadeo escalado en `UsoLinterna`) y su vista 3D del inventario se endereza (`MedievalUI.giroVista("Linterna")` sin inclinacion X, solo el giro de 28 grados). Coinciden byte a byte con Studio los 12 archivos tocados: `ConfigEnemigos` `9563|1873858204`, `SistemaCombate` `44237|1520449175`, `EstadisticasJugador` `11918|1455084163`, `HUDMisionNivel` `22131|1047238771`, `HunterQuestService` `18596|79442278`, `SistemaMisiones` `12059|1176107677`, `SistemaEconomia` `30358|1416438035`, `SistemaAlquimista` `16373|1139821827`, `SistemaNPCsChozas` `23792|367903417`, `ModelosEquipo` `52911|404793684`, `UsoLinterna` `3718|2112889339` y `MedievalUI` `10857|861715286`. Verificado en Play: los 6 tipos con su vida/dano/oro nuevos, `LuzLinterna` a 1.8/22.5, giro de la vista con X = 0, curva de XP 749 -> 750 y consola sin errores. Studio guardo la version 234.
 260: 
-261: ## Backups
-262: 
-263: | Archivo | Fecha |
-264: |---|---|
-265: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-266: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+261: Linterna recta en las vistas 3D y guardia del escudo suave (2026-11-28, tarde)
+262: - **Linterna tumbada**: quitar la inclinacion de `giroVista` no bastaba. Medido en Play: `MedievalUI.modeloDeTool` crea un `Model` sin PrimaryPart y su `WorldPivot` se inicializa con la orientacion de la primera pieza (`AsaSemicirculo_Seg1`, con su "arriba" en -X), asi que en la tienda del Demoledor y en la hotbar el eje asa -> globo salia horizontal en la camara (0.88, 0, -0.47). Ahora, para `VisualLinterna`, el pivote se toma del `Handle` (su +Y es la vertical del farol) y las piezas soldadas a `AnclaCuerpo` se devuelven a la vertical (si la Tool se guarda a mitad del vaiven del `Motor6D PivoteLinterna` el cuerpo queda desviado; medido 9.5 grados). El resto de herramientas no cambia. Prueba: 5000 de Oro, compra al Demoledor (5000 -> 4865, `TieneLinterna = 1`, ranura H4); asa -> globo = (0, 1, 0) en la tarjeta de la tienda y en `Hotbar.Hueco_4`, y `vistaObjeto` (la que usan la rejilla, el detalle y el fantasma de arrastre del `Inventario`) da el cuerpo en (0, 1, 0) tras guardarla andando. El inventario no se pudo abrir desde el MCP (su `ControladorInputs` no es la misma instancia del modulo), por eso se comprobo con la funcion compartida.
+263: - **Guardia del escudo** (`AnimacionCombate.pasoEscudo`): antes un unico muelle rigido (k = 320, c = 28) integrado con un paso de Euler por fotograma alzaba el escudo en ~0.14 s, lo dejaba caer igual de rapido y a 10 FPS divergia (simulado: el retroceso se disparaba a valores enormes). Ahora: muelles separados para alzar (17 rad/s, amortiguacion 0.82) y bajar (12 rad/s, critico, sin rebote), el codo con su propio muelle al 85 % de la frecuencia del hombro, subpasos de 1/240 s (estable a cualquier FPS), el escudo sigue la media hombro/codo, retroceso del bloqueo con impulso 7 (antes 11) y mas amortiguado, y la guardia se sostiene 0.42 s tras bloquear. La logica del bloqueo en servidor no cambia (sigue siendo instantanea); solo cambia la animacion. Medido en Play sobre la raiz del escudo respecto al torso: alzar 90 % en 0.27 s con giro maximo 605 grados/s (antes ~1900), bloqueo 49 grados/s, bajar 90 % en 0.40 s con 154 grados/s; el asa sigue a 0.00 studs de la palma en guardia. Consola sin errores.
+264: - Coinciden byte a byte con Studio `MedievalUI` `11953|2067248079` y `AnimacionCombate` `23583|1875918600`. Studio guardo la version 236.
+265: 
+266: ## Backups
 267: 
-268: No hay copias `.rbxl` dentro del repositorio.
-269: 
-270: ## Historico
-271: 
-272: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+268: | Archivo | Fecha |
+269: |---|---|
+270: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+271: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+272: 
+273: No hay copias `.rbxl` dentro del repositorio.
+274: 
+275: ## Historico
+276: 
+277: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -27003,474 +27008,508 @@ This section contains the contents of the repository's files.
 105: -- sin escalar y construirEscudo usa escala 0.85
 106: local ASA_ESCUDO = Vector3.new(0, -0.12, 0.36) * 0.85
 107: 
-108: -- Fases (fraccion de DURACION_TAJO)
-109: local FIN_PREPARACION = 0.28
-110: local FIN_TAJO = 0.52
-111: local FIN_REMATE = 0.68
-112: 
-113: local function suave(t: number): number
-114: 	t = math.clamp(t, 0, 1)
-115: 	return t * t * (3 - 2 * t)
-116: end
-117: 
-118: local function salida(t: number): number
-119: 	t = math.clamp(t, 0, 1)
-120: 	return 1 - (1 - t) ^ 3
-121: end
-122: 
-123: local function entrada(t: number): number
-124: 	t = math.clamp(t, 0, 1)
-125: 	return t * t * t
-126: end
-127: 
-128: local function mezclar(a: Pose, b: Pose, t: number): Pose
-129: 	local r: any = {}
-130: 	for _, k in ipairs(CAMPOS) do
-131: 		local va = (a :: any)[k]
-132: 		r[k] = va + ((b :: any)[k] - va) * t
-133: 	end
-134: 	return r :: Pose
-135: end
-136: 
-137: local function poseEn(variante: { Pose }, u: number): Pose
-138: 	if u < FIN_PREPARACION then
-139: 		return mezclar(variante[1], variante[2], salida(u / FIN_PREPARACION))
-140: 	elseif u < FIN_TAJO then
-141: 		return mezclar(variante[2], variante[3], entrada((u - FIN_PREPARACION) / (FIN_TAJO - FIN_PREPARACION)))
-142: 	elseif u < FIN_REMATE then
-143: 		return mezclar(variante[3], variante[4], salida((u - FIN_TAJO) / (FIN_REMATE - FIN_TAJO)))
-144: 	end
-145: 	return mezclar(variante[4], variante[1], suave((u - FIN_REMATE) / (1 - FIN_REMATE)))
-146: end
-147: 
-148: --------------------------------------------------------------------------------
-149: -- Estado por personaje
-150: --------------------------------------------------------------------------------
-151: 
-152: type Estado = {
-153: 	personaje: Model,
-154: 	-- espada
-155: 	tajoInicio: number?,
-156: 	tajoVariante: number,
-157: 	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
-158: 	sonidoPendiente: boolean,
-159: 	espadaActiva: boolean,
-160: 	estela: Trail?,
-161: 	-- escudo
-162: 	guardiaObjetivo: boolean,
-163: 	mantenerHasta: number, -- tras un bloqueo la guardia se sostiene un instante para que se vea el retroceso
-164: 	guardia: number,
-165: 	velGuardia: number,
-166: 	retroceso: number,
-167: 	velRetroceso: number,
-168: 	escudoActivo: boolean,
-169: 	modeloEscudo: Model?,
-170: 	chispas: ParticleEmitter?,
-171: }
-172: 
-173: local estados: { [Model]: Estado } = {}
-174: 
-175: local function obtenerEstado(personaje: Model): Estado
-176: 	local e = estados[personaje]
-177: 	if e then
-178: 		return e
-179: 	end
-180: 	local nuevo: Estado = {
-181: 		personaje = personaje,
-182: 		tajoInicio = nil,
-183: 		tajoVariante = 1,
-184: 		congelado = nil,
-185: 		sonidoPendiente = false,
-186: 		espadaActiva = false,
-187: 		estela = nil,
-188: 		guardiaObjetivo = false,
-189: 		mantenerHasta = 0,
-190: 		guardia = 0,
-191: 		velGuardia = 0,
-192: 		retroceso = 0,
-193: 		velRetroceso = 0,
-194: 		escudoActivo = false,
-195: 		modeloEscudo = nil,
-196: 		chispas = nil,
-197: 	}
-198: 	estados[personaje] = nuevo
-199: 	return nuevo
-200: end
-201: 
-202: local function raizDe(personaje: Model): BasePart?
-203: 	local r = personaje:FindFirstChild("HumanoidRootPart")
-204: 	if r and r:IsA("BasePart") then
-205: 		return r
-206: 	end
-207: 	return nil
-208: end
-209: 
-210: local function reproducirSonido(personaje: Model, id: string, volumen: number, tono: number)
-211: 	local raiz = raizDe(personaje)
-212: 	if not raiz then
-213: 		return
-214: 	end
-215: 	local s = Instance.new("Sound")
-216: 	s.SoundId = id
-217: 	s.Volume = volumen
-218: 	s.PlaybackSpeed = tono
-219: 	s.RollOffMaxDistance = 80
-220: 	s.Parent = raiz
-221: 	s:Play()
-222: 	task.delay(2, function()
-223: 		s:Destroy()
-224: 	end)
+108: -- Muelles de la guardia (frecuencia en rad/s, amortiguacion relativa: 1 = critica, sin rebote).
+109: -- Antes un solo muelle rigido (k = 320) subia el escudo en ~0.1 s con rebote y lo dejaba caer igual de
+110: -- golpe (y a pocos FPS divergia). Ahora el escudo llega al 90 % de la guardia en ~0.28 s con un rebote
+111: -- de <1 %, baja sin rebote en ~0.4 s y el codo va un poco por detras del hombro, para que el brazo
+112: -- "lleve" el escudo en vez de teletransportarlo.
+113: local MUELLE_SUBIR = { frecuencia = 17, amortiguacion = 0.82 }
+114: local MUELLE_BAJAR = { frecuencia = 12, amortiguacion = 1.0 }
+115: local RETRASO_CODO = 0.85 -- frecuencia del codo relativa a la del hombro al alzar
+116: -- Retroceso al absorber un golpe: menos impulso y mas amortiguado (antes 11 y k = 190 / c = 17)
+117: local IMPULSO_RETROCESO = 7
+118: local MUELLE_RETROCESO = { frecuencia = 12, amortiguacion = 0.72 }
+119: local MANTENER_TRAS_BLOQUEO = 0.42 -- s que se sostiene la guardia para que se lea el retroceso
+120: 
+121: -- Fases (fraccion de DURACION_TAJO)
+122: local FIN_PREPARACION = 0.28
+123: local FIN_TAJO = 0.52
+124: local FIN_REMATE = 0.68
+125: 
+126: local function suave(t: number): number
+127: 	t = math.clamp(t, 0, 1)
+128: 	return t * t * (3 - 2 * t)
+129: end
+130: 
+131: local function salida(t: number): number
+132: 	t = math.clamp(t, 0, 1)
+133: 	return 1 - (1 - t) ^ 3
+134: end
+135: 
+136: local function entrada(t: number): number
+137: 	t = math.clamp(t, 0, 1)
+138: 	return t * t * t
+139: end
+140: 
+141: local function mezclar(a: Pose, b: Pose, t: number): Pose
+142: 	local r: any = {}
+143: 	for _, k in ipairs(CAMPOS) do
+144: 		local va = (a :: any)[k]
+145: 		r[k] = va + ((b :: any)[k] - va) * t
+146: 	end
+147: 	return r :: Pose
+148: end
+149: 
+150: local function poseEn(variante: { Pose }, u: number): Pose
+151: 	if u < FIN_PREPARACION then
+152: 		return mezclar(variante[1], variante[2], salida(u / FIN_PREPARACION))
+153: 	elseif u < FIN_TAJO then
+154: 		return mezclar(variante[2], variante[3], entrada((u - FIN_PREPARACION) / (FIN_TAJO - FIN_PREPARACION)))
+155: 	elseif u < FIN_REMATE then
+156: 		return mezclar(variante[3], variante[4], salida((u - FIN_TAJO) / (FIN_REMATE - FIN_TAJO)))
+157: 	end
+158: 	return mezclar(variante[4], variante[1], suave((u - FIN_REMATE) / (1 - FIN_REMATE)))
+159: end
+160: 
+161: --------------------------------------------------------------------------------
+162: -- Estado por personaje
+163: --------------------------------------------------------------------------------
+164: 
+165: type Estado = {
+166: 	personaje: Model,
+167: 	-- espada
+168: 	tajoInicio: number?,
+169: 	tajoVariante: number,
+170: 	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
+171: 	sonidoPendiente: boolean,
+172: 	espadaActiva: boolean,
+173: 	estela: Trail?,
+174: 	-- escudo
+175: 	guardiaObjetivo: boolean,
+176: 	mantenerHasta: number, -- tras un bloqueo la guardia se sostiene un instante para que se vea el retroceso
+177: 	guardia: number,
+178: 	velGuardia: number,
+179: 	guardiaCodo: number,
+180: 	velCodo: number,
+181: 	retroceso: number,
+182: 	velRetroceso: number,
+183: 	escudoActivo: boolean,
+184: 	modeloEscudo: Model?,
+185: 	chispas: ParticleEmitter?,
+186: }
+187: 
+188: local estados: { [Model]: Estado } = {}
+189: 
+190: local function obtenerEstado(personaje: Model): Estado
+191: 	local e = estados[personaje]
+192: 	if e then
+193: 		return e
+194: 	end
+195: 	local nuevo: Estado = {
+196: 		personaje = personaje,
+197: 		tajoInicio = nil,
+198: 		tajoVariante = 1,
+199: 		congelado = nil,
+200: 		sonidoPendiente = false,
+201: 		espadaActiva = false,
+202: 		estela = nil,
+203: 		guardiaObjetivo = false,
+204: 		mantenerHasta = 0,
+205: 		guardia = 0,
+206: 		velGuardia = 0,
+207: 		guardiaCodo = 0,
+208: 		velCodo = 0,
+209: 		retroceso = 0,
+210: 		velRetroceso = 0,
+211: 		escudoActivo = false,
+212: 		modeloEscudo = nil,
+213: 		chispas = nil,
+214: 	}
+215: 	estados[personaje] = nuevo
+216: 	return nuevo
+217: end
+218: 
+219: local function raizDe(personaje: Model): BasePart?
+220: 	local r = personaje:FindFirstChild("HumanoidRootPart")
+221: 	if r and r:IsA("BasePart") then
+222: 		return r
+223: 	end
+224: 	return nil
 225: end
 226: 
-227: local function piezasEscudo(personaje: Model): (Model?, BasePart?, Motor6D?)
-228: 	local m = personaje:FindFirstChild("EscudoEquipado")
-229: 	if not m or not m:IsA("Model") then
-230: 		return nil, nil, nil
+227: local function reproducirSonido(personaje: Model, id: string, volumen: number, tono: number)
+228: 	local raiz = raizDe(personaje)
+229: 	if not raiz then
+230: 		return
 231: 	end
-232: 	local raiz = m.PrimaryPart
-233: 	local joint = if raiz then raiz:FindFirstChild("AgarreEscudo") else nil
-234: 	if raiz and joint and joint:IsA("Motor6D") then
-235: 		return m, raiz, joint
-236: 	end
-237: 	return m, nil, nil
-238: end
-239: 
-240: local function obtenerChispas(e: Estado, raiz: BasePart): ParticleEmitter
-241: 	local actual = e.chispas
-242: 	if actual and actual.Parent == raiz then
-243: 		return actual
-244: 	end
-245: 	local nuevo = Instance.new("ParticleEmitter")
-246: 	nuevo.Name = "ChispasBloqueo"
-247: 	nuevo.Rate = 0
-248: 	nuevo.Lifetime = NumberRange.new(0.22, 0.4)
-249: 	nuevo.Speed = NumberRange.new(10, 20)
-250: 	nuevo.SpreadAngle = Vector2.new(180, 180)
-251: 	nuevo.Acceleration = Vector3.new(0, -26, 0)
-252: 	nuevo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
-253: 	nuevo.Color = ColorSequence.new(Color3.fromRGB(255, 236, 150), Color3.fromRGB(255, 150, 60))
-254: 	nuevo.LightEmission = 1
-255: 	nuevo.Transparency = NumberSequence.new(0, 1)
-256: 	nuevo.Parent = raiz
-257: 	e.chispas = nuevo
-258: 	return nuevo
-259: end
-260: 
-261: -- Busca (y recuerda) la estela de la espada que lleva el personaje en la mano.
-262: local function estelaDe(e: Estado): Trail?
-263: 	local actual = e.estela
-264: 	if actual and actual:IsDescendantOf(e.personaje) then
-265: 		return actual
-266: 	end
-267: 	e.estela = nil
-268: 	local tool = e.personaje:FindFirstChildOfClass("Tool")
-269: 	local t = tool and tool:FindFirstChild("EstelaEspada", true)
-270: 	if t and t:IsA("Trail") then
-271: 		e.estela = t
-272: 		return t
-273: 	end
-274: 	return nil
-275: end
-276: 
-277: local function fijarEstela(e: Estado, activa: boolean)
-278: 	local t = estelaDe(e)
-279: 	if t and t.Enabled ~= activa then
-280: 		t.Enabled = activa
-281: 	end
-282: end
-283: 
-284: -- Onda de choque local delante del escudo (cada cliente crea la suya; no se replica).
-285: local function ondaDeChoque(raizEscudo: BasePart)
-286: 	local onda = Instance.new("Part")
-287: 	onda.Name = "OndaBloqueo"
-288: 	onda.Shape = Enum.PartType.Cylinder
-289: 	onda.Anchored = true
-290: 	onda.CanCollide = false
-291: 	onda.CanQuery = false
-292: 	onda.CanTouch = false
-293: 	onda.CastShadow = false
-294: 	onda.Material = Enum.Material.Neon
-295: 	onda.Color = Color3.fromRGB(255, 230, 160)
-296: 	onda.Transparency = 0.25
-297: 	onda.Size = Vector3.new(0.08, 0.8, 0.8)
-298: 	-- El eje del cilindro (X) apunta hacia delante del escudo (-Z de su raiz)
-299: 	onda.CFrame = raizEscudo.CFrame * CFrame.new(0, 0, -0.4) * CFrame.Angles(0, math.pi / 2, 0)
-300: 	onda.Parent = Workspace.CurrentCamera or Workspace
-301: 	local tween = TweenService:Create(onda, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-302: 		Size = Vector3.new(0.04, 5, 5),
-303: 		Transparency = 1,
-304: 	})
-305: 	tween:Play()
-306: 	tween.Completed:Once(function()
-307: 		onda:Destroy()
-308: 	end)
-309: end
-310: 
-311: --------------------------------------------------------------------------------
-312: -- API publica
-313: --------------------------------------------------------------------------------
-314: 
-315: -- Inicia un tajo de espada (variante 1..NUM_VARIANTES).
-316: function AnimacionCombate.tajo(personaje: Model, variante: number, conSonido: boolean?)
-317: 	local e = obtenerEstado(personaje)
-318: 	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
-319: 	e.tajoInicio = os.clock()
-320: 	e.congelado = nil
-321: 	e.sonidoPendiente = conSonido ~= false
-322: end
-323: 
-324: -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
-325: function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?)
-326: 	local e = obtenerEstado(personaje)
-327: 	if variante and u then
-328: 		e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
-329: 		e.tajoInicio = os.clock()
-330: 		e.congelado = math.clamp(u, 0, 0.999)
-331: 		e.sonidoPendiente = false
-332: 	else
-333: 		e.congelado = nil
-334: 		e.tajoInicio = nil
-335: 	end
-336: end
-337: 
-338: -- Corta el tajo en curso (p. ej. al guardar la espada) sin tocar el escudo.
-339: function AnimacionCombate.detenerTajo(personaje: Model)
-340: 	local e = estados[personaje]
-341: 	if e then
-342: 		e.tajoInicio = nil
-343: 		e.congelado = nil
-344: 		e.sonidoPendiente = false
-345: 		fijarEstela(e, false)
-346: 		e.espadaActiva = false
-347: 	end
-348: 	AnimacionJugador.limpiarFuente(personaje, "espada")
-349: end
-350: 
-351: -- Sube (true) o baja (false) la guardia del escudo.
-352: function AnimacionCombate.guardia(personaje: Model, activa: boolean)
-353: 	local e = obtenerEstado(personaje)
-354: 	if activa and not e.guardiaObjetivo then
-355: 		e.mantenerHasta = 0
-356: 	end
-357: 	e.guardiaObjetivo = activa
-358: end
-359: 
-360: -- Golpe absorbido por el escudo: retroceso del brazo y del cuerpo, chispas, onda de choque y sonido.
-361: function AnimacionCombate.bloqueo(personaje: Model)
-362: 	local e = obtenerEstado(personaje)
-363: 	e.velRetroceso = 11
-364: 	e.mantenerHasta = os.clock() + 0.34
-365: 	local _, raiz = piezasEscudo(personaje)
-366: 	if raiz then
-367: 		obtenerChispas(e, raiz):Emit(18)
-368: 		ondaDeChoque(raiz)
-369: 	end
-370: 	reproducirSonido(personaje, SONIDO_BLOQUEO, 0.7, 1.15)
-371: end
-372: 
-373: -- Devuelve el personaje a la pose de reposo y olvida su estado.
-374: function AnimacionCombate.limpiar(personaje: Model)
-375: 	local e = estados[personaje]
-376: 	if e then
-377: 		fijarEstela(e, false)
-378: 	end
-379: 	estados[personaje] = nil
-380: 	AnimacionJugador.limpiarFuente(personaje, "espada")
-381: 	AnimacionJugador.limpiarFuente(personaje, "escudo")
-382: 	local _, _, joint = piezasEscudo(personaje)
-383: 	if joint then
-384: 		local reposo = joint:GetAttribute("C0Reposo")
-385: 		if typeof(reposo) == "CFrame" then
-386: 			joint.C0 = reposo
-387: 		end
-388: 	end
-389: end
-390: 
-391: -- Indica si el personaje esta en mitad de un tajo.
-392: function AnimacionCombate.atacando(personaje: Model): boolean
-393: 	local e = estados[personaje]
-394: 	if not e or not e.tajoInicio then
-395: 		return false
-396: 	end
-397: 	return os.clock() - e.tajoInicio < AnimacionCombate.DURACION_TAJO
-398: end
-399: 
-400: --------------------------------------------------------------------------------
-401: -- Paso por fotograma
-402: --------------------------------------------------------------------------------
-403: 
-404: -- Piernas: flex dobla ambas rodillas (y baja la Raiz lo mismo para que los pies no se hundan);
-405: -- paso adelanta la pierna derecha y retrasa la izquierda.
-406: local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: number, r15: boolean)
-407: 	local a = 0.47 * flex
-408: 	AnimacionJugador.establecer(char, fuente, "CaderaDer", CFrame.Angles(a + 0.42 * paso, 0, 0))
-409: 	AnimacionJugador.establecer(char, fuente, "CaderaIzq", CFrame.Angles(a - 0.34 * math.max(0, paso), 0, 0))
-410: 	if r15 then
-411: 		AnimacionJugador.establecer(char, fuente, "RodillaDer", CFrame.Angles(-2 * a - 0.25 * math.max(0, paso), 0, 0))
-412: 		AnimacionJugador.establecer(char, fuente, "RodillaIzq", CFrame.Angles(-2 * a - 0.2 * math.max(0, paso), 0, 0))
-413: 		AnimacionJugador.establecer(char, fuente, "TobilloDer", CFrame.Angles(a - 0.1 * paso, 0, 0))
-414: 		AnimacionJugador.establecer(char, fuente, "TobilloIzq", CFrame.Angles(a + 0.3 * math.max(0, paso), 0, 0))
-415: 	end
-416: end
-417: 
-418: local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
-419: 	local inicio = e.tajoInicio
-420: 	if not inicio then
-421: 		if e.espadaActiva then
-422: 			AnimacionJugador.limpiarFuente(e.personaje, "espada")
-423: 			fijarEstela(e, false)
-424: 			e.espadaActiva = false
-425: 		end
-426: 		return
-427: 	end
-428: 	local u = e.congelado or (os.clock() - inicio) / AnimacionCombate.DURACION_TAJO
-429: 	if u >= 1 then
-430: 		e.tajoInicio = nil
-431: 		AnimacionJugador.limpiarFuente(e.personaje, "espada")
-432: 		fijarEstela(e, false)
-433: 		e.espadaActiva = false
-434: 		return
-435: 	end
-436: 	if e.sonidoPendiente and u >= FIN_PREPARACION then
-437: 		e.sonidoPendiente = false
-438: 		reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
-439: 	end
-440: 	fijarEstela(e, e.congelado == nil and u >= FIN_PREPARACION - 0.04 and u <= FIN_REMATE + 0.06)
-441: 
-442: 	local p = poseEn(VARIANTES[e.tajoVariante], u)
-443: 	local char = e.personaje
-444: 	local f = if rig.r15 then 1 else 0.6
-445: 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
-446: 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
-447: 	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
-448: 	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
-449: 	-- El giro de cintura y cadera se atenua: con ambos al completo el personaje quedaba de espaldas
-450: 	local yaw = p.yaw * GIRO_CINTURA
-451: 	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, yaw * f, 0))
-452: 	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -yaw * 0.6, 0))
-453: 	if rig.r15 then
-454: 		-- Raiz: baja con la flexion, avanza con la zancada, gira la cadera y se inclina al frente
-455: 		AnimacionJugador.establecer(
-456: 			char,
-457: 			"espada",
-458: 			"Raiz",
-459: 			CFrame.new(0, -0.22 * p.flex, -0.42 * p.paso) * CFrame.Angles(-0.07 * p.paso, p.giro * GIRO_CADERA, 0)
-460: 		)
-461: 	end
-462: 	aplicarPiernas(char, "espada", p.flex, p.paso, rig.r15)
-463: 	e.espadaActiva = true
-464: end
-465: 
-466: local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
-467: 	local ahora = os.clock()
-468: 	local objetivo = if e.guardiaObjetivo or ahora < e.mantenerHasta then 1 else 0
-469: 
-470: 	-- Muelle ligeramente subamortiguado: la guardia "entra" con un pequeno rebote
-471: 	local acelG = 320 * (objetivo - e.guardia) - 28 * e.velGuardia
-472: 	e.velGuardia += acelG * dt
-473: 	e.guardia = math.clamp(e.guardia + e.velGuardia * dt, -0.05, 1.12)
-474: 	if objetivo == 0 and e.guardia < 0.002 and math.abs(e.velGuardia) < 0.02 then
-475: 		e.guardia = 0
-476: 		e.velGuardia = 0
-477: 	end
-478: 
-479: 	-- Muelle del retroceso al absorber un golpe
-480: 	local acelR = -190 * e.retroceso - 17 * e.velRetroceso
-481: 	e.velRetroceso += acelR * dt
-482: 	e.retroceso += e.velRetroceso * dt
-483: 	if math.abs(e.retroceso) < 0.001 and math.abs(e.velRetroceso) < 0.01 then
-484: 		e.retroceso = 0
-485: 		e.velRetroceso = 0
-486: 	end
-487: 
-488: 	local g = math.max(0, e.guardia)
-489: 	local r = e.retroceso
-490: 	local activo = g > 0.001 or r ~= 0
-491: 	local char = e.personaje
-492: 
-493: 	if activo then
-494: 		-- Brazo izquierdo en guardia: brazo algo adelantado y antebrazo cruzado delante del pecho.
-495: 		-- Pose medida con la cinematica del rig R15: deja la mano en (-0.25, 0.05, -1.6) respecto al
-496: 		-- torso, justo donde va el escudo. El golpe empuja el brazo hacia el cuerpo.
-497: 		local elevacion, barrido, codo
-498: 		if rig.r15 then
-499: 			elevacion = POSE_GUARDIA.elevacion * g - 0.3 * r
-500: 			barrido = POSE_GUARDIA.barrido * g
-501: 			codo = POSE_GUARDIA.codo * g + 0.25 * r
-502: 		else
-503: 			elevacion = 1.25 * g - 0.4 * r -- R6: sin codo, el brazo entero sube al frente
-504: 			barrido = -0.75 * g
-505: 			codo = 0
-506: 		end
-507: 		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
-508: 		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(codo, 0, 0))
-509: 		-- en guardia el brazo del escudo no sigue el balanceo de andar/reposo del Animator
-510: 		local anular = math.clamp(g, 0, 1)
-511: 		AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", anular)
-512: 		AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", anular)
-513: 		local factor = if rig.r15 then 1 else 0.6
-514: 		AnimacionJugador.establecer(char, "escudo", "Cintura", CFrame.Angles((0.07 * g - 0.16 * r) * factor, 0.16 * g * factor, 0))
-515: 		-- Cabeza ligeramente agachada tras el escudo
-516: 		AnimacionJugador.establecer(char, "escudo", "Cuello", CFrame.Angles(-0.1 * g + 0.1 * r, 0, 0))
-517: 		-- Postura de guardia: rodillas algo flexionadas; el golpe empuja el cuerpo hacia atras
-518: 		local flex = 0.35 * g + 0.25 * math.abs(r)
-519: 		if rig.r15 then
-520: 			AnimacionJugador.establecer(char, "escudo", "Raiz", CFrame.new(0, -0.22 * flex, 0.35 * r) * CFrame.Angles(0.06 * r, 0, 0))
-521: 		end
-522: 		aplicarPiernas(char, "escudo", flex, 0, rig.r15)
-523: 		e.escudoActivo = true
-524: 	elseif e.escudoActivo then
-525: 		AnimacionJugador.limpiarFuente(char, "escudo")
-526: 		e.escudoActivo = false
-527: 	end
-528: 
-529: 	-- Posicion del propio escudo: SIEMPRE sujeto a la mano. En reposo cuelga del antebrazo
-530: 	-- (C0Reposo); en guardia su asa queda en la mano y la cara mira al frente del torso.
-531: 	local modelo, raiz, joint = piezasEscudo(char)
-532: 	if modelo ~= e.modeloEscudo then
-533: 		e.modeloEscudo = modelo
-534: 		e.chispas = nil
-535: 	end
-536: 	if not (raiz and joint) then
-537: 		return
-538: 	end
-539: 	local reposoAttr = joint:GetAttribute("C0Reposo")
-540: 	local reposo = if typeof(reposoAttr) == "CFrame" then reposoAttr else joint.C0
-541: 	local torso = rig.torso
-542: 	local mano = joint.Part0
-543: 	if not activo or not torso or not mano then
-544: 		if joint.C0 ~= reposo then
-545: 			joint.C0 = reposo
-546: 		end
-547: 		return
-548: 	end
-549: 
-550: 	local mundoReposo = mano.CFrame * reposo
-551: 	local mundoGuardia = CFrame.new(mano.Position)
-552: 		* torso.CFrame.Rotation
-553: 		* CFrame.Angles(math.rad(8) - 0.16 * r, math.rad(-6) + 0.1 * r, 0)
-554: 		* CFrame.new(-ASA_ESCUDO) -- el asa (AsaMano) queda justo en la palma
-555: 	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp(g, 0, 1)))
-556: end
-557: 
-558: if RunService:IsClient() then
-559: 	RunService.RenderStepped:Connect(function(dt: number)
-560: 		dt = math.min(dt, 0.1)
-561: 		for personaje, e in pairs(estados) do
-562: 			if not personaje.Parent then
-563: 				estados[personaje] = nil
-564: 			else
-565: 				local rig = AnimacionJugador.obtener(personaje)
-566: 				if rig then
-567: 					pasoEspada(e, rig)
-568: 					pasoEscudo(e, rig, dt)
-569: 				end
-570: 			end
-571: 		end
-572: 	end)
-573: end
-574: 
-575: return AnimacionCombate
+232: 	local s = Instance.new("Sound")
+233: 	s.SoundId = id
+234: 	s.Volume = volumen
+235: 	s.PlaybackSpeed = tono
+236: 	s.RollOffMaxDistance = 80
+237: 	s.Parent = raiz
+238: 	s:Play()
+239: 	task.delay(2, function()
+240: 		s:Destroy()
+241: 	end)
+242: end
+243: 
+244: local function piezasEscudo(personaje: Model): (Model?, BasePart?, Motor6D?)
+245: 	local m = personaje:FindFirstChild("EscudoEquipado")
+246: 	if not m or not m:IsA("Model") then
+247: 		return nil, nil, nil
+248: 	end
+249: 	local raiz = m.PrimaryPart
+250: 	local joint = if raiz then raiz:FindFirstChild("AgarreEscudo") else nil
+251: 	if raiz and joint and joint:IsA("Motor6D") then
+252: 		return m, raiz, joint
+253: 	end
+254: 	return m, nil, nil
+255: end
+256: 
+257: local function obtenerChispas(e: Estado, raiz: BasePart): ParticleEmitter
+258: 	local actual = e.chispas
+259: 	if actual and actual.Parent == raiz then
+260: 		return actual
+261: 	end
+262: 	local nuevo = Instance.new("ParticleEmitter")
+263: 	nuevo.Name = "ChispasBloqueo"
+264: 	nuevo.Rate = 0
+265: 	nuevo.Lifetime = NumberRange.new(0.22, 0.4)
+266: 	nuevo.Speed = NumberRange.new(10, 20)
+267: 	nuevo.SpreadAngle = Vector2.new(180, 180)
+268: 	nuevo.Acceleration = Vector3.new(0, -26, 0)
+269: 	nuevo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(1, 0) })
+270: 	nuevo.Color = ColorSequence.new(Color3.fromRGB(255, 236, 150), Color3.fromRGB(255, 150, 60))
+271: 	nuevo.LightEmission = 1
+272: 	nuevo.Transparency = NumberSequence.new(0, 1)
+273: 	nuevo.Parent = raiz
+274: 	e.chispas = nuevo
+275: 	return nuevo
+276: end
+277: 
+278: -- Busca (y recuerda) la estela de la espada que lleva el personaje en la mano.
+279: local function estelaDe(e: Estado): Trail?
+280: 	local actual = e.estela
+281: 	if actual and actual:IsDescendantOf(e.personaje) then
+282: 		return actual
+283: 	end
+284: 	e.estela = nil
+285: 	local tool = e.personaje:FindFirstChildOfClass("Tool")
+286: 	local t = tool and tool:FindFirstChild("EstelaEspada", true)
+287: 	if t and t:IsA("Trail") then
+288: 		e.estela = t
+289: 		return t
+290: 	end
+291: 	return nil
+292: end
+293: 
+294: local function fijarEstela(e: Estado, activa: boolean)
+295: 	local t = estelaDe(e)
+296: 	if t and t.Enabled ~= activa then
+297: 		t.Enabled = activa
+298: 	end
+299: end
+300: 
+301: -- Onda de choque local delante del escudo (cada cliente crea la suya; no se replica).
+302: local function ondaDeChoque(raizEscudo: BasePart)
+303: 	local onda = Instance.new("Part")
+304: 	onda.Name = "OndaBloqueo"
+305: 	onda.Shape = Enum.PartType.Cylinder
+306: 	onda.Anchored = true
+307: 	onda.CanCollide = false
+308: 	onda.CanQuery = false
+309: 	onda.CanTouch = false
+310: 	onda.CastShadow = false
+311: 	onda.Material = Enum.Material.Neon
+312: 	onda.Color = Color3.fromRGB(255, 230, 160)
+313: 	onda.Transparency = 0.25
+314: 	onda.Size = Vector3.new(0.08, 0.8, 0.8)
+315: 	-- El eje del cilindro (X) apunta hacia delante del escudo (-Z de su raiz)
+316: 	onda.CFrame = raizEscudo.CFrame * CFrame.new(0, 0, -0.4) * CFrame.Angles(0, math.pi / 2, 0)
+317: 	onda.Parent = Workspace.CurrentCamera or Workspace
+318: 	local tween = TweenService:Create(onda, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+319: 		Size = Vector3.new(0.04, 5, 5),
+320: 		Transparency = 1,
+321: 	})
+322: 	tween:Play()
+323: 	tween.Completed:Once(function()
+324: 		onda:Destroy()
+325: 	end)
+326: end
+327: 
+328: --------------------------------------------------------------------------------
+329: -- API publica
+330: --------------------------------------------------------------------------------
+331: 
+332: -- Inicia un tajo de espada (variante 1..NUM_VARIANTES).
+333: function AnimacionCombate.tajo(personaje: Model, variante: number, conSonido: boolean?)
+334: 	local e = obtenerEstado(personaje)
+335: 	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
+336: 	e.tajoInicio = os.clock()
+337: 	e.congelado = nil
+338: 	e.sonidoPendiente = conSonido ~= false
+339: end
+340: 
+341: -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
+342: function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?)
+343: 	local e = obtenerEstado(personaje)
+344: 	if variante and u then
+345: 		e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
+346: 		e.tajoInicio = os.clock()
+347: 		e.congelado = math.clamp(u, 0, 0.999)
+348: 		e.sonidoPendiente = false
+349: 	else
+350: 		e.congelado = nil
+351: 		e.tajoInicio = nil
+352: 	end
+353: end
+354: 
+355: -- Corta el tajo en curso (p. ej. al guardar la espada) sin tocar el escudo.
+356: function AnimacionCombate.detenerTajo(personaje: Model)
+357: 	local e = estados[personaje]
+358: 	if e then
+359: 		e.tajoInicio = nil
+360: 		e.congelado = nil
+361: 		e.sonidoPendiente = false
+362: 		fijarEstela(e, false)
+363: 		e.espadaActiva = false
+364: 	end
+365: 	AnimacionJugador.limpiarFuente(personaje, "espada")
+366: end
+367: 
+368: -- Sube (true) o baja (false) la guardia del escudo.
+369: function AnimacionCombate.guardia(personaje: Model, activa: boolean)
+370: 	local e = obtenerEstado(personaje)
+371: 	if activa and not e.guardiaObjetivo then
+372: 		e.mantenerHasta = 0
+373: 	end
+374: 	e.guardiaObjetivo = activa
+375: end
+376: 
+377: -- Golpe absorbido por el escudo: retroceso del brazo y del cuerpo, chispas, onda de choque y sonido.
+378: function AnimacionCombate.bloqueo(personaje: Model)
+379: 	local e = obtenerEstado(personaje)
+380: 	e.velRetroceso = IMPULSO_RETROCESO
+381: 	e.mantenerHasta = os.clock() + MANTENER_TRAS_BLOQUEO
+382: 	local _, raiz = piezasEscudo(personaje)
+383: 	if raiz then
+384: 		obtenerChispas(e, raiz):Emit(18)
+385: 		ondaDeChoque(raiz)
+386: 	end
+387: 	reproducirSonido(personaje, SONIDO_BLOQUEO, 0.7, 1.15)
+388: end
+389: 
+390: -- Devuelve el personaje a la pose de reposo y olvida su estado.
+391: function AnimacionCombate.limpiar(personaje: Model)
+392: 	local e = estados[personaje]
+393: 	if e then
+394: 		fijarEstela(e, false)
+395: 	end
+396: 	estados[personaje] = nil
+397: 	AnimacionJugador.limpiarFuente(personaje, "espada")
+398: 	AnimacionJugador.limpiarFuente(personaje, "escudo")
+399: 	local _, _, joint = piezasEscudo(personaje)
+400: 	if joint then
+401: 		local reposo = joint:GetAttribute("C0Reposo")
+402: 		if typeof(reposo) == "CFrame" then
+403: 			joint.C0 = reposo
+404: 		end
+405: 	end
+406: end
+407: 
+408: -- Indica si el personaje esta en mitad de un tajo.
+409: function AnimacionCombate.atacando(personaje: Model): boolean
+410: 	local e = estados[personaje]
+411: 	if not e or not e.tajoInicio then
+412: 		return false
+413: 	end
+414: 	return os.clock() - e.tajoInicio < AnimacionCombate.DURACION_TAJO
+415: end
+416: 
+417: --------------------------------------------------------------------------------
+418: -- Paso por fotograma
+419: --------------------------------------------------------------------------------
+420: 
+421: -- Piernas: flex dobla ambas rodillas (y baja la Raiz lo mismo para que los pies no se hundan);
+422: -- paso adelanta la pierna derecha y retrasa la izquierda.
+423: local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: number, r15: boolean)
+424: 	local a = 0.47 * flex
+425: 	AnimacionJugador.establecer(char, fuente, "CaderaDer", CFrame.Angles(a + 0.42 * paso, 0, 0))
+426: 	AnimacionJugador.establecer(char, fuente, "CaderaIzq", CFrame.Angles(a - 0.34 * math.max(0, paso), 0, 0))
+427: 	if r15 then
+428: 		AnimacionJugador.establecer(char, fuente, "RodillaDer", CFrame.Angles(-2 * a - 0.25 * math.max(0, paso), 0, 0))
+429: 		AnimacionJugador.establecer(char, fuente, "RodillaIzq", CFrame.Angles(-2 * a - 0.2 * math.max(0, paso), 0, 0))
+430: 		AnimacionJugador.establecer(char, fuente, "TobilloDer", CFrame.Angles(a - 0.1 * paso, 0, 0))
+431: 		AnimacionJugador.establecer(char, fuente, "TobilloIzq", CFrame.Angles(a + 0.3 * math.max(0, paso), 0, 0))
+432: 	end
+433: end
+434: 
+435: local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
+436: 	local inicio = e.tajoInicio
+437: 	if not inicio then
+438: 		if e.espadaActiva then
+439: 			AnimacionJugador.limpiarFuente(e.personaje, "espada")
+440: 			fijarEstela(e, false)
+441: 			e.espadaActiva = false
+442: 		end
+443: 		return
+444: 	end
+445: 	local u = e.congelado or (os.clock() - inicio) / AnimacionCombate.DURACION_TAJO
+446: 	if u >= 1 then
+447: 		e.tajoInicio = nil
+448: 		AnimacionJugador.limpiarFuente(e.personaje, "espada")
+449: 		fijarEstela(e, false)
+450: 		e.espadaActiva = false
+451: 		return
+452: 	end
+453: 	if e.sonidoPendiente and u >= FIN_PREPARACION then
+454: 		e.sonidoPendiente = false
+455: 		reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
+456: 	end
+457: 	fijarEstela(e, e.congelado == nil and u >= FIN_PREPARACION - 0.04 and u <= FIN_REMATE + 0.06)
+458: 
+459: 	local p = poseEn(VARIANTES[e.tajoVariante], u)
+460: 	local char = e.personaje
+461: 	local f = if rig.r15 then 1 else 0.6
+462: 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
+463: 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
+464: 	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
+465: 	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
+466: 	-- El giro de cintura y cadera se atenua: con ambos al completo el personaje quedaba de espaldas
+467: 	local yaw = p.yaw * GIRO_CINTURA
+468: 	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, yaw * f, 0))
+469: 	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -yaw * 0.6, 0))
+470: 	if rig.r15 then
+471: 		-- Raiz: baja con la flexion, avanza con la zancada, gira la cadera y se inclina al frente
+472: 		AnimacionJugador.establecer(
+473: 			char,
+474: 			"espada",
+475: 			"Raiz",
+476: 			CFrame.new(0, -0.22 * p.flex, -0.42 * p.paso) * CFrame.Angles(-0.07 * p.paso, p.giro * GIRO_CADERA, 0)
+477: 		)
+478: 	end
+479: 	aplicarPiernas(char, "espada", p.flex, p.paso, rig.r15)
+480: 	e.espadaActiva = true
+481: end
+482: 
+483: -- Muelle amortiguado integrado con subpasos de 1/240 s (semi-implicito): con un solo paso por
+484: -- fotograma un muelle rigido saltaba y temblaba en cuanto bajaban los FPS.
+485: local function muelle(x: number, v: number, objetivo: number, w: number, z: number, dt: number): (number, number)
+486: 	local pasos = math.max(1, math.ceil(dt * 240))
+487: 	local h = dt / pasos
+488: 	for _ = 1, pasos do
+489: 		v += (w * w * (objetivo - x) - 2 * z * w * v) * h
+490: 		x += v * h
+491: 	end
+492: 	return x, v
+493: end
+494: 
+495: local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
+496: 	local ahora = os.clock()
+497: 	local objetivo = if e.guardiaObjetivo or ahora < e.mantenerHasta then 1 else 0
+498: 
+499: 	-- Hombro (y cuerpo) y codo con su propio muelle: al alzar, el codo va algo por detras; al bajar,
+500: 	-- los dos sin rebote para que el escudo no "caiga" de golpe.
+501: 	local m = if objetivo == 1 then MUELLE_SUBIR else MUELLE_BAJAR
+502: 	local wCodo = if objetivo == 1 then m.frecuencia * RETRASO_CODO else m.frecuencia
+503: 	e.guardia, e.velGuardia = muelle(e.guardia, e.velGuardia, objetivo, m.frecuencia, m.amortiguacion, dt)
+504: 	e.guardiaCodo, e.velCodo = muelle(e.guardiaCodo, e.velCodo, objetivo, wCodo, m.amortiguacion, dt)
+505: 	e.guardia = math.clamp(e.guardia, -0.02, 1.06)
+506: 	e.guardiaCodo = math.clamp(e.guardiaCodo, -0.02, 1.06)
+507: 	if objetivo == 0 and math.abs(e.guardia) < 0.002 and math.abs(e.guardiaCodo) < 0.002
+508: 		and math.abs(e.velGuardia) < 0.02 and math.abs(e.velCodo) < 0.02 then
+509: 		e.guardia, e.velGuardia, e.guardiaCodo, e.velCodo = 0, 0, 0, 0
+510: 	end
+511: 
+512: 	-- Muelle del retroceso al absorber un golpe
+513: 	e.retroceso, e.velRetroceso =
+514: 		muelle(e.retroceso, e.velRetroceso, 0, MUELLE_RETROCESO.frecuencia, MUELLE_RETROCESO.amortiguacion, dt)
+515: 	if math.abs(e.retroceso) < 0.001 and math.abs(e.velRetroceso) < 0.01 then
+516: 		e.retroceso = 0
+517: 		e.velRetroceso = 0
+518: 	end
+519: 
+520: 	local g = math.max(0, e.guardia)
+521: 	local gc = math.max(0, e.guardiaCodo)
+522: 	local r = e.retroceso
+523: 	local activo = g > 0.001 or gc > 0.001 or r ~= 0
+524: 	local char = e.personaje
+525: 
+526: 	if activo then
+527: 		-- Brazo izquierdo en guardia: brazo algo adelantado y antebrazo cruzado delante del pecho.
+528: 		-- Pose medida con la cinematica del rig R15: deja la mano en (-0.25, 0.05, -1.6) respecto al
+529: 		-- torso, justo donde va el escudo. El golpe empuja el brazo hacia el cuerpo.
+530: 		local elevacion, barrido, codo
+531: 		if rig.r15 then
+532: 			elevacion = POSE_GUARDIA.elevacion * g - 0.3 * r
+533: 			barrido = POSE_GUARDIA.barrido * g
+534: 			codo = POSE_GUARDIA.codo * gc + 0.25 * r
+535: 		else
+536: 			elevacion = 1.25 * g - 0.4 * r -- R6: sin codo, el brazo entero sube al frente
+537: 			barrido = -0.75 * g
+538: 			codo = 0
+539: 		end
+540: 		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
+541: 		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(codo, 0, 0))
+542: 		-- en guardia el brazo del escudo no sigue el balanceo de andar/reposo del Animator
+543: 		local anular = math.clamp(math.max(g, gc), 0, 1)
+544: 		AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", anular)
+545: 		AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", anular)
+546: 		local factor = if rig.r15 then 1 else 0.6
+547: 		AnimacionJugador.establecer(char, "escudo", "Cintura", CFrame.Angles((0.07 * g - 0.16 * r) * factor, 0.16 * g * factor, 0))
+548: 		-- Cabeza ligeramente agachada tras el escudo
+549: 		AnimacionJugador.establecer(char, "escudo", "Cuello", CFrame.Angles(-0.1 * g + 0.1 * r, 0, 0))
+550: 		-- Postura de guardia: rodillas algo flexionadas; el golpe empuja el cuerpo hacia atras
+551: 		local flex = 0.35 * g + 0.25 * math.abs(r)
+552: 		if rig.r15 then
+553: 			AnimacionJugador.establecer(char, "escudo", "Raiz", CFrame.new(0, -0.22 * flex, 0.35 * r) * CFrame.Angles(0.06 * r, 0, 0))
+554: 		end
+555: 		aplicarPiernas(char, "escudo", flex, 0, rig.r15)
+556: 		e.escudoActivo = true
+557: 	elseif e.escudoActivo then
+558: 		AnimacionJugador.limpiarFuente(char, "escudo")
+559: 		e.escudoActivo = false
+560: 	end
+561: 
+562: 	-- Posicion del propio escudo: SIEMPRE sujeto a la mano. En reposo cuelga del antebrazo
+563: 	-- (C0Reposo); en guardia su asa queda en la mano y la cara mira al frente del torso.
+564: 	local modelo, raiz, joint = piezasEscudo(char)
+565: 	if modelo ~= e.modeloEscudo then
+566: 		e.modeloEscudo = modelo
+567: 		e.chispas = nil
+568: 	end
+569: 	if not (raiz and joint) then
+570: 		return
+571: 	end
+572: 	local reposoAttr = joint:GetAttribute("C0Reposo")
+573: 	local reposo = if typeof(reposoAttr) == "CFrame" then reposoAttr else joint.C0
+574: 	local torso = rig.torso
+575: 	local mano = joint.Part0
+576: 	if not activo or not torso or not mano then
+577: 		if joint.C0 ~= reposo then
+578: 			joint.C0 = reposo
+579: 		end
+580: 		return
+581: 	end
+582: 
+583: 	local mundoReposo = mano.CFrame * reposo
+584: 	local mundoGuardia = CFrame.new(mano.Position)
+585: 		* torso.CFrame.Rotation
+586: 		* CFrame.Angles(math.rad(8) - 0.16 * r, math.rad(-6) + 0.1 * r, 0)
+587: 		* CFrame.new(-ASA_ESCUDO) -- el asa (AsaMano) queda justo en la palma
+588: 	-- El escudo sigue al antebrazo: media de hombro y codo para que gire a la vez que el brazo
+589: 	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp((g + gc) * 0.5, 0, 1)))
+590: end
+591: 
+592: if RunService:IsClient() then
+593: 	RunService.RenderStepped:Connect(function(dt: number)
+594: 		dt = math.min(dt, 0.1)
+595: 		for personaje, e in pairs(estados) do
+596: 			if not personaje.Parent then
+597: 				estados[personaje] = nil
+598: 			else
+599: 				local rig = AnimacionJugador.obtener(personaje)
+600: 				if rig then
+601: 					pasoEspada(e, rig)
+602: 					pasoEscudo(e, rig, dt)
+603: 				end
+604: 			end
+605: 		end
+606: 	end)
+607: end
+608: 
+609: return AnimacionCombate
 </file>
 
 <file path="src/Shared/AnimacionesExtra.luau">
@@ -29702,65 +29741,87 @@ This section contains the contents of the repository's files.
 249: 		end
 250: 	end
 251: 	copia.Parent = modelo
-252: 	return modelo
-253: end
-254: 
-255: -- Coloca `modelo` en `vista` con el giro indicado y encuadra la camara para que quepa entero.
-256: function MedievalUI.encuadrarVista(vista: ViewportFrame, modelo: Model, giro: CFrame, margen: number?)
-257: 	vista:ClearAllChildren()
-258: 	local cam = Instance.new("Camera")
-259: 	cam.FieldOfView = 30
-260: 	cam.Parent = vista
-261: 	vista.CurrentCamera = cam
-262: 	modelo:PivotTo(giro)
-263: 	modelo.Parent = vista
-264: 	local cf, tam = modelo:GetBoundingBox()
-265: 	local radio = tam.Magnitude / 2
-266: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * (margen or 1.1)
-267: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
-268: end
-269: 
-270: -- Muestra una Tool en un ViewportFrame (o lo vacia si no tiene parte visual). Devuelve si pinto algo.
-271: function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?): boolean
-272: 	if not tool then
-273: 		vista:ClearAllChildren()
-274: 		return false
-275: 	end
-276: 	local modelo = MedievalUI.modeloDeTool(tool)
-277: 	if not modelo then
-278: 		vista:ClearAllChildren()
-279: 		return false
-280: 	end
-281: 	MedievalUI.encuadrarVista(vista, modelo, MedievalUI.giroVista(tool.Name), margen)
-282: 	return true
-283: end
-284: 
-285: -- Vista 3D de cualquier objeto del inventario: material apilable (modelo propio) o Tool.
-286: function MedievalUI.vistaObjeto(vista: ViewportFrame, nombre: string, tool: Tool?, margen: number?): boolean
-287: 	if MedievalUI.esMaterial(nombre) then
-288: 		MedievalUI.encuadrarVista(vista, MedievalUI.modeloMaterial(nombre), CFrame.Angles(math.rad(-15), math.rad(30), 0), margen)
-289: 		return true
-290: 	end
-291: 	return MedievalUI.vistaTool(vista, tool, margen)
-292: end
-293: 
-294: -- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
-295: -- (Sin literal { Character, Backpack }: con el personaje a nil ipairs se pararia antes de la mochila.)
-296: function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
-297: 	local character = jugador.Character
-298: 	local t = character and character:FindFirstChild(nombre)
-299: 	if t and t:IsA("Tool") then
-300: 		return t
-301: 	end
-302: 	local mochila = jugador:FindFirstChildOfClass("Backpack")
-303: 	local m = mochila and mochila:FindFirstChild(nombre)
-304: 	if m and m:IsA("Tool") then
-305: 		return m
-306: 	end
-307: 	return nil
-308: end
-309: 
-310: return MedievalUI
+252: 
+253: 	-- Linterna: un Model sin PrimaryPart hereda el pivote de su primera pieza (un tramo girado del asa,
+254: 	-- con su "arriba" en -X), y giroVista la dejaba tumbada de lado. Se usa el Handle como referencia:
+255: 	-- su +Y es la vertical del farol. Ademas el cuerpo cuelga de un Motor6D que se balancea al andar;
+256: 	-- si la Tool se guardo a mitad del vaiven, se devuelven a la vertical las piezas soldadas al ancla.
+257: 	local handle = tool:FindFirstChild("Handle")
+258: 	if copia.Name == "VisualLinterna" and handle and handle:IsA("BasePart") then
+259: 		local giroHandle = handle.CFrame.Rotation
+260: 		local ancla = copia:FindFirstChild("AnclaCuerpo")
+261: 		if ancla and ancla:IsA("BasePart") then
+262: 			local delta = (CFrame.new(ancla.Position) * giroHandle) * ancla.CFrame:Inverse()
+263: 			for _, pieza in ipairs(copia:GetDescendants()) do
+264: 				if pieza:IsA("BasePart") then
+265: 					local w = pieza:FindFirstChildOfClass("WeldConstraint")
+266: 					if pieza == ancla or (w and w.Part0 == ancla) then
+267: 						pieza.CFrame = delta * pieza.CFrame
+268: 					end
+269: 				end
+270: 			end
+271: 		end
+272: 		modelo.WorldPivot = CFrame.new(handle.Position) * giroHandle
+273: 	end
+274: 	return modelo
+275: end
+276: 
+277: -- Coloca `modelo` en `vista` con el giro indicado y encuadra la camara para que quepa entero.
+278: function MedievalUI.encuadrarVista(vista: ViewportFrame, modelo: Model, giro: CFrame, margen: number?)
+279: 	vista:ClearAllChildren()
+280: 	local cam = Instance.new("Camera")
+281: 	cam.FieldOfView = 30
+282: 	cam.Parent = vista
+283: 	vista.CurrentCamera = cam
+284: 	modelo:PivotTo(giro)
+285: 	modelo.Parent = vista
+286: 	local cf, tam = modelo:GetBoundingBox()
+287: 	local radio = tam.Magnitude / 2
+288: 	local distancia = radio / math.tan(math.rad(cam.FieldOfView / 2)) * (margen or 1.1)
+289: 	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, distancia), cf.Position)
+290: end
+291: 
+292: -- Muestra una Tool en un ViewportFrame (o lo vacia si no tiene parte visual). Devuelve si pinto algo.
+293: function MedievalUI.vistaTool(vista: ViewportFrame, tool: Tool?, margen: number?): boolean
+294: 	if not tool then
+295: 		vista:ClearAllChildren()
+296: 		return false
+297: 	end
+298: 	local modelo = MedievalUI.modeloDeTool(tool)
+299: 	if not modelo then
+300: 		vista:ClearAllChildren()
+301: 		return false
+302: 	end
+303: 	MedievalUI.encuadrarVista(vista, modelo, MedievalUI.giroVista(tool.Name), margen)
+304: 	return true
+305: end
+306: 
+307: -- Vista 3D de cualquier objeto del inventario: material apilable (modelo propio) o Tool.
+308: function MedievalUI.vistaObjeto(vista: ViewportFrame, nombre: string, tool: Tool?, margen: number?): boolean
+309: 	if MedievalUI.esMaterial(nombre) then
+310: 		MedievalUI.encuadrarVista(vista, MedievalUI.modeloMaterial(nombre), CFrame.Angles(math.rad(-15), math.rad(30), 0), margen)
+311: 		return true
+312: 	end
+313: 	return MedievalUI.vistaTool(vista, tool, margen)
+314: end
+315: 
+316: -- Busca una Tool por nombre en el personaje y en la Backpack del jugador.
+317: -- (Sin literal { Character, Backpack }: con el personaje a nil ipairs se pararia antes de la mochila.)
+318: function MedievalUI.buscarTool(jugador: Player, nombre: string): Tool?
+319: 	local character = jugador.Character
+320: 	local t = character and character:FindFirstChild(nombre)
+321: 	if t and t:IsA("Tool") then
+322: 		return t
+323: 	end
+324: 	local mochila = jugador:FindFirstChildOfClass("Backpack")
+325: 	local m = mochila and mochila:FindFirstChild(nombre)
+326: 	if m and m:IsA("Tool") then
+327: 		return m
+328: 	end
+329: 	return nil
+330: end
+331: 
+332: return MedievalUI
 </file>
 
 <file path="src/Shared/ModelosEquipo.luau">

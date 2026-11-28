@@ -105,6 +105,19 @@ local POSE_GUARDIA = { elevacion = 0.45, barrido = -0.75, codo = 0.85 }
 -- sin escalar y construirEscudo usa escala 0.85
 local ASA_ESCUDO = Vector3.new(0, -0.12, 0.36) * 0.85
 
+-- Muelles de la guardia (frecuencia en rad/s, amortiguacion relativa: 1 = critica, sin rebote).
+-- Antes un solo muelle rigido (k = 320) subia el escudo en ~0.1 s con rebote y lo dejaba caer igual de
+-- golpe (y a pocos FPS divergia). Ahora el escudo llega al 90 % de la guardia en ~0.28 s con un rebote
+-- de <1 %, baja sin rebote en ~0.4 s y el codo va un poco por detras del hombro, para que el brazo
+-- "lleve" el escudo en vez de teletransportarlo.
+local MUELLE_SUBIR = { frecuencia = 17, amortiguacion = 0.82 }
+local MUELLE_BAJAR = { frecuencia = 12, amortiguacion = 1.0 }
+local RETRASO_CODO = 0.85 -- frecuencia del codo relativa a la del hombro al alzar
+-- Retroceso al absorber un golpe: menos impulso y mas amortiguado (antes 11 y k = 190 / c = 17)
+local IMPULSO_RETROCESO = 7
+local MUELLE_RETROCESO = { frecuencia = 12, amortiguacion = 0.72 }
+local MANTENER_TRAS_BLOQUEO = 0.42 -- s que se sostiene la guardia para que se lea el retroceso
+
 -- Fases (fraccion de DURACION_TAJO)
 local FIN_PREPARACION = 0.28
 local FIN_TAJO = 0.52
@@ -163,6 +176,8 @@ type Estado = {
 	mantenerHasta: number, -- tras un bloqueo la guardia se sostiene un instante para que se vea el retroceso
 	guardia: number,
 	velGuardia: number,
+	guardiaCodo: number,
+	velCodo: number,
 	retroceso: number,
 	velRetroceso: number,
 	escudoActivo: boolean,
@@ -189,6 +204,8 @@ local function obtenerEstado(personaje: Model): Estado
 		mantenerHasta = 0,
 		guardia = 0,
 		velGuardia = 0,
+		guardiaCodo = 0,
+		velCodo = 0,
 		retroceso = 0,
 		velRetroceso = 0,
 		escudoActivo = false,
@@ -360,8 +377,8 @@ end
 -- Golpe absorbido por el escudo: retroceso del brazo y del cuerpo, chispas, onda de choque y sonido.
 function AnimacionCombate.bloqueo(personaje: Model)
 	local e = obtenerEstado(personaje)
-	e.velRetroceso = 11
-	e.mantenerHasta = os.clock() + 0.34
+	e.velRetroceso = IMPULSO_RETROCESO
+	e.mantenerHasta = os.clock() + MANTENER_TRAS_BLOQUEO
 	local _, raiz = piezasEscudo(personaje)
 	if raiz then
 		obtenerChispas(e, raiz):Emit(18)
@@ -463,31 +480,47 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	e.espadaActiva = true
 end
 
+-- Muelle amortiguado integrado con subpasos de 1/240 s (semi-implicito): con un solo paso por
+-- fotograma un muelle rigido saltaba y temblaba en cuanto bajaban los FPS.
+local function muelle(x: number, v: number, objetivo: number, w: number, z: number, dt: number): (number, number)
+	local pasos = math.max(1, math.ceil(dt * 240))
+	local h = dt / pasos
+	for _ = 1, pasos do
+		v += (w * w * (objetivo - x) - 2 * z * w * v) * h
+		x += v * h
+	end
+	return x, v
+end
+
 local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	local ahora = os.clock()
 	local objetivo = if e.guardiaObjetivo or ahora < e.mantenerHasta then 1 else 0
 
-	-- Muelle ligeramente subamortiguado: la guardia "entra" con un pequeno rebote
-	local acelG = 320 * (objetivo - e.guardia) - 28 * e.velGuardia
-	e.velGuardia += acelG * dt
-	e.guardia = math.clamp(e.guardia + e.velGuardia * dt, -0.05, 1.12)
-	if objetivo == 0 and e.guardia < 0.002 and math.abs(e.velGuardia) < 0.02 then
-		e.guardia = 0
-		e.velGuardia = 0
+	-- Hombro (y cuerpo) y codo con su propio muelle: al alzar, el codo va algo por detras; al bajar,
+	-- los dos sin rebote para que el escudo no "caiga" de golpe.
+	local m = if objetivo == 1 then MUELLE_SUBIR else MUELLE_BAJAR
+	local wCodo = if objetivo == 1 then m.frecuencia * RETRASO_CODO else m.frecuencia
+	e.guardia, e.velGuardia = muelle(e.guardia, e.velGuardia, objetivo, m.frecuencia, m.amortiguacion, dt)
+	e.guardiaCodo, e.velCodo = muelle(e.guardiaCodo, e.velCodo, objetivo, wCodo, m.amortiguacion, dt)
+	e.guardia = math.clamp(e.guardia, -0.02, 1.06)
+	e.guardiaCodo = math.clamp(e.guardiaCodo, -0.02, 1.06)
+	if objetivo == 0 and math.abs(e.guardia) < 0.002 and math.abs(e.guardiaCodo) < 0.002
+		and math.abs(e.velGuardia) < 0.02 and math.abs(e.velCodo) < 0.02 then
+		e.guardia, e.velGuardia, e.guardiaCodo, e.velCodo = 0, 0, 0, 0
 	end
 
 	-- Muelle del retroceso al absorber un golpe
-	local acelR = -190 * e.retroceso - 17 * e.velRetroceso
-	e.velRetroceso += acelR * dt
-	e.retroceso += e.velRetroceso * dt
+	e.retroceso, e.velRetroceso =
+		muelle(e.retroceso, e.velRetroceso, 0, MUELLE_RETROCESO.frecuencia, MUELLE_RETROCESO.amortiguacion, dt)
 	if math.abs(e.retroceso) < 0.001 and math.abs(e.velRetroceso) < 0.01 then
 		e.retroceso = 0
 		e.velRetroceso = 0
 	end
 
 	local g = math.max(0, e.guardia)
+	local gc = math.max(0, e.guardiaCodo)
 	local r = e.retroceso
-	local activo = g > 0.001 or r ~= 0
+	local activo = g > 0.001 or gc > 0.001 or r ~= 0
 	local char = e.personaje
 
 	if activo then
@@ -498,7 +531,7 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		if rig.r15 then
 			elevacion = POSE_GUARDIA.elevacion * g - 0.3 * r
 			barrido = POSE_GUARDIA.barrido * g
-			codo = POSE_GUARDIA.codo * g + 0.25 * r
+			codo = POSE_GUARDIA.codo * gc + 0.25 * r
 		else
 			elevacion = 1.25 * g - 0.4 * r -- R6: sin codo, el brazo entero sube al frente
 			barrido = -0.75 * g
@@ -507,7 +540,7 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
 		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(codo, 0, 0))
 		-- en guardia el brazo del escudo no sigue el balanceo de andar/reposo del Animator
-		local anular = math.clamp(g, 0, 1)
+		local anular = math.clamp(math.max(g, gc), 0, 1)
 		AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", anular)
 		AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", anular)
 		local factor = if rig.r15 then 1 else 0.6
@@ -552,7 +585,8 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		* torso.CFrame.Rotation
 		* CFrame.Angles(math.rad(8) - 0.16 * r, math.rad(-6) + 0.1 * r, 0)
 		* CFrame.new(-ASA_ESCUDO) -- el asa (AsaMano) queda justo en la palma
-	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp(g, 0, 1)))
+	-- El escudo sigue al antebrazo: media de hombro y codo para que gire a la vez que el brazo
+	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp((g + gc) * 0.5, 0, 1)))
 end
 
 if RunService:IsClient() then
