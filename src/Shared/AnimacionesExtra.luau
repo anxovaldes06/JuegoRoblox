@@ -577,4 +577,30 @@ function AnimacionesExtra.detener(personaje: Model, fuente: string?)
 	end
 end
 
+-- Sostiene la linterna con la mano derecha. Misma fuente ("linterna") para el jugador local (la llama
+-- UsoLinterna) y para los demas (atributo LinternaEquipada). Las juntas usan los ids del rig de
+-- AnimacionJugador; en R6 no existen codo/muneca y esos establecer se ignoran sin error.
+function AnimacionesExtra.sostenerLinterna(personaje: Model, activo: boolean)
+	if not personaje then
+		return
+	end
+	if not activo then
+		AnimacionJugador.limpiarFuente(personaje, "linterna")
+		return
+	end
+	if not AnimacionJugador.obtener(personaje) then
+		return
+	end
+
+	-- El brazo deja de balancearse con el Animator mientras sostiene el farol
+	AnimacionJugador.anularAnimador(personaje, "linterna", "HombroDer", 0.9)
+	AnimacionJugador.anularAnimador(personaje, "linterna", "CodoDer", 0.9)
+	AnimacionJugador.anularAnimador(personaje, "linterna", "MunecaDer", 0.85)
+
+	-- Brazo derecho adelantado y ligeramente elevado, con el farol colgando del asa
+	AnimacionJugador.establecer(personaje, "linterna", "HombroDer", CFrame.Angles(math.rad(68), math.rad(8), math.rad(-6)))
+	AnimacionJugador.establecer(personaje, "linterna", "CodoDer", CFrame.Angles(math.rad(28), 0, 0))
+	AnimacionJugador.establecer(personaje, "linterna", "MunecaDer", CFrame.Angles(math.rad(-22), 0, 0))
+end
+
 return AnimacionesExtra

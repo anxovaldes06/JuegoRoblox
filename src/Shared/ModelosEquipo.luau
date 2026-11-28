@@ -1143,4 +1143,416 @@ function ModelosEquipo.aplicarFlautaPan(herramienta: Tool)
 	notas.Parent = boquilla
 end
 
+
+-- Constantes de ajuste rapido de la linterna
+ModelosEquipo.ESCALA_LINTERNA = 1.0
+-- Orienta la empuñadura para que el agarre semicircular quede en la palma y el farol cuelgue hacia abajo (-Y)
+local GRIP_LINTERNA = CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(90), 0)
+
+local COLOR_HIERRO = Color3.fromRGB(46, 44, 42)
+local COLOR_LATON = Color3.fromRGB(168, 132, 68)
+local COLOR_LATON_OSCURO = Color3.fromRGB(108, 84, 46)
+local COLOR_CUERO = Color3.fromRGB(92, 56, 34)
+local COLOR_CRISTAL = Color3.fromRGB(255, 238, 206)
+local COLOR_CERA = Color3.fromRGB(244, 234, 210)
+local COLOR_LLAMA_EXT = Color3.fromRGB(255, 178, 58)
+local COLOR_LLAMA_INT = Color3.fromRGB(255, 244, 196)
+local COLOR_LUZ_CALIDA = Color3.fromRGB(255, 192, 112)
+
+local function crearPiezaLinterna(props: {
+	Name: string,
+	Parent: Instance,
+	Size: Vector3,
+	CFrame: CFrame,
+	Color: Color3,
+	Material: Enum.Material?,
+	Shape: Enum.PartType?,
+	Transparency: number?,
+	CastShadow: boolean?,
+}): Part
+	local p = Instance.new("Part")
+	p.Name = props.Name
+	p.Shape = props.Shape or Enum.PartType.Block
+	p.Size = props.Size
+	p.CFrame = props.CFrame
+	p.Color = props.Color
+	p.Material = props.Material or Enum.Material.Metal
+	p.Transparency = props.Transparency or 0
+	p.CastShadow = if props.CastShadow ~= nil then props.CastShadow else true
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = props.Parent
+	return p
+end
+
+local function soldarPieza(base: BasePart, pieza: BasePart)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = base
+	w.Part1 = pieza
+	w.Parent = pieza
+end
+
+local function crearCilindroVertical(
+	parent: Instance,
+	baseSoldar: BasePart,
+	origen: CFrame,
+	nombre: string,
+	y: number,
+	altura: number,
+	diametro: number,
+	color: Color3,
+	material: Enum.Material?,
+	transparency: number?,
+	castShadow: boolean?
+): Part
+	local p = crearPiezaLinterna({
+		Name = nombre,
+		Parent = parent,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(altura, diametro, diametro),
+		CFrame = origen * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = color,
+		Material = material,
+		Transparency = transparency,
+		CastShadow = castShadow,
+	})
+	soldarPieza(baseSoldar, p)
+	return p
+end
+
+-- Dibuja un tubo/arco suave entre puntos locales en el plano XY (o 3D)
+local function crearTuboCurvo(
+	parent: Instance,
+	baseSoldar: BasePart,
+	origen: CFrame,
+	prefijo: string,
+	puntos: { Vector3 },
+	grosor: number,
+	color: Color3,
+	material: Enum.Material?
+)
+	for i = 1, #puntos - 1 do
+		local a = origen:PointToWorldSpace(puntos[i])
+		local b = origen:PointToWorldSpace(puntos[i + 1])
+		local dir = b - a
+		local dist = dir.Magnitude
+		if dist > 1e-4 then
+			local medio = (a + b) * 0.5
+			local up = if math.abs(dir.Unit:Dot(Vector3.yAxis)) > 0.99 then Vector3.xAxis else Vector3.yAxis
+			local cf = CFrame.lookAt(medio, b, up) * CFrame.Angles(0, math.rad(90), 0)
+			local seg = crearPiezaLinterna({
+				Name = prefijo .. "_Seg" .. i,
+				Parent = parent,
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(dist, grosor, grosor),
+				CFrame = cf,
+				Color = color,
+				Material = material or Enum.Material.Metal,
+			})
+			soldarPieza(baseSoldar, seg)
+		end
+
+		-- Esfera de union en cada vertice intermedio para que la curva no tenga cortes
+		if i > 1 then
+			local nodo = crearPiezaLinterna({
+				Name = prefijo .. "_Nodo" .. i,
+				Parent = parent,
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(grosor, grosor, grosor),
+				CFrame = CFrame.new(a),
+				Color = color,
+				Material = material or Enum.Material.Metal,
+			})
+			soldarPieza(baseSoldar, nodo)
+		end
+	end
+end
+
+function ModelosEquipo.aplicarLinterna(tool: Tool)
+	local s = ModelosEquipo.ESCALA_LINTERNA
+
+	-- Conservar o crear Handle invisible (punto exacto de agarre en la cima del semicirculo)
+	local handle = tool:FindFirstChild("Handle") :: Part?
+	if not handle then
+		handle = Instance.new("Part")
+		handle.Name = "Handle"
+		handle.Parent = tool
+	end
+	handle.Size = Vector3.new(0.45 * s, 0.2 * s, 0.2 * s)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+
+	-- Limpiar visual anterior si se reconstruye
+	local anterior = tool:FindFirstChild("VisualLinterna")
+	if anterior then
+		anterior:Destroy()
+	end
+
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	tool.Grip = GRIP_LINTERNA
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualLinterna"
+	visual.Parent = tool
+
+	local origen = handle.CFrame
+
+	-- =====================================================================
+	-- 1. AGARRE SEMICIRCULAR SUPERIOR (soldado al Handle; fijo en la mano)
+	-- =====================================================================
+	local yBisagra = -0.38 * s
+	local radioArco = 0.36 * s
+	local pasosArco = 10
+	local puntosArco: { Vector3 } = {}
+	for i = 0, pasosArco do
+		local ang = math.pi * (i / pasosArco) -- 0 (+X) -> pi (-X) pasando por arriba
+		local x = math.cos(ang) * radioArco
+		local y = yBisagra + math.sin(ang) * radioArco
+		table.insert(puntosArco, Vector3.new(x, y, 0))
+	end
+	crearTuboCurvo(visual, handle, origen, "AsaSemicirculo", puntosArco, 0.055 * s, COLOR_HIERRO, Enum.Material.Metal)
+
+	-- Empuñadura central de cuero/madera en la cima del semicirculo
+	local empunadura = crearPiezaLinterna({
+		Name = "EmpunaduraAsa",
+		Parent = visual,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.28 * s, 0.095 * s, 0.095 * s),
+		CFrame = origen * CFrame.new(0, yBisagra + radioArco, 0),
+		Color = COLOR_CUERO,
+		Material = Enum.Material.Leather,
+	})
+	soldarPieza(handle, empunadura)
+
+	-- =====================================================================
+	-- 2. ANCLA DEL CUERPO COLGANTE + MOTOR6D PARA BALANCEO PENDULAR
+	-- =====================================================================
+	local ancla = crearPiezaLinterna({
+		Name = "AnclaCuerpo",
+		Parent = visual,
+		Size = Vector3.new(0.12 * s, 0.12 * s, 0.12 * s),
+		CFrame = origen * CFrame.new(0, yBisagra, 0),
+		Color = COLOR_HIERRO,
+		Transparency = 1,
+		CastShadow = false,
+	})
+
+	local pivote = Instance.new("Motor6D")
+	pivote.Name = "PivoteLinterna"
+	pivote.Part0 = handle
+	pivote.Part1 = ancla
+	pivote.C0 = CFrame.new(0, yBisagra, 0)
+	pivote.C1 = CFrame.new()
+	pivote.Parent = handle
+
+	-- =====================================================================
+	-- 3. CUPULA, OJALES Y CHIMENEA SUPERIOR (y = -0.38 a -0.78)
+	-- =====================================================================
+	-- Dos ojales donde engancha el agarre semicircular
+	for _, signo in { -1, 1 } do
+		local ojal = crearPiezaLinterna({
+			Name = if signo < 0 then "OjalIzq" else "OjalDer",
+			Parent = visual,
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.095 * s, 0.095 * s, 0.095 * s),
+			CFrame = origen * CFrame.new(signo * radioArco, yBisagra, 0),
+			Color = COLOR_LATON,
+			Material = Enum.Material.Metal,
+		})
+		soldarPieza(ancla, ojal)
+	end
+
+	-- Remate superior y chimenea escalonada
+	crearCilindroVertical(visual, ancla, origen, "RemateTop", -0.36 * s, 0.06 * s, 0.22 * s, COLOR_LATON, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "Chimenea", -0.46 * s, 0.16 * s, 0.32 * s, COLOR_HIERRO, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "AnilloVentilacion", -0.54 * s, 0.06 * s, 0.42 * s, COLOR_LATON_OSCURO, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "SombreroSup", -0.61 * s, 0.09 * s, 0.64 * s, COLOR_HIERRO, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "BordeSombrero", -0.67 * s, 0.05 * s, 0.78 * s, COLOR_LATON, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "PortagloboSup", -0.73 * s, 0.08 * s, 0.56 * s, COLOR_HIERRO, Enum.Material.Metal)
+
+	-- =====================================================================
+	-- 4. GLOBO DE CRISTAL REDONDEADO (y = -0.75 a -1.45)
+	-- =====================================================================
+	local yCentroGlobo = -1.10 * s
+	local globo = crearPiezaLinterna({
+		Name = "GloboCristal",
+		Parent = visual,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.76 * s, 0.80 * s, 0.76 * s),
+		CFrame = origen * CFrame.new(0, yCentroGlobo, 0),
+		Color = COLOR_CRISTAL,
+		Material = Enum.Material.Glass,
+		Transparency = 0.72,
+		CastShadow = false,
+	})
+	soldarPieza(ancla, globo)
+
+	-- Aro protector fino a media altura rodeando el cristal
+	local radioAro = 0.41 * s
+	local puntosAro: { Vector3 } = {}
+	for i = 0, 12 do
+		local a = (math.pi * 2) * (i / 12)
+		table.insert(puntosAro, Vector3.new(math.cos(a) * radioAro, yCentroGlobo, math.sin(a) * radioAro))
+	end
+	crearTuboCurvo(visual, ancla, origen, "AroCristal", puntosAro, 0.028 * s, COLOR_LATON_OSCURO, Enum.Material.Metal)
+
+	-- =====================================================================
+	-- 5. VELA DE CERA, MECHA, LLAMA Y LUZ DENTRO DEL GLOBO
+	-- =====================================================================
+	-- Portavelas de laton
+	crearCilindroVertical(visual, ancla, origen, "Portavelas", -1.42 * s, 0.05 * s, 0.34 * s, COLOR_LATON, Enum.Material.Metal)
+	-- Vela de cera
+	crearCilindroVertical(visual, ancla, origen, "Vela", -1.27 * s, 0.26 * s, 0.20 * s, COLOR_CERA, Enum.Material.SmoothPlastic)
+	-- Mecha
+	crearCilindroVertical(visual, ancla, origen, "Mecha", -1.11 * s, 0.07 * s, 0.03 * s, Color3.fromRGB(28, 24, 22), Enum.Material.Fabric, 0, false)
+
+	-- Llama exterior (Neon)
+	local llama = crearPiezaLinterna({
+		Name = "LlamaLinterna",
+		Parent = visual,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.13 * s, 0.24 * s, 0.13 * s),
+		CFrame = origen * CFrame.new(0, -1.01 * s, 0),
+		Color = COLOR_LLAMA_EXT,
+		Material = Enum.Material.Neon,
+		Transparency = 0.05,
+		CastShadow = false,
+	})
+	soldarPieza(ancla, llama)
+
+	-- Nucleo brillante de la llama
+	local nucleo = crearPiezaLinterna({
+		Name = "NucleoLlama",
+		Parent = visual,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.07 * s, 0.14 * s, 0.07 * s),
+		CFrame = origen * CFrame.new(0, -1.03 * s, 0),
+		Color = COLOR_LLAMA_INT,
+		Material = Enum.Material.Neon,
+		Transparency = 0,
+		CastShadow = false,
+	})
+	soldarPieza(ancla, nucleo)
+
+	-- Luz principal calida
+	local luz = Instance.new("PointLight")
+	luz.Name = "LuzLinterna"
+	luz.Color = COLOR_LUZ_CALIDA
+	luz.Brightness = 2.4
+	luz.Range = 30
+	luz.Shadows = true
+	luz.Enabled = true
+	luz.Parent = llama
+
+	-- Particulas sutiles de calor/chispas dentro del farol
+	local emisor = Instance.new("ParticleEmitter")
+	emisor.Name = "ChispasVela"
+	emisor.Color = ColorSequence.new(COLOR_LLAMA_INT, COLOR_LLAMA_EXT)
+	emisor.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.04 * s),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emisor.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emisor.Lifetime = NumberRange.new(0.25, 0.45)
+	emisor.Rate = 5
+	emisor.Speed = NumberRange.new(0.4, 0.8)
+	emisor.EmissionDirection = Enum.NormalId.Top
+	emisor.SpreadAngle = Vector2.new(15, 15)
+	emisor.LightEmission = 1
+	emisor.Enabled = true
+	emisor.Parent = llama
+
+	-- =====================================================================
+	-- 6. DOS ASAS / TUBOS LATERALES CURVOS (clasicas de linterna de aceite)
+	-- =====================================================================
+	for _, signo in { -1, 1 } do
+		local lado = if signo < 0 then "AsaLateralIzq" else "AsaLateralDer"
+		local pts = {
+			Vector3.new(signo * 0.26 * s, -0.52 * s, 0),
+			Vector3.new(signo * 0.48 * s, -0.60 * s, 0),
+			Vector3.new(signo * 0.56 * s, -0.82 * s, 0),
+			Vector3.new(signo * 0.56 * s, -1.30 * s, 0),
+			Vector3.new(signo * 0.48 * s, -1.49 * s, 0),
+			Vector3.new(signo * 0.34 * s, -1.56 * s, 0),
+		}
+		crearTuboCurvo(visual, ancla, origen, lado, pts, 0.068 * s, COLOR_HIERRO, Enum.Material.Metal)
+
+		-- Detalle de abrazadera de laton en cada asa lateral
+		local abrazo = crearPiezaLinterna({
+			Name = lado .. "_AroLaton",
+			Parent = visual,
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.095 * s, 0.095 * s, 0.095 * s),
+			CFrame = origen * CFrame.new(signo * 0.56 * s, yCentroGlobo, 0),
+			Color = COLOR_LATON,
+			Material = Enum.Material.Metal,
+		})
+		soldarPieza(ancla, abrazo)
+	end
+
+	-- =====================================================================
+	-- 7. BASE / DEPOSITO DE ACEITE (y = -1.45 a -1.78)
+	-- =====================================================================
+	crearCilindroVertical(visual, ancla, origen, "PortagloboInf", -1.48 * s, 0.07 * s, 0.58 * s, COLOR_LATON, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "DepositoSup", -1.56 * s, 0.11 * s, 0.78 * s, COLOR_HIERRO, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "DepositoCuerpo", -1.66 * s, 0.12 * s, 0.86 * s, COLOR_HIERRO, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "MolduraBase", -1.74 * s, 0.05 * s, 0.90 * s, COLOR_LATON, Enum.Material.Metal)
+	crearCilindroVertical(visual, ancla, origen, "PieBase", -1.78 * s, 0.04 * s, 0.80 * s, COLOR_LATON_OSCURO, Enum.Material.Metal)
+
+	-- Tapon de llenado de aceite en un costado del deposito
+	local tapon = crearPiezaLinterna({
+		Name = "TaponAceite",
+		Parent = visual,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.08 * s, 0.11 * s, 0.11 * s),
+		CFrame = origen * CFrame.new(0.28 * s, -1.52 * s, 0.22 * s) * CFrame.Angles(math.rad(18), 0, math.rad(72)),
+		Color = COLOR_LATON,
+		Material = Enum.Material.Metal,
+	})
+	soldarPieza(ancla, tapon)
+
+	visual.PrimaryPart = ancla
+	tool:SetAttribute("Encendida", true)
+end
+
+-- Enciende o apaga la vela y la luz de una Tool Linterna (usable en servidor y cliente)
+function ModelosEquipo.establecerLuzLinterna(tool: Tool, encendida: boolean)
+	tool:SetAttribute("Encendida", encendida)
+	local visual = tool:FindFirstChild("VisualLinterna")
+	if not visual then
+		return
+	end
+
+	local llama = visual:FindFirstChild("LlamaLinterna") :: BasePart?
+	local nucleo = visual:FindFirstChild("NucleoLlama") :: BasePart?
+	if llama then
+		llama.Transparency = if encendida then 0.05 else 1
+		local luz = llama:FindFirstChild("LuzLinterna") :: PointLight?
+		if luz then
+			luz.Enabled = encendida
+		end
+		local emisor = llama:FindFirstChild("ChispasVela") :: ParticleEmitter?
+		if emisor then
+			emisor.Enabled = encendida
+		end
+	end
+	if nucleo then
+		nucleo.Transparency = if encendida then 0 else 1
+	end
+end
+
+
 return ModelosEquipo

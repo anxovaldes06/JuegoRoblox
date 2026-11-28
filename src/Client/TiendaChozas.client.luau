@@ -1,5 +1,5 @@
 --!strict
--- TiendaChozas: ventana de tienda medieval para Demoledor (Pico) y Medico Brujo (Flauta de Pan).
+-- TiendaChozas: ventana de tienda medieval para Demoledor (Pico y Linterna Antigua) y Medico Brujo (Flauta de Pan).
 -- El servidor (SistemaNPCsChozas) valida todo: oro, distancia y posesion. Aqui solo se evita el doble
 -- envio (el boton queda bloqueado hasta que llega la respuesta) y la ventana se cierra al alejarse.
 
@@ -36,7 +36,7 @@ fondo.BorderSizePixel = 0
 fondo.Parent = gui
 
 local panel = MedievalUI.panelMadera(fondo, "PanelTienda", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.46, 0.52), Vector2.new(0.5, 0.5))
-MedievalUI.limitarTamano(panel, Vector2.new(330, 290), Vector2.new(580, 440))
+local limitesPanel = MedievalUI.limitarTamano(panel, Vector2.new(330, 290), Vector2.new(580, 440))
 
 local lblTitulo = MedievalUI.etiqueta(
 	panel,
@@ -83,74 +83,40 @@ local lblOro = MedievalUI.etiqueta(
 	Enum.TextXAlignment.Right
 )
 
--- Tarjeta central del articulo
-local tarjeta = Instance.new("Frame")
-tarjeta.Name = "TarjetaArticulo"
-tarjeta.Position = UDim2.fromScale(0.05, 0.25)
-tarjeta.Size = UDim2.fromScale(0.90, 0.52)
-tarjeta.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
-tarjeta.BorderSizePixel = 0
-tarjeta.Parent = panel
-MedievalUI.redondear(tarjeta, 0.05)
-MedievalUI.borde(tarjeta, MedievalUI.Paleta.OroApagado, 1.6)
+-- Contenedor con lista vertical para 1 o varios articulos (scroll automatico en pantallas pequenas)
+local listaArticulos = Instance.new("ScrollingFrame")
+listaArticulos.Name = "ListaArticulos"
+listaArticulos.Position = UDim2.fromScale(0.05, 0.24)
+listaArticulos.Size = UDim2.fromScale(0.90, 0.58)
+listaArticulos.BackgroundTransparency = 1
+listaArticulos.BorderSizePixel = 0
+listaArticulos.CanvasSize = UDim2.fromOffset(0, 0)
+listaArticulos.AutomaticCanvasSize = Enum.AutomaticSize.Y
+listaArticulos.ScrollingDirection = Enum.ScrollingDirection.Y
+listaArticulos.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+listaArticulos.ScrollBarThickness = 5
+listaArticulos.ScrollBarImageColor3 = MedievalUI.Paleta.OroApagado
+listaArticulos.Parent = panel
 
-local marcoVista = Instance.new("Frame")
-marcoVista.Name = "MarcoVista"
-marcoVista.Position = UDim2.fromScale(0.04, 0.10)
-marcoVista.Size = UDim2.fromScale(0.32, 0.80)
-marcoVista.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
-marcoVista.BorderSizePixel = 0
-marcoVista.Parent = tarjeta
-MedievalUI.redondear(marcoVista, 0.08)
-MedievalUI.borde(marcoVista, MedievalUI.Paleta.OroApagado, 1.4)
+local paddingLista = Instance.new("UIPadding")
+paddingLista.PaddingTop = UDim.new(0, 4)
+paddingLista.PaddingBottom = UDim.new(0, 4)
+paddingLista.PaddingLeft = UDim.new(0, 3)
+paddingLista.PaddingRight = UDim.new(0, 7)
+paddingLista.Parent = listaArticulos
 
-local vista3D = Instance.new("ViewportFrame")
-vista3D.Name = "Vista3D"
-vista3D.Size = UDim2.fromScale(1, 1)
-vista3D.BackgroundTransparency = 1
-vista3D.Ambient = Color3.fromRGB(185, 175, 160)
-vista3D.LightColor = Color3.fromRGB(255, 244, 224)
-vista3D.LightDirection = Vector3.new(-1, -1, -1)
-vista3D.Parent = marcoVista
-
-local lblNombre = MedievalUI.etiqueta(
-	tarjeta,
-	"Nombre",
-	"",
-	UDim2.fromScale(0.40, 0.08),
-	UDim2.fromScale(0.56, 0.17),
-	MedievalUI.Paleta.TextoClaro,
-	MedievalUI.Fuentes.Titulo,
-	Enum.TextXAlignment.Left
-)
-
-local lblDesc = MedievalUI.etiqueta(
-	tarjeta,
-	"Descripcion",
-	"",
-	UDim2.fromScale(0.40, 0.27),
-	UDim2.fromScale(0.56, 0.36),
-	MedievalUI.Paleta.TextoSecundario,
-	MedievalUI.Fuentes.Cuerpo,
-	Enum.TextXAlignment.Left
-)
-lblDesc.TextWrapped = true
-lblDesc.TextYAlignment = Enum.TextYAlignment.Top
-
-local btnComprar = MedievalUI.botonMedieval(
-	tarjeta,
-	"Comprar",
-	"COMPRAR",
-	UDim2.fromScale(0.40, 0.68),
-	UDim2.fromScale(0.56, 0.24),
-	MedievalUI.Paleta.VerdeActivo
-)
+local layoutLista = Instance.new("UIListLayout")
+layoutLista.FillDirection = Enum.FillDirection.Vertical
+layoutLista.HorizontalAlignment = Enum.HorizontalAlignment.Center
+layoutLista.SortOrder = Enum.SortOrder.LayoutOrder
+layoutLista.Padding = UDim.new(0, 12)
+layoutLista.Parent = listaArticulos
 
 local lblMensaje = MedievalUI.etiqueta(
 	panel,
 	"Mensaje",
 	"",
-	UDim2.fromScale(0.05, 0.82),
+	UDim2.fromScale(0.05, 0.84),
 	UDim2.fromScale(0.90, 0.12),
 	MedievalUI.Paleta.TextoSecundario,
 	MedievalUI.Fuentes.Cuerpo,
@@ -158,47 +124,180 @@ local lblMensaje = MedievalUI.etiqueta(
 )
 
 local remoteCompraActual: RemoteEvent? = nil
-local idArticuloActual: string? = nil
 local npcActual: string? = nil
-local puedeComprar = false
 local esperando = false
 local tokenEspera = 0
 
--- GuiButton.Active = false no impide el clic: la habilitacion se controla con 'puedeComprar'.
-btnComprar.Activated:Connect(function()
-	if not puedeComprar or esperando or not remoteCompraActual or not idArticuloActual then
-		return
-	end
-	esperando = true
-	tokenEspera += 1
-	local miToken = tokenEspera
-	btnComprar.Text = "COMPRANDO..."
-	btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
-	remoteCompraActual:FireServer(idArticuloActual)
-	task.delay(ESPERA_MAXIMA, function()
-		if esperando and miToken == tokenEspera then
-			esperando = false
-			lblMensaje.Text = "Sin respuesta del mercader; vuelve a intentarlo"
-			lblMensaje.TextColor3 = MedievalUI.Paleta.OroBrillante
-		end
-	end)
-end)
-
-local function pintarVistaArticulo(id: string)
+local function pintarVistaArticulo(vista: ViewportFrame, id: string)
 	local enJugador = MedievalUI.buscarTool(player, id)
 	if enJugador then
-		MedievalUI.vistaTool(vista3D, enJugador, 1.15)
+		MedievalUI.vistaTool(vista, enJugador, 1.15)
 		return
 	end
 	local temp = Instance.new("Tool")
 	temp.Name = id
 	if id == "Pico" then
 		ModelosEquipo.aplicarPico(temp)
+	elseif id == "Linterna" then
+		if ModelosEquipo.aplicarLinterna then
+			ModelosEquipo.aplicarLinterna(temp)
+		end
 	elseif id == "FlautaDePan" then
 		ModelosEquipo.aplicarFlautaPan(temp)
 	end
-	MedievalUI.vistaTool(vista3D, temp, 1.15)
+	MedievalUI.vistaTool(vista, temp, 1.15)
 	temp:Destroy()
+end
+
+local function limpiarTarjetas()
+	for _, hijo in ipairs(listaArticulos:GetChildren()) do
+		if hijo:IsA("GuiObject") then
+			hijo:Destroy()
+		end
+	end
+end
+
+local function crearTarjetaArticulo(art: { [string]: any }, oroActual: number, orden: number, altoPx: number)
+	local idArt = tostring(art.id or "")
+	local precio = tonumber(art.precio) or 0
+	local yaTiene = art.comprado == true or art.yaTiene == true
+	local tieneOro = if art.puede ~= nil then art.puede == true else (oroActual >= precio)
+	local puedeComprar = tieneOro and not yaTiene
+
+	local tarjeta = Instance.new("Frame")
+	tarjeta.Name = "Tarjeta_" .. idArt
+	tarjeta.LayoutOrder = orden
+	tarjeta.Size = UDim2.new(1, 0, 0, altoPx)
+	tarjeta.BackgroundColor3 = MedievalUI.Paleta.MaderaMedia
+	tarjeta.BorderSizePixel = 0
+	tarjeta.Parent = listaArticulos
+	MedievalUI.redondear(tarjeta, 0.05)
+	MedievalUI.borde(tarjeta, MedievalUI.Paleta.OroApagado, 1.6)
+
+	local marcoVista = Instance.new("Frame")
+	marcoVista.Name = "MarcoVista"
+	marcoVista.Position = UDim2.fromScale(0.04, 0.10)
+	marcoVista.Size = UDim2.fromScale(0.32, 0.80)
+	marcoVista.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
+	marcoVista.BorderSizePixel = 0
+	marcoVista.Parent = tarjeta
+	MedievalUI.redondear(marcoVista, 0.08)
+	MedievalUI.borde(marcoVista, MedievalUI.Paleta.OroApagado, 1.4)
+
+	local vista3D = Instance.new("ViewportFrame")
+	vista3D.Name = "Vista3D"
+	vista3D.Size = UDim2.fromScale(1, 1)
+	vista3D.BackgroundTransparency = 1
+	vista3D.Ambient = Color3.fromRGB(185, 175, 160)
+	vista3D.LightColor = Color3.fromRGB(255, 244, 224)
+	vista3D.LightDirection = Vector3.new(-1, -1, -1)
+	vista3D.Parent = marcoVista
+
+	pintarVistaArticulo(vista3D, idArt)
+
+	MedievalUI.etiqueta(
+		tarjeta,
+		"Nombre",
+		tostring(art.nombre or MedievalUI.nombreObjeto(idArt)),
+		UDim2.fromScale(0.40, 0.08),
+		UDim2.fromScale(0.56, 0.18),
+		MedievalUI.Paleta.TextoClaro,
+		MedievalUI.Fuentes.Titulo,
+		Enum.TextXAlignment.Left
+	)
+
+	local lblDesc = MedievalUI.etiqueta(
+		tarjeta,
+		"Descripcion",
+		tostring(art.descripcion or ""),
+		UDim2.fromScale(0.40, 0.27),
+		UDim2.fromScale(0.56, 0.36),
+		MedievalUI.Paleta.TextoSecundario,
+		MedievalUI.Fuentes.Cuerpo,
+		Enum.TextXAlignment.Left
+	)
+	lblDesc.TextWrapped = true
+	lblDesc.TextYAlignment = Enum.TextYAlignment.Top
+
+	local textoBoton: string
+	local colorBoton: Color3
+	if yaTiene then
+		textoBoton = "YA TIENES"
+		colorBoton = MedievalUI.Paleta.MaderaClara
+	elseif puedeComprar then
+		textoBoton = string.format("COMPRAR (%d Oro)", precio)
+		colorBoton = MedievalUI.Paleta.VerdeActivo
+	else
+		textoBoton = string.format("FALTA ORO (%d)", precio)
+		colorBoton = MedievalUI.Paleta.RojoCerrar
+	end
+
+	local btnComprar = MedievalUI.botonMedieval(
+		tarjeta,
+		"Comprar",
+		textoBoton,
+		UDim2.fromScale(0.40, 0.67),
+		UDim2.fromScale(0.56, 0.25),
+		colorBoton
+	)
+	btnComprar.Active = puedeComprar
+	btnComprar.AutoButtonColor = puedeComprar
+
+	-- GuiButton.Active = false no impide el clic: la habilitacion se controla con 'puedeComprar'.
+	btnComprar.Activated:Connect(function()
+		if not puedeComprar or esperando or not remoteCompraActual or idArt == "" then
+			return
+		end
+		esperando = true
+		tokenEspera += 1
+		local miToken = tokenEspera
+		btnComprar.Text = "COMPRANDO..."
+		btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
+		remoteCompraActual:FireServer(idArt)
+		task.delay(ESPERA_MAXIMA, function()
+			if esperando and miToken == tokenEspera then
+				esperando = false
+				if btnComprar.Parent then
+					btnComprar.Text = textoBoton
+					btnComprar.BackgroundColor3 = colorBoton
+				end
+				lblMensaje.Text = "Sin respuesta del mercader; vuelve a intentarlo"
+				lblMensaje.TextColor3 = MedievalUI.Paleta.OroBrillante
+			end
+		end)
+	end)
+end
+
+local function ajustarDisposicion(cantidad: number)
+	if cantidad > 1 then
+		panel.Size = UDim2.fromScale(0.50, 0.74)
+		limitesPanel.MinSize = Vector2.new(340, 380)
+		limitesPanel.MaxSize = Vector2.new(600, 610)
+		lblTitulo.Size = UDim2.fromScale(0.76, 0.08)
+		btnCerrar.Size = UDim2.fromScale(0.09, 0.08)
+		lblSubtitulo.Position = UDim2.fromScale(0.05, 0.13)
+		lblSubtitulo.Size = UDim2.fromScale(0.60, 0.055)
+		lblOro.Position = UDim2.fromScale(0.66, 0.13)
+		lblOro.Size = UDim2.fromScale(0.29, 0.055)
+		listaArticulos.Position = UDim2.fromScale(0.05, 0.20)
+		listaArticulos.Size = UDim2.fromScale(0.90, 0.67)
+		lblMensaje.Position = UDim2.fromScale(0.05, 0.89)
+		lblMensaje.Size = UDim2.fromScale(0.90, 0.08)
+	else
+		panel.Size = UDim2.fromScale(0.46, 0.52)
+		limitesPanel.MinSize = Vector2.new(330, 290)
+		limitesPanel.MaxSize = Vector2.new(580, 440)
+		lblTitulo.Size = UDim2.fromScale(0.76, 0.11)
+		btnCerrar.Size = UDim2.fromScale(0.09, 0.11)
+		lblSubtitulo.Position = UDim2.fromScale(0.05, 0.15)
+		lblSubtitulo.Size = UDim2.fromScale(0.60, 0.07)
+		lblOro.Position = UDim2.fromScale(0.66, 0.15)
+		lblOro.Size = UDim2.fromScale(0.29, 0.07)
+		listaArticulos.Position = UDim2.fromScale(0.05, 0.24)
+		listaArticulos.Size = UDim2.fromScale(0.90, 0.56)
+		lblMensaje.Position = UDim2.fromScale(0.05, 0.83)
+		lblMensaje.Size = UDim2.fromScale(0.90, 0.12)
+	end
 end
 
 local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent, npc: string)
@@ -206,34 +305,32 @@ local function mostrarTienda(datos: { [string]: any }, remoteCompra: RemoteEvent
 		return
 	end
 	esperando = false -- llego la respuesta del servidor
+	tokenEspera += 1
 	remoteCompraActual = remoteCompra
 	npcActual = npc
+
+	local oroActual = tonumber(datos.oro) or 0
 	lblTitulo.Text = datos.titulo or "TIENDA"
 	lblSubtitulo.Text = datos.subtitulo or ""
-	lblOro.Text = string.format("Oro: %d", datos.oro or 0)
+	lblOro.Text = string.format("Oro: %d", oroActual)
 
-	local art = datos.articulos and datos.articulos[1]
-	if art then
-		idArticuloActual = art.id
-		lblNombre.Text = art.nombre
-		lblDesc.Text = art.descripcion
-		pintarVistaArticulo(art.id)
-
-		puedeComprar = art.puede == true and art.comprado ~= true
-		if art.comprado then
-			btnComprar.Text = "ADQUIRIDO"
-			btnComprar.BackgroundColor3 = MedievalUI.Paleta.MaderaClara
-		elseif art.puede then
-			btnComprar.Text = string.format("COMPRAR (%d Oro)", art.precio)
-			btnComprar.BackgroundColor3 = MedievalUI.Paleta.VerdeActivo
-		else
-			btnComprar.Text = string.format("FALTA ORO (%d)", art.precio)
-			btnComprar.BackgroundColor3 = MedievalUI.Paleta.RojoCerrar
-		end
-		btnComprar.Active = puedeComprar
-		btnComprar.AutoButtonColor = puedeComprar
+	-- Si una tienda antigua manda un solo objeto sin array, envolverlo
+	local articulos: { { [string]: any } }
+	if type(datos.articulos) == "table" then
+		articulos = datos.articulos
+	elseif datos.id ~= nil then
+		articulos = { datos }
 	else
-		puedeComprar = false
+		articulos = {}
+	end
+
+	ajustarDisposicion(#articulos)
+	limpiarTarjetas()
+	listaArticulos.CanvasPosition = Vector2.zero
+
+	local altoTarjeta = if #articulos > 1 then 172 else 186
+	for indice, art in ipairs(articulos) do
+		crearTarjetaArticulo(art, oroActual, indice, altoTarjeta)
 	end
 
 	if datos.mensaje and datos.mensaje ~= "" then

@@ -74,6 +74,9 @@
         },
         "UsarFlautaPan": {
           "$className": "RemoteEvent"
+        },
+        "UsarLinterna": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -150,6 +153,17 @@
         "$keepUnknowns": true,
         "UsoPico": {
           "$path": "src/Equipamiento/UsoPico.client.luau"
+        }
+      },
+      "Linterna": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "$properties": {
+          "CanBeDropped": false,
+          "RequiresHandle": true
+        },
+        "UsoLinterna": {
+          "$path": "src/Equipamiento/UsoLinterna.client.luau"
         }
       },
       "FlautaDePan": {

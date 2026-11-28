@@ -148,6 +148,7 @@ end
 local NOMBRES_OBJETOS: { [string]: string } = {
 	PipaDeFumar = "Pipa de Fumar",
 	Pico = "Pico de Minero",
+	Linterna = "Linterna Antigua",
 	FlautaDePan = "Flauta de Pan",
 	Espada = "Espada",
 	Escudo = "Escudo",
@@ -220,6 +221,9 @@ function MedievalUI.giroVista(nombre: string): CFrame
 		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
 	elseif nombre == "Pico" then
 		return CFrame.Angles(math.rad(12), math.rad(30), math.rad(-42))
+	elseif nombre == "Linterna" then
+		-- Angulo 3/4 ligeramente elevado para que luzcan el globo con la vela, las dos asas laterales y el semicirculo superior
+		return CFrame.Angles(math.rad(-10), math.rad(28), 0)
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
 	end
@@ -231,6 +235,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 	local visual = tool:FindFirstChild("VisualEspada")
 		or tool:FindFirstChild("VisualPipa")
 		or tool:FindFirstChild("VisualPico")
+		or tool:FindFirstChild("VisualLinterna")
 		or tool:FindFirstChild("VisualFlautaPan")
 		or tool:FindFirstChild("Handle")
 	if not visual then

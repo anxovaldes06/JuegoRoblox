@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-11-27
+- Ultima actualizacion: 2026-11-28
 
 ## Configuracion del plugin Argon
 
@@ -12,10 +12,12 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (63 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (66 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
+  First/
+    PantallaCarga.client.luau
   Client/
     AmbienteRio.client.luau
     AnimacionCaldero.client.luau          (2026-11-27)
@@ -30,6 +32,7 @@ src/
     ControlEscudo.client.lua
     UsoFlautaPan.client.luau              (2026-11-27, dentro de la Tool FlautaDePan)
     UsoPico.client.luau                   (2026-11-27, dentro de la Tool Pico)
+    UsoLinterna.client.luau               (2026-11-28, dentro de la Tool Linterna)
     UsoPipa.client.luau                   (Fase 3, dentro de la Tool PipaDeFumar)
   Gui/
     FeedbackDano/FeedbackDano.client.lua
@@ -42,6 +45,7 @@ src/
     RastreadorCaza/RastreadorCaza.client.luau
     TiendaAlquimista/TiendaAlquimista.client.luau  (Fase 3)
   Server/
+    CicloDiaNoche.server.luau             (2026-11-27)
     EstadisticasJugador.server.lua
     HunterQuestService.luau
     IAEnemigos.server.luau
@@ -94,9 +98,10 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 | Servicio | Instancias declaradas |
 |---|---|
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `ProteccionEstructuras`, `SistemaInventario` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `Pico` (Tool) > `UsoPico`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon` |
+| `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `RastreadorCaza` (12) — DisplayOrder entre parentesis |
 | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas` |
 
@@ -114,6 +119,7 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 - **Menu de NPCs**: `SistemaEconomia` crea `AbrirMenuNPC` / `AccionMenuNPC` y conecta los prompts `HablarHerrero`, `HablarMercader` y `HablarCazador`. `MenuNPCs` es el ScreenGui cliente.
 - **Equipo (Espada y Escudo)**: `ModelosEquipo` genera por codigo la espada (`aplicarEspada(tool, nivel)`; el `Handle` es invisible y se conserva, nivel = `Perfil.Afilado`, acabado en 4 tramos 1 / 2-3 / 4-6 / 7+) y el escudo heraldico (`construirEscudo(nivel)`, nivel = `Perfil.NivelEscudo`). `SistemaCombate` entrega la espada al reaparecer, la reconstruye cuando cambia `Afilado`, y suelda el escudo a la mano izquierda con un `Motor6D` `AgarreEscudo` (`EscudoEquipado`; al bloquear solo se enciende su `Highlight` `Resplandor`). Las animaciones de espada y escudo estan descritas en "Animaciones de jugador replicadas" (el golpe se envia al servidor en el instante del tajo, sincronizado con el cooldown de 0.45 s).
 - **Bandido**: la cara del modelo antiguo estaba en +Z del `HumanoidRootPart` y no tenia `GiroFrontal`, asi que la IA apuntaba la espalda al jugador. `IAEnemigos` detecta ahora el frente por las piezas de cara (ojos, nariz, hocico, bandana...) y fija `GiroFrontal` (0 o 180); el brazo del arma es el mas cercano al cuchillo y recibe `ConArma` en su `Motor6D`. `AnimadorEnemigos`: guardia con la hoja al frente, tajo por encima del hombro y estocada horizontal, torso con giro maximo de unos 14 grados.
+- **Linterna del Demoledor (2026-11-28)**: objeto unico de 90 Oro vendido por el Demoledor junto al Pico (`TiendaChozas` muestra ahora una lista desplazable de articulos). `Perfil.TieneLinterna` controla la posesion y `ObjetosUnicos` la da por perdida si desaparece con el personaje vivo; se reentrega al reaparecer. La plantilla `ServerStorage.Linterna` lleva `UsoLinterna` y `ModelosEquipo.aplicarLinterna` construye por codigo el farol (`VisualLinterna`: globo con vela y llama `LlamaLinterna`, asas, emisores, `PointLight` y sonido) y fija el `Grip` del asa. `UsoLinterna` envia `UsarLinterna` con `"equipar"`, `"desequipar"` o `"alternar"`; el servidor valida distancia/estado, publica el atributo `LinternaEquipada` para todos y enciende o apaga luz, particulas y sonido (`establecerLuzLinterna`), con enfriamiento de 0.25 s solo para los clics. `AnimacionJugadores` posa el brazo derecho de cada jugador con la fuente `"linterna"` de `AnimacionJugador`; `MedievalUI` anade el nombre visible, el giro de la vista 3/4 y el modelo en el inventario. La ranura preferida es H4 (la barra solo tiene H3..H5; `SistemaInventario` usa la primera libre si esta ocupada): anadir una sexta tecla exigiria cambiar `Hotbar`, `SistemaInventario` y `ControladorInputs`.
 - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 35 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por el menu del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
 - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
@@ -136,7 +142,7 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 
 ## Verificacion de sincronizacion
 
-Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19 y 35 scripts son los inventarios de esos dias, no el actual (63). El estado vigente es el de la ultima entrada (2026-11-27) y el arbol del principio.
+Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19 y 35 scripts son los inventarios de esos dias, no el actual (63). El estado vigente es el de la ultima entrada (2026-11-28) y el arbol del principio.
 
 Los 19 scripts mapeados en ese momento se comparaban byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts de entonces: todos coincidieron. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
 
@@ -247,6 +253,8 @@ Cuarzo con el mismo sistema que el Carbon (2026-11-27, noche)
 - Verificado en Play: prompts de E solo en Savia (6) y Tela (14), ninguno en las 10 vetas de cuarzo; 3 golpes de pico en `VetaCuarzo_4` -> Cuarzo 6 -> 9 (ranura M2 de la mochila) y la veta pasa de 6 a 3 cargas; consola sin errores. Argon no aplico los cambios hechos mientras Studio estaba en Play, asi que los 4 scripts se escribieron con `ScriptEditorService:UpdateSourceAsync` desde un servidor HTTP local temporal y coinciden byte a byte con el disco (`SistemaEconomia` `29908|1010711403`, `SistemaMisiones` `11946|1730793800`, `Mineria` `9323|1946644081`, `MapaParte2_ZonasYVegetacion` `74818|1769666969`). Studio guardo la version 225.
 
 Verificacion con Studio conectado por MCP (2026-11-27, tarde): los 63 archivos mapeados en `default.project.json` estan presentes en Studio con la clase correcta (ModuleScript o Script/LocalScript segun corresponda). Comparando `Script.Source` con el disco con el hash `h=(h*31+byte)%2147483647`, 51 coinciden byte a byte y 12 solo difieren en los saltos de linea (CRLF en disco, LF en Studio, como ya registraba la nota de arriba): `AnimadorEnemigos` `18520|178037252`, `ControladorInputs` `3451|1227992377`, `MedievalUI` `10605|184644465`, `IAEnemigos` `44519|1217413223`, `HunterQuestService` `17970|192321253`, `ModeloDemoledor` `16992|1664864444`, `ModeloMedicoBrujo` `20626|811364531`, `PulirChozaMinero` `56437|1403807781`, `FeedbackDano` `9763|1678966415`, `RastreadorCaza` `1887|395282886`, `AnimacionEnemigos` `2678|100592560` y `TiendaChozas` `8461|1007770932`. Recalculando la hash sobre el contenido con LF, los 12 coinciden con Studio: no falta codigo por sincronizar. Los 11 remotes declarados estan en `ReplicatedStorage.Remotes` como `RemoteEvent`. Esta comprobacion fue solo de lectura: no se edito ni se guardo el place. `repomix-output.xml` se regenero con `npx repomix` (66 archivos) e incluye `Mineria`, `ObjetosUnicos`, `ZonaCarbon` y `CrearZonaCarbon`. Sigue pendiente ejecutar `CrearZonaCarbon` en Edit y la prueba con 2 jugadores.
+
+Linterna y verificacion del 2026-11-28: se revisaron los 10 archivos tocados (9 modificados y `UsoLinterna.client.luau`, nuevo) y se corrigieron cuatro fallos antes de sincronizar: una llamada a `p` sin definir en `AnimacionJugadores` que rompia el LocalScript, `AnimacionJugador.aplicar` (no existe) y juntas inglesas en `sostenerLinterna` (ahora `HombroDer`/`CodoDer`/`MunecaDer`), el campo `tool` en vez de `nombre` en la definicion de `Linterna` de `ObjetosUnicos`, y un `GRIP_LINTERNA` de servidor que anulaba el `Grip` disenado en `ModelosEquipo`. La ranura baja de 6 a 4 porque `SistemaInventario` solo tiene H3..H5; la tecla 6 no existia y el objeto caia en la mochila. Los 10 scripts coinciden byte a byte con Studio con el hash `h=(h*31+byte)%2147483647` (recalculado sobre LF, porque algunos archivos tienen CRLF en disco): `AnimacionJugadores` `7172|706849453`, `TiendaChozas` `12261|2013970921`, `EstadisticasJugador` `11918|1690252991`, `ObjetosUnicos` `8449|1661776973`, `SistemaNPCsChozas` `23719|95435274`, `AnimacionJugador` `14618|645718666`, `AnimacionesExtra` `27587|679415680`, `MedievalUI` `10892|1555249387`, `ModelosEquipo` `52826|1768802285` y `UsoLinterna` `3709|1654881475` (nuevo). `ServerStorage.Linterna` es una Tool con `CanBeDropped = false`, `UsoLinterna` y, en Play, `Handle` + `VisualLinterna` creados por `aplicarLinterna` (Grip girado, `Ranura = 4`, `Encendida = true`); `ReplicatedStorage.Remotes.UsarLinterna` es un RemoteEvent. En Play arranca sin errores de scripts: `Perfil.TieneLinterna = 0`, `LinternaEquipada` sin fijar, los tres LocalScripts clientes activos y Hotbar presente; la consola solo muestra el `Hello world` del servidor. Se detuvo la prueba y Studio guardo la version 232. Se regeno `repomix-output.xml` con `npx repomix` e incluye `UsoLinterna`.
 
 ## Backups
 

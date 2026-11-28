@@ -11,6 +11,7 @@
 --   * AnimPico      : Vector2(seq, procedural)  -> golpe de pico (SistemaNPCsChozas)
 --   * AnimFlautaPan : Vector2(seq, procedural)  -> melodia de la flauta: siempre suena; se anima si
 --                                                 procedural = 1 (con AnimationId el Animator ya replica)
+--   * LinternaEquipada : bool                    -> brazo derecho sosteniendo la linterna (SistemaNPCsChozas)
 --
 -- AISLAMIENTO: cada jugador remoto tiene sus propias conexiones y solo se anima SU personaje actual
 -- (jugador.Character en el momento del evento). El jugador local se anima desde sus LocalScripts
@@ -130,6 +131,16 @@ local function alTocarFlauta(jugador: Player)
 	end
 end
 
+-- Linterna: el servidor publica LinternaEquipada (true al equiparla, false al guardarla) y aqui se
+-- posa el brazo derecho de ese jugador. Al reaparecer se vuelve a aplicar el estado vigente.
+local function alCambiarLinterna(jugador: Player)
+	local char = personajeValido(jugador)
+	if not char then
+		return
+	end
+	AnimacionesExtra.sostenerLinterna(char, jugador:GetAttribute("LinternaEquipada") == true)
+end
+
 local function desconectar(jugador: Player)
 	local lista = conexionesPorJugador[jugador]
 	if lista then
@@ -158,18 +169,23 @@ local function vigilar(jugador: Player)
 		al("AnimPipa", alFumar),
 		al("AnimPico", alPicar),
 		al("AnimFlautaPan", alTocarFlauta),
+		al("LinternaEquipada", alCambiarLinterna),
 		jugador.CharacterAdded:Connect(function(char: Model)
 			-- El personaje nuevo empieza en reposo; si el escudo sigue alzado se refleja enseguida
 			char:WaitForChild("Humanoid", 10)
 			if jugador.Character == char then
 				alCambiarGuardia(jugador)
+				alCambiarLinterna(jugador)
 			end
 		end),
 		jugador.CharacterRemoving:Connect(limpiarPersonaje),
 	}
-	-- Estado inicial (por si ya estaba en guardia al entrar este cliente)
+	-- Estado inicial (por si ya estaba en guardia o con la linterna al entrar este cliente)
 	if jugador:GetAttribute("Bloqueando") == true then
 		alCambiarGuardia(jugador)
+	end
+	if jugador:GetAttribute("LinternaEquipada") == true then
+		alCambiarLinterna(jugador)
 	end
 end
 
