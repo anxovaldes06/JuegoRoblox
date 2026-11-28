@@ -8,8 +8,12 @@
 --
 -- Animaciones: rellena ANIMACIONES con tus AnimationId ("rbxassetid://..."); el Animator las replica
 -- solo. Las que queden vacias usan la voltereta procedural de AnimacionesExtra: este cliente la
--- reproduce al instante y avisa al servidor (remote AnimacionCombate "Voltereta"), que publica el
--- atributo AnimVoltereta para que los demas clientes la vean (AnimacionJugadores).
+-- reproduce al instante y el servidor publica el atributo AnimVoltereta para que los demas clientes la
+-- vean (AnimacionJugadores).
+--
+-- Estamina: cada voltereta cuesta Player.CosteVoltereta (lo publica SistemaCombate, 20 por defecto).
+-- Si EstaminaActual no llega, no se rueda. Se avisa SIEMPRE al servidor (remote AnimacionCombate
+-- "Voltereta", tipo, procedural) porque es quien cobra la estamina.
 
 local ANIMACIONES: { [string]: string } = {
 	Adelante = "", -- <-- AnimationId voltereta hacia delante
@@ -35,8 +39,10 @@ local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtr
 local AnimacionCombateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AnimacionCombate") :: RemoteEvent
 
 local ACCION = "Voltereta"
+local COSTE_POR_DEFECTO = 20
 
 local listaEn = 0
+local avisoEstaminaHasta = 0
 local rodando = false
 local pistas: { [string]: AnimationTrack } = {}
 
@@ -94,8 +100,33 @@ local function pistaPara(hum: Humanoid, tipo: string): AnimationTrack?
 	return pista
 end
 
+local function costeVoltereta(): number
+	local c = player:GetAttribute("CosteVoltereta")
+	return if type(c) == "number" then c else COSTE_POR_DEFECTO
+end
+
+-- Estamina que publica el servidor (si aun no ha llegado, se deja rodar y el servidor decide).
+local function hayEstamina(): boolean
+	local actual = player:GetAttribute("EstaminaActual")
+	return type(actual) ~= "number" or actual >= costeVoltereta()
+end
+
+-- Aviso local breve (mismo efecto visual que el remote Aviso, sin esperar al servidor).
+local function avisarSinEstamina()
+	local ahora = os.clock()
+	if ahora < avisoEstaminaHasta then
+		return
+	end
+	avisoEstaminaHasta = ahora + 1.2
+	player:SetAttribute("VolteretaSinEstamina", ahora) -- la Hotbar parpadea en rojo
+end
+
 local function rodar()
 	if rodando or os.clock() < listaEn then
+		return
+	end
+	if not hayEstamina() then
+		avisarSinEstamina()
 		return
 	end
 	local char = player.Character
@@ -145,12 +176,14 @@ local function rodar()
 	impulso.Parent = raiz
 
 	local pista = pistaPara(hum, tipo)
+	local indiceTipo = table.find(AnimacionesExtra.TIPOS_VOLTERETA, tipo) or 1
 	if pista then
 		pista:Play(0.05, 1, VELOCIDAD_ANIMACION) -- el Animator la replica solo
+		AnimacionCombateRemote:FireServer("Voltereta", indiceTipo, false) -- solo cobra la estamina
 	else
 		-- Procedural: al instante aqui y, via servidor (atributo AnimVoltereta), en los demas clientes
 		AnimacionesExtra.voltereta(char, tipo)
-		AnimacionCombateRemote:FireServer("Voltereta", table.find(AnimacionesExtra.TIPOS_VOLTERETA, tipo) or 1)
+		AnimacionCombateRemote:FireServer("Voltereta", indiceTipo, true)
 	end
 
 	local inicio = os.clock()

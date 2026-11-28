@@ -232,6 +232,12 @@
         },
         "CrearZonaCarbon": {
           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaCarbon.lua"
+        },
+        "ModelosCriaturas": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModelosCriaturas.luau"
+        },
+        "RenovarCriaturas": {
+          "$path": "src/ServerStorage/HerramientasMapa/RenovarCriaturas.lua"
         }
       }
     },

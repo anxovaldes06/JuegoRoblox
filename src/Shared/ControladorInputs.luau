@@ -16,17 +16,29 @@ local ventanas: { [string]: CallbackVentana } = {}
 local ventanaActiva: string? = nil
 local inicializado = false
 
--- Desactiva la Mochila y la Lista de Jugadores por defecto de Roblox con reintento seguro
+-- CoreGui de Roblox que el juego sustituye por su propio HUD:
+--   * Backpack   -> Hotbar + Inventario
+--   * PlayerList -> Tablon de los Heroes
+--   * Health     -> barra de VIDA bajo el nivel (HUDMisionNivel). La de Roblox aparecia arriba a la
+--                   derecha cada vez que el jugador recibia dano y duplicaba la informacion.
+local CORE_GUI_DESACTIVADOS: { Enum.CoreGuiType } = {
+	Enum.CoreGuiType.Backpack,
+	Enum.CoreGuiType.PlayerList,
+	Enum.CoreGuiType.Health,
+}
+
+-- Desactiva esos CoreGui con reintento seguro (SetCoreGuiEnabled puede fallar en los primeros frames)
 function ControladorInputs.configurarCoreGui()
 	task.spawn(function()
 		for _ = 1, 25 do
-			local ok1 = pcall(function()
-				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
-			end)
-			local ok2 = pcall(function()
-				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
-			end)
-			if ok1 and ok2 then
+			local todos = true
+			for _, tipo in ipairs(CORE_GUI_DESACTIVADOS) do
+				local ok = pcall(function()
+					StarterGui:SetCoreGuiEnabled(tipo, false)
+				end)
+				todos = todos and ok
+			end
+			if todos then
 				return
 			end
 			task.wait(0.25)

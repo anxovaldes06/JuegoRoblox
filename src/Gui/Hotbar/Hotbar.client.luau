@@ -209,7 +209,7 @@ veloRodar.ZIndex = 3
 veloRodar.Parent = indicadorRodar
 
 MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "[Q]", UDim2.fromScale(0.1, 0.12), UDim2.fromScale(0.8, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
-MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+local lblSubRodar = MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
 
 -- ============================================================================
 -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
@@ -419,17 +419,32 @@ RunService.Heartbeat:Connect(function(dt: number)
 		refrescarHotbar()
 	end
 
-	-- Sincronizar indicador visual de Voltereta (Q)
+	-- Sincronizar indicador visual de Voltereta (Q): enfriamiento y estamina (cada voltereta cuesta
+	-- Player.CosteVoltereta; sin estamina suficiente el borde se pone rojo y no se rueda)
 	if indicadorRodar.Visible then
 		local listaEn = player:GetAttribute("VolteretaListaEn")
 		local total = player:GetAttribute("VolteretaCooldown")
 		local resto = if type(listaEn) == "number" then listaEn - os.clock() else 0
+		local estamina = player:GetAttribute("EstaminaActual")
+		local coste = player:GetAttribute("CosteVoltereta")
+		local sinEstamina = type(estamina) == "number" and type(coste) == "number" and estamina < coste
+		local intento = player:GetAttribute("VolteretaSinEstamina")
+		local parpadeo = type(intento) == "number" and os.clock() - intento < 1.0
 		if resto > 0 and type(total) == "number" and total > 0 then
 			veloRodar.Size = UDim2.fromScale(1, math.clamp(resto / total, 0, 1))
 			bordeRodar.Color = MedievalUI.Paleta.OroApagado
 		else
 			veloRodar.Size = UDim2.fromScale(1, 0)
 			bordeRodar.Color = MedievalUI.Paleta.OroBrillante
+		end
+		if sinEstamina or parpadeo then
+			local fuerte = parpadeo and math.floor(os.clock() * 8) % 2 == 0
+			bordeRodar.Color = if fuerte then MedievalUI.Paleta.TextoClaro else MedievalUI.Paleta.RojoCerrar
+			lblSubRodar.Text = "SIN EST."
+			lblSubRodar.TextColor3 = MedievalUI.Paleta.RojoCerrar
+		else
+			lblSubRodar.Text = "RODAR"
+			lblSubRodar.TextColor3 = MedievalUI.Paleta.TextoSecundario
 		end
 	end
 end)

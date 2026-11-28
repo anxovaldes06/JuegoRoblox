@@ -2,9 +2,11 @@
 -- Control de Escudo en cliente: entrada, HUD y animacion de guardia del jugador local.
 --
 -- Reglas (las decide SistemaCombate):
---   * Alzar el escudo cuesta estamina UNA vez. Mientras esta alzado no se gasta nada mas.
+--   * Alzar el escudo tiene un coste inicial de estamina y, mientras sigue alzado, la drena de forma
+--     progresiva (cuanto mas tiempo en guardia, mas rapido). La estamina no se regenera en guardia.
+--   * Si la estamina llega a 0 la guardia se ROMPE: el escudo baja solo y el enfriamiento es mas largo.
 --   * Absorbe el 100% de UN golpe; despues baja solo y entra en enfriamiento.
---   * Si no llega ningun golpe se baja al soltar la tecla o a los 2.5 s, con un enfriamiento corto.
+--   * Si no llega ningun golpe se baja al soltar la tecla, con un enfriamiento corto.
 --
 -- Entrada: tecla F, gatillo L2 del mando o boton tactil. El Click Derecho solo alza el escudo cuando el
 -- raton esta bloqueado en el centro (Shift-Lock o primera persona); en camara normal el Click Derecho
@@ -49,9 +51,17 @@ local pulsado = false -- la entrada del escudo esta mantenida
 local guardiaLocal = false
 local listoEn = 0 -- tiempo de servidor en que se puede volver a alzar
 local cooldownTotal = 1
-local guardiaHasta = 0 -- tiempo de servidor en que la guardia se baja sola
-local guardiaTotal = 2.5
-local costeActivacion = 12
+-- Drenaje de la guardia (lo envia el servidor): min(drenajeMax, drenajeBase + drenajeRampa * segundos)
+local guardiaDesde = 0 -- tiempo de servidor en que se alzo la guardia actual
+local drenajeBase, drenajeRampa, drenajeMax = 9, 6, 28
+local costeActivacion = 18
+
+local function drenajeActual(t: number): number
+	if guardiaDesde <= 0 then
+		return drenajeBase
+	end
+	return math.min(drenajeMax, drenajeBase + drenajeRampa * math.max(0, t - guardiaDesde))
+end
 local mensaje = ""
 local colorMensaje = C_LISTO
 local mensajeHasta = 0
@@ -131,10 +141,16 @@ RunService.RenderStepped:Connect(function()
 	local colorBarra: Color3
 
 	if guardiaLocal then
-		texto = "ESCUDO: EN GUARDIA"
-		color = C_GUARDIA
-		fraccion = math.clamp((guardiaHasta - t) / math.max(0.1, guardiaTotal), 0, 1)
-		colorBarra = C_GUARDIA
+		-- En guardia la barra es la estamina que queda (se vacia mientras el escudo siga alzado)
+		local actual = player:GetAttribute("EstaminaActual")
+		local maxima = player:GetAttribute("EstaminaMaxima")
+		fraccion = if type(actual) == "number" and type(maxima) == "number" and maxima > 0
+			then math.clamp(actual / maxima, 0, 1)
+			else 1
+		texto = string.format("ESCUDO: EN GUARDIA (-%d/s)", math.floor(drenajeActual(t) + 0.5))
+		local critico = fraccion < 0.25
+		color = if critico then C_ERROR else C_GUARDIA
+		colorBarra = if critico then C_ERROR else C_GUARDIA
 	elseif not escudoEnMano() then
 		texto = "ESCUDO: A LA ESPALDA [2]"
 		color = C_SUB
@@ -197,7 +213,6 @@ local function alzar()
 		mostrarMensaje("ESCUDO: SIN ESTAMINA", C_ERROR, 0.9)
 		return
 	end
-	guardiaHasta = ahoraServidor() + guardiaTotal
 	fijarGuardiaLocal(true)
 	EscudoEstado:FireServer(true)
 end
@@ -255,7 +270,7 @@ player.CharacterAdded:Connect(function()
 	pulsado = false
 	clickDerechoActivo = false
 	guardiaLocal = false
-	guardiaHasta = 0
+	guardiaDesde = 0
 end)
 
 --------------------------------------------------------------------------------
@@ -272,11 +287,15 @@ EscudoFeedback.OnClientEvent:Connect(function(datos: any)
 	if type(datos.cooldownTotal) == "number" and datos.cooldownTotal > 0 then
 		cooldownTotal = datos.cooldownTotal
 	end
-	if type(datos.guardiaTotal) == "number" and datos.guardiaTotal > 0 then
-		guardiaTotal = datos.guardiaTotal
+	guardiaDesde = if type(datos.guardiaDesde) == "number" then datos.guardiaDesde else 0
+	if type(datos.drenajeBase) == "number" then
+		drenajeBase = datos.drenajeBase
 	end
-	if type(datos.guardiaHasta) == "number" and datos.guardiaHasta > 0 then
-		guardiaHasta = datos.guardiaHasta
+	if type(datos.drenajeRampa) == "number" then
+		drenajeRampa = datos.drenajeRampa
+	end
+	if type(datos.drenajeMax) == "number" then
+		drenajeMax = datos.drenajeMax
 	end
 	if type(datos.costeActivacion) == "number" then
 		costeActivacion = datos.costeActivacion
@@ -295,8 +314,10 @@ EscudoFeedback.OnClientEvent:Connect(function(datos: any)
 			AnimacionCombate.bloqueo(char)
 		end
 		mostrarMensaje("ESCUDO: GOLPE BLOQUEADO!", C_BLOQUEO, 0.9)
-	elseif evento == "guardia_agotada" then
-		mostrarMensaje("ESCUDO: GUARDIA AGOTADA", C_ENFRIANDO, 0.8)
+	elseif evento == "guardia_rota" then
+		-- La estamina se agoto con el escudo alzado: el servidor lo bajo y alargo el enfriamiento
+		pulsado = false
+		mostrarMensaje("ESCUDO: GUARDIA ROTA (SIN ESTAMINA)", C_ERROR, 1.4)
 	elseif evento == "sin_estamina" then
 		mostrarMensaje("ESCUDO: SIN ESTAMINA", C_ERROR, 0.9)
 	end

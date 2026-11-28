@@ -8,8 +8,13 @@
 --      destino está ocupado se intercambian. Los huecos 1 (Espada) y 2 (Escudo) son fijos.
 --   3. Papelera con confirmación ("¿Eliminar X permanentemente?").
 --   4. Exclusión mutua con el Menú Principal (ControladorInputs).
+--   5. Columna de ARMADURA a la izquierda (2026-11-28): Casco (A1), Coraza (A2) y Pernera (A3), cada una
+--      con su silueta dibujada con Frames cuando está vacía. Solo admiten una Tool con el atributo
+--      TipoArmadura de su tipo (el servidor lo valida igual).
+-- La ventana es más compacta que la original (máx. 760 x 434 px frente a 900 x 562) con la misma
+-- distribución: armadura | rejilla 6 x 5 | detalle + papelera.
 -- El servidor (SistemaInventario) es la autoridad: publica la distribución en los atributos de
--- Player.InventarioDatos (M1..M30, H3..H5) y valida cada movimiento y eliminación.
+-- Player.InventarioDatos (M1..M30, H3..H5, A1..A3) y valida cada movimiento y eliminación.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -41,6 +46,18 @@ local UMBRAL_ARRASTRE = 8 -- px que hay que mover el puntero para que una pulsac
 local PULSACION_LARGA = 0.45 -- s manteniendo pulsado (táctil) para ver el tooltip
 local FIJOS: { [string]: boolean } = { H1 = true, H2 = true }
 local AVISO_FIJOS = "La Espada y el Escudo son fijos en los huecos 1 y 2"
+
+-- Ranuras de armadura (mismos ids y tipos que SistemaInventario)
+type DefArmadura = { id: string, tipo: string, titulo: string, articulo: string }
+local ARMADURA: { DefArmadura } = {
+	{ id = "A1", tipo = "Casco", titulo = "CASCO", articulo = "un" },
+	{ id = "A2", tipo = "Coraza", titulo = "CORAZA", articulo = "una" },
+	{ id = "A3", tipo = "Pernera", titulo = "PERNERA", articulo = "una" },
+}
+local ARMADURA_POR_ID: { [string]: DefArmadura } = {}
+for _, def in ipairs(ARMADURA) do
+	ARMADURA_POR_ID[def.id] = def
+end
 
 -- ============================================================================
 -- NOTIFICACIÓN FLOTANTE
@@ -139,10 +156,13 @@ fondo.Visible = false
 fondo.ZIndex = 30
 fondo.Parent = gui
 
-local ventana = MedievalUI.panelMadera(fondo, "VentanaInventario", UDim2.fromScale(0.5, 0.45), UDim2.fromScale(0.68, 0.74), Vector2.new(0.5, 0.5))
+-- Ventana compacta: ~56% del ancho de pantalla (antes 68%) y como mucho 760 x 434 px (antes 900 x 562).
+-- La proporcion pasa de 1.6 a 1.75 para dejar sitio a la columna de armadura sin encoger la rejilla
+-- mas de lo necesario.
+local ventana = MedievalUI.panelMadera(fondo, "VentanaInventario", UDim2.fromScale(0.5, 0.45), UDim2.fromScale(0.56, 0.6), Vector2.new(0.5, 0.5))
 ventana.ZIndex = 31
-MedievalUI.aspecto(ventana, 1.6)
-MedievalUI.limitarTamano(ventana, Vector2.new(330, 206), Vector2.new(900, 562))
+MedievalUI.aspecto(ventana, 1.75)
+MedievalUI.limitarTamano(ventana, Vector2.new(364, 208), Vector2.new(760, 434))
 
 local cabecera = Instance.new("Frame")
 cabecera.Name = "Cabecera"
@@ -167,11 +187,13 @@ btnCerrar.Activated:Connect(function()
 	ControladorInputs.cerrarTodasLasVentanas()
 end)
 
+-- Distribucion horizontal (fracciones del ancho de la ventana):
+--   armadura 0.015-0.13 | rejilla 0.14-0.70 | detalle 0.715-0.985
 -- Rejilla de 30 ranuras (6 x 5) con celdas cuadradas
 local zonaRejilla = Instance.new("Frame")
 zonaRejilla.Name = "ZonaRejilla"
-zonaRejilla.Position = UDim2.fromScale(0.02, 0.15)
-zonaRejilla.Size = UDim2.fromScale(0.68, 0.81)
+zonaRejilla.Position = UDim2.fromScale(0.14, 0.15)
+zonaRejilla.Size = UDim2.fromScale(0.56, 0.81)
 zonaRejilla.BackgroundTransparency = 1
 zonaRejilla.ZIndex = 32
 zonaRejilla.Parent = ventana
@@ -262,11 +284,161 @@ for i = 1, RANURAS do
 	ranuraPorId[r.id] = r
 end
 
+-- ============================================================================
+-- COLUMNA DE ARMADURA (izquierda): Casco, Coraza y Pernera
+-- ============================================================================
+local columnaArmadura = Instance.new("Frame")
+columnaArmadura.Name = "ColumnaArmadura"
+columnaArmadura.Position = UDim2.fromScale(0.015, 0.15)
+columnaArmadura.Size = UDim2.fromScale(0.115, 0.81)
+columnaArmadura.BackgroundColor3 = Paleta.MaderaMedia
+columnaArmadura.BackgroundTransparency = 0.5
+columnaArmadura.BorderSizePixel = 0
+columnaArmadura.ZIndex = 32
+columnaArmadura.Parent = ventana
+MedievalUI.redondear(columnaArmadura, 0.08)
+MedievalUI.borde(columnaArmadura, Paleta.OroApagado, 1.2)
+
+local lblArmadura = MedievalUI.etiqueta(columnaArmadura, "Titulo", "ARMADURA", UDim2.fromScale(0.06, 0.015), UDim2.fromScale(0.88, 0.06), Paleta.Oro, MedievalUI.Fuentes.Negrita)
+lblArmadura.ZIndex = 33
+
+-- Silueta (plantilla) de cada pieza, dibujada con Frames: no depende de imagenes externas.
+-- Coordenadas en fracciones del icono cuadrado.
+type Trazo = { pos: Vector2, tam: Vector2, radio: number, oscuro: boolean? }
+local SILUETAS: { [string]: { Trazo } } = {
+	Casco = {
+		{ pos = Vector2.new(0.44, 0.02), tam = Vector2.new(0.12, 0.16), radio = 0.3 }, -- cresta
+		{ pos = Vector2.new(0.18, 0.1), tam = Vector2.new(0.64, 0.52), radio = 0.5 }, -- cupula
+		{ pos = Vector2.new(0.18, 0.36), tam = Vector2.new(0.64, 0.46), radio = 0.14 }, -- carrilleras
+		{ pos = Vector2.new(0.12, 0.74), tam = Vector2.new(0.76, 0.1), radio = 0.4 }, -- gola
+		{ pos = Vector2.new(0.25, 0.44), tam = Vector2.new(0.5, 0.08), radio = 0.4, oscuro = true }, -- visera
+		{ pos = Vector2.new(0.46, 0.4), tam = Vector2.new(0.08, 0.32), radio = 0.3 }, -- nasal
+		{ pos = Vector2.new(0.3, 0.6), tam = Vector2.new(0.1, 0.12), radio = 0.3, oscuro = true }, -- respiraderos
+		{ pos = Vector2.new(0.6, 0.6), tam = Vector2.new(0.1, 0.12), radio = 0.3, oscuro = true },
+	},
+	Coraza = {
+		{ pos = Vector2.new(0.04, 0.1), tam = Vector2.new(0.3, 0.2), radio = 0.5 }, -- hombrera izq.
+		{ pos = Vector2.new(0.66, 0.1), tam = Vector2.new(0.3, 0.2), radio = 0.5 }, -- hombrera der.
+		{ pos = Vector2.new(0.2, 0.14), tam = Vector2.new(0.6, 0.6), radio = 0.22 }, -- peto
+		{ pos = Vector2.new(0.37, 0.12), tam = Vector2.new(0.26, 0.1), radio = 0.5, oscuro = true }, -- cuello
+		{ pos = Vector2.new(0.485, 0.24), tam = Vector2.new(0.03, 0.42), radio = 0.3, oscuro = true }, -- arista
+		{ pos = Vector2.new(0.22, 0.7), tam = Vector2.new(0.56, 0.08), radio = 0.3, oscuro = true }, -- cinturon
+		{ pos = Vector2.new(0.26, 0.78), tam = Vector2.new(0.22, 0.16), radio = 0.2 }, -- faldones
+		{ pos = Vector2.new(0.52, 0.78), tam = Vector2.new(0.22, 0.16), radio = 0.2 },
+	},
+	Pernera = {
+		{ pos = Vector2.new(0.2, 0.04), tam = Vector2.new(0.6, 0.12), radio = 0.3 }, -- cinturon
+		{ pos = Vector2.new(0.22, 0.14), tam = Vector2.new(0.25, 0.72), radio = 0.25 }, -- pierna izq.
+		{ pos = Vector2.new(0.53, 0.14), tam = Vector2.new(0.25, 0.72), radio = 0.25 }, -- pierna der.
+		{ pos = Vector2.new(0.2, 0.42), tam = Vector2.new(0.29, 0.12), radio = 0.5, oscuro = true }, -- rodilleras
+		{ pos = Vector2.new(0.51, 0.42), tam = Vector2.new(0.29, 0.12), radio = 0.5, oscuro = true },
+		{ pos = Vector2.new(0.14, 0.82), tam = Vector2.new(0.33, 0.12), radio = 0.4 }, -- escarpes
+		{ pos = Vector2.new(0.53, 0.82), tam = Vector2.new(0.33, 0.12), radio = 0.4 },
+		{ pos = Vector2.new(0.47, 0.06), tam = Vector2.new(0.06, 0.1), radio = 0.3, oscuro = true }, -- hebilla
+	},
+}
+
+local function crearSilueta(padre: GuiObject, tipo: string): Frame
+	local silueta = Instance.new("Frame")
+	silueta.Name = "Silueta" .. tipo
+	silueta.AnchorPoint = Vector2.new(0.5, 0.5)
+	silueta.Position = UDim2.fromScale(0.5, 0.5)
+	silueta.Size = UDim2.fromScale(0.72, 0.72)
+	silueta.BackgroundTransparency = 1
+	silueta.ZIndex = 34
+	silueta.Parent = padre
+	MedievalUI.aspecto(silueta, 1)
+	for i, t in ipairs(SILUETAS[tipo] or {}) do
+		local f = Instance.new("Frame")
+		f.Name = "Trazo" .. i
+		f.Position = UDim2.fromScale(t.pos.X, t.pos.Y)
+		f.Size = UDim2.fromScale(t.tam.X, t.tam.Y)
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = if t.oscuro then Paleta.MaderaOscura else Paleta.OroApagado
+		f.BackgroundTransparency = if t.oscuro then 0.1 else 0.45
+		f.ZIndex = if t.oscuro then 36 else 35
+		f.Parent = silueta
+		MedievalUI.redondear(f, t.radio)
+	end
+	return silueta
+end
+
+type RanuraArmadura = {
+	id: string,
+	def: DefArmadura,
+	boton: TextButton,
+	borde: UIStroke,
+	vista: ViewportFrame,
+	silueta: Frame,
+	clave: string,
+}
+
+local ranurasArmadura: { RanuraArmadura } = {}
+local armaduraPorId: { [string]: RanuraArmadura } = {}
+
+for k, def in ipairs(ARMADURA) do
+	local entrada = Instance.new("Frame")
+	entrada.Name = "Entrada_" .. def.tipo
+	entrada.AnchorPoint = Vector2.new(0.5, 0)
+	entrada.Position = UDim2.fromScale(0.5, 0.09 + (k - 1) * 0.305)
+	entrada.Size = UDim2.fromScale(1, 0.29)
+	entrada.BackgroundTransparency = 1
+	entrada.ZIndex = 32
+	entrada.Parent = columnaArmadura
+
+	local boton = Instance.new("TextButton")
+	boton.Name = "Ranura_" .. def.id
+	boton.AnchorPoint = Vector2.new(0.5, 0)
+	boton.Position = UDim2.fromScale(0.5, 0)
+	boton.Size = UDim2.fromScale(0.78, 0.76)
+	boton.Text = ""
+	boton.AutoButtonColor = false
+	boton.BackgroundColor3 = Paleta.MaderaOscura
+	boton.BackgroundTransparency = 0.05
+	boton.BorderSizePixel = 0
+	boton.ZIndex = 33
+	boton.Parent = entrada
+	MedievalUI.aspecto(boton, 1)
+	MedievalUI.redondear(boton, 0.14)
+	local borde = MedievalUI.borde(boton, Paleta.OroApagado, 1.4)
+
+	local silueta = crearSilueta(boton, def.tipo)
+
+	local vista = Instance.new("ViewportFrame")
+	vista.Name = "Vista3D"
+	vista.BackgroundTransparency = 1
+	vista.Position = UDim2.fromScale(0.08, 0.08)
+	vista.Size = UDim2.fromScale(0.84, 0.84)
+	vista.Ambient = Color3.fromRGB(190, 185, 180)
+	vista.LightColor = Color3.fromRGB(255, 244, 224)
+	vista.LightDirection = Vector3.new(-1, -1, -1)
+	vista.ZIndex = 37
+	vista.Active = false
+	vista.Parent = boton
+
+	local lbl = MedievalUI.etiqueta(entrada, "Tipo", def.titulo, UDim2.fromScale(0, 0.78), UDim2.fromScale(1, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Negrita)
+	lbl.ZIndex = 33
+
+	local r: RanuraArmadura = { id = def.id, def = def, boton = boton, borde = borde, vista = vista, silueta = silueta, clave = "" }
+	table.insert(ranurasArmadura, r)
+	armaduraPorId[def.id] = r
+end
+
+-- TipoArmadura de la Tool de un objeto (nil si no es una pieza de armadura)
+local function tipoArmaduraDe(item: string?): string?
+	if not item or MedievalUI.esMaterial(item) then
+		return nil
+	end
+	local tool = MedievalUI.buscarTool(player, item)
+	local tipo = tool and tool:GetAttribute("TipoArmadura")
+	return if type(tipo) == "string" then tipo else nil
+end
+
 -- Panel lateral: detalle del objeto seleccionado y Papelera
 local panelLateral = Instance.new("Frame")
 panelLateral.Name = "PanelDetalle"
-panelLateral.Position = UDim2.fromScale(0.72, 0.15)
-panelLateral.Size = UDim2.fromScale(0.26, 0.81)
+panelLateral.Position = UDim2.fromScale(0.715, 0.15)
+panelLateral.Size = UDim2.fromScale(0.27, 0.81)
 panelLateral.BackgroundColor3 = Paleta.MaderaMedia
 panelLateral.BackgroundTransparency = 0.25
 panelLateral.BorderSizePixel = 0
@@ -503,6 +675,9 @@ local function guiDe(id: string): GuiObject?
 	if tipo == "M" then
 		local r = ranuraPorId[id]
 		return r and r.boton
+	elseif tipo == "A" then
+		local a = armaduraPorId[id]
+		return a and a.boton
 	elseif tipo == "H" and n then
 		return botonHotbar(n)
 	end
@@ -530,11 +705,16 @@ end
 
 local function objetivoEn(p: Vector2): Objetivo?
 	if dentroDe(papelera, p) then
-		return { tipo = "Papelera", id = "Papelera", gui = papelera }
+		return { tipo = "Papelera", id = "Papelera", gui = papelera :: GuiObject }
 	end
 	for _, r in ipairs(ranurasMochila) do
 		if dentroDe(r.boton, p) then
-			return { tipo = "M", id = r.id, gui = r.boton }
+			return { tipo = "M", id = r.id, gui = r.boton :: GuiObject }
+		end
+	end
+	for _, a in ipairs(ranurasArmadura) do
+		if dentroDe(a.boton, p) then
+			return { tipo = "A", id = a.id, gui = a.boton :: GuiObject }
 		end
 	end
 	for i = 1, 5 do
@@ -557,15 +737,23 @@ local function colocarSobre(f: Frame, g: GuiObject?)
 	f.Visible = true
 end
 
--- Tooltip
+-- Tooltip (en las ranuras de armadura vacias muestra que pieza admiten)
 local function mostrarTooltip(id: string, p: Vector2)
+	local defArmadura = ARMADURA_POR_ID[id]
 	local nombre = nombreDe(id)
+	if nombre == "" and defArmadura then
+		nombre = defArmadura.tipo .. " (vacío)"
+	end
 	if nombre == "" then
 		tooltip.Visible = false
 		return
 	end
 	lblTooltip.Text = nombre
-	lblTooltipSub.Text = if string.sub(id, 1, 1) == "H" then "Hueco " .. string.sub(id, 2) .. " de la barra" else "Mochila · ranura " .. string.sub(id, 2)
+	local prefijo = string.sub(id, 1, 1)
+	lblTooltipSub.Text = if defArmadura
+		then "Ranura de armadura · " .. defArmadura.tipo
+		elseif prefijo == "H" then "Hueco " .. string.sub(id, 2) .. " de la barra"
+		else "Mochila · ranura " .. string.sub(id, 2)
 	local ancho = math.clamp(#nombre * 10 + 40, 150, 280)
 	tooltip.Size = UDim2.fromOffset(ancho, 48)
 	local pantalla = capa.AbsoluteSize
@@ -597,8 +785,11 @@ local function pintarDetalle(id: string?)
 		lblDetalleAyuda.Text = "Material apilable: +1 por cada golpe de Pico en su veta.\nVéndelo al Mercader. No se puede equipar."
 	elseif id and item then
 		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
-		lblDetalleAyuda.Text = if string.sub(id, 1, 1) == "H"
-			then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
+		local tipoArmadura = tipoArmaduraDe(item)
+		lblDetalleAyuda.Text = if ARMADURA_POR_ID[id]
+			then "Armadura equipada (" .. ARMADURA_POR_ID[id].tipo .. ").\nArrástrala a la mochila para quitártela."
+			elseif tipoArmadura then "Pieza de armadura (" .. tipoArmadura .. ").\nArrástrala a su ranura de la izquierda."
+			elseif string.sub(id, 1, 1) == "H" then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
 			else "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
 	else
 		lblDetalleNombre.Text = ""
@@ -630,6 +821,25 @@ local function mover(origen: string, destino: string)
 	local otro = ranurasLocales[destino]
 	if (MedievalUI.esMaterial(item) and string.sub(destino, 1, 1) == "H") or (MedievalUI.esMaterial(otro) and string.sub(origen, 1, 1) == "H") then
 		mostrarAviso("Los materiales se guardan en la mochila: no se pueden poner en la barra")
+		return
+	end
+	-- Ranuras de armadura: solo su tipo; y la armadura no va a la barra (igual que el servidor)
+	local function admite(id: string, nombre: string?): boolean
+		if not nombre then
+			return true
+		end
+		local def = ARMADURA_POR_ID[id]
+		local tipo = tipoArmaduraDe(nombre)
+		if def and tipo ~= def.tipo then
+			mostrarAviso(string.format("Esa ranura es solo para %s %s", def.articulo, def.tipo))
+			return false
+		elseif tipo and string.sub(id, 1, 1) == "H" then
+			mostrarAviso("La armadura se equipa en sus ranuras (Casco, Coraza, Pernera), no en la barra")
+			return false
+		end
+		return true
+	end
+	if not admite(destino, item) or not admite(origen, otro) then
 		return
 	end
 	ranurasLocales[origen] = otro
@@ -729,7 +939,7 @@ local function empezarArrastre(pul: Pulsacion)
 	MedievalUI.vistaObjeto(vistaFantasma, item, buscarTool(item))
 	fantasma.Visible = true
 	-- La ranura de origen se atenúa mientras su objeto "viaja"
-	local r = ranuraPorId[origen.id]
+	local r = ranuraPorId[origen.id] or armaduraPorId[origen.id]
 	if r then
 		r.vista.ImageTransparency = 0.7
 	end
@@ -742,7 +952,7 @@ local function terminarPulsacion()
 	resalteDestino.Visible = false
 	vistaFantasma:ClearAllChildren()
 	if pul and pul.origen then
-		local r = ranuraPorId[pul.origen.id]
+		local r = ranuraPorId[pul.origen.id] or armaduraPorId[pul.origen.id]
 		if r then
 			r.vista.ImageTransparency = 0
 		end
@@ -775,6 +985,28 @@ pintarTodo = function()
 		r.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else Paleta.OroApagado
 		r.borde.Thickness = if sel then 2.6 else 1.4
 		r.boton.BackgroundColor3 = if sel then Paleta.MaderaClara else Paleta.MaderaOscura
+	end
+	-- Armadura: vista 3D si hay pieza; si no, la silueta de plantilla
+	for _, a in ipairs(ranurasArmadura) do
+		local item = itemEn(a.id)
+		local tool = item and buscarTool(item)
+		if item then
+			ocupadas += 1
+		end
+		local clave = if item then item .. "_" .. tostring(tool ~= nil) else ""
+		if clave ~= a.clave then
+			a.clave = clave
+			if item then
+				MedievalUI.vistaObjeto(a.vista, item, tool)
+			else
+				a.vista:ClearAllChildren()
+			end
+		end
+		a.silueta.Visible = item == nil
+		local sel = seleccion == a.id
+		a.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else Paleta.OroApagado
+		a.borde.Thickness = if sel then 2.6 else 1.4
+		a.boton.BackgroundColor3 = if sel then Paleta.MaderaClara else Paleta.MaderaOscura
 	end
 	for _, id in ipairs({ "H3", "H4", "H5" }) do
 		if itemEn(id) then
@@ -856,7 +1088,7 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 	if esRaton then
 		local p = puntero(input)
 		local obj = objetivoEn(p)
-		if obj and obj.tipo ~= "Papelera" and itemEn(obj.id) then
+		if obj and obj.tipo ~= "Papelera" and (itemEn(obj.id) or obj.tipo == "A") then
 			mostrarTooltip(obj.id, p)
 		else
 			ocultarTooltip()

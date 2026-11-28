@@ -2,7 +2,8 @@
 -- Sistema de combate unificado: Arana, Golem, Lobo, Bandidos, Espada y Escudo.
 -- El cliente solo envia intenciones (AtacarEnemigo/EscudoEstado/AnimacionCombate); el servidor resuelve todo.
 -- Atributos publicados en el Player (se replican a todos los clientes):
---   Bloqueando (bool), EstaminaActual/EstaminaMaxima, AnimTajo (Vector2 seq, variante), AnimBloqueo (seq).
+--   Bloqueando (bool), EstaminaActual/EstaminaMaxima, CosteVoltereta, AnimTajo (Vector2 seq, variante),
+--   AnimBloqueo (seq), AnimVoltereta (Vector2 seq, tipo).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -53,13 +54,21 @@ local ESPERA_REAPARICION = 12
 local VARIANTES_TAJO = 4
 
 -- Escudo: bloquea el 100% del dano de UN golpe por uso.
--- La estamina solo cambia por acciones de combate (alzar el escudo y atacar); nunca por tiempo
--- sosteniendo la guardia ni por mover la camara.
+-- Estamina (2026-11-28): alzar el escudo tiene un coste inicial y, mientras sigue alzado, drena estamina
+-- de forma progresiva (el drenaje crece con el tiempo que lleva en guardia). Si la estamina llega a 0 la
+-- guardia se rompe: el escudo baja solo y entra en un enfriamiento largo. La voltereta tambien cuesta.
+-- Tras cualquier gasto la regeneracion espera RETRASO_REGEN antes de empezar.
 local REGEN_ESTAMINA_SEG = 14
-local COSTE_ACTIVACION_ESCUDO = 12 -- se paga una vez al alzar el escudo
-local DURACION_MAX_GUARDIA = 2.5 -- segundos que se puede sostener la guardia sin recibir golpe
+local RETRASO_REGEN = 0.8 -- s sin regenerar despues de gastar estamina
+local COSTE_ACTIVACION_ESCUDO = 18 -- se paga al alzar el escudo (-1 por nivel de escudo, minimo 10)
+local COSTE_ACTIVACION_MINIMO = 10
+local DRENAJE_ESCUDO_BASE = 9 -- estamina/s al empezar la guardia
+local DRENAJE_ESCUDO_RAMPA = 6 -- estamina/s que se suman por cada segundo en guardia
+local DRENAJE_ESCUDO_MAXIMO = 28 -- tope del drenaje (estamina/s)
 local COOLDOWN_TRAS_BLOQUEO = 2.0 -- tras absorber un golpe
-local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar o agotar la guardia) sin haber bloqueado
+local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar la tecla) sin haber bloqueado
+local COOLDOWN_GUARDIA_ROTA = 2.5 -- tras agotar la estamina con el escudo alzado
+local COSTE_VOLTERETA = 20 -- estamina por voltereta (el cliente no rueda si no llega)
 
 -- Vida, dano, resistencia y recompensas de cada enemigo: ReplicatedStorage.ConfigEnemigos
 -- (curva Duende -> Bandido -> Arana -> Lobo -> Golem de Cuarzo).
@@ -75,7 +84,8 @@ type DatosEscudo = {
 	maxEstamina: number,
 	cooldownHasta: number, -- os.clock() a partir del cual se puede volver a alzar
 	cooldownTotal: number, -- duracion del ultimo enfriamiento (para la barra del HUD)
-	guardiaHasta: number, -- os.clock() en que la guardia actual se baja sola
+	guardiaDesde: number, -- os.clock() en que se alzo la guardia actual (0 = bajada)
+	regenDesde: number, -- os.clock() a partir del cual la estamina vuelve a regenerarse
 	ultimoTajo: number,
 	seqTajo: number,
 	seqBloqueo: number,
@@ -130,7 +140,8 @@ local function obtenerEstado(player: Player): DatosEscudo
 		maxEstamina = maxE,
 		cooldownHasta = 0,
 		cooldownTotal = 0,
-		guardiaHasta = 0,
+		guardiaDesde = 0,
+		regenDesde = 0,
 		ultimoTajo = 0,
 		seqTajo = 0,
 		seqBloqueo = 0,
@@ -145,7 +156,21 @@ local function nivelEscudoDe(player: Player): number
 end
 
 local function costeActivacion(player: Player): number
-	return math.max(6, COSTE_ACTIVACION_ESCUDO - (nivelEscudoDe(player) - 1))
+	return math.max(COSTE_ACTIVACION_MINIMO, COSTE_ACTIVACION_ESCUDO - (nivelEscudoDe(player) - 1))
+end
+
+-- Drenaje del escudo alzado (estamina/s) tras `segundos` en guardia. Crece linealmente desde
+-- DRENAJE_ESCUDO_BASE hasta DRENAJE_ESCUDO_MAXIMO; cada nivel de escudo lo reduce un 5% (hasta -30%).
+local function drenajeEscudo(player: Player, segundos: number): number
+	local bruto = math.min(DRENAJE_ESCUDO_MAXIMO, DRENAJE_ESCUDO_BASE + DRENAJE_ESCUDO_RAMPA * math.max(0, segundos))
+	local factor = math.max(0.7, 1 - (nivelEscudoDe(player) - 1) * 0.05)
+	return bruto * factor
+end
+
+-- Gasta estamina (sin bajar de 0) y retrasa la regeneracion.
+local function gastarEstamina(e: DatosEscudo, cantidad: number)
+	e.estamina = math.max(0, e.estamina - cantidad)
+	e.regenDesde = os.clock() + RETRASO_REGEN
 end
 
 local function duracionCooldown(player: Player, base: number): number
@@ -179,9 +204,14 @@ local function sincronizar(player: Player, evento: string?)
 		enCooldown = ahora < e.cooldownHasta,
 		listoEn = aTiempoServidor(e.cooldownHasta),
 		cooldownTotal = e.cooldownTotal,
-		guardiaHasta = if e.bloqueando then aTiempoServidor(e.guardiaHasta) else 0,
-		guardiaTotal = DURACION_MAX_GUARDIA,
+		-- Drenaje de la guardia para el HUD: el cliente lo calcula en vivo con
+		-- min(drenajeMax, drenajeBase + drenajeRampa * segundosEnGuardia) desde guardiaDesde (tiempo de servidor)
+		guardiaDesde = if e.bloqueando then aTiempoServidor(e.guardiaDesde) else 0,
+		drenajeBase = drenajeEscudo(player, 0),
+		drenajeRampa = drenajeEscudo(player, 1) - drenajeEscudo(player, 0),
+		drenajeMax = drenajeEscudo(player, math.huge),
 		costeActivacion = costeActivacion(player),
+		costeVoltereta = COSTE_VOLTERETA,
 		evento = evento,
 	})
 end
@@ -189,7 +219,7 @@ end
 -- Baja la guardia y arranca el enfriamiento del escudo.
 local function bajarGuardia(player: Player, e: DatosEscudo, cooldownBase: number, evento: string)
 	e.bloqueando = false
-	e.guardiaHasta = 0
+	e.guardiaDesde = 0
 	e.cooldownTotal = duracionCooldown(player, cooldownBase)
 	e.cooldownHasta = os.clock() + e.cooldownTotal
 	sincronizar(player, evento)
@@ -197,7 +227,8 @@ end
 
 -- Si el escudo esta alzado absorbe el 100% del golpe y se baja (un bloqueo por uso).
 -- Devuelve (dano restante, bloqueado, guardiaRota). guardiaRota se mantiene por compatibilidad con
--- IAEnemigos / FeedbackDano, pero el escudo ya no se rompe por estamina.
+-- IAEnemigos / FeedbackDano: la guardia solo se rompe al agotar la estamina con el escudo alzado
+-- (bucle de estamina), y entonces ya no hay escudo que bloquee el golpe.
 local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number, boolean, boolean)
 	local e = obtenerEstado(player)
 	if not e.bloqueando then
@@ -723,7 +754,7 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 			Aviso:FireClient(player, "Estamina insuficiente")
 			return
 		end
-		e.estamina -= COSTE_ESTAMINA_ESPADA
+		gastarEstamina(e, COSTE_ESTAMINA_ESPADA)
 		sincronizar(player, nil)
 	end
 
@@ -947,7 +978,8 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 end)
 
 -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
--- Alzarlo cuesta estamina una vez; mientras esta alzado no se gasta nada mas.
+-- Alzarlo tiene un coste inicial; mientras sigue alzado el Heartbeat drena estamina cada vez mas rapido
+-- y, si se agota, rompe la guardia (ver el bucle de estamina al final del script).
 EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
@@ -975,9 +1007,9 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 			sincronizar(player, "sin_estamina")
 			return
 		end
-		e.estamina -= coste
+		gastarEstamina(e, coste)
 		e.bloqueando = true
-		e.guardiaHasta = ahora + DURACION_MAX_GUARDIA
+		e.guardiaDesde = ahora
 		sincronizar(player, "activar")
 	elseif e.bloqueando then
 		bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "desactivar")
@@ -1010,26 +1042,41 @@ AlternarEscudo.OnServerEvent:Connect(function(player: Player, quiereEnMano: any)
 	task.spawn(equiparEscudoVisual, player, character)
 end)
 
--- Voltereta procedural: el cliente la anima al instante y avisa; aqui se valida (vivo y enfriamiento)
--- y se publica en el atributo AnimVoltereta = Vector2(seq, tipo 1..4) para los demas clientes.
+-- Voltereta: el cliente la ejecuta al instante (solo si ve estamina suficiente en EstaminaActual) y
+-- avisa SIEMPRE, tambien con AnimationIds propios. Aqui se valida (vivo, enfriamiento y estamina), se
+-- cobra COSTE_VOLTERETA y, si es la procedural, se publica en el atributo AnimVoltereta =
+-- Vector2(seq, tipo 1..4) para los demas clientes.
 local ENFRIAMIENTO_VOLTERETA = 1.5
 local TIPOS_VOLTERETA = 4
 local volteretas: { [Player]: { seq: number, t: number } } = {}
 
-local function publicarVoltereta(player: Player, tipo: number)
+local function registrarVoltereta(player: Player, tipo: number, procedural: boolean)
 	local v = volteretas[player] or { seq = 0, t = 0 }
 	volteretas[player] = v
 	local ahora = os.clock()
 	if ahora - v.t < ENFRIAMIENTO_VOLTERETA - 0.25 then
 		return -- margen por latencia
 	end
+	local e = obtenerEstado(player)
+	if e.estamina < COSTE_VOLTERETA then
+		-- El cliente ya comprueba la estamina; esto solo pasa por latencia o con un cliente modificado.
+		Aviso:FireClient(player, "Estamina insuficiente para rodar")
+		sincronizar(player, "sin_estamina_voltereta")
+		return
+	end
+	gastarEstamina(e, COSTE_VOLTERETA)
+	sincronizar(player, nil)
 	v.t = ahora
-	v.seq += 1
-	player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
+	if procedural then
+		v.seq += 1
+		player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
+	end
 end
 
 -- Animaciones de combate (tajo y voltereta): se validan y se publican para el resto de clientes.
-AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any)
+-- "Voltereta" admite un tercer argumento: false si el cliente usa una AnimationTrack propia (el Animator
+-- ya la replica y solo hay que cobrar la estamina).
+AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any, procedural: any)
 	if (accion ~= "Tajo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
@@ -1039,7 +1086,7 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 		return
 	end
 	if accion == "Voltereta" then
-		publicarVoltereta(player, variante)
+		registrarVoltereta(player, variante, procedural ~= false)
 		return
 	end
 	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
@@ -1098,18 +1145,24 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
--- Estamina: NO se drena con el tiempo (ni al sostener el escudo ni al mover la camara).
--- Solo se regenera mientras el escudo esta bajado; la guardia se baja sola al agotar su duracion.
+-- Estamina: con el escudo alzado se drena cada frame (cada vez mas deprisa segun el tiempo en guardia)
+-- y al llegar a 0 la guardia se rompe. Con el escudo bajado se regenera, salvo durante RETRASO_REGEN
+-- despues de cualquier gasto (escudo, espada o voltereta). Mover la camara no gasta nada.
 RunService.Heartbeat:Connect(function(dt: number)
 	local ahora = os.clock()
 	for player, e in pairs(estadosEscudo) do
 		if player.Parent then
 			e.maxEstamina = maxEstamina(player)
 			if e.bloqueando then
-				if ahora >= e.guardiaHasta then
-					bajarGuardia(player, e, COOLDOWN_TRAS_GUARDIA, "guardia_agotada")
+				local anterior = math.floor(e.estamina)
+				gastarEstamina(e, drenajeEscudo(player, ahora - e.guardiaDesde) * dt)
+				if e.estamina <= 0 then
+					Aviso:FireClient(player, "Sin estamina: tu guardia se ha roto")
+					bajarGuardia(player, e, COOLDOWN_GUARDIA_ROTA, "guardia_rota")
+				elseif math.floor(e.estamina) ~= anterior then
+					player:SetAttribute("EstaminaActual", math.floor(e.estamina))
 				end
-			elseif e.estamina < e.maxEstamina then
+			elseif ahora >= e.regenDesde and e.estamina < e.maxEstamina then
 				local anterior = math.floor(e.estamina)
 				e.estamina = math.min(e.maxEstamina, e.estamina + REGEN_ESTAMINA_SEG * dt)
 				if math.floor(e.estamina) ~= anterior then
@@ -1123,6 +1176,8 @@ end)
 local function alEntrar(player: Player)
 	local perfil = player:WaitForChild("Perfil", 10)
 	obtenerEstado(player)
+	-- Coste publicado para que el cliente (Voltereta, Hotbar) no ruede sin estamina suficiente
+	player:SetAttribute("CosteVoltereta", COSTE_VOLTERETA)
 	sincronizar(player, "inicio")
 
 	local nivelEscudo = perfil and perfil:FindFirstChild("NivelEscudo")
@@ -1199,7 +1254,9 @@ local function alEntrar(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		local e = obtenerEstado(player)
 		e.bloqueando = false
-		e.guardiaHasta = 0
+		e.guardiaDesde = 0
+		e.estamina = e.maxEstamina -- se reaparece descansado
+		e.regenDesde = 0
 		sincronizar(player, "inicio")
 		prepararPersonaje(character)
 	end)

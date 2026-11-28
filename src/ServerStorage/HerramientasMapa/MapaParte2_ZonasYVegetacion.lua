@@ -111,37 +111,22 @@ local function crearBaseEnemigo(padre, nombreModelo, nombreMostrar, x, z, yaw, h
 	return m, hrp, cfBase
 end
 
+-- Lobo, Goblin, Arana y nodos de Tela (2026-11-28): modelos detallados compartidos con la herramienta
+-- RenovarCriaturas (ServerStorage.HerramientasMapa.ModelosCriaturas). Se carga con loadstring para usar
+-- siempre la version actual del modulo, como ZonaCarbon.
+-- (un solo local de nivel superior: el constructor concatenado esta cerca del limite de 200 locales)
+local CRIATURAS = {
+	modulo = assert(loadstring(ServerStorage:WaitForChild("HerramientasMapa"):WaitForChild("ModelosCriaturas").Source, "=ModelosCriaturas"))(),
+	n = 0,
+	semilla = function(self)
+		self.n += 1
+		return 20261128 + self.n * 7919
+	end,
+}
+
 local function crearArana(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Arana", "Arana", x, z, yaw, V3(3.4, 2.0, 4.4), 1.0, 80, 2.6)
-	local colCuerpo = rgb(34, 30, 42)
-	local colAbdomen = rgb(48, 34, 58)
-	local colPata = rgb(26, 24, 32)
-
-	local torax = parte(m, "Torax", V3(1.8, 1.1, 1.8), base * CF(0, 0.15, -0.4), MAT.SmoothPlastic, colCuerpo)
-	local abdomen = esfera(m, "Abdomen", (base * CF(0, 0.45, 1.25)).Position, 2.3, MAT.SmoothPlastic, colAbdomen)
-	local cabeza = parte(m, "Head", V3(1.2, 0.9, 1.1), base * CF(0, 0.1, -1.55), MAT.SmoothPlastic, colCuerpo)
-	soldar(hrp, torax)
-	soldar(hrp, abdomen)
-	soldar(hrp, cabeza)
-
-	for _, sx in ipairs({ -0.32, -0.12, 0.12, 0.32 }) do
-		local ojo = esfera(m, "Ojo", (base * CF(sx, 0.25, -2.08)).Position, 0.2, MAT.Neon, rgb(235, 45, 45), { CanCollide = false })
-		soldar(hrp, ojo)
-	end
-
-	local zPatas = { -0.95, -0.35, 0.25, 0.85 }
-	for _, lado in ipairs({ -1, 1 }) do
-		for i, zp in ipairs(zPatas) do
-			local p0 = (base * CF(lado * 0.8, 0.15, zp)).Position
-			local p1 = (base * CF(lado * 1.9, 0.75, zp + (i - 2.5) * 0.22)).Position
-			local p2 = (base * CF(lado * 2.45, -0.95, zp + (i - 2.5) * 0.45)).Position
-			local f1 = segmento(m, "Femur", p0, p1, 0.22, 0.22, MAT.SmoothPlastic, colPata)
-			local f2 = segmento(m, "Tibia", p1, p2, 0.18, 0.18, MAT.SmoothPlastic, colPata)
-			soldar(hrp, f1)
-			soldar(hrp, f2)
-		end
-	end
-	return m
+	ocupar(x, z, 3.0)
+	return CRIATURAS.modulo.arana(padre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), CRIATURAS:semilla())
 end
 
 local function crearGolem(padre, x, z, yaw)
@@ -186,35 +171,8 @@ local function crearGolem(padre, x, z, yaw)
 end
 
 local function crearLobo(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Lobo", "Lobo", x, z, yaw, V3(2.0, 2.6, 4.2), 1.3, 100, 2.8)
-	local colPelo = varia(rgb(112, 108, 104), 10)
-	local colOscuro = rgb(68, 64, 62)
-
-	local torso = parte(m, "Torso", V3(1.5, 1.25, 2.7), base * CF(0, 0.35, 0.1), MAT.SmoothPlastic, colPelo)
-	local cuello = parte(m, "Cuello", V3(1.25, 1.1, 0.9), base * CF(0, 0.65, -1.25) * CFrame.Angles(rad(-18), 0, 0), MAT.SmoothPlastic, colOscuro)
-	local cabeza = parte(m, "Head", V3(1.15, 0.95, 1.15), base * CF(0, 0.85, -1.9), MAT.SmoothPlastic, colPelo)
-	local hocico = parte(m, "Hocico", V3(0.65, 0.55, 0.85), base * CF(0, 0.65, -2.65), MAT.SmoothPlastic, colOscuro)
-	local cola = parte(m, "Cola", V3(0.38, 0.38, 1.35), base * CF(0, 0.5, 1.85) * CFrame.Angles(rad(22), 0, 0), MAT.SmoothPlastic, colOscuro)
-	soldar(hrp, torso)
-	soldar(hrp, cuello)
-	soldar(hrp, cabeza)
-	soldar(hrp, hocico)
-	soldar(hrp, cola)
-
-	for _, sx in ipairs({ -0.36, 0.36 }) do
-		local oreja = parte(m, "Oreja", V3(0.28, 0.5, 0.25), base * CF(sx, 1.48, -1.75), MAT.SmoothPlastic, colOscuro)
-		local ojo = parte(m, "Ojo", V3(0.18, 0.14, 0.1), base * CF(sx * 0.85, 0.95, -2.48), MAT.Neon, rgb(245, 210, 65), { CanCollide = false })
-		soldar(hrp, oreja)
-		soldar(hrp, ojo)
-	end
-
-	for _, sx in ipairs({ -0.52, 0.52 }) do
-		for _, sz in ipairs({ -0.95, 1.05 }) do
-			local pata = parte(m, "Pata", V3(0.38, 1.35, 0.42), base * CF(sx, -0.625, sz), MAT.SmoothPlastic, colOscuro)
-			soldar(hrp, pata)
-		end
-	end
-	return m
+	ocupar(x, z, 3.0)
+	return CRIATURAS.modulo.lobo(padre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), CRIATURAS:semilla())
 end
 
 -- ============================================================================
@@ -349,41 +307,11 @@ local function crearBandido(padre, x, z, yaw)
 end
 
 -- ============================================================================
--- 6c. GOBLIN (rig compatible con IAEnemigos)
+-- 6c. GOBLIN (rig compatible con IAEnemigos): con taparrabos, haz de estacas y garrote (ModelosCriaturas)
 -- ============================================================================
 local function crearGoblin(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Goblin", "Goblin", x, z, yaw, V3(1.6, 1.4, 0.9), 2.0, 25, 3.0)
-	m:SetAttribute("TipoEnemigo", "Goblin")
-
-	local piel   = rgb(102, 148, 76)
-	local oscuro = rgb( 72, 108, 56)
-	local NC = { CanCollide = false }
-
-	local function Q(n, tam, cf, mat, col, ex)
-		local p = parte(m, n, tam, base * cf, mat, col, ex)
-		soldar(hrp, p)
-		return p
-	end
-
-	Q("Torso",     V3(1.1, 1.0, 0.8),   CF(0,     0.15,  0),    MAT.SmoothPlastic, piel)
-	Q("Head",      V3(0.95, 0.80, 0.90), CF(0,     1.05, -0.05), MAT.SmoothPlastic, piel)
-	Q("OjoI",      V3(0.20, 0.15, 0.08), CF(-0.22, 1.15, -0.50), MAT.Neon, rgb(230, 190, 40), NC)
-	Q("OjoD",      V3(0.20, 0.15, 0.08), CF( 0.22, 1.15, -0.50), MAT.Neon, rgb(230, 190, 40), NC)
-	Q("OrejaI", V3(0.08, 0.50, 0.38),
-		CF(-0.52, 1.42, -0.08) * CFrame.Angles(0, rad(-10), rad(-32)), MAT.SmoothPlastic, oscuro, NC)
-	Q("OrejaD", V3(0.08, 0.50, 0.38),
-		CF( 0.52, 1.42, -0.08) * CFrame.Angles(0,  rad(10),  rad(32)), MAT.SmoothPlastic, oscuro, NC)
-	for _, sx in ipairs({ -0.38, 0.38 }) do
-		Q("Pierna", V3(0.40, 0.85, 0.40), CF(sx, -0.68, 0), MAT.SmoothPlastic, oscuro)
-	end
-	Q("BrazoI",    V3(0.36, 0.80, 0.36), CF(-0.73, 0.22, 0), MAT.SmoothPlastic, piel)
-	Q("BrazoD",    V3(0.36, 0.80, 0.36), CF( 0.73, 0.22, 0), MAT.SmoothPlastic, piel)
-	Q("ClavaMango", V3(0.18, 1.0, 0.18),
-		CF(0.76, -0.05, -0.46) * CFrame.Angles(rad(28), 0, rad(-8)), MAT.WoodPlanks, COL.MaderaOscura, NC)
-	Q("ClavaNudo", V3(0.48, 0.38, 0.48),
-		CF(0.76, 0.46, -0.76) * CFrame.Angles(rad(28), 0, 0), MAT.Wood, varia(COL.Madera, 15),
-		mezcla(NC, { Shape = Enum.PartType.Ball }))
-	return m
+	ocupar(x, z, 3.0)
+	return CRIATURAS.modulo.goblin(padre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), CRIATURAS:semilla())
 end
 
 -- (declarada antes, en la seccion 2: la usan tambien los pinos de la cordillera)
@@ -489,51 +417,11 @@ end
 -- 7. ZONA DE TELA Y ARANAS - Unico lugar con telaranas detalladas.
 --    Sus coordenadas son las originales (centro ~(-215, 55)); enZona() la traslada a ZONAS.Tela.
 -- ============================================================================
+-- Nodo de Tela detallado (ModelosCriaturas.nodoTela): telarana orbital en un marco de ramas, capullo de
+-- seda colgante, saco de huevos y restos de presas. Se oculta al recolectarlo (SistemaEconomia).
 local function crearTelaranaDetallada(padre, nombre, x, z, yaw)
-	local m = Instance.new("Model")
-	m.Name = nombre
-	m:SetAttribute("TipoRecurso", "Tela")
-	m.Parent = padre
-
-	local baseCF = CF(x, 2.2, z) * CFrame.Angles(0, yaw, 0)
-	local nucleo = parte(m, "NucleoTelarana", V3(2.8, 2.8, 0.8), baseCF, MAT.SmoothPlastic, COL.Tela, {
-		Transparency = 1,
-		CanCollide = false,
-		CastShadow = false,
-	})
-	m.PrimaryPart = nucleo
-
-	-- Postes de apoyo para que no flote
-	cilindroCF(m, "EstacaIzq", CF(x, 0, z) * CFrame.Angles(0, yaw, 0) * CF(-1.95, 1.8, 0), 0.14, 3.6, MAT.Wood, COL.MaderaOscura)
-	cilindroCF(m, "EstacaDer", CF(x, 0, z) * CFrame.Angles(0, yaw, 0) * CF(1.95, 1.8, 0), 0.14, 3.6, MAT.Wood, COL.MaderaOscura)
-
-	-- 8 hilos radiales
-	for r = 1, 8 do
-		local a = (r / 8) * PI
-		parte(m, "HiloTela_" .. r, V3(0.08, 3.9, 0.08), baseCF * CFrame.Angles(0, 0, a), MAT.Fabric, COL.Tela, {
-			Transparency = 0.15,
-			CanCollide = false,
-			CastShadow = false,
-		})
-	end
-
-	-- 3 anillos concentricos de seda
-	for nivel, radAnillo in ipairs({ 0.65, 1.25, 1.85 }) do
-		local segs = 8
-		local largoSeg = 2 * radAnillo * math.tan(PI / segs) + 0.08
-		for s = 1, segs do
-			local a = (s / segs) * 2 * PI
-			local pLocal = CF(cos(a) * radAnillo, sin(a) * radAnillo, 0) * CFrame.Angles(0, 0, a + PI / 2)
-			parte(m, "TelaAnillo_" .. nivel .. "_" .. s, V3(largoSeg, 0.07, 0.07), baseCF * pLocal, MAT.Fabric, COL.TelaSeda, {
-				Transparency = 0.22,
-				CanCollide = false,
-				CastShadow = false,
-			})
-		end
-	end
-
-	ocupar(x, z, 2.4)
-	return m
+	ocupar(x, z, 3.0)
+	return CRIATURAS.modulo.nodoTela(padre, nombre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), nil, CRIATURAS:semilla())
 end
 
 local function construirZonaTela(raiz)
@@ -1388,6 +1276,10 @@ local function construirZonaGoblins(raiz)
 	}) do
 		crearGoblin(fEnemigos, cx + g.ox, cz + g.oz, g.yaw)
 	end
+
+	-- Estacas y taparrabos (tendedero, estacas defensivas, estacas trofeo y pila de estacas). Va al final
+	-- para que la comprobacion de sitio vea ya las chozas, el totem, el botin y los goblins.
+	CRIATURAS.modulo.decorarCampamentoGoblin(f, V3(cx, 0, cz), gateAng, 20261128)
 end
 
 -- ============================================================================

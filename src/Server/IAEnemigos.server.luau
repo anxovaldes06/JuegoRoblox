@@ -538,6 +538,55 @@ local function calcularAlturaCadera(modelo: Model, raiz: BasePart): number
 	return math.max(ALTURA_CADERA_MINIMA, fondoRaiz - minimo)
 end
 
+-- Distancia de la pieza `p` (cualquiera de sus dos extremos o su centro) al eje largo de `c`.
+local function distanciaAlEje(p: BasePart, c: BasePart): number
+	local a, b = extremos(c)
+	local ab = b - a
+	local largo2 = ab:Dot(ab)
+	local e1, e2 = extremos(p)
+	local mejor = math.huge
+	for _, punto in ipairs({ p.Position, e1, e2 }) do
+		local t = if largo2 > 1e-6 then math.clamp((punto - a):Dot(ab) / largo2, 0, 1) else 0
+		mejor = math.min(mejor, (punto - (a + ab * t)).Magnitude)
+	end
+	return mejor
+end
+
+-- Piezas de detalle con atributo UnidoA = rol ("Cabeza", "Hocico", "Cola", "Pata", "Femur", "Tibia",
+-- "Brazo", "Pierna", "Cuerpo"): se sueldan a la pieza articulada de ese rol cuyo eje queda mas cerca,
+-- asi siguen a su extremidad (orejas, mandibula, zarpas, tercer segmento de las patas de la Arana...).
+-- Las que ya tienen sitio en el plan (por nombre) no se tocan. Sin el atributo nada cambia.
+local function planUnidoA(partes: { BasePart }, plan: Plan)
+	local porRol: { [string]: { BasePart } } = {}
+	for p, ent in pairs(plan) do
+		if ent.motor and ent.rol then
+			local lista = porRol[ent.rol]
+			if not lista then
+				lista = {}
+				porRol[ent.rol] = lista
+			end
+			table.insert(lista, p)
+		end
+	end
+	for _, p in ipairs(partes) do
+		local unido = p:GetAttribute("UnidoA")
+		if not plan[p] and type(unido) == "string" then
+			local mejor: BasePart? = nil
+			local mejorD = math.huge
+			for _, c in ipairs(porRol[unido] or {}) do
+				local d = distanciaAlEje(p, c)
+				if d < mejorD then
+					mejorD = d
+					mejor = c
+				end
+			end
+			if mejor then
+				plan[p] = { padre = mejor, motor = false }
+			end
+		end
+	end
+end
+
 -- Se ejecuta una sola vez por modelo (en pose de reposo, aun Anchored).
 -- No cede el hilo: SistemaCombate nunca ve un modelo a medio montar.
 local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
@@ -564,6 +613,7 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 	else
 		nucleo, cabezaBandido = planBandido(raiz, marco, partes, plan, modelo)
 	end
+	planUnidoA(partes, plan)
 
 	-- Altura de cadera con la pose original (antes de tocar uniones)
 	modelo:SetAttribute("AlturaCaderaIA", calcularAlturaCadera(modelo, raiz))

@@ -5,7 +5,7 @@
 --     ni se eliminan.
 --   * Cada objeto (Tool de la Backpack o del personaje, identificada por su nombre) ocupa una
 --     ranura. La distribucion se guarda en el DataStore InventarioJugador_v1 y se publica como
---     atributos de Player.InventarioDatos (M1..M30, H3..H5 = nombre del objeto o "").
+--     atributos de Player.InventarioDatos (M1..M30, H3..H5, A1..A3 = nombre del objeto o "").
 --   * Solo se puede tener en la mano un objeto que este en un hueco 3-5: si se equipa uno que esta
 --     en la mochila (o se mueve a la mochila mientras esta en la mano) vuelve a la Backpack.
 --   * Objetos unicos (Pipa, Pico, Flauta; ver ObjetosUnicos): al eliminarlos o al PERDERLOS (la Tool
@@ -13,6 +13,10 @@
 --     entregar solos y la tienda permite comprarlos de nuevo. Si aparece una segunda copia se destruye.
 --   * Materiales apilables (Carbon, Cuarzo): no son Tools; ocupan UNA ranura de la mochila mientras el
 --     contador Perfil.<Material> sea > 0 (la interfaz muestra "xN"). No se pueden poner en la barra.
+--   * Armadura (2026-11-28): 3 ranuras "A1" (Casco), "A2" (Coraza) y "A3" (Pernera). Solo admiten una
+--     Tool con el atributo TipoArmadura igual al tipo de la ranura ("Casco", "Coraza", "Pernera"). Las
+--     piezas de armadura nunca se ponen en la barra (no se llevan en la mano). Una pieza nueva va a su
+--     ranura si esta libre (si no, a la mochila); el resto de objetos nunca cae en estas ranuras.
 -- Remotes (cliente -> servidor):
 --   MoverObjetoInventario(origen: string, destino: string)  mueve o intercambia dos ranuras.
 --   EliminarObjetoInventario(ranura: string)                destruye el objeto para siempre.
@@ -88,6 +92,13 @@ for i = 1, RANURAS_MOCHILA do
 	table.insert(ORDEN_IDS, "M" .. i)
 end
 
+-- Ranuras de armadura: id -> TipoArmadura que admite
+local RANURAS_ARMADURA: { [string]: string } = { A1 = "Casco", A2 = "Coraza", A3 = "Pernera" }
+for _, id in ipairs({ "A1", "A2", "A3" }) do
+	IDS_VALIDOS[id] = true
+	table.insert(ORDEN_IDS, id)
+end
+
 local function esHueco(id: string): boolean
 	return string.sub(id, 1, 1) == "H"
 end
@@ -102,6 +113,33 @@ end
 
 local function esMaterial(nombre: string?): boolean
 	return nombre ~= nil and MATERIALES[nombre] ~= nil
+end
+
+-- TipoArmadura ("Casco", "Coraza", "Pernera") de la Tool `nombre` del jugador, o nil si no es armadura.
+local function tipoArmadura(player: Player, nombre: string?): string?
+	if not nombre or esMaterial(nombre) then
+		return nil
+	end
+	local tool = ObjetosUnicos.buscarTool(player, nombre)
+	local tipo = tool and tool:GetAttribute("TipoArmadura")
+	return if type(tipo) == "string" then tipo else nil
+end
+
+-- ¿Puede `nombre` (o nada) quedar en la ranura `id`? Devuelve el motivo si no.
+local function admiteEn(player: Player, id: string, nombre: string?): (boolean, string?)
+	if not nombre then
+		return true, nil
+	end
+	local requerido = RANURAS_ARMADURA[id]
+	local tipo = tipoArmadura(player, nombre)
+	if requerido then
+		if tipo ~= requerido then
+			return false, string.format("Esa ranura es solo para %s %s", if requerido == "Casco" then "un" else "una", requerido)
+		end
+	elseif tipo and esHueco(id) then
+		return false, "La armadura se equipa en sus ranuras (Casco, Coraza, Pernera), no en la barra"
+	end
+	return true, nil
 end
 
 local function cantidadMaterial(player: Player, nombre: string): number
@@ -219,10 +257,19 @@ reconciliar = function(player: Player)
 		if not ranuraDe(e, nombre) then
 			local preferido = tool:GetAttribute("Ranura")
 			local destino: string? = nil
-			if type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
+			local tipo = tool:GetAttribute("TipoArmadura")
+			if type(tipo) == "string" then
+				-- Armadura nueva: a su ranura si esta libre; si no, a la mochila (nunca a la barra)
+				for id, requerido in pairs(RANURAS_ARMADURA) do
+					if requerido == tipo and not e.ranuras[id] then
+						destino = id
+					end
+				end
+				destino = destino or primeraLibre(e, "M")
+			elseif type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
 				destino = "H" .. preferido
 			end
-			destino = destino or primeraLibre(e, "M") or primeraLibre(e, "H")
+			destino = destino or primeraLibre(e, "M") or (if type(tipo) == "string" then nil else primeraLibre(e, "H"))
 			if destino then
 				e.ranuras[destino] = nombre
 				cambios = true
@@ -409,6 +456,14 @@ MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any
 	if (esMaterial(item) and esHueco(destino)) or (esMaterial(otro) and esHueco(origen)) then
 		Aviso:FireClient(player, "Los materiales se guardan en la mochila: no se pueden poner en la barra")
 		publicar(e) -- devuelve al cliente la distribucion real (deshace su movimiento optimista)
+		return
+	end
+	-- Ranuras de armadura: cada una solo admite su tipo (tambien en un intercambio)
+	local okDestino, motivoDestino = admiteEn(player, destino, item)
+	local okOrigen, motivoOrigen = admiteEn(player, origen, otro)
+	if not okDestino or not okOrigen then
+		Aviso:FireClient(player, motivoDestino or motivoOrigen or "Movimiento no valido")
+		publicar(e)
 		return
 	end
 	e.ranuras[origen] = otro
