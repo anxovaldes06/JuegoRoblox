@@ -1784,41 +1784,82 @@ local function construirCoraza(ctx: CtxArmadura, torso: SegmentoArmadura, cadera
 	end
 end
 
+-- Placa frontal redondeada: lama central y dos laterales giradas 35 grados hacia atras (rodean la pierna en
+-- vez de ser una tabla plana). `z` es la distancia de la cara interior al eje de la pierna.
+local function placaRedonda(
+	ctx: CtxArmadura,
+	seg: SegmentoArmadura,
+	nombre: string,
+	ancho: number,
+	alto: number,
+	y: number,
+	z: number,
+	grosor: number,
+	colorCentro: Color3,
+	colorLado: Color3
+)
+	local wc, wl = ancho * 0.52, ancho * 0.3
+	placaArmadura(ctx, seg, nombre, V3(wc, alto, grosor), CF(0, y, -(z + grosor / 2)), MAT.Ice, colorCentro)
+	for _, sx in ipairs({ -1, 1 }) do
+		local bisagra = CF(sx * wc / 2, y, -(z + grosor / 2))
+		placaArmadura(ctx, seg, nombre .. "Lado", V3(wl, alto * 0.92, grosor), bisagra * ANG(0, rad(-sx * 35), 0) * CF(sx * wl / 2, 0, 0), MAT.Ice, colorLado)
+	end
+end
+
+-- Perneras (rediseno 2026-11-29): cada segmento mide de articulacion a articulacion (cadera-rodilla y
+-- rodilla-tobillo, ver segmentosPersonaje), no por la caja de la malla, que en muchos avatares es mucho mayor
+-- y se solapa con el segmento vecino. Quijote y greba redondeados de tres lamas, ribetes y arista de acero,
+-- rodillera en rombo justo sobre la rodilla con aleta exterior y un cristal, y las correas solo por detras
+-- (por delante parecian cajones). Sin placas en el lado interior (chocarian con la otra pierna).
 local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoArmadura, espinilla: SegmentoArmadura, lado: number } })
-	local g = 0.1
+	local g = 0.08
 	for _, pierna in ipairs(piernas) do
 		local muslo, espinilla, lado = pierna.muslo, pierna.espinilla, pierna.lado
 
-		-- Quijote (muslo): placa frontal, placa del lado exterior, ribete y correa
+		-- QUIJOTE (muslo): de justo bajo la cadera a justo sobre la rodilla
 		local m = muslo.tam
-		local mx, my, mz = m.X / 2 * 0.96, m.Y / 2, m.Z / 2 + 0.06
-		placaArmadura(ctx, muslo, "Quijote", V3(mx * 2, my * 1.62, g), CF(0, my * 0.12, -(mz + g / 2)), MAT.Ice, ARM_CUARZO)
-		placaArmadura(ctx, muslo, "QuijoteLado", V3(g, my * 1.5, mz * 1.7), CF(lado * (m.X / 2 + g / 2 + 0.02), my * 0.1, -mz * 0.12), MAT.Ice, ARM_CUARZO_OSC)
-		placaArmadura(ctx, muslo, "RibeteQuijote", V3(mx * 2 + 0.04, 0.08, g * 1.4), CF(0, my * 0.92, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
-		placaArmadura(ctx, muslo, "CorreaQuijote", V3(mx * 2 + 0.02, 0.12, 0.05), CF(0, my * 0.42, -(mz + g + 0.02)), MAT.Leather, ARM_CUERO)
-		remacheArmadura(ctx, muslo, CF(0, my * 0.42, -(mz + g + 0.05)), 0.1)
-		cristalArmadura(ctx, muslo, "CristalQuijote", CF(lado * (m.X / 2 + g + 0.02), my * 0.35, -mz * 0.1) * ANG(0, 0, rad(-lado * 90)), 0.22, 0.12)
-
-		-- Rodillera (arriba de la espinilla): copa en rombo de acero con cuarzo y un cristal corto al frente
-		local e = espinilla.tam
-		local ex, ey, ez = e.X / 2 * 0.96, e.Y / 2, e.Z / 2 + 0.06
-		local rodilla = CF(0, ey - 0.05, -(ez + g * 0.9)) * ANG(rad(-12), 0, 0)
-		local lado2 = ex * 1.15
-		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g * 0.9), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
-		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.78, lado2 * 0.78, g), rodilla * CF(0, 0, -g * 0.45) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
-		placaArmadura(ctx, espinilla, "AletaRodilla", V3(g, 0.36, ez * 1.1), CF(lado * (e.X / 2 + g / 2 + 0.03), ey - 0.05, -ez * 0.35), MAT.Metal, ARM_ACERO)
-		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 0.9) * ANG(rad(-90), 0, 0), 0.14, 0.11)
-
-		-- Greba (espinilla): frontal, trasera, lado exterior, ribete inferior y dos correas
-		placaArmadura(ctx, espinilla, "Greba", V3(ex * 2, ey * 1.5, g), CF(0, -ey * 0.14, -(ez + g / 2)), MAT.Ice, ARM_CUARZO)
-		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.1, ey * 1.3, 0.06), CF(0, -ey * 0.14, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
-		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(ex * 2, ey * 1.2, g * 0.8), CF(0, -ey * 0.1, ez + g * 0.4), MAT.Ice, ARM_CUARZO_OSC)
-		placaArmadura(ctx, espinilla, "GrebaLado", V3(g, ey * 1.4, ez * 2), CF(lado * (e.X / 2 + g / 2 + 0.02), -ey * 0.12, 0), MAT.Ice, ARM_CUARZO_OSC)
-		placaArmadura(ctx, espinilla, "RibeteGreba", V3(ex * 2 + 0.04, 0.08, g * 1.4), CF(0, -ey * 0.86, -(ez + g / 2)), MAT.Metal, ARM_ACERO)
-		for _, fy in ipairs({ 0.3, -0.55 }) do
-			placaArmadura(ctx, espinilla, "CorreaGreba", V3(ex * 2 + 0.02, 0.1, 0.05), CF(0, ey * fy, -(ez + g + 0.02)), MAT.Leather, ARM_CUERO)
-			remacheArmadura(ctx, espinilla, CF(lado * ex * 0.7, ey * fy, -(ez + g + 0.05)), 0.08)
+		local largo = m.Y
+		local mz = m.Z / 2 + 0.03
+		-- (llega hasta la rodillera: medido en Play, con 0.8 del largo quedaba una franja de pierna a la vista)
+		local altoQ = largo * 0.9
+		local yQ = -largo * 0.02
+		placaRedonda(ctx, muslo, "Quijote", m.X * 0.98, altoQ, yQ, mz, g, ARM_CUARZO, ARM_CUARZO_OSC)
+		-- Placa exterior y trasera: de perfil y por detras tambien se ve armadura (no hay placa interior)
+		placaArmadura(ctx, muslo, "QuijoteExterior", V3(g, altoQ * 0.9, m.Z * 0.72), CF(lado * (m.X / 2 + g / 2), yQ, m.Z * 0.08), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, muslo, "QuijoteTrasero", V3(m.X * 0.8, altoQ * 0.82, g), CF(0, yQ, m.Z / 2 + 0.03 + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, muslo, "RibeteQuijote", V3(m.X * 0.56, 0.07, g * 1.5), CF(0, yQ + altoQ / 2, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, muslo, "BordeQuijote", V3(m.X * 0.56, 0.06, g * 1.5), CF(0, yQ - altoQ / 2, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
+		for _, sx in ipairs({ -1, 1 }) do
+			remacheArmadura(ctx, muslo, CF(sx * m.X * 0.19, yQ + altoQ / 2 - 0.12, -(mz + g + 0.01)), 0.07)
 		end
+		-- Correa trasera (solo se ve por detras y de perfil)
+		placaArmadura(ctx, muslo, "CorreaQuijote", V3(m.X * 0.84, 0.09, 0.04), CF(0, yQ, m.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
+
+		-- RODILLERA: rombo de acero con cuarzo centrado en la articulacion (borde superior de la espinilla)
+		local e = espinilla.tam
+		local corto = e.Y
+		local ez = e.Z / 2 + 0.03
+		local lado2 = math.clamp(math.min(e.X * 0.62, corto * 0.75 + 0.1), 0.3, 0.6)
+		local rodilla = CF(0, corto / 2, -(ez + g + 0.02)) * ANG(rad(-10), 0, 0)
+		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.74, lado2 * 0.74, g), rodilla * CF(0, 0, -g * 0.6) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
+		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 1.1) * ANG(rad(-90), 0, 0), lado2 * 0.3, lado2 * 0.22)
+		-- Rodela redonda de acero pegada al lado exterior de la rodilla (el rombo lateral sobresalia)
+		placaArmadura(ctx, espinilla, "RodelaRodilla", V3(g, lado2 * 0.7, lado2 * 0.7), CF(lado * (e.X / 2 + g * 1.5 + 0.01), corto / 2, -ez * 0.1), MAT.Metal, ARM_ACERO, { forma = Enum.PartType.Cylinder })
+		remacheArmadura(ctx, espinilla, CF(lado * (e.X / 2 + g * 2 + 0.02), corto / 2, -ez * 0.1), 0.08)
+
+		-- GREBA (espinilla): de bajo la rodillera al tobillo, con arista central, borde inferior abierto y
+		-- placa trasera
+		-- (empieza justo bajo la rodilla y la rodillera la tapa por delante: medido en Play, empezando
+		-- 0.55 x rombo mas abajo quedaba una franja de pierna a la vista alrededor de la rodilla)
+		local altoG = math.max(0.25, corto - 0.03)
+		local yG = -corto / 2 + altoG / 2
+		placaRedonda(ctx, espinilla, "Greba", e.X * 0.98, altoG, yG, ez, g, ARM_CUARZO, ARM_CUARZO_OSC)
+		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.07, altoG * 0.9, 0.05), CF(0, yG, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "BordeGreba", V3(e.X * 0.6, 0.07, g * 1.6), CF(0, yG - altoG / 2, -(ez + g / 2 + 0.01)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(e.X * 0.78, altoG * 0.85, g), CF(0, yG, e.Z / 2 + 0.03 + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, espinilla, "GrebaExterior", V3(g, altoG * 0.9, e.Z * 0.72), CF(lado * (e.X / 2 + g / 2), yG, e.Z * 0.08), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, espinilla, "CorreaGreba", V3(e.X * 0.84, 0.08, 0.04), CF(0, yG, e.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
 	end
 end
 
@@ -1887,6 +1928,26 @@ local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadur
 	end
 	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
 		directo(n)
+	end
+	-- Piernas R15: el segmento va de articulacion a articulacion (RigAttachments). La caja de una pierna de
+	-- malla suele ser mucho mayor que el segmento real (medido en un avatar: muslo de 1.74 de alto con solo
+	-- 0.96 entre cadera y rodilla; espinilla de 1.26 con 0.57 entre rodilla y tobillo) y las placas quedaban
+	-- enormes, solapadas y con la rodillera a media altura del muslo.
+	local function entreArticulaciones(nombre: string, arriba: string, abajo: string)
+		local p = parte(nombre)
+		local a = p and p:FindFirstChild(arriba)
+		local b = p and p:FindFirstChild(abajo)
+		if p and a and b and a:IsA("Attachment") and b:IsA("Attachment") then
+			local largo = (a.Position - b.Position).Magnitude
+			if largo > 0.2 then
+				local medio = (a.Position + b.Position) / 2
+				seg[nombre] = { cf = p.CFrame * CF(medio), tam = V3(p.Size.X, largo, p.Size.Z), parte = p }
+			end
+		end
+	end
+	for _, l in ipairs({ "Left", "Right" }) do
+		entreArticulaciones(l .. "UpperLeg", l .. "HipRigAttachment", l .. "KneeRigAttachment")
+		entreArticulaciones(l .. "LowerLeg", l .. "KneeRigAttachment", l .. "AnkleRigAttachment")
 	end
 	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
 	local torso = parte("Torso")

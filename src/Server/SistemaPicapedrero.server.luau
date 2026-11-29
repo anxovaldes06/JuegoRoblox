@@ -15,7 +15,8 @@
 --   * Reentrega al reaparecer (solo cuando Roblox recrea la Backpack), igual que SistemaNPCsChozas.
 --   * Armadura visible: las piezas puestas en su ranura se visten en el personaje
 --     (ModelosEquipo.vestirArmaduraCuarzo, Weld a cada parte del cuerpo) y se ven en todos los clientes;
---     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen.
+--     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen, y
+--     con las Perneras la ropa por capas de las piernas (Pants/Shorts/DressSkirt), que las tapaba.
 --     La Defensa la calcula SistemaInventario (atributo DefensaArmadura) y la aplica SistemaCombate.
 
 local Players = game:GetService("Players")
@@ -285,22 +286,31 @@ end
 
 local TIPOS_RANURA: { [string]: string } = { A1 = "Casco", A2 = "Coraza", A3 = "Pernera" }
 
--- Oculta (o restaura) sombreros y pelo para que no atraviesen el casco.
-local function ocultarAccesorios(character: Model, ocultar: boolean)
+-- Accesorios que tapa cada pieza: el Casco oculta sombreros y pelo (lo atravesaban) y las Perneras la ropa
+-- por capas de las piernas (pantalones, shorts, faldas y tunicas con WrapLayer se dibujan POR ENCIMA de las
+-- placas: medido el 2026-11-29 con una tunica DressSkirt que dejaba ver solo la rodillera).
+local TAPADOS: { [string]: { tipos: { Enum.AccessoryType }, atributo: string } } = {
+	Casco = { tipos = { Enum.AccessoryType.Hat, Enum.AccessoryType.Hair }, atributo = ATRIBUTO_OCULTO },
+	Pernera = {
+		tipos = { Enum.AccessoryType.Pants, Enum.AccessoryType.Shorts, Enum.AccessoryType.DressSkirt },
+		atributo = "OcultoPorPerneras",
+	},
+}
+
+-- Oculta (o restaura) los accesorios de esos tipos. Cada pieza usa su propio atributo para guardar la
+-- transparencia original, asi quitarse una pieza no destapa lo que oculta otra.
+local function ocultarAccesorios(character: Model, tipos: { Enum.AccessoryType }, atributo: string, ocultar: boolean)
 	for _, acc in ipairs(character:GetChildren()) do
-		if acc:IsA("Accessory") then
-			local tipo = acc.AccessoryType
-			if tipo == Enum.AccessoryType.Hat or tipo == Enum.AccessoryType.Hair then
-				for _, d in ipairs(acc:GetDescendants()) do
-					if d:IsA("BasePart") then
-						local original = d:GetAttribute(ATRIBUTO_OCULTO)
-						if ocultar and original == nil then
-							d:SetAttribute(ATRIBUTO_OCULTO, d.Transparency)
-							d.Transparency = 1
-						elseif not ocultar and type(original) == "number" then
-							d.Transparency = original
-							d:SetAttribute(ATRIBUTO_OCULTO, nil)
-						end
+		if acc:IsA("Accessory") and table.find(tipos, acc.AccessoryType) then
+			for _, d in ipairs(acc:GetDescendants()) do
+				if d:IsA("BasePart") then
+					local original = d:GetAttribute(atributo)
+					if ocultar and original == nil then
+						d:SetAttribute(atributo, d.Transparency)
+						d.Transparency = 1
+					elseif not ocultar and type(original) == "number" then
+						d.Transparency = original
+						d:SetAttribute(atributo, nil)
 					end
 				end
 			end
@@ -321,7 +331,7 @@ local function actualizarArmadura(player: Player)
 	if not hum or hum.Health <= 0 then
 		return
 	end
-	local conCasco = false
+	local puestas: { [string]: boolean } = {}
 	for id, tipo in pairs(TIPOS_RANURA) do
 		local valor = carpeta:GetAttribute(id)
 		local nombre = if type(valor) == "string" then valor else ""
@@ -329,9 +339,7 @@ local function actualizarArmadura(player: Player)
 		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
 		local quiere = def ~= nil and def.tipo == tipo
 		if quiere then
-			if tipo == "Casco" then
-				conCasco = true
-			end
+			puestas[tipo] = true
 			if not puesta or puesta:GetAttribute("Pieza") ~= nombre then
 				local modelo = ModelosEquipo.vestirArmaduraCuarzo(character, tipo)
 				if modelo then
@@ -342,7 +350,9 @@ local function actualizarArmadura(player: Player)
 			puesta:Destroy()
 		end
 	end
-	ocultarAccesorios(character, conCasco)
+	for tipo, tapa in pairs(TAPADOS) do
+		ocultarAccesorios(character, tapa.tipos, tapa.atributo, puestas[tipo] == true)
+	end
 end
 
 local function programarArmadura(player: Player)

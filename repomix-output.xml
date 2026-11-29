@@ -461,18 +461,24 @@ This section contains the contents of the repository's files.
 313: - **No comprobado**: la ventana de Play tenia el viewport a 1x1 (Studio minimizado/tapado), asi que no se pudo ver la tienda ni abrirla con la E real (`InputHoldBegin` y `user_keyboard_input` no muestran prompts sin render); la tienda se abrio con la respuesta del servidor al remote del boton. Tampoco hay capturas del resultado final ni de la tienda vertical.
 314: - Sincronizacion: los scripts se escribieron en Studio con `ScriptEditorService:UpdateSourceAsync` (servidor HTTP local temporal) y coinciden byte a byte con el disco (`BancoCortarPiedra` esta en CRLF en disco; Studio lo guarda en LF y el contenido es identico). `luau-lsp`: 0 diagnosticos nuevos; `luau-compile` sin errores.
 315: 
-316: ## Backups
-317: 
-318: | Archivo | Fecha |
-319: |---|---|
-320: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-321: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-322: 
-323: No hay copias `.rbxl` dentro del repositorio.
-324: 
-325: ## Historico
-326: 
-327: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+316: Perneras de Cuarzo redisenadas (2026-11-29, noche; verificado en Play sobre un avatar real)
+317: - **Causas** (medidas en Play con el avatar del jugador de prueba): 1) sus piernas son MeshParts cuya caja es mucho mayor que el segmento real (muslo de 1.74 de alto con 0.96 entre `LeftHipRigAttachment` y `LeftKneeRigAttachment`; espinilla de 1.26 con 0.57 entre rodilla y tobillo), y las placas se dimensionaban con la caja: enormes, solapadas y con la rodillera a media altura del muslo; 2) la ropa por capas (`DressSkirt` con `WrapLayer`, una tunica) se dibuja por encima de las placas, asi que solo asomaban la rodillera y algun borde; 3) el diseno (tablas planas con correas horizontales por delante) parecia una comoda con cajones.
+318: - **Arreglo** (`ModelosEquipo`): en R15 `segmentosPersonaje` mide cada pierna de articulacion a articulacion (RigAttachments de cadera, rodilla y tobillo); en R6 y en la vista 3D sigue igual. `construirPerneras` nuevo: quijote y greba redondeados de tres lamas (central y dos laterales giradas 35 grados) con ribetes, arista y remaches de acero; placas exterior y trasera en muslo y espinilla; rodillera en rombo centrada en la rodilla con cristal; rodela redonda en el lado exterior de la rodilla; correas solo por detras; la greba empieza justo bajo la rodilla y el quijote llega hasta ella (sin franjas de pierna a la vista); sin placas interiores (chocarian con la otra pierna). 50 piezas.
+319: - **Ropa por capas** (`SistemaPicapedrero`): con las Perneras puestas se ocultan los accesorios `Pants`, `Shorts` y `DressSkirt` (atributo `OcultoPorPerneras` con la transparencia original; al quitarlas se restauran), igual que el Casco oculta sombreros y pelo (`OcultoPorCasco`). Cada pieza usa su propio atributo.
+320: - **Verificacion**: capturas en Play de frente, de perfil y de espaldas (primero cargando el modulo nuevo en la partida, despues con el codigo del place): placas visibles y ajustadas a la pierna, tunica oculta automaticamente (`Transparency = 1`, original 0 guardada), `DefensaArmadura = 10`. Simulacion con `luau`: vista de la Tool anclada, version puesta con `Weld` y error 0, tambien en R6. `luau-lsp` sin diagnosticos nuevos, `luau-compile` sin errores. `ModelosEquipo` y `SistemaPicapedrero` escritos en Studio (coinciden byte a byte) y place guardado (version 250). Queda a la vista el lado interior de la pierna.
+321: 
+322: ## Backups
+323: 
+324: | Archivo | Fecha |
+325: |---|---|
+326: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+327: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+328: 
+329: No hay copias `.rbxl` dentro del repositorio.
+330: 
+331: ## Historico
+332: 
+333: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -15897,456 +15903,466 @@ This section contains the contents of the repository's files.
  15: --   * Reentrega al reaparecer (solo cuando Roblox recrea la Backpack), igual que SistemaNPCsChozas.
  16: --   * Armadura visible: las piezas puestas en su ranura se visten en el personaje
  17: --     (ModelosEquipo.vestirArmaduraCuarzo, Weld a cada parte del cuerpo) y se ven en todos los clientes;
- 18: --     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen.
- 19: --     La Defensa la calcula SistemaInventario (atributo DefensaArmadura) y la aplica SistemaCombate.
- 20: 
- 21: local Players = game:GetService("Players")
- 22: local ReplicatedStorage = game:GetService("ReplicatedStorage")
- 23: local ServerScriptService = game:GetService("ServerScriptService")
- 24: local ServerStorage = game:GetService("ServerStorage")
- 25: local Workspace = game:GetService("Workspace")
- 26: 
- 27: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
- 28: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
- 29: local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
- 30: local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
- 31: 
- 32: local function asegurarRemote(nombre: string): RemoteEvent
- 33: 	local existente = Remotes:FindFirstChild(nombre)
- 34: 	if existente and existente:IsA("RemoteEvent") then
- 35: 		return existente
- 36: 	end
- 37: 	local nuevo = Instance.new("RemoteEvent")
- 38: 	nuevo.Name = nombre
- 39: 	nuevo.Parent = Remotes
- 40: 	return nuevo
- 41: end
- 42: 
- 43: local AbrirTiendaPicapedrero = asegurarRemote("AbrirTiendaPicapedrero")
- 44: local ComprarPicapedrero = asegurarRemote("ComprarPicapedrero")
- 45: local Aviso = asegurarRemote("Aviso")
- 46: 
- 47: local NOMBRE_NPC = "NPC_Picapedrero"
- 48: local NOMBRE_PROMPT = "HablarPicapedrero"
- 49: local NOMBRES_CASA = { "CasaPicapedrero", "CasaDelPicapedrero", "ChozaPicapedrero" }
- 50: local ALCANCE_TIENDA = ArmaduraCuarzo.ALCANCE_TIENDA
- 51: local ENFRIAMIENTO_PROMPT = 0.6
- 52: local ENFRIAMIENTO_COMPRA = 0.5
- 53: local CARPETA_INVENTARIO = "InventarioDatos"
- 54: local ATRIBUTO_OCULTO = "OcultoPorCasco" -- transparencia original de un accesorio tapado por el casco
- 55: 
- 56: --------------------------------------------------------------------------------
- 57: -- Plantillas de las piezas (Tools sin Handle, en memoria: no se crean instancias en ServerStorage)
- 58: --------------------------------------------------------------------------------
- 59: 
- 60: local PLANTILLAS: { [string]: Tool } = {}
- 61: for _, nombre in ipairs(ArmaduraCuarzo.ORDEN) do
- 62: 	local def = ArmaduraCuarzo.PIEZAS[nombre]
- 63: 	local tool = Instance.new("Tool")
- 64: 	tool.Name = def.nombre
- 65: 	tool.ToolTip = def.visible
- 66: 	ModelosEquipo.aplicarArmaduraCuarzo(tool, def.tipo) -- RequiresHandle = false, CanBeDropped = false
- 67: 	tool:SetAttribute("TipoArmadura", def.tipo)
- 68: 	tool:SetAttribute("Defensa", def.defensa)
- 69: 	tool:SetAttribute("Material", ArmaduraCuarzo.MATERIAL)
- 70: 	PLANTILLAS[nombre] = tool
- 71: end
- 72: 
- 73: --------------------------------------------------------------------------------
- 74: -- NPC
- 75: --------------------------------------------------------------------------------
- 76: 
- 77: local function buscarCasa(): Model?
- 78: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
- 79: 	for _, nombre in ipairs(NOMBRES_CASA) do
- 80: 		local directa = Workspace:FindFirstChild(nombre)
- 81: 		if directa and directa:IsA("Model") then
- 82: 			return directa
- 83: 		end
- 84: 		local enMapa = mapa and mapa:FindFirstChild(nombre, true)
- 85: 		if enMapa and enMapa:IsA("Model") then
- 86: 			return enMapa
- 87: 		end
- 88: 	end
- 89: 	return nil
- 90: end
- 91: 
- 92: local function prepararNPC(): Model?
- 93: 	-- Todas las copias (en Workspace o anidadas): se conserva la que tenga el prompt
- 94: 	local copias: { Model } = {}
- 95: 	for _, d in ipairs(Workspace:GetDescendants()) do
- 96: 		if d.Name == NOMBRE_NPC and d:IsA("Model") then
- 97: 			table.insert(copias, d)
- 98: 		end
- 99: 	end
-100: 	local elegido: Model? = nil
-101: 	for _, m in ipairs(copias) do
-102: 		if not elegido and m:FindFirstChild(NOMBRE_PROMPT, true) then
-103: 			elegido = m
-104: 		end
-105: 	end
-106: 	elegido = elegido or copias[1]
-107: 	for _, m in ipairs(copias) do
-108: 		if m ~= elegido then
-109: 			m:Destroy()
-110: 		end
-111: 	end
-112: 	if #copias > 1 then
-113: 		warn(string.format("[SistemaPicapedrero] Habia %d copias de %s; se conserva una", #copias, NOMBRE_NPC))
-114: 	end
-115: 	if elegido then
-116: 		if elegido.Parent ~= Workspace then
-117: 			elegido.Parent = Workspace
-118: 		end
-119: 		if not elegido:FindFirstChild(NOMBRE_PROMPT, true) then
-120: 			warn(string.format("[SistemaPicapedrero] %s no tiene el ProximityPrompt %s", NOMBRE_NPC, NOMBRE_PROMPT))
-121: 		end
-122: 		return elegido
-123: 	end
-124: 
-125: 	local casa = buscarCasa()
-126: 	local modulo = ServerStorage:FindFirstChild("ModeloPicapedrero")
-127: 	if not casa then
-128: 		warn("[SistemaPicapedrero] No hay NPC_Picapedrero ni CasaPicapedrero en Workspace: la forja de cuarzo no estara disponible")
-129: 		return nil
-130: 	end
-131: 	if not modulo or not modulo:IsA("ModuleScript") then
-132: 		warn("[SistemaPicapedrero] No existe ServerStorage.ModeloPicapedrero")
-133: 		return nil
-134: 	end
-135: 	local Modelo = require(modulo) :: any
-136: 	local modelo = Modelo.construir(Modelo.punto(casa)) :: Model
-137: 	modelo.Parent = Workspace
-138: 	return modelo
-139: end
-140: 
-141: local npc = prepararNPC()
-142: 
-143: local function cercaDelNPC(player: Player): boolean
-144: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-145: 	if not npc or not npc.Parent or not raiz or not raiz:IsA("BasePart") then
-146: 		return false
-147: 	end
-148: 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= ALCANCE_TIENDA
-149: end
-150: 
-151: --------------------------------------------------------------------------------
-152: -- Tienda
-153: --------------------------------------------------------------------------------
-154: 
-155: local function cuarzoDe(player: Player): IntValue?
-156: 	local perfil = player:FindFirstChild("Perfil")
-157: 	local v = perfil and perfil:FindFirstChild(ArmaduraCuarzo.MATERIAL)
-158: 	return if v and v:IsA("IntValue") then v else nil
-159: end
-160: 
-161: -- Ranura del inventario en la que esta la pieza ("A1", "M4"...) o nil.
-162: local function ranuraEnInventario(player: Player, nombre: string): string?
-163: 	local carpeta = player:FindFirstChild(CARPETA_INVENTARIO)
-164: 	if not carpeta then
-165: 		return nil
-166: 	end
-167: 	for id, valor in pairs(carpeta:GetAttributes()) do
-168: 		if valor == nombre then
-169: 			return id
-170: 		end
-171: 	end
-172: 	return nil
-173: end
-174: 
-175: local function datosTienda(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
-176: 	local cuarzo = cuarzoDe(player)
-177: 	local cantidad = if cuarzo then cuarzo.Value else 0
-178: 	local lista: { { [string]: any } } = {}
-179: 	for _, nombre in ipairs(ArmaduraCuarzo.ORDEN) do
-180: 		local def = ArmaduraCuarzo.PIEZAS[nombre]
-181: 		-- sincronizar: si la marca dice "comprada" pero la pieza ya no existe, se libera para recomprar
-182: 		local comprado = ObjetosUnicos.sincronizar(player, nombre)
-183: 		local ranura = ranuraEnInventario(player, nombre)
-184: 		table.insert(lista, {
-185: 			id = nombre,
-186: 			nombre = def.visible,
-187: 			descripcion = def.descripcion,
-188: 			tipo = def.tipo,
-189: 			ranura = def.ranura,
-190: 			coste = def.coste,
-191: 			defensa = def.defensa,
-192: 			comprado = comprado,
-193: 			equipada = ranura == def.ranura,
-194: 			puede = not comprado and cantidad >= def.coste,
-195: 		})
-196: 	end
-197: 	return {
-198: 		titulo = "PICAPEDRERO - FORJA DE CUARZO",
-199: 		subtitulo = "Cambia tu Cuarzo por armadura",
-200: 		cuarzo = cantidad,
-201: 		articulos = lista,
-202: 		mensaje = mensaje,
-203: 		exito = exito,
-204: 	}
-205: end
-206: 
-207: local comprando: { [Player]: boolean } = {}
-208: local ultimaCompra: { [Player]: number } = {}
-209: 
-210: local function procesarCompra(player: Player, nombre: string)
-211: 	local ahora = os.clock()
-212: 	if comprando[player] or ahora - (ultimaCompra[player] or 0) < ENFRIAMIENTO_COMPRA then
-213: 		return
-214: 	end
-215: 	ultimaCompra[player] = ahora
-216: 	comprando[player] = true
-217: 
-218: 	local function responder(msg: string, exito: boolean)
-219: 		AbrirTiendaPicapedrero:FireClient(player, datosTienda(player, msg, exito))
-220: 	end
-221: 
-222: 	-- (devuelve string? como en SistemaNPCsChozas: pcall exige un valor de retorno tipado)
-223: 	local ok, err = pcall(function(): string?
-224: 		local def = ArmaduraCuarzo.definicion(nombre)
-225: 		local plantilla = PLANTILLAS[nombre]
-226: 		local cuarzo = cuarzoDe(player)
-227: 		local marca = ObjetosUnicos.marcaDe(player, nombre)
-228: 		if not def or not plantilla then
-229: 			return nil
-230: 		end
-231: 		if player:GetAttribute("DatosCargados") ~= true or not cuarzo or not marca then
-232: 			responder("Tus datos aun se estan cargando", false)
-233: 		elseif not cercaDelNPC(player) then
-234: 			responder("Acercate mas al Picapedrero para comerciar", false)
-235: 		elseif ObjetosUnicos.sincronizar(player, nombre) then
-236: 			responder(string.format("Ya tienes %s: no puedes forjar otra mientras la tengas", def.visible), false)
-237: 		elseif cuarzo.Value < def.coste then
-238: 			responder(string.format("Te faltan %d de Cuarzo", def.coste - cuarzo.Value), false)
-239: 		else
-240: 			-- Primero se cobra y se marca, despues se entrega (si falla se devuelve todo)
-241: 			cuarzo.Value -= def.coste
-242: 			marca.Value = 1
-243: 			local entregada = ObjetosUnicos.entregar(player, plantilla)
-244: 			if not entregada then
-245: 				cuarzo.Value += def.coste
-246: 				marca.Value = 0
-247: 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
-248: 				return nil
-249: 			end
-250: 			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya esta en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
-251: 			Aviso:FireClient(player, string.format("%s en tu mochila [B]: +%d Defensa equipada", def.visible, def.defensa))
-252: 		end
-253: 		return nil
-254: 	end)
-255: 	if not ok then
-256: 		warn("[SistemaPicapedrero] error en la compra: " .. tostring(err))
-257: 	end
-258: 	comprando[player] = nil
-259: end
-260: 
-261: ComprarPicapedrero.OnServerEvent:Connect(function(player: Player, id: any)
-262: 	if type(id) == "string" and ArmaduraCuarzo.es(id) then
-263: 		procesarCompra(player, id)
-264: 	end
-265: end)
-266: 
-267: local ultimoPrompt: { [Player]: number } = {}
-268: do
-269: 	local prompt = npc and npc:FindFirstChild(NOMBRE_PROMPT, true)
-270: 	if prompt and prompt:IsA("ProximityPrompt") then
-271: 		prompt.Triggered:Connect(function(player: Player)
-272: 			local ahora = os.clock()
-273: 			if ahora - (ultimoPrompt[player] or 0) < ENFRIAMIENTO_PROMPT or not cercaDelNPC(player) then
-274: 				return
-275: 			end
-276: 			ultimoPrompt[player] = ahora
-277: 			AbrirTiendaPicapedrero:FireClient(player, datosTienda(player, nil, nil))
-278: 		end)
-279: 	end
-280: end
-281: 
-282: --------------------------------------------------------------------------------
-283: -- Armadura visible en el personaje
-284: --------------------------------------------------------------------------------
-285: 
-286: local TIPOS_RANURA: { [string]: string } = { A1 = "Casco", A2 = "Coraza", A3 = "Pernera" }
-287: 
-288: -- Oculta (o restaura) sombreros y pelo para que no atraviesen el casco.
-289: local function ocultarAccesorios(character: Model, ocultar: boolean)
-290: 	for _, acc in ipairs(character:GetChildren()) do
-291: 		if acc:IsA("Accessory") then
-292: 			local tipo = acc.AccessoryType
-293: 			if tipo == Enum.AccessoryType.Hat or tipo == Enum.AccessoryType.Hair then
-294: 				for _, d in ipairs(acc:GetDescendants()) do
-295: 					if d:IsA("BasePart") then
-296: 						local original = d:GetAttribute(ATRIBUTO_OCULTO)
-297: 						if ocultar and original == nil then
-298: 							d:SetAttribute(ATRIBUTO_OCULTO, d.Transparency)
-299: 							d.Transparency = 1
-300: 						elseif not ocultar and type(original) == "number" then
-301: 							d.Transparency = original
-302: 							d:SetAttribute(ATRIBUTO_OCULTO, nil)
-303: 						end
-304: 					end
-305: 				end
-306: 			end
-307: 		end
-308: 	end
-309: end
-310: 
-311: local vistiendo: { [Player]: boolean } = {}
-312: 
-313: -- Deja en el personaje exactamente las piezas de cuarzo que estan en su ranura de armadura.
-314: local function actualizarArmadura(player: Player)
-315: 	local character = player.Character
-316: 	local carpeta = player:FindFirstChild(CARPETA_INVENTARIO)
-317: 	if not character or not character.Parent or not carpeta then
-318: 		return
-319: 	end
-320: 	local hum = character:FindFirstChildOfClass("Humanoid")
-321: 	if not hum or hum.Health <= 0 then
-322: 		return
-323: 	end
-324: 	local conCasco = false
-325: 	for id, tipo in pairs(TIPOS_RANURA) do
-326: 		local valor = carpeta:GetAttribute(id)
-327: 		local nombre = if type(valor) == "string" then valor else ""
-328: 		local def = ArmaduraCuarzo.definicion(nombre)
-329: 		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
-330: 		local quiere = def ~= nil and def.tipo == tipo
-331: 		if quiere then
-332: 			if tipo == "Casco" then
-333: 				conCasco = true
-334: 			end
-335: 			if not puesta or puesta:GetAttribute("Pieza") ~= nombre then
-336: 				local modelo = ModelosEquipo.vestirArmaduraCuarzo(character, tipo)
-337: 				if modelo then
-338: 					modelo:SetAttribute("Pieza", nombre)
-339: 				end
-340: 			end
-341: 		elseif puesta then
-342: 			puesta:Destroy()
-343: 		end
-344: 	end
-345: 	ocultarAccesorios(character, conCasco)
-346: end
-347: 
-348: local function programarArmadura(player: Player)
-349: 	if vistiendo[player] then
-350: 		return
-351: 	end
-352: 	vistiendo[player] = true
-353: 	task.defer(function()
-354: 		vistiendo[player] = nil
-355: 		if player.Parent then
-356: 			actualizarArmadura(player)
-357: 		end
-358: 	end)
-359: end
-360: 
-361: -- Rehace las piezas puestas (el cuerpo cambia de tamano al cargar la apariencia).
-362: local function revestir(player: Player)
-363: 	local character = player.Character
-364: 	if not character then
-365: 		return
-366: 	end
-367: 	for _, tipo in pairs(TIPOS_RANURA) do
-368: 		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
-369: 		if puesta then
-370: 			puesta:Destroy()
-371: 		end
-372: 	end
-373: 	programarArmadura(player)
-374: end
-375: 
-376: --------------------------------------------------------------------------------
-377: -- Entrega al reaparecer (solo cuando Roblox recrea la Backpack: no "regala" piezas perdidas)
-378: --------------------------------------------------------------------------------
-379: 
-380: local function reponer(player: Player)
-381: 	if player:GetAttribute("DatosCargados") ~= true then
-382: 		return
-383: 	end
-384: 	for nombre, plantilla in pairs(PLANTILLAS) do
-385: 		local marca = ObjetosUnicos.marcaDe(player, nombre)
-386: 		if marca and marca.Value >= 1 then
-387: 			ObjetosUnicos.entregar(player, plantilla)
-388: 		end
-389: 		ObjetosUnicos.quitarDuplicados(player, nombre)
-390: 	end
-391: end
-392: 
-393: local function alEntrar(player: Player)
-394: 	-- La armadura sigue a la distribucion del inventario (A1..A3)
-395: 	task.spawn(function()
-396: 		local carpeta = player:WaitForChild(CARPETA_INVENTARIO, 60)
-397: 		if not carpeta then
-398: 			return
-399: 		end
-400: 		carpeta.AttributeChanged:Connect(function(id: string)
-401: 			if TIPOS_RANURA[id] then
-402: 				programarArmadura(player)
-403: 			end
-404: 		end)
-405: 		programarArmadura(player)
-406: 	end)
-407: 
-408: 	for _ = 1, 100 do
-409: 		if player:GetAttribute("DatosCargados") == true or not player.Parent then
-410: 			break
-411: 		end
-412: 		task.wait(0.1)
-413: 	end
-414: 
-415: 	local function alAparecer(character: Model)
-416: 		-- Accesorios que llegan despues (apariencia) tambien se ocultan bajo el casco
-417: 		character.ChildAdded:Connect(function(hijo)
-418: 			if hijo:IsA("Accessory") then
-419: 				programarArmadura(player)
-420: 			end
-421: 		end)
-422: 		local hum = character:WaitForChild("Humanoid", 10)
-423: 		if hum and hum:IsA("Humanoid") then
-424: 			hum.Died:Connect(function()
-425: 				vistiendo[player] = nil
-426: 			end)
-427: 		end
-428: 		programarArmadura(player)
-429: 		-- Durante la gracia de reaparicion la Backpack puede sustituirse: se repone cada 0.5 s
-430: 		local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
-431: 		while os.clock() < fin do
-432: 			if player.Character ~= character or not character.Parent or not player.Parent then
-433: 				return
-434: 			end
-435: 			reponer(player)
-436: 			task.wait(0.5)
+ 18: --     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen, y
+ 19: --     con las Perneras la ropa por capas de las piernas (Pants/Shorts/DressSkirt), que las tapaba.
+ 20: --     La Defensa la calcula SistemaInventario (atributo DefensaArmadura) y la aplica SistemaCombate.
+ 21: 
+ 22: local Players = game:GetService("Players")
+ 23: local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 24: local ServerScriptService = game:GetService("ServerScriptService")
+ 25: local ServerStorage = game:GetService("ServerStorage")
+ 26: local Workspace = game:GetService("Workspace")
+ 27: 
+ 28: local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+ 29: local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+ 30: local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
+ 31: local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+ 32: 
+ 33: local function asegurarRemote(nombre: string): RemoteEvent
+ 34: 	local existente = Remotes:FindFirstChild(nombre)
+ 35: 	if existente and existente:IsA("RemoteEvent") then
+ 36: 		return existente
+ 37: 	end
+ 38: 	local nuevo = Instance.new("RemoteEvent")
+ 39: 	nuevo.Name = nombre
+ 40: 	nuevo.Parent = Remotes
+ 41: 	return nuevo
+ 42: end
+ 43: 
+ 44: local AbrirTiendaPicapedrero = asegurarRemote("AbrirTiendaPicapedrero")
+ 45: local ComprarPicapedrero = asegurarRemote("ComprarPicapedrero")
+ 46: local Aviso = asegurarRemote("Aviso")
+ 47: 
+ 48: local NOMBRE_NPC = "NPC_Picapedrero"
+ 49: local NOMBRE_PROMPT = "HablarPicapedrero"
+ 50: local NOMBRES_CASA = { "CasaPicapedrero", "CasaDelPicapedrero", "ChozaPicapedrero" }
+ 51: local ALCANCE_TIENDA = ArmaduraCuarzo.ALCANCE_TIENDA
+ 52: local ENFRIAMIENTO_PROMPT = 0.6
+ 53: local ENFRIAMIENTO_COMPRA = 0.5
+ 54: local CARPETA_INVENTARIO = "InventarioDatos"
+ 55: local ATRIBUTO_OCULTO = "OcultoPorCasco" -- transparencia original de un accesorio tapado por el casco
+ 56: 
+ 57: --------------------------------------------------------------------------------
+ 58: -- Plantillas de las piezas (Tools sin Handle, en memoria: no se crean instancias en ServerStorage)
+ 59: --------------------------------------------------------------------------------
+ 60: 
+ 61: local PLANTILLAS: { [string]: Tool } = {}
+ 62: for _, nombre in ipairs(ArmaduraCuarzo.ORDEN) do
+ 63: 	local def = ArmaduraCuarzo.PIEZAS[nombre]
+ 64: 	local tool = Instance.new("Tool")
+ 65: 	tool.Name = def.nombre
+ 66: 	tool.ToolTip = def.visible
+ 67: 	ModelosEquipo.aplicarArmaduraCuarzo(tool, def.tipo) -- RequiresHandle = false, CanBeDropped = false
+ 68: 	tool:SetAttribute("TipoArmadura", def.tipo)
+ 69: 	tool:SetAttribute("Defensa", def.defensa)
+ 70: 	tool:SetAttribute("Material", ArmaduraCuarzo.MATERIAL)
+ 71: 	PLANTILLAS[nombre] = tool
+ 72: end
+ 73: 
+ 74: --------------------------------------------------------------------------------
+ 75: -- NPC
+ 76: --------------------------------------------------------------------------------
+ 77: 
+ 78: local function buscarCasa(): Model?
+ 79: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
+ 80: 	for _, nombre in ipairs(NOMBRES_CASA) do
+ 81: 		local directa = Workspace:FindFirstChild(nombre)
+ 82: 		if directa and directa:IsA("Model") then
+ 83: 			return directa
+ 84: 		end
+ 85: 		local enMapa = mapa and mapa:FindFirstChild(nombre, true)
+ 86: 		if enMapa and enMapa:IsA("Model") then
+ 87: 			return enMapa
+ 88: 		end
+ 89: 	end
+ 90: 	return nil
+ 91: end
+ 92: 
+ 93: local function prepararNPC(): Model?
+ 94: 	-- Todas las copias (en Workspace o anidadas): se conserva la que tenga el prompt
+ 95: 	local copias: { Model } = {}
+ 96: 	for _, d in ipairs(Workspace:GetDescendants()) do
+ 97: 		if d.Name == NOMBRE_NPC and d:IsA("Model") then
+ 98: 			table.insert(copias, d)
+ 99: 		end
+100: 	end
+101: 	local elegido: Model? = nil
+102: 	for _, m in ipairs(copias) do
+103: 		if not elegido and m:FindFirstChild(NOMBRE_PROMPT, true) then
+104: 			elegido = m
+105: 		end
+106: 	end
+107: 	elegido = elegido or copias[1]
+108: 	for _, m in ipairs(copias) do
+109: 		if m ~= elegido then
+110: 			m:Destroy()
+111: 		end
+112: 	end
+113: 	if #copias > 1 then
+114: 		warn(string.format("[SistemaPicapedrero] Habia %d copias de %s; se conserva una", #copias, NOMBRE_NPC))
+115: 	end
+116: 	if elegido then
+117: 		if elegido.Parent ~= Workspace then
+118: 			elegido.Parent = Workspace
+119: 		end
+120: 		if not elegido:FindFirstChild(NOMBRE_PROMPT, true) then
+121: 			warn(string.format("[SistemaPicapedrero] %s no tiene el ProximityPrompt %s", NOMBRE_NPC, NOMBRE_PROMPT))
+122: 		end
+123: 		return elegido
+124: 	end
+125: 
+126: 	local casa = buscarCasa()
+127: 	local modulo = ServerStorage:FindFirstChild("ModeloPicapedrero")
+128: 	if not casa then
+129: 		warn("[SistemaPicapedrero] No hay NPC_Picapedrero ni CasaPicapedrero en Workspace: la forja de cuarzo no estara disponible")
+130: 		return nil
+131: 	end
+132: 	if not modulo or not modulo:IsA("ModuleScript") then
+133: 		warn("[SistemaPicapedrero] No existe ServerStorage.ModeloPicapedrero")
+134: 		return nil
+135: 	end
+136: 	local Modelo = require(modulo) :: any
+137: 	local modelo = Modelo.construir(Modelo.punto(casa)) :: Model
+138: 	modelo.Parent = Workspace
+139: 	return modelo
+140: end
+141: 
+142: local npc = prepararNPC()
+143: 
+144: local function cercaDelNPC(player: Player): boolean
+145: 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+146: 	if not npc or not npc.Parent or not raiz or not raiz:IsA("BasePart") then
+147: 		return false
+148: 	end
+149: 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= ALCANCE_TIENDA
+150: end
+151: 
+152: --------------------------------------------------------------------------------
+153: -- Tienda
+154: --------------------------------------------------------------------------------
+155: 
+156: local function cuarzoDe(player: Player): IntValue?
+157: 	local perfil = player:FindFirstChild("Perfil")
+158: 	local v = perfil and perfil:FindFirstChild(ArmaduraCuarzo.MATERIAL)
+159: 	return if v and v:IsA("IntValue") then v else nil
+160: end
+161: 
+162: -- Ranura del inventario en la que esta la pieza ("A1", "M4"...) o nil.
+163: local function ranuraEnInventario(player: Player, nombre: string): string?
+164: 	local carpeta = player:FindFirstChild(CARPETA_INVENTARIO)
+165: 	if not carpeta then
+166: 		return nil
+167: 	end
+168: 	for id, valor in pairs(carpeta:GetAttributes()) do
+169: 		if valor == nombre then
+170: 			return id
+171: 		end
+172: 	end
+173: 	return nil
+174: end
+175: 
+176: local function datosTienda(player: Player, mensaje: string?, exito: boolean?): { [string]: any }
+177: 	local cuarzo = cuarzoDe(player)
+178: 	local cantidad = if cuarzo then cuarzo.Value else 0
+179: 	local lista: { { [string]: any } } = {}
+180: 	for _, nombre in ipairs(ArmaduraCuarzo.ORDEN) do
+181: 		local def = ArmaduraCuarzo.PIEZAS[nombre]
+182: 		-- sincronizar: si la marca dice "comprada" pero la pieza ya no existe, se libera para recomprar
+183: 		local comprado = ObjetosUnicos.sincronizar(player, nombre)
+184: 		local ranura = ranuraEnInventario(player, nombre)
+185: 		table.insert(lista, {
+186: 			id = nombre,
+187: 			nombre = def.visible,
+188: 			descripcion = def.descripcion,
+189: 			tipo = def.tipo,
+190: 			ranura = def.ranura,
+191: 			coste = def.coste,
+192: 			defensa = def.defensa,
+193: 			comprado = comprado,
+194: 			equipada = ranura == def.ranura,
+195: 			puede = not comprado and cantidad >= def.coste,
+196: 		})
+197: 	end
+198: 	return {
+199: 		titulo = "PICAPEDRERO - FORJA DE CUARZO",
+200: 		subtitulo = "Cambia tu Cuarzo por armadura",
+201: 		cuarzo = cantidad,
+202: 		articulos = lista,
+203: 		mensaje = mensaje,
+204: 		exito = exito,
+205: 	}
+206: end
+207: 
+208: local comprando: { [Player]: boolean } = {}
+209: local ultimaCompra: { [Player]: number } = {}
+210: 
+211: local function procesarCompra(player: Player, nombre: string)
+212: 	local ahora = os.clock()
+213: 	if comprando[player] or ahora - (ultimaCompra[player] or 0) < ENFRIAMIENTO_COMPRA then
+214: 		return
+215: 	end
+216: 	ultimaCompra[player] = ahora
+217: 	comprando[player] = true
+218: 
+219: 	local function responder(msg: string, exito: boolean)
+220: 		AbrirTiendaPicapedrero:FireClient(player, datosTienda(player, msg, exito))
+221: 	end
+222: 
+223: 	-- (devuelve string? como en SistemaNPCsChozas: pcall exige un valor de retorno tipado)
+224: 	local ok, err = pcall(function(): string?
+225: 		local def = ArmaduraCuarzo.definicion(nombre)
+226: 		local plantilla = PLANTILLAS[nombre]
+227: 		local cuarzo = cuarzoDe(player)
+228: 		local marca = ObjetosUnicos.marcaDe(player, nombre)
+229: 		if not def or not plantilla then
+230: 			return nil
+231: 		end
+232: 		if player:GetAttribute("DatosCargados") ~= true or not cuarzo or not marca then
+233: 			responder("Tus datos aun se estan cargando", false)
+234: 		elseif not cercaDelNPC(player) then
+235: 			responder("Acercate mas al Picapedrero para comerciar", false)
+236: 		elseif ObjetosUnicos.sincronizar(player, nombre) then
+237: 			responder(string.format("Ya tienes %s: no puedes forjar otra mientras la tengas", def.visible), false)
+238: 		elseif cuarzo.Value < def.coste then
+239: 			responder(string.format("Te faltan %d de Cuarzo", def.coste - cuarzo.Value), false)
+240: 		else
+241: 			-- Primero se cobra y se marca, despues se entrega (si falla se devuelve todo)
+242: 			cuarzo.Value -= def.coste
+243: 			marca.Value = 1
+244: 			local entregada = ObjetosUnicos.entregar(player, plantilla)
+245: 			if not entregada then
+246: 				cuarzo.Value += def.coste
+247: 				marca.Value = 0
+248: 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
+249: 				return nil
+250: 			end
+251: 			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya esta en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
+252: 			Aviso:FireClient(player, string.format("%s en tu mochila [B]: +%d Defensa equipada", def.visible, def.defensa))
+253: 		end
+254: 		return nil
+255: 	end)
+256: 	if not ok then
+257: 		warn("[SistemaPicapedrero] error en la compra: " .. tostring(err))
+258: 	end
+259: 	comprando[player] = nil
+260: end
+261: 
+262: ComprarPicapedrero.OnServerEvent:Connect(function(player: Player, id: any)
+263: 	if type(id) == "string" and ArmaduraCuarzo.es(id) then
+264: 		procesarCompra(player, id)
+265: 	end
+266: end)
+267: 
+268: local ultimoPrompt: { [Player]: number } = {}
+269: do
+270: 	local prompt = npc and npc:FindFirstChild(NOMBRE_PROMPT, true)
+271: 	if prompt and prompt:IsA("ProximityPrompt") then
+272: 		prompt.Triggered:Connect(function(player: Player)
+273: 			local ahora = os.clock()
+274: 			if ahora - (ultimoPrompt[player] or 0) < ENFRIAMIENTO_PROMPT or not cercaDelNPC(player) then
+275: 				return
+276: 			end
+277: 			ultimoPrompt[player] = ahora
+278: 			AbrirTiendaPicapedrero:FireClient(player, datosTienda(player, nil, nil))
+279: 		end)
+280: 	end
+281: end
+282: 
+283: --------------------------------------------------------------------------------
+284: -- Armadura visible en el personaje
+285: --------------------------------------------------------------------------------
+286: 
+287: local TIPOS_RANURA: { [string]: string } = { A1 = "Casco", A2 = "Coraza", A3 = "Pernera" }
+288: 
+289: -- Accesorios que tapa cada pieza: el Casco oculta sombreros y pelo (lo atravesaban) y las Perneras la ropa
+290: -- por capas de las piernas (pantalones, shorts, faldas y tunicas con WrapLayer se dibujan POR ENCIMA de las
+291: -- placas: medido el 2026-11-29 con una tunica DressSkirt que dejaba ver solo la rodillera).
+292: local TAPADOS: { [string]: { tipos: { Enum.AccessoryType }, atributo: string } } = {
+293: 	Casco = { tipos = { Enum.AccessoryType.Hat, Enum.AccessoryType.Hair }, atributo = ATRIBUTO_OCULTO },
+294: 	Pernera = {
+295: 		tipos = { Enum.AccessoryType.Pants, Enum.AccessoryType.Shorts, Enum.AccessoryType.DressSkirt },
+296: 		atributo = "OcultoPorPerneras",
+297: 	},
+298: }
+299: 
+300: -- Oculta (o restaura) los accesorios de esos tipos. Cada pieza usa su propio atributo para guardar la
+301: -- transparencia original, asi quitarse una pieza no destapa lo que oculta otra.
+302: local function ocultarAccesorios(character: Model, tipos: { Enum.AccessoryType }, atributo: string, ocultar: boolean)
+303: 	for _, acc in ipairs(character:GetChildren()) do
+304: 		if acc:IsA("Accessory") and table.find(tipos, acc.AccessoryType) then
+305: 			for _, d in ipairs(acc:GetDescendants()) do
+306: 				if d:IsA("BasePart") then
+307: 					local original = d:GetAttribute(atributo)
+308: 					if ocultar and original == nil then
+309: 						d:SetAttribute(atributo, d.Transparency)
+310: 						d.Transparency = 1
+311: 					elseif not ocultar and type(original) == "number" then
+312: 						d.Transparency = original
+313: 						d:SetAttribute(atributo, nil)
+314: 					end
+315: 				end
+316: 			end
+317: 		end
+318: 	end
+319: end
+320: 
+321: local vistiendo: { [Player]: boolean } = {}
+322: 
+323: -- Deja en el personaje exactamente las piezas de cuarzo que estan en su ranura de armadura.
+324: local function actualizarArmadura(player: Player)
+325: 	local character = player.Character
+326: 	local carpeta = player:FindFirstChild(CARPETA_INVENTARIO)
+327: 	if not character or not character.Parent or not carpeta then
+328: 		return
+329: 	end
+330: 	local hum = character:FindFirstChildOfClass("Humanoid")
+331: 	if not hum or hum.Health <= 0 then
+332: 		return
+333: 	end
+334: 	local puestas: { [string]: boolean } = {}
+335: 	for id, tipo in pairs(TIPOS_RANURA) do
+336: 		local valor = carpeta:GetAttribute(id)
+337: 		local nombre = if type(valor) == "string" then valor else ""
+338: 		local def = ArmaduraCuarzo.definicion(nombre)
+339: 		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
+340: 		local quiere = def ~= nil and def.tipo == tipo
+341: 		if quiere then
+342: 			puestas[tipo] = true
+343: 			if not puesta or puesta:GetAttribute("Pieza") ~= nombre then
+344: 				local modelo = ModelosEquipo.vestirArmaduraCuarzo(character, tipo)
+345: 				if modelo then
+346: 					modelo:SetAttribute("Pieza", nombre)
+347: 				end
+348: 			end
+349: 		elseif puesta then
+350: 			puesta:Destroy()
+351: 		end
+352: 	end
+353: 	for tipo, tapa in pairs(TAPADOS) do
+354: 		ocultarAccesorios(character, tapa.tipos, tapa.atributo, puestas[tipo] == true)
+355: 	end
+356: end
+357: 
+358: local function programarArmadura(player: Player)
+359: 	if vistiendo[player] then
+360: 		return
+361: 	end
+362: 	vistiendo[player] = true
+363: 	task.defer(function()
+364: 		vistiendo[player] = nil
+365: 		if player.Parent then
+366: 			actualizarArmadura(player)
+367: 		end
+368: 	end)
+369: end
+370: 
+371: -- Rehace las piezas puestas (el cuerpo cambia de tamano al cargar la apariencia).
+372: local function revestir(player: Player)
+373: 	local character = player.Character
+374: 	if not character then
+375: 		return
+376: 	end
+377: 	for _, tipo in pairs(TIPOS_RANURA) do
+378: 		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
+379: 		if puesta then
+380: 			puesta:Destroy()
+381: 		end
+382: 	end
+383: 	programarArmadura(player)
+384: end
+385: 
+386: --------------------------------------------------------------------------------
+387: -- Entrega al reaparecer (solo cuando Roblox recrea la Backpack: no "regala" piezas perdidas)
+388: --------------------------------------------------------------------------------
+389: 
+390: local function reponer(player: Player)
+391: 	if player:GetAttribute("DatosCargados") ~= true then
+392: 		return
+393: 	end
+394: 	for nombre, plantilla in pairs(PLANTILLAS) do
+395: 		local marca = ObjetosUnicos.marcaDe(player, nombre)
+396: 		if marca and marca.Value >= 1 then
+397: 			ObjetosUnicos.entregar(player, plantilla)
+398: 		end
+399: 		ObjetosUnicos.quitarDuplicados(player, nombre)
+400: 	end
+401: end
+402: 
+403: local function alEntrar(player: Player)
+404: 	-- La armadura sigue a la distribucion del inventario (A1..A3)
+405: 	task.spawn(function()
+406: 		local carpeta = player:WaitForChild(CARPETA_INVENTARIO, 60)
+407: 		if not carpeta then
+408: 			return
+409: 		end
+410: 		carpeta.AttributeChanged:Connect(function(id: string)
+411: 			if TIPOS_RANURA[id] then
+412: 				programarArmadura(player)
+413: 			end
+414: 		end)
+415: 		programarArmadura(player)
+416: 	end)
+417: 
+418: 	for _ = 1, 100 do
+419: 		if player:GetAttribute("DatosCargados") == true or not player.Parent then
+420: 			break
+421: 		end
+422: 		task.wait(0.1)
+423: 	end
+424: 
+425: 	local function alAparecer(character: Model)
+426: 		-- Accesorios que llegan despues (apariencia) tambien se ocultan bajo el casco
+427: 		character.ChildAdded:Connect(function(hijo)
+428: 			if hijo:IsA("Accessory") then
+429: 				programarArmadura(player)
+430: 			end
+431: 		end)
+432: 		local hum = character:WaitForChild("Humanoid", 10)
+433: 		if hum and hum:IsA("Humanoid") then
+434: 			hum.Died:Connect(function()
+435: 				vistiendo[player] = nil
+436: 			end)
 437: 		end
-438: 	end
-439: 
-440: 	player.CharacterAdded:Connect(function(character)
-441: 		task.spawn(alAparecer, character)
-442: 	end)
-443: 	player.CharacterAppearanceLoaded:Connect(function()
-444: 		task.defer(reponer, player)
-445: 		task.defer(revestir, player)
-446: 	end)
-447: 	player.ChildAdded:Connect(function(hijo)
-448: 		if hijo:IsA("Backpack") then
-449: 			task.defer(reponer, player)
-450: 		end
-451: 	end)
-452: 	if player.Character then
-453: 		task.spawn(alAparecer, player.Character)
-454: 	end
-455: end
-456: 
-457: Players.PlayerAdded:Connect(alEntrar)
-458: for _, p in ipairs(Players:GetPlayers()) do
-459: 	task.spawn(alEntrar, p)
-460: end
-461: 
-462: Players.PlayerRemoving:Connect(function(player)
-463: 	comprando[player] = nil
-464: 	ultimaCompra[player] = nil
-465: 	ultimoPrompt[player] = nil
-466: 	vistiendo[player] = nil
-467: end)
+438: 		programarArmadura(player)
+439: 		-- Durante la gracia de reaparicion la Backpack puede sustituirse: se repone cada 0.5 s
+440: 		local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
+441: 		while os.clock() < fin do
+442: 			if player.Character ~= character or not character.Parent or not player.Parent then
+443: 				return
+444: 			end
+445: 			reponer(player)
+446: 			task.wait(0.5)
+447: 		end
+448: 	end
+449: 
+450: 	player.CharacterAdded:Connect(function(character)
+451: 		task.spawn(alAparecer, character)
+452: 	end)
+453: 	player.CharacterAppearanceLoaded:Connect(function()
+454: 		task.defer(reponer, player)
+455: 		task.defer(revestir, player)
+456: 	end)
+457: 	player.ChildAdded:Connect(function(hijo)
+458: 		if hijo:IsA("Backpack") then
+459: 			task.defer(reponer, player)
+460: 		end
+461: 	end)
+462: 	if player.Character then
+463: 		task.spawn(alAparecer, player.Character)
+464: 	end
+465: end
+466: 
+467: Players.PlayerAdded:Connect(alEntrar)
+468: for _, p in ipairs(Players:GetPlayers()) do
+469: 	task.spawn(alEntrar, p)
+470: end
+471: 
+472: Players.PlayerRemoving:Connect(function(player)
+473: 	comprando[player] = nil
+474: 	ultimaCompra[player] = nil
+475: 	ultimoPrompt[player] = nil
+476: 	vistiendo[player] = nil
+477: end)
 </file>
 
 <file path="src/Server/TablonClasificacion.server.luau">
@@ -35473,168 +35489,229 @@ This section contains the contents of the repository's files.
 1784: 	end
 1785: end
 1786: 
-1787: local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoArmadura, espinilla: SegmentoArmadura, lado: number } })
-1788: 	local g = 0.1
-1789: 	for _, pierna in ipairs(piernas) do
-1790: 		local muslo, espinilla, lado = pierna.muslo, pierna.espinilla, pierna.lado
-1791: 
-1792: 		-- Quijote (muslo): placa frontal, placa del lado exterior, ribete y correa
-1793: 		local m = muslo.tam
-1794: 		local mx, my, mz = m.X / 2 * 0.96, m.Y / 2, m.Z / 2 + 0.06
-1795: 		placaArmadura(ctx, muslo, "Quijote", V3(mx * 2, my * 1.62, g), CF(0, my * 0.12, -(mz + g / 2)), MAT.Ice, ARM_CUARZO)
-1796: 		placaArmadura(ctx, muslo, "QuijoteLado", V3(g, my * 1.5, mz * 1.7), CF(lado * (m.X / 2 + g / 2 + 0.02), my * 0.1, -mz * 0.12), MAT.Ice, ARM_CUARZO_OSC)
-1797: 		placaArmadura(ctx, muslo, "RibeteQuijote", V3(mx * 2 + 0.04, 0.08, g * 1.4), CF(0, my * 0.92, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
-1798: 		placaArmadura(ctx, muslo, "CorreaQuijote", V3(mx * 2 + 0.02, 0.12, 0.05), CF(0, my * 0.42, -(mz + g + 0.02)), MAT.Leather, ARM_CUERO)
-1799: 		remacheArmadura(ctx, muslo, CF(0, my * 0.42, -(mz + g + 0.05)), 0.1)
-1800: 		cristalArmadura(ctx, muslo, "CristalQuijote", CF(lado * (m.X / 2 + g + 0.02), my * 0.35, -mz * 0.1) * ANG(0, 0, rad(-lado * 90)), 0.22, 0.12)
-1801: 
-1802: 		-- Rodillera (arriba de la espinilla): copa en rombo de acero con cuarzo y un cristal corto al frente
-1803: 		local e = espinilla.tam
-1804: 		local ex, ey, ez = e.X / 2 * 0.96, e.Y / 2, e.Z / 2 + 0.06
-1805: 		local rodilla = CF(0, ey - 0.05, -(ez + g * 0.9)) * ANG(rad(-12), 0, 0)
-1806: 		local lado2 = ex * 1.15
-1807: 		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g * 0.9), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
-1808: 		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.78, lado2 * 0.78, g), rodilla * CF(0, 0, -g * 0.45) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
-1809: 		placaArmadura(ctx, espinilla, "AletaRodilla", V3(g, 0.36, ez * 1.1), CF(lado * (e.X / 2 + g / 2 + 0.03), ey - 0.05, -ez * 0.35), MAT.Metal, ARM_ACERO)
-1810: 		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 0.9) * ANG(rad(-90), 0, 0), 0.14, 0.11)
-1811: 
-1812: 		-- Greba (espinilla): frontal, trasera, lado exterior, ribete inferior y dos correas
-1813: 		placaArmadura(ctx, espinilla, "Greba", V3(ex * 2, ey * 1.5, g), CF(0, -ey * 0.14, -(ez + g / 2)), MAT.Ice, ARM_CUARZO)
-1814: 		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.1, ey * 1.3, 0.06), CF(0, -ey * 0.14, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
-1815: 		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(ex * 2, ey * 1.2, g * 0.8), CF(0, -ey * 0.1, ez + g * 0.4), MAT.Ice, ARM_CUARZO_OSC)
-1816: 		placaArmadura(ctx, espinilla, "GrebaLado", V3(g, ey * 1.4, ez * 2), CF(lado * (e.X / 2 + g / 2 + 0.02), -ey * 0.12, 0), MAT.Ice, ARM_CUARZO_OSC)
-1817: 		placaArmadura(ctx, espinilla, "RibeteGreba", V3(ex * 2 + 0.04, 0.08, g * 1.4), CF(0, -ey * 0.86, -(ez + g / 2)), MAT.Metal, ARM_ACERO)
-1818: 		for _, fy in ipairs({ 0.3, -0.55 }) do
-1819: 			placaArmadura(ctx, espinilla, "CorreaGreba", V3(ex * 2 + 0.02, 0.1, 0.05), CF(0, ey * fy, -(ez + g + 0.02)), MAT.Leather, ARM_CUERO)
-1820: 			remacheArmadura(ctx, espinilla, CF(lado * ex * 0.7, ey * fy, -(ez + g + 0.05)), 0.08)
-1821: 		end
-1822: 	end
-1823: end
-1824: 
-1825: -- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
-1826: local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
-1827: 	if tipo == "Casco" then
-1828: 		local cabeza = seg.Head
-1829: 		if not cabeza then
-1830: 			return false
-1831: 		end
-1832: 		construirCasco(ctx, cabeza)
-1833: 	elseif tipo == "Coraza" then
-1834: 		local torso = seg.UpperTorso
-1835: 		if not torso then
-1836: 			return false
-1837: 		end
-1838: 		construirCoraza(ctx, torso, seg.LowerTorso)
-1839: 	elseif tipo == "Pernera" then
-1840: 		local mi, ei, md, ed = seg.LeftUpperLeg, seg.LeftLowerLeg, seg.RightUpperLeg, seg.RightLowerLeg
-1841: 		if not mi or not ei or not md or not ed then
-1842: 			return false
-1843: 		end
-1844: 		construirPerneras(ctx, {
-1845: 			{ muslo = mi, espinilla = ei, lado = -1 },
-1846: 			{ muslo = md, espinilla = ed, lado = 1 },
-1847: 		})
-1848: 	else
-1849: 		return false
-1850: 	end
-1851: 	return true
-1852: end
-1853: 
-1854: -- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
-1855: -- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
-1856: function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
-1857: 	local previo = herramienta:FindFirstChild("VisualArmadura")
-1858: 	if previo then
-1859: 		previo:Destroy()
-1860: 	end
-1861: 	herramienta.RequiresHandle = false
-1862: 	herramienta.CanBeDropped = false
-1863: 	herramienta:SetAttribute("TipoArmadura", tipo)
-1864: 
-1865: 	local visual = Instance.new("Model")
-1866: 	visual.Name = "VisualArmadura"
-1867: 	local ctx: CtxArmadura = { modelo = visual, anclado = true }
-1868: 	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
-1869: 	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
-1870: 	local centro = visual:GetBoundingBox()
-1871: 	visual.WorldPivot = CFrame.new(centro.Position)
-1872: 	visual.Parent = herramienta
-1873: end
-1874: 
-1875: -- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
-1876: local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadura }
-1877: 	local seg: { [string]: SegmentoArmadura } = {}
-1878: 	local function parte(nombre: string): BasePart?
-1879: 		local p = personaje:FindFirstChild(nombre)
-1880: 		return if p and p:IsA("BasePart") then p else nil
-1881: 	end
-1882: 	local function directo(nombre: string)
-1883: 		local p = parte(nombre)
-1884: 		if p then
-1885: 			seg[nombre] = { cf = p.CFrame, tam = p.Size, parte = p }
-1886: 		end
-1887: 	end
-1888: 	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
-1889: 		directo(n)
-1890: 	end
-1891: 	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
-1892: 	local torso = parte("Torso")
-1893: 	if torso and not seg.UpperTorso then
-1894: 		local t = torso.Size
-1895: 		seg.UpperTorso = { cf = torso.CFrame * CF(0, t.Y * 0.1, 0), tam = V3(t.X, t.Y * 0.8, t.Z), parte = torso }
-1896: 		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
-1897: 	end
-1898: 	for _, lado in ipairs({ "Left", "Right" }) do
-1899: 		local pierna = parte(lado .. " Leg")
-1900: 		if pierna and not seg[lado .. "UpperLeg"] then
-1901: 			local l = pierna.Size
-1902: 			seg[lado .. "UpperLeg"] = { cf = pierna.CFrame * CF(0, l.Y * 0.25, 0), tam = V3(l.X, l.Y * 0.5, l.Z), parte = pierna }
-1903: 			seg[lado .. "LowerLeg"] = { cf = pierna.CFrame * CF(0, -l.Y * 0.22, 0), tam = V3(l.X, l.Y * 0.45, l.Z), parte = pierna }
-1904: 		end
-1905: 	end
-1906: 	-- Los offsets de las placas se calculan desde la parte: en R6 se componen con el corte del segmento
-1907: 	for _, s in pairs(seg) do
-1908: 		local p = s.parte
-1909: 		if p then
-1910: 			s.cf = p.CFrame:ToObjectSpace(s.cf) -- offset del segmento respecto a su parte
-1911: 		end
-1912: 	end
-1913: 	return seg
+1787: -- Placa frontal redondeada: lama central y dos laterales giradas 35 grados hacia atras (rodean la pierna en
+1788: -- vez de ser una tabla plana). `z` es la distancia de la cara interior al eje de la pierna.
+1789: local function placaRedonda(
+1790: 	ctx: CtxArmadura,
+1791: 	seg: SegmentoArmadura,
+1792: 	nombre: string,
+1793: 	ancho: number,
+1794: 	alto: number,
+1795: 	y: number,
+1796: 	z: number,
+1797: 	grosor: number,
+1798: 	colorCentro: Color3,
+1799: 	colorLado: Color3
+1800: )
+1801: 	local wc, wl = ancho * 0.52, ancho * 0.3
+1802: 	placaArmadura(ctx, seg, nombre, V3(wc, alto, grosor), CF(0, y, -(z + grosor / 2)), MAT.Ice, colorCentro)
+1803: 	for _, sx in ipairs({ -1, 1 }) do
+1804: 		local bisagra = CF(sx * wc / 2, y, -(z + grosor / 2))
+1805: 		placaArmadura(ctx, seg, nombre .. "Lado", V3(wl, alto * 0.92, grosor), bisagra * ANG(0, rad(-sx * 35), 0) * CF(sx * wl / 2, 0, 0), MAT.Ice, colorLado)
+1806: 	end
+1807: end
+1808: 
+1809: -- Perneras (rediseno 2026-11-29): cada segmento mide de articulacion a articulacion (cadera-rodilla y
+1810: -- rodilla-tobillo, ver segmentosPersonaje), no por la caja de la malla, que en muchos avatares es mucho mayor
+1811: -- y se solapa con el segmento vecino. Quijote y greba redondeados de tres lamas, ribetes y arista de acero,
+1812: -- rodillera en rombo justo sobre la rodilla con aleta exterior y un cristal, y las correas solo por detras
+1813: -- (por delante parecian cajones). Sin placas en el lado interior (chocarian con la otra pierna).
+1814: local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoArmadura, espinilla: SegmentoArmadura, lado: number } })
+1815: 	local g = 0.08
+1816: 	for _, pierna in ipairs(piernas) do
+1817: 		local muslo, espinilla, lado = pierna.muslo, pierna.espinilla, pierna.lado
+1818: 
+1819: 		-- QUIJOTE (muslo): de justo bajo la cadera a justo sobre la rodilla
+1820: 		local m = muslo.tam
+1821: 		local largo = m.Y
+1822: 		local mz = m.Z / 2 + 0.03
+1823: 		-- (llega hasta la rodillera: medido en Play, con 0.8 del largo quedaba una franja de pierna a la vista)
+1824: 		local altoQ = largo * 0.9
+1825: 		local yQ = -largo * 0.02
+1826: 		placaRedonda(ctx, muslo, "Quijote", m.X * 0.98, altoQ, yQ, mz, g, ARM_CUARZO, ARM_CUARZO_OSC)
+1827: 		-- Placa exterior y trasera: de perfil y por detras tambien se ve armadura (no hay placa interior)
+1828: 		placaArmadura(ctx, muslo, "QuijoteExterior", V3(g, altoQ * 0.9, m.Z * 0.72), CF(lado * (m.X / 2 + g / 2), yQ, m.Z * 0.08), MAT.Ice, ARM_CUARZO_OSC)
+1829: 		placaArmadura(ctx, muslo, "QuijoteTrasero", V3(m.X * 0.8, altoQ * 0.82, g), CF(0, yQ, m.Z / 2 + 0.03 + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+1830: 		placaArmadura(ctx, muslo, "RibeteQuijote", V3(m.X * 0.56, 0.07, g * 1.5), CF(0, yQ + altoQ / 2, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
+1831: 		placaArmadura(ctx, muslo, "BordeQuijote", V3(m.X * 0.56, 0.06, g * 1.5), CF(0, yQ - altoQ / 2, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
+1832: 		for _, sx in ipairs({ -1, 1 }) do
+1833: 			remacheArmadura(ctx, muslo, CF(sx * m.X * 0.19, yQ + altoQ / 2 - 0.12, -(mz + g + 0.01)), 0.07)
+1834: 		end
+1835: 		-- Correa trasera (solo se ve por detras y de perfil)
+1836: 		placaArmadura(ctx, muslo, "CorreaQuijote", V3(m.X * 0.84, 0.09, 0.04), CF(0, yQ, m.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
+1837: 
+1838: 		-- RODILLERA: rombo de acero con cuarzo centrado en la articulacion (borde superior de la espinilla)
+1839: 		local e = espinilla.tam
+1840: 		local corto = e.Y
+1841: 		local ez = e.Z / 2 + 0.03
+1842: 		local lado2 = math.clamp(math.min(e.X * 0.62, corto * 0.75 + 0.1), 0.3, 0.6)
+1843: 		local rodilla = CF(0, corto / 2, -(ez + g + 0.02)) * ANG(rad(-10), 0, 0)
+1844: 		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
+1845: 		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.74, lado2 * 0.74, g), rodilla * CF(0, 0, -g * 0.6) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
+1846: 		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 1.1) * ANG(rad(-90), 0, 0), lado2 * 0.3, lado2 * 0.22)
+1847: 		-- Rodela redonda de acero pegada al lado exterior de la rodilla (el rombo lateral sobresalia)
+1848: 		placaArmadura(ctx, espinilla, "RodelaRodilla", V3(g, lado2 * 0.7, lado2 * 0.7), CF(lado * (e.X / 2 + g * 1.5 + 0.01), corto / 2, -ez * 0.1), MAT.Metal, ARM_ACERO, { forma = Enum.PartType.Cylinder })
+1849: 		remacheArmadura(ctx, espinilla, CF(lado * (e.X / 2 + g * 2 + 0.02), corto / 2, -ez * 0.1), 0.08)
+1850: 
+1851: 		-- GREBA (espinilla): de bajo la rodillera al tobillo, con arista central, borde inferior abierto y
+1852: 		-- placa trasera
+1853: 		-- (empieza justo bajo la rodilla y la rodillera la tapa por delante: medido en Play, empezando
+1854: 		-- 0.55 x rombo mas abajo quedaba una franja de pierna a la vista alrededor de la rodilla)
+1855: 		local altoG = math.max(0.25, corto - 0.03)
+1856: 		local yG = -corto / 2 + altoG / 2
+1857: 		placaRedonda(ctx, espinilla, "Greba", e.X * 0.98, altoG, yG, ez, g, ARM_CUARZO, ARM_CUARZO_OSC)
+1858: 		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.07, altoG * 0.9, 0.05), CF(0, yG, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
+1859: 		placaArmadura(ctx, espinilla, "BordeGreba", V3(e.X * 0.6, 0.07, g * 1.6), CF(0, yG - altoG / 2, -(ez + g / 2 + 0.01)), MAT.Metal, ARM_ACERO)
+1860: 		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(e.X * 0.78, altoG * 0.85, g), CF(0, yG, e.Z / 2 + 0.03 + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+1861: 		placaArmadura(ctx, espinilla, "GrebaExterior", V3(g, altoG * 0.9, e.Z * 0.72), CF(lado * (e.X / 2 + g / 2), yG, e.Z * 0.08), MAT.Ice, ARM_CUARZO_OSC)
+1862: 		placaArmadura(ctx, espinilla, "CorreaGreba", V3(e.X * 0.84, 0.08, 0.04), CF(0, yG, e.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
+1863: 	end
+1864: end
+1865: 
+1866: -- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
+1867: local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
+1868: 	if tipo == "Casco" then
+1869: 		local cabeza = seg.Head
+1870: 		if not cabeza then
+1871: 			return false
+1872: 		end
+1873: 		construirCasco(ctx, cabeza)
+1874: 	elseif tipo == "Coraza" then
+1875: 		local torso = seg.UpperTorso
+1876: 		if not torso then
+1877: 			return false
+1878: 		end
+1879: 		construirCoraza(ctx, torso, seg.LowerTorso)
+1880: 	elseif tipo == "Pernera" then
+1881: 		local mi, ei, md, ed = seg.LeftUpperLeg, seg.LeftLowerLeg, seg.RightUpperLeg, seg.RightLowerLeg
+1882: 		if not mi or not ei or not md or not ed then
+1883: 			return false
+1884: 		end
+1885: 		construirPerneras(ctx, {
+1886: 			{ muslo = mi, espinilla = ei, lado = -1 },
+1887: 			{ muslo = md, espinilla = ed, lado = 1 },
+1888: 		})
+1889: 	else
+1890: 		return false
+1891: 	end
+1892: 	return true
+1893: end
+1894: 
+1895: -- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
+1896: -- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
+1897: function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
+1898: 	local previo = herramienta:FindFirstChild("VisualArmadura")
+1899: 	if previo then
+1900: 		previo:Destroy()
+1901: 	end
+1902: 	herramienta.RequiresHandle = false
+1903: 	herramienta.CanBeDropped = false
+1904: 	herramienta:SetAttribute("TipoArmadura", tipo)
+1905: 
+1906: 	local visual = Instance.new("Model")
+1907: 	visual.Name = "VisualArmadura"
+1908: 	local ctx: CtxArmadura = { modelo = visual, anclado = true }
+1909: 	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
+1910: 	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
+1911: 	local centro = visual:GetBoundingBox()
+1912: 	visual.WorldPivot = CFrame.new(centro.Position)
+1913: 	visual.Parent = herramienta
 1914: end
 1915: 
-1916: -- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
-1917: -- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
-1918: function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
-1919: 	local nombreModelo = "ArmaduraCuarzo_" .. tipo
-1920: 	local previo = personaje:FindFirstChild(nombreModelo)
-1921: 	if previo then
-1922: 		previo:Destroy()
-1923: 	end
-1924: 	local seg = segmentosPersonaje(personaje)
-1925: 	local modelo = Instance.new("Model")
-1926: 	modelo.Name = nombreModelo
-1927: 	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
-1928: 	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
-1929: 	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
-1930: 	if not construirPiezaArmadura(ctx, tipo, seg) then
-1931: 		modelo:Destroy()
-1932: 		return nil
-1933: 	end
-1934: 	for _, d in ipairs(modelo:GetDescendants()) do
-1935: 		if d:IsA("Weld") and d.Part0 then
-1936: 			local p1 = d.Part1
-1937: 			if p1 then
-1938: 				p1.CFrame = d.Part0.CFrame * d.C0
-1939: 			end
-1940: 		end
-1941: 	end
-1942: 	modelo:SetAttribute("TipoArmadura", tipo)
-1943: 	modelo.Parent = personaje
-1944: 	return modelo
-1945: end
-1946: 
-1947: 
-1948: return ModelosEquipo
+1916: -- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
+1917: local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadura }
+1918: 	local seg: { [string]: SegmentoArmadura } = {}
+1919: 	local function parte(nombre: string): BasePart?
+1920: 		local p = personaje:FindFirstChild(nombre)
+1921: 		return if p and p:IsA("BasePart") then p else nil
+1922: 	end
+1923: 	local function directo(nombre: string)
+1924: 		local p = parte(nombre)
+1925: 		if p then
+1926: 			seg[nombre] = { cf = p.CFrame, tam = p.Size, parte = p }
+1927: 		end
+1928: 	end
+1929: 	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
+1930: 		directo(n)
+1931: 	end
+1932: 	-- Piernas R15: el segmento va de articulacion a articulacion (RigAttachments). La caja de una pierna de
+1933: 	-- malla suele ser mucho mayor que el segmento real (medido en un avatar: muslo de 1.74 de alto con solo
+1934: 	-- 0.96 entre cadera y rodilla; espinilla de 1.26 con 0.57 entre rodilla y tobillo) y las placas quedaban
+1935: 	-- enormes, solapadas y con la rodillera a media altura del muslo.
+1936: 	local function entreArticulaciones(nombre: string, arriba: string, abajo: string)
+1937: 		local p = parte(nombre)
+1938: 		local a = p and p:FindFirstChild(arriba)
+1939: 		local b = p and p:FindFirstChild(abajo)
+1940: 		if p and a and b and a:IsA("Attachment") and b:IsA("Attachment") then
+1941: 			local largo = (a.Position - b.Position).Magnitude
+1942: 			if largo > 0.2 then
+1943: 				local medio = (a.Position + b.Position) / 2
+1944: 				seg[nombre] = { cf = p.CFrame * CF(medio), tam = V3(p.Size.X, largo, p.Size.Z), parte = p }
+1945: 			end
+1946: 		end
+1947: 	end
+1948: 	for _, l in ipairs({ "Left", "Right" }) do
+1949: 		entreArticulaciones(l .. "UpperLeg", l .. "HipRigAttachment", l .. "KneeRigAttachment")
+1950: 		entreArticulaciones(l .. "LowerLeg", l .. "KneeRigAttachment", l .. "AnkleRigAttachment")
+1951: 	end
+1952: 	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
+1953: 	local torso = parte("Torso")
+1954: 	if torso and not seg.UpperTorso then
+1955: 		local t = torso.Size
+1956: 		seg.UpperTorso = { cf = torso.CFrame * CF(0, t.Y * 0.1, 0), tam = V3(t.X, t.Y * 0.8, t.Z), parte = torso }
+1957: 		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
+1958: 	end
+1959: 	for _, lado in ipairs({ "Left", "Right" }) do
+1960: 		local pierna = parte(lado .. " Leg")
+1961: 		if pierna and not seg[lado .. "UpperLeg"] then
+1962: 			local l = pierna.Size
+1963: 			seg[lado .. "UpperLeg"] = { cf = pierna.CFrame * CF(0, l.Y * 0.25, 0), tam = V3(l.X, l.Y * 0.5, l.Z), parte = pierna }
+1964: 			seg[lado .. "LowerLeg"] = { cf = pierna.CFrame * CF(0, -l.Y * 0.22, 0), tam = V3(l.X, l.Y * 0.45, l.Z), parte = pierna }
+1965: 		end
+1966: 	end
+1967: 	-- Los offsets de las placas se calculan desde la parte: en R6 se componen con el corte del segmento
+1968: 	for _, s in pairs(seg) do
+1969: 		local p = s.parte
+1970: 		if p then
+1971: 			s.cf = p.CFrame:ToObjectSpace(s.cf) -- offset del segmento respecto a su parte
+1972: 		end
+1973: 	end
+1974: 	return seg
+1975: end
+1976: 
+1977: -- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
+1978: -- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
+1979: function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
+1980: 	local nombreModelo = "ArmaduraCuarzo_" .. tipo
+1981: 	local previo = personaje:FindFirstChild(nombreModelo)
+1982: 	if previo then
+1983: 		previo:Destroy()
+1984: 	end
+1985: 	local seg = segmentosPersonaje(personaje)
+1986: 	local modelo = Instance.new("Model")
+1987: 	modelo.Name = nombreModelo
+1988: 	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
+1989: 	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
+1990: 	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
+1991: 	if not construirPiezaArmadura(ctx, tipo, seg) then
+1992: 		modelo:Destroy()
+1993: 		return nil
+1994: 	end
+1995: 	for _, d in ipairs(modelo:GetDescendants()) do
+1996: 		if d:IsA("Weld") and d.Part0 then
+1997: 			local p1 = d.Part1
+1998: 			if p1 then
+1999: 				p1.CFrame = d.Part0.CFrame * d.C0
+2000: 			end
+2001: 		end
+2002: 	end
+2003: 	modelo:SetAttribute("TipoArmadura", tipo)
+2004: 	modelo.Parent = personaje
+2005: 	return modelo
+2006: end
+2007: 
+2008: 
+2009: return ModelosEquipo
 </file>
 
 <file path="default.project.json">
