@@ -452,18 +452,27 @@ This section contains the contents of the repository's files.
 304: - **Verificacion**: `luau-lsp analyze` (definiciones de Roblox + sourcemap de `argon sourcemap`) sobre todo `src/`: **0 diagnosticos nuevos** frente al estado previo (desaparecen los 2 "Unknown require" de `ColocarZonaPicapedrero`). `luau-compile`: 74/74 archivos compilan. `sourcemap.json`: 74 rutas, todas existentes, sin duplicados y ninguna de `src/` sin mapear. Geometria: el codigo real de `ModelosEquipo` se ejecuto con `luau` sobre una API de Roblox simulada (Vector3/CFrame/Instance): vistas de las 3 Tools 100% ancladas y con `RequiresHandle = false`; puestas sobre un R15 girado y desplazado, 34/55/46 piezas con `Weld` (C0 coherente), `Massless`, sin colision y **error 0** frente a la vista; en R6 tambien se visten; revestir no duplica y un personaje sin partes devuelve nil. Se renderizaron las vistas 3/4 de inventario y el personaje equipado (frente y espalda) para revisar el diseno; de esa revision salieron estos ajustes (arista apoyada en el peto, gorjal a ras, hombreras sobre la articulacion, faldar sin hueco, rodilleras en rombo, cinturon hueco y costados).
 305: - **No verificado en Studio**: Studio no estaba conectado por MCP (`list_roblox_studios` vacio) y `argon serve` (lanzado por la extension de VS Code) seguia con el proyecto anterior, asi que **nada de esto esta sincronizado, colocado ni probado en Play**. Tampoco se ha comprobado si existe `CasaPicapedrero` en el place (si no existe, la herramienta avisa y no coloca nada: hay que importar/nombrar la casa, o poner `Uso = "Picapedrero"` al Model que haga de casa, y opcionalmente las Parts invisibles `PuntoPicapedrero`/`PuntoCortePiedra`). Pendiente, en este orden: reiniciar Argon desde VS Code, aceptar el diff, `loadstring(game.ServerStorage.HerramientasMapa.ColocarZonaPicapedrero.Source)()` en Edit y revisar el resumen, guardar; en Play: abrir la tienda con E, forjar con y sin Cuarzo, segundo intento bloqueado, pieza en A1/A2/A3 y visible en el personaje (y para otro jugador), `DefensaArmadura` 3/5/2 y dano reducido, moverla a la mochila (Defensa 0, sin modelo), borrarla y volver a forjarla, reaparecer y reconectar conservandola.
 306: 
-307: ## Backups
-308: 
-309: | Archivo | Fecha |
-310: |---|---|
-311: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-312: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-313: 
-314: No hay copias `.rbxl` dentro del repositorio.
+307: Picapedrero bajo el tejadillo, aspecto renovado y tienda vertical (2026-11-29, noche; verificado en Studio)
+308: - **Colocacion**: `Workspace.CasaPicapedrero` existe en (-258, 12.6, -96) y su frente (pivote) mira a +X, asi que el offset de respaldo mandaba al NPC fuera del techo, a (-242, -102). El techo de madera es `Extern Part [Optional].Wood Floor` (postes en x -247.3 / -265.9, z -101.9 / -113.9; tablones a y = 10.3); en su mitad oeste hay pila de lena, hacha, tajo y asiento, y en la este el horno exterior. `ColocarZonaPicapedrero` detecta ahora el tejadillo (contenedor con `Roof` + `Wood Struts` fuera de `Main House`), recorre una rejilla de 0.5 studs y elige el hueco libre mas centrado para el NPC mirando a la calle (-Z) con el banco delante (lado de operario hacia el NPC); guarda los marcadores en `CasaPicapedrero.MarcadoresPicapedrero` (`PuntoPicapedrero`, `PuntoCortePiedra`; respeta marcadores puestos a mano) y bajo el tejadillo no aparta los objetos. `SEPARACION_BANCO` = 1.7 (con 0.6, medido, la mano y el martillo se metian en el tablero y en el bloque de piedra). Requiere copias de los modulos (`require(modulo:Clone())`): en Edit `require` devolvia la version en cache del banco tras actualizarlo. Resultado ejecutado en Edit: NPC en (-255.09, 0.11, -104.97) y banco en (-255.09, 0.11, -109.42), sobre la losa `Parcela_30.Suelo` (y = 0.15, hundidos 0.04), techo a y = 10.2 sobre ambos, **0 intersecciones** con otras piezas (comprobado con `GetPartsInPart`), una sola copia de cada uno, 110 y 64 piezas todas ancladas. `NPC_Picapedrero` queda directamente en `Workspace` junto a los demas `NPC_*`. Place guardado (versiones 247 y 248).
+309: - **Aspecto del NPC** (`ModeloPicapedrero`): la boina gira ahora sobre la coronilla (antes sobre el centro de la cabeza: por un lado se hundia y por el otro quedaba despegada), banda ajustada, copa plana y ancha y rabillo; chaqueta de lino (`Plaster`, el `Fabric` beis claro parecia lana peluda), pantalon de pana parda y boina de lana (`Fabric` oscuro), **delantal de cuero de cantero** (peto, faldon, tirantes, remaches, bolsillo con tiza y regla), botas con puntera y cordon, polvo de piedra (`Sand` translucido) en delantal, rodillas, mangas y boina, hombros que ya no abultan, pelo lateral pegado a la cabeza, boca discreta, y bolsa y cincel en el hueco entre delantal y brazos. Revisado con capturas en Studio antes de que dejaran de responder.
+310: - **Banco**: su prompt `CortarPiedra` queda **desactivado** hasta que haya mecanica de cortar: con la misma tecla E y `Exclusivity = OnePerButton` Roblox solo muestra el prompt mas cercano y delante del banco tapaba el "Hablar" del Picapedrero. Expone `CAJA_CENTRO` / `CAJA_TAM` / `FONDO_OPERARIO` (su caja real no esta centrada).
+311: - **Tienda vertical** (`TiendaPicapedrero`): panel en retrato (proporcion 0.68, manda el alto: 86% de la pantalla, 250x360 a 470x690 px) con cabecera, contador de Cuarzo y una lista vertical desplazable de tres filas de 132 px (vista 3D a la izquierda; nombre, Defensa, descripcion, estado y boton a la derecha). Mensaje de compra neutro ("Has forjado: Casco de Cuarzo...").
+312: - **Prueba en Play** (jugador real con DataStore, `DatosCargados = true`, Cuarzo 12 -> se le sumaron 110): Casco -> Cuarzo 122 -> 92, `A1 = CascoCuarzo`, `DefensaArmadura = 3`, `ArmaduraCuarzo_Casco` (34 piezas) en el personaje y la fila pasa a "YA LA TIENES / Equipada en su ranura"; recomprar el Casco se rechaza; Coraza y Perneras -> Cuarzo 12, A1/A2/A3 ocupadas, `DefensaArmadura = 10` y las 3 piezas vestidas; Coraza a la mochila (M30) -> Defensa 5 y sin modelo, de vuelta a A2 -> 10; Perneras a la papelera -> marca 0, "FALTA CUARZO (8)" y, con +20, se vuelven a forjar. Dano de un Bandido por `DanarJugadorPorEnemigo`: 19 sin armadura -> 11 con el set (ese jugador tiene `Perfil.Defensa` 11 y llega al tope del 65%). Al terminar se le quitaron las piezas y se le dejaron **122 de Cuarzo** (sus 12 + 110) para que pueda comprar el set el mismo; al volver a dar Play se conservaban (guardado en DataStore).
+313: - **No comprobado**: la ventana de Play tenia el viewport a 1x1 (Studio minimizado/tapado), asi que no se pudo ver la tienda ni abrirla con la E real (`InputHoldBegin` y `user_keyboard_input` no muestran prompts sin render); la tienda se abrio con la respuesta del servidor al remote del boton. Tampoco hay capturas del resultado final ni de la tienda vertical.
+314: - Sincronizacion: los scripts se escribieron en Studio con `ScriptEditorService:UpdateSourceAsync` (servidor HTTP local temporal) y coinciden byte a byte con el disco (`BancoCortarPiedra` esta en CRLF en disco; Studio lo guarda en LF y el contenido es identico). `luau-lsp`: 0 diagnosticos nuevos; `luau-compile` sin errores.
 315: 
-316: ## Historico
+316: ## Backups
 317: 
-318: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+318: | Archivo | Fecha |
+319: |---|---|
+320: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+321: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+322: 
+323: No hay copias `.rbxl` dentro del repositorio.
+324: 
+325: ## Historico
+326: 
+327: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -7514,7 +7523,7 @@ This section contains the contents of the repository's files.
   1: --!strict
   2: -- TiendaPicapedrero (StarterGui.TiendaPicapedrero.TiendaPicapedrero): forja de armadura de cuarzo.
   3: -- Se abre cuando el servidor dispara AbrirTiendaPicapedrero (ProximityPrompt HablarPicapedrero, tecla E) y
-  4: -- se refresca con la respuesta de cada intercambio. Tres tarjetas (Casco 30, Coraza 60, Perneras 20 Cuarzo)
+  4: -- se refresca con la respuesta de cada intercambio. Ventana VERTICAL con tres filas, una debajo de otra (Casco 30, Coraza 60, Perneras 20 Cuarzo)
   5: -- con vista 3D de la pieza, Defensa, ranura de armadura y estado:
   6: --   * "FORJAR (N Cuarzo)"   si no la tienes y te llega el Cuarzo;
   7: --   * "FALTA CUARZO (N)"    si no te llega;
@@ -7559,336 +7568,360 @@ This section contains the contents of the repository's files.
  46: fondo.BorderSizePixel = 0
  47: fondo.Parent = gui
  48: 
- 49: local panel = MedievalUI.panelMadera(fondo, "PanelForja", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.62, 0.64), Vector2.new(0.5, 0.5))
- 50: MedievalUI.aspecto(panel, 1.6)
- 51: MedievalUI.limitarTamano(panel, Vector2.new(380, 238), Vector2.new(780, 488))
- 52: 
- 53: local lblTitulo = MedievalUI.etiqueta(panel, "Titulo", "PICAPEDRERO", UDim2.fromScale(0.04, 0.035), UDim2.fromScale(0.72, 0.09), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
- 54: local lblSubtitulo = MedievalUI.etiqueta(panel, "Subtitulo", "", UDim2.fromScale(0.04, 0.125), UDim2.fromScale(0.6, 0.055), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
- 55: 
- 56: local btnCerrar = MedievalUI.botonMedieval(panel, "Cerrar", "X", UDim2.fromScale(0.895, 0.035), UDim2.fromScale(0.07, 0.1), Paleta.RojoCerrar)
- 57: MedievalUI.aspecto(btnCerrar, 1)
- 58: 
- 59: -- Contador de Cuarzo con un cristalito
- 60: local marcoCuarzo = Instance.new("Frame")
- 61: marcoCuarzo.Name = "Cuarzo"
- 62: marcoCuarzo.Position = UDim2.fromScale(0.62, 0.115)
- 63: marcoCuarzo.Size = UDim2.fromScale(0.34, 0.075)
- 64: marcoCuarzo.BackgroundColor3 = Paleta.MaderaMedia
- 65: marcoCuarzo.BorderSizePixel = 0
- 66: marcoCuarzo.Parent = panel
- 67: MedievalUI.redondear(marcoCuarzo, 0.3)
- 68: MedievalUI.borde(marcoCuarzo, LILA, 1.4)
- 69: 
- 70: local iconoCuarzo = Instance.new("ViewportFrame")
- 71: iconoCuarzo.Name = "Icono"
- 72: iconoCuarzo.BackgroundTransparency = 1
- 73: iconoCuarzo.Position = UDim2.fromScale(0.02, 0)
- 74: iconoCuarzo.Size = UDim2.fromScale(0.2, 1)
- 75: iconoCuarzo.Ambient = Color3.fromRGB(200, 190, 210)
- 76: iconoCuarzo.LightColor = Color3.fromRGB(255, 244, 255)
- 77: iconoCuarzo.Parent = marcoCuarzo
- 78: MedievalUI.aspecto(iconoCuarzo, 1)
- 79: MedievalUI.encuadrarVista(iconoCuarzo, MedievalUI.modeloMaterial("Cuarzo"), CFrame.Angles(math.rad(-15), math.rad(30), 0), 1.0)
- 80: 
- 81: local lblCuarzo = MedievalUI.etiqueta(marcoCuarzo, "Cantidad", "Cuarzo: 0", UDim2.fromScale(0.24, 0.1), UDim2.fromScale(0.72, 0.8), LILA, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Left)
- 82: 
- 83: local fila = Instance.new("Frame")
- 84: fila.Name = "Piezas"
- 85: fila.Position = UDim2.fromScale(0.03, 0.215)
- 86: fila.Size = UDim2.fromScale(0.94, 0.665)
- 87: fila.BackgroundTransparency = 1
- 88: fila.Parent = panel
- 89: 
- 90: local layout = Instance.new("UIListLayout")
- 91: layout.FillDirection = Enum.FillDirection.Horizontal
- 92: layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
- 93: layout.VerticalAlignment = Enum.VerticalAlignment.Center
- 94: layout.SortOrder = Enum.SortOrder.LayoutOrder
- 95: layout.Padding = UDim.new(0.02, 0)
- 96: layout.Parent = fila
- 97: 
- 98: local lblMensaje = MedievalUI.etiqueta(panel, "Mensaje", "", UDim2.fromScale(0.04, 0.9), UDim2.fromScale(0.92, 0.07), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
- 99: 
-100: -- ============================================================================
-101: -- TARJETAS
-102: -- ============================================================================
-103: type Tarjeta = {
-104: 	id: string,
-105: 	coste: number,
-106: 	defensa: number,
-107: 	tipo: string,
-108: 	boton: TextButton,
-109: 	borde: UIStroke,
-110: 	lblEstado: TextLabel,
-111: 	vista: ViewportFrame,
-112: }
-113: 
-114: local tarjetas: { [string]: Tarjeta } = {}
-115: local comprado: { [string]: boolean } = {} -- ultimo estado conocido (servidor y despues posesion local)
-116: local cuarzoActual = 0
-117: local esperando = false
-118: local tokenEspera = 0
-119: local pintar: () -> () -- se define en ESTADO (la usa el respaldo del boton)
-120: 
-121: local function pintarVista(vista: ViewportFrame, id: string, tipo: string)
-122: 	local propia = MedievalUI.buscarTool(player, id)
-123: 	if propia then
-124: 		MedievalUI.vistaTool(vista, propia, 1.12)
-125: 		return
-126: 	end
-127: 	local temp = Instance.new("Tool")
-128: 	temp.Name = id
-129: 	ModelosEquipo.aplicarArmaduraCuarzo(temp, tipo)
-130: 	MedievalUI.vistaTool(vista, temp, 1.12)
-131: 	temp:Destroy()
-132: end
-133: 
-134: local function crearTarjeta(id: string, orden: number): Tarjeta?
-135: 	local def = ArmaduraCuarzo.definicion(id)
-136: 	if not def then
-137: 		return nil
-138: 	end
-139: 	local marco = Instance.new("Frame")
-140: 	marco.Name = "Tarjeta_" .. id
-141: 	marco.LayoutOrder = orden
-142: 	marco.Size = UDim2.fromScale(0.315, 1)
-143: 	marco.BackgroundColor3 = Paleta.MaderaMedia
-144: 	marco.BorderSizePixel = 0
-145: 	marco.Parent = fila
-146: 	MedievalUI.redondear(marco, 0.06)
-147: 	local borde = MedievalUI.borde(marco, Paleta.OroApagado, 1.6)
-148: 
-149: 	local fondoVista = Instance.new("Frame")
-150: 	fondoVista.Name = "MarcoVista"
-151: 	fondoVista.Position = UDim2.fromScale(0.07, 0.04)
-152: 	fondoVista.Size = UDim2.fromScale(0.86, 0.43)
-153: 	fondoVista.BackgroundColor3 = Paleta.MaderaOscura
-154: 	fondoVista.BorderSizePixel = 0
-155: 	fondoVista.Parent = marco
-156: 	MedievalUI.redondear(fondoVista, 0.08)
-157: 	MedievalUI.borde(fondoVista, LILA, 1.2)
-158: 
-159: 	local vista = Instance.new("ViewportFrame")
-160: 	vista.Name = "Vista3D"
-161: 	vista.Size = UDim2.fromScale(1, 1)
-162: 	vista.BackgroundTransparency = 1
-163: 	vista.Ambient = Color3.fromRGB(190, 182, 200)
-164: 	vista.LightColor = Color3.fromRGB(255, 246, 236)
-165: 	vista.LightDirection = Vector3.new(-1, -1, -1)
-166: 	vista.Parent = fondoVista
-167: 	pintarVista(vista, id, def.tipo)
-168: 
-169: 	MedievalUI.etiqueta(marco, "Nombre", def.visible, UDim2.fromScale(0.05, 0.49), UDim2.fromScale(0.9, 0.09), Paleta.TextoClaro, MedievalUI.Fuentes.Titulo)
-170: 	MedievalUI.etiqueta(
-171: 		marco,
-172: 		"Defensa",
-173: 		string.format("+%d Defensa · %s (%s)", def.defensa, def.tipo, def.ranura),
-174: 		UDim2.fromScale(0.05, 0.585),
-175: 		UDim2.fromScale(0.9, 0.065),
-176: 		Color3.fromRGB(116, 184, 255),
-177: 		MedievalUI.Fuentes.Negrita
-178: 	)
-179: 	local lblDesc = MedievalUI.etiqueta(marco, "Descripcion", def.descripcion, UDim2.fromScale(0.06, 0.66), UDim2.fromScale(0.88, 0.13), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
-180: 	lblDesc.TextWrapped = true
-181: 	lblDesc.TextYAlignment = Enum.TextYAlignment.Top
-182: 	local lblEstado = MedievalUI.etiqueta(marco, "Estado", "", UDim2.fromScale(0.05, 0.795), UDim2.fromScale(0.9, 0.055), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
-183: 
-184: 	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.07, 0.86), UDim2.fromScale(0.86, 0.11), Paleta.VerdeActivo)
-185: 
-186: 	local t: Tarjeta = {
-187: 		id = id,
-188: 		coste = def.coste,
-189: 		defensa = def.defensa,
-190: 		tipo = def.tipo,
-191: 		boton = boton,
-192: 		borde = borde,
-193: 		lblEstado = lblEstado,
-194: 		vista = vista,
-195: 	}
-196: 
-197: 	-- GuiButton.Active = false no impide el clic: se comprueba el estado al pulsar
-198: 	boton.Activated:Connect(function()
-199: 		if esperando or comprado[id] or cuarzoActual < t.coste then
-200: 			return
-201: 		end
-202: 		esperando = true
-203: 		tokenEspera += 1
-204: 		local miToken = tokenEspera
-205: 		boton.Text = "FORJANDO..."
-206: 		boton.BackgroundColor3 = Paleta.MaderaClara
-207: 		ComprarPicapedrero:FireServer(id)
-208: 		task.delay(ESPERA_MAXIMA, function()
-209: 			if esperando and miToken == tokenEspera then
-210: 				esperando = false
-211: 				lblMensaje.Text = "Sin respuesta del Picapedrero; vuelve a intentarlo"
-212: 				lblMensaje.TextColor3 = Paleta.OroBrillante
-213: 				pintar() -- devuelve los botones a su estado real
-214: 			end
-215: 		end)
-216: 	end)
-217: 	return t
-218: end
-219: 
-220: for i, id in ipairs(ArmaduraCuarzo.ORDEN) do
-221: 	local t = crearTarjeta(id, i)
-222: 	if t then
-223: 		tarjetas[id] = t
-224: 	end
-225: end
-226: 
-227: -- ============================================================================
-228: -- ESTADO
-229: -- ============================================================================
-230: local function ranuraDe(id: string): string?
-231: 	local carpeta = player:FindFirstChild("InventarioDatos")
-232: 	if not carpeta then
-233: 		return nil
-234: 	end
-235: 	for ranura, valor in pairs(carpeta:GetAttributes()) do
-236: 		if valor == id then
-237: 			return ranura
-238: 		end
-239: 	end
-240: 	return nil
-241: end
-242: 
-243: -- La tiene ahora mismo: Tool en el personaje o en la Backpack, o apuntada en el inventario (A1..A3, M, H)
-244: local function poseeLocal(id: string): boolean
-245: 	return MedievalUI.buscarTool(player, id) ~= nil or ranuraDe(id) ~= nil
-246: end
-247: 
-248: pintar = function()
-249: 	lblCuarzo.Text = string.format("Cuarzo: %d", cuarzoActual)
-250: 	for id, t in pairs(tarjetas) do
-251: 		local tiene = comprado[id] == true
-252: 		local equipada = ranuraDe(id) == TIPO_RANURA[t.tipo]
-253: 		if tiene then
-254: 			t.boton.Text = "YA LA TIENES"
-255: 			t.boton.BackgroundColor3 = Paleta.MaderaClara
-256: 			t.boton.AutoButtonColor = false
-257: 			t.borde.Color = LILA
-258: 			t.lblEstado.Text = if equipada then "Equipada en su ranura" else "En tu mochila [B]: arrástrala a su ranura"
-259: 			t.lblEstado.TextColor3 = if equipada then Paleta.VerdeActivo else Paleta.OroBrillante
-260: 		elseif cuarzoActual >= t.coste then
-261: 			t.boton.Text = string.format("FORJAR (%d Cuarzo)", t.coste)
-262: 			t.boton.BackgroundColor3 = Paleta.VerdeActivo
-263: 			t.boton.AutoButtonColor = true
-264: 			t.borde.Color = Paleta.Oro
-265: 			t.lblEstado.Text = string.format("Cuesta %d Cuarzo", t.coste)
-266: 			t.lblEstado.TextColor3 = Paleta.TextoSecundario
-267: 		else
-268: 			t.boton.Text = string.format("FALTA CUARZO (%d)", t.coste - cuarzoActual)
-269: 			t.boton.BackgroundColor3 = Paleta.RojoCerrar
-270: 			t.boton.AutoButtonColor = false
-271: 			t.borde.Color = Paleta.OroApagado
-272: 			t.lblEstado.Text = string.format("Cuesta %d Cuarzo", t.coste)
-273: 			t.lblEstado.TextColor3 = Paleta.TextoSecundario
-274: 		end
-275: 		t.boton.Active = not tiene and cuarzoActual >= t.coste
-276: 	end
-277: end
-278: 
-279: local function repintarConPosesion()
-280: 	if not gui.Enabled then
-281: 		return
-282: 	end
-283: 	for id, t in pairs(tarjetas) do
-284: 		comprado[id] = poseeLocal(id)
-285: 		pintarVista(t.vista, id, t.tipo)
-286: 	end
-287: 	pintar()
-288: end
-289: 
-290: local function mostrar(datos: any)
-291: 	if type(datos) ~= "table" then
-292: 		return
-293: 	end
-294: 	esperando = false
-295: 	tokenEspera += 1
-296: 	lblTitulo.Text = tostring(datos.titulo or "PICAPEDRERO")
-297: 	lblSubtitulo.Text = tostring(datos.subtitulo or "")
-298: 	cuarzoActual = tonumber(datos.cuarzo) or 0
-299: 	if type(datos.articulos) == "table" then
-300: 		for _, art in ipairs(datos.articulos) do
-301: 			if type(art) == "table" and type(art.id) == "string" and tarjetas[art.id] then
-302: 				comprado[art.id] = art.comprado == true
-303: 			end
-304: 		end
-305: 	end
-306: 	if type(datos.mensaje) == "string" and datos.mensaje ~= "" then
-307: 		lblMensaje.Text = datos.mensaje
-308: 		lblMensaje.TextColor3 = if datos.exito then Paleta.VerdeActivo else Paleta.OroBrillante
-309: 	else
-310: 		lblMensaje.Text = "Elige una pieza: cada una se forja una sola vez mientras la tengas"
-311: 		lblMensaje.TextColor3 = Paleta.TextoSecundario
-312: 	end
-313: 	for id, t in pairs(tarjetas) do
-314: 		pintarVista(t.vista, id, t.tipo)
-315: 	end
-316: 	pintar()
-317: 	gui.Enabled = true
-318: end
-319: 
-320: AbrirTiendaPicapedrero.OnClientEvent:Connect(mostrar)
-321: 
-322: btnCerrar.Activated:Connect(function()
-323: 	gui.Enabled = false
-324: end)
-325: 
-326: UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
-327: 	if gui.Enabled and not procesado and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then
-328: 		gui.Enabled = false
+ 49: -- Panel VERTICAL (retrato): cabecera, contador de Cuarzo y las tres piezas una debajo de otra
+ 50: local panel = MedievalUI.panelMadera(fondo, "PanelForja", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.5, 0.86), Vector2.new(0.5, 0.5))
+ 51: -- Manda el ALTO (86% de la pantalla) y el ancho sale de la proporcion: con el ancho dominante el panel se
+ 52: -- salia por arriba en ventanas bajas (medido en Play: 341 x 502 px en una ventana de ~470 px de alto)
+ 53: local proporcion = MedievalUI.aspecto(panel, 0.68)
+ 54: proporcion.DominantAxis = Enum.DominantAxis.Height
+ 55: MedievalUI.limitarTamano(panel, Vector2.new(250, 360), Vector2.new(470, 690))
+ 56: 
+ 57: local lblTitulo = MedievalUI.etiqueta(panel, "Titulo", "PICAPEDRERO", UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.76, 0.06), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
+ 58: local lblSubtitulo = MedievalUI.etiqueta(panel, "Subtitulo", "", UDim2.fromScale(0.05, 0.085), UDim2.fromScale(0.9, 0.035), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
+ 59: 
+ 60: local btnCerrar = MedievalUI.botonMedieval(panel, "Cerrar", "X", UDim2.fromScale(0.85, 0.018), UDim2.fromScale(0.11, 0.075), Paleta.RojoCerrar)
+ 61: MedievalUI.aspecto(btnCerrar, 1)
+ 62: 
+ 63: -- Contador de Cuarzo con un cristalito
+ 64: local marcoCuarzo = Instance.new("Frame")
+ 65: marcoCuarzo.Name = "Cuarzo"
+ 66: marcoCuarzo.Position = UDim2.fromScale(0.05, 0.13)
+ 67: marcoCuarzo.Size = UDim2.fromScale(0.9, 0.055)
+ 68: marcoCuarzo.BackgroundColor3 = Paleta.MaderaMedia
+ 69: marcoCuarzo.BorderSizePixel = 0
+ 70: marcoCuarzo.Parent = panel
+ 71: MedievalUI.redondear(marcoCuarzo, 0.3)
+ 72: MedievalUI.borde(marcoCuarzo, LILA, 1.4)
+ 73: 
+ 74: local iconoCuarzo = Instance.new("ViewportFrame")
+ 75: iconoCuarzo.Name = "Icono"
+ 76: iconoCuarzo.BackgroundTransparency = 1
+ 77: iconoCuarzo.Position = UDim2.fromScale(0.02, 0)
+ 78: iconoCuarzo.Size = UDim2.fromScale(0.12, 1)
+ 79: iconoCuarzo.Ambient = Color3.fromRGB(200, 190, 210)
+ 80: iconoCuarzo.LightColor = Color3.fromRGB(255, 244, 255)
+ 81: iconoCuarzo.Parent = marcoCuarzo
+ 82: MedievalUI.aspecto(iconoCuarzo, 1)
+ 83: MedievalUI.encuadrarVista(iconoCuarzo, MedievalUI.modeloMaterial("Cuarzo"), CFrame.Angles(math.rad(-15), math.rad(30), 0), 1.0)
+ 84: 
+ 85: local lblCuarzo = MedievalUI.etiqueta(marcoCuarzo, "Cantidad", "Cuarzo: 0", UDim2.fromScale(0.16, 0.12), UDim2.fromScale(0.8, 0.76), LILA, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Left)
+ 86: 
+ 87: -- Lista VERTICAL de piezas (Casco, Coraza, Perneras); se desplaza si la pantalla es baja
+ 88: local fila = Instance.new("ScrollingFrame")
+ 89: fila.Name = "Piezas"
+ 90: fila.Position = UDim2.fromScale(0.04, 0.2)
+ 91: fila.Size = UDim2.fromScale(0.92, 0.72)
+ 92: fila.BackgroundTransparency = 1
+ 93: fila.BorderSizePixel = 0
+ 94: fila.CanvasSize = UDim2.fromScale(0, 0)
+ 95: fila.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ 96: fila.ScrollingDirection = Enum.ScrollingDirection.Y
+ 97: fila.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+ 98: fila.ScrollBarThickness = 5
+ 99: fila.ScrollBarImageColor3 = Paleta.OroApagado
+100: fila.Parent = panel
+101: 
+102: local relleno = Instance.new("UIPadding")
+103: relleno.PaddingTop = UDim.new(0, 3)
+104: relleno.PaddingBottom = UDim.new(0, 3)
+105: relleno.PaddingRight = UDim.new(0, 7)
+106: relleno.Parent = fila
+107: 
+108: local layout = Instance.new("UIListLayout")
+109: layout.FillDirection = Enum.FillDirection.Vertical
+110: layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+111: layout.SortOrder = Enum.SortOrder.LayoutOrder
+112: layout.Padding = UDim.new(0, 8)
+113: layout.Parent = fila
+114: 
+115: local lblMensaje = MedievalUI.etiqueta(panel, "Mensaje", "", UDim2.fromScale(0.05, 0.93), UDim2.fromScale(0.9, 0.05), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+116: 
+117: -- ============================================================================
+118: -- TARJETAS
+119: -- ============================================================================
+120: type Tarjeta = {
+121: 	id: string,
+122: 	coste: number,
+123: 	defensa: number,
+124: 	tipo: string,
+125: 	boton: TextButton,
+126: 	borde: UIStroke,
+127: 	lblEstado: TextLabel,
+128: 	vista: ViewportFrame,
+129: }
+130: 
+131: local tarjetas: { [string]: Tarjeta } = {}
+132: local comprado: { [string]: boolean } = {} -- ultimo estado conocido (servidor y despues posesion local)
+133: local cuarzoActual = 0
+134: local esperando = false
+135: local tokenEspera = 0
+136: local pintar: () -> () -- se define en ESTADO (la usa el respaldo del boton)
+137: 
+138: local function pintarVista(vista: ViewportFrame, id: string, tipo: string)
+139: 	local propia = MedievalUI.buscarTool(player, id)
+140: 	if propia then
+141: 		MedievalUI.vistaTool(vista, propia, 1.12)
+142: 		return
+143: 	end
+144: 	local temp = Instance.new("Tool")
+145: 	temp.Name = id
+146: 	ModelosEquipo.aplicarArmaduraCuarzo(temp, tipo)
+147: 	MedievalUI.vistaTool(vista, temp, 1.12)
+148: 	temp:Destroy()
+149: end
+150: 
+151: local function crearTarjeta(id: string, orden: number): Tarjeta?
+152: 	local def = ArmaduraCuarzo.definicion(id)
+153: 	if not def then
+154: 		return nil
+155: 	end
+156: 	local marco = Instance.new("Frame")
+157: 	marco.Name = "Tarjeta_" .. id
+158: 	marco.LayoutOrder = orden
+159: 	-- Cada pieza es una FILA a lo ancho de 132 px (las tres se apilan en vertical; con pantallas bajas la
+160: 	-- lista se desplaza). Alto en pixeles: en un ScrollingFrame con lienzo automatico la escala es circular.
+161: 	marco.Size = UDim2.new(1, 0, 0, 132)
+162: 	marco.BackgroundColor3 = Paleta.MaderaMedia
+163: 	marco.BorderSizePixel = 0
+164: 	marco.Parent = fila
+165: 	MedievalUI.redondear(marco, 0.06)
+166: 	local borde = MedievalUI.borde(marco, Paleta.OroApagado, 1.6)
+167: 
+168: 	local fondoVista = Instance.new("Frame")
+169: 	fondoVista.Name = "MarcoVista"
+170: 	fondoVista.AnchorPoint = Vector2.new(0, 0.5)
+171: 	fondoVista.Position = UDim2.fromScale(0.03, 0.5)
+172: 	fondoVista.Size = UDim2.fromScale(0.3, 0.86)
+173: 	MedievalUI.aspecto(fondoVista, 1)
+174: 	fondoVista.BackgroundColor3 = Paleta.MaderaOscura
+175: 	fondoVista.BorderSizePixel = 0
+176: 	fondoVista.Parent = marco
+177: 	MedievalUI.redondear(fondoVista, 0.08)
+178: 	MedievalUI.borde(fondoVista, LILA, 1.2)
+179: 
+180: 	local vista = Instance.new("ViewportFrame")
+181: 	vista.Name = "Vista3D"
+182: 	vista.Size = UDim2.fromScale(1, 1)
+183: 	vista.BackgroundTransparency = 1
+184: 	vista.Ambient = Color3.fromRGB(190, 182, 200)
+185: 	vista.LightColor = Color3.fromRGB(255, 246, 236)
+186: 	vista.LightDirection = Vector3.new(-1, -1, -1)
+187: 	vista.Parent = fondoVista
+188: 	pintarVista(vista, id, def.tipo)
+189: 
+190: 	-- Columna de datos a la derecha de la vista 3D
+191: 	local izq = Enum.TextXAlignment.Left
+192: 	MedievalUI.etiqueta(marco, "Nombre", def.visible, UDim2.fromScale(0.36, 0.06), UDim2.fromScale(0.61, 0.17), Paleta.TextoClaro, MedievalUI.Fuentes.Titulo, izq)
+193: 	MedievalUI.etiqueta(
+194: 		marco,
+195: 		"Defensa",
+196: 		string.format("+%d Defensa · %s (%s)", def.defensa, def.tipo, def.ranura),
+197: 		UDim2.fromScale(0.36, 0.24),
+198: 		UDim2.fromScale(0.61, 0.11),
+199: 		Color3.fromRGB(116, 184, 255),
+200: 		MedievalUI.Fuentes.Negrita,
+201: 		izq
+202: 	)
+203: 	local lblDesc = MedievalUI.etiqueta(marco, "Descripcion", def.descripcion, UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.61, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, izq)
+204: 	lblDesc.TextWrapped = true
+205: 	lblDesc.TextYAlignment = Enum.TextYAlignment.Top
+206: 	local lblEstado = MedievalUI.etiqueta(marco, "Estado", "", UDim2.fromScale(0.36, 0.57), UDim2.fromScale(0.61, 0.1), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, izq)
+207: 
+208: 	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.36, 0.71), UDim2.fromScale(0.6, 0.23), Paleta.VerdeActivo)
+209: 
+210: 	local t: Tarjeta = {
+211: 		id = id,
+212: 		coste = def.coste,
+213: 		defensa = def.defensa,
+214: 		tipo = def.tipo,
+215: 		boton = boton,
+216: 		borde = borde,
+217: 		lblEstado = lblEstado,
+218: 		vista = vista,
+219: 	}
+220: 
+221: 	-- GuiButton.Active = false no impide el clic: se comprueba el estado al pulsar
+222: 	boton.Activated:Connect(function()
+223: 		if esperando or comprado[id] or cuarzoActual < t.coste then
+224: 			return
+225: 		end
+226: 		esperando = true
+227: 		tokenEspera += 1
+228: 		local miToken = tokenEspera
+229: 		boton.Text = "FORJANDO..."
+230: 		boton.BackgroundColor3 = Paleta.MaderaClara
+231: 		ComprarPicapedrero:FireServer(id)
+232: 		task.delay(ESPERA_MAXIMA, function()
+233: 			if esperando and miToken == tokenEspera then
+234: 				esperando = false
+235: 				lblMensaje.Text = "Sin respuesta del Picapedrero; vuelve a intentarlo"
+236: 				lblMensaje.TextColor3 = Paleta.OroBrillante
+237: 				pintar() -- devuelve los botones a su estado real
+238: 			end
+239: 		end)
+240: 	end)
+241: 	return t
+242: end
+243: 
+244: for i, id in ipairs(ArmaduraCuarzo.ORDEN) do
+245: 	local t = crearTarjeta(id, i)
+246: 	if t then
+247: 		tarjetas[id] = t
+248: 	end
+249: end
+250: 
+251: -- ============================================================================
+252: -- ESTADO
+253: -- ============================================================================
+254: local function ranuraDe(id: string): string?
+255: 	local carpeta = player:FindFirstChild("InventarioDatos")
+256: 	if not carpeta then
+257: 		return nil
+258: 	end
+259: 	for ranura, valor in pairs(carpeta:GetAttributes()) do
+260: 		if valor == id then
+261: 			return ranura
+262: 		end
+263: 	end
+264: 	return nil
+265: end
+266: 
+267: -- La tiene ahora mismo: Tool en el personaje o en la Backpack, o apuntada en el inventario (A1..A3, M, H)
+268: local function poseeLocal(id: string): boolean
+269: 	return MedievalUI.buscarTool(player, id) ~= nil or ranuraDe(id) ~= nil
+270: end
+271: 
+272: pintar = function()
+273: 	lblCuarzo.Text = string.format("Cuarzo: %d", cuarzoActual)
+274: 	for id, t in pairs(tarjetas) do
+275: 		local tiene = comprado[id] == true
+276: 		local equipada = ranuraDe(id) == TIPO_RANURA[t.tipo]
+277: 		if tiene then
+278: 			t.boton.Text = "YA LA TIENES"
+279: 			t.boton.BackgroundColor3 = Paleta.MaderaClara
+280: 			t.boton.AutoButtonColor = false
+281: 			t.borde.Color = LILA
+282: 			t.lblEstado.Text = if equipada then "Equipada en su ranura" else "En tu mochila [B]: arrástrala a su ranura"
+283: 			t.lblEstado.TextColor3 = if equipada then Paleta.VerdeActivo else Paleta.OroBrillante
+284: 		elseif cuarzoActual >= t.coste then
+285: 			t.boton.Text = string.format("FORJAR (%d Cuarzo)", t.coste)
+286: 			t.boton.BackgroundColor3 = Paleta.VerdeActivo
+287: 			t.boton.AutoButtonColor = true
+288: 			t.borde.Color = Paleta.Oro
+289: 			t.lblEstado.Text = string.format("Cuesta %d Cuarzo", t.coste)
+290: 			t.lblEstado.TextColor3 = Paleta.TextoSecundario
+291: 		else
+292: 			t.boton.Text = string.format("FALTA CUARZO (%d)", t.coste - cuarzoActual)
+293: 			t.boton.BackgroundColor3 = Paleta.RojoCerrar
+294: 			t.boton.AutoButtonColor = false
+295: 			t.borde.Color = Paleta.OroApagado
+296: 			t.lblEstado.Text = string.format("Cuesta %d Cuarzo", t.coste)
+297: 			t.lblEstado.TextColor3 = Paleta.TextoSecundario
+298: 		end
+299: 		t.boton.Active = not tiene and cuarzoActual >= t.coste
+300: 	end
+301: end
+302: 
+303: local function repintarConPosesion()
+304: 	if not gui.Enabled then
+305: 		return
+306: 	end
+307: 	for id, t in pairs(tarjetas) do
+308: 		comprado[id] = poseeLocal(id)
+309: 		pintarVista(t.vista, id, t.tipo)
+310: 	end
+311: 	pintar()
+312: end
+313: 
+314: local function mostrar(datos: any)
+315: 	if type(datos) ~= "table" then
+316: 		return
+317: 	end
+318: 	esperando = false
+319: 	tokenEspera += 1
+320: 	lblTitulo.Text = tostring(datos.titulo or "PICAPEDRERO")
+321: 	lblSubtitulo.Text = tostring(datos.subtitulo or "")
+322: 	cuarzoActual = tonumber(datos.cuarzo) or 0
+323: 	if type(datos.articulos) == "table" then
+324: 		for _, art in ipairs(datos.articulos) do
+325: 			if type(art) == "table" and type(art.id) == "string" and tarjetas[art.id] then
+326: 				comprado[art.id] = art.comprado == true
+327: 			end
+328: 		end
 329: 	end
-330: end)
-331: 
-332: -- Cuarzo en vivo (minar con el Pico o venderlo cambia los botones al momento)
-333: task.spawn(function()
-334: 	local perfil = player:WaitForChild("Perfil", 60)
-335: 	local valor = perfil and perfil:WaitForChild(ArmaduraCuarzo.MATERIAL, 30)
-336: 	if valor and valor:IsA("IntValue") then
-337: 		valor.Changed:Connect(function()
-338: 			cuarzoActual = valor.Value
-339: 			if gui.Enabled and not esperando then
-340: 				pintar()
-341: 			end
-342: 		end)
-343: 	end
-344: end)
+330: 	if type(datos.mensaje) == "string" and datos.mensaje ~= "" then
+331: 		lblMensaje.Text = datos.mensaje
+332: 		lblMensaje.TextColor3 = if datos.exito then Paleta.VerdeActivo else Paleta.OroBrillante
+333: 	else
+334: 		lblMensaje.Text = "Elige una pieza: cada una se forja una sola vez mientras la tengas"
+335: 		lblMensaje.TextColor3 = Paleta.TextoSecundario
+336: 	end
+337: 	for id, t in pairs(tarjetas) do
+338: 		pintarVista(t.vista, id, t.tipo)
+339: 	end
+340: 	pintar()
+341: 	gui.Enabled = true
+342: end
+343: 
+344: AbrirTiendaPicapedrero.OnClientEvent:Connect(mostrar)
 345: 
-346: -- Posesion en vivo: si la pieza se borra o se pierde con la tienda abierta, vuelve a poder forjarse
-347: task.spawn(function()
-348: 	local carpeta = player:WaitForChild("InventarioDatos", 60)
-349: 	if carpeta then
-350: 		carpeta.AttributeChanged:Connect(function()
-351: 			if not esperando then
-352: 				repintarConPosesion()
-353: 			end
-354: 		end)
-355: 	end
-356: end)
-357: 
-358: -- Cierre automatico al alejarse del NPC o al morir
-359: local acumulado = 0
-360: RunService.Heartbeat:Connect(function(dt: number)
-361: 	if not gui.Enabled then
-362: 		return
-363: 	end
-364: 	acumulado += dt
-365: 	if acumulado < 0.25 then
-366: 		return
+346: btnCerrar.Activated:Connect(function()
+347: 	gui.Enabled = false
+348: end)
+349: 
+350: UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
+351: 	if gui.Enabled and not procesado and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then
+352: 		gui.Enabled = false
+353: 	end
+354: end)
+355: 
+356: -- Cuarzo en vivo (minar con el Pico o venderlo cambia los botones al momento)
+357: task.spawn(function()
+358: 	local perfil = player:WaitForChild("Perfil", 60)
+359: 	local valor = perfil and perfil:WaitForChild(ArmaduraCuarzo.MATERIAL, 30)
+360: 	if valor and valor:IsA("IntValue") then
+361: 		valor.Changed:Connect(function()
+362: 			cuarzoActual = valor.Value
+363: 			if gui.Enabled and not esperando then
+364: 				pintar()
+365: 			end
+366: 		end)
 367: 	end
-368: 	acumulado = 0
-369: 	local char = player.Character
-370: 	local raiz = char and char:FindFirstChild("HumanoidRootPart")
-371: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-372: 	local npc = Workspace:FindFirstChild(NOMBRE_NPC)
-373: 	if not raiz or not raiz:IsA("BasePart") or not hum or hum.Health <= 0 then
-374: 		gui.Enabled = false
-375: 	elseif npc and npc:IsA("Model") and (raiz.Position - npc:GetPivot().Position).Magnitude > ALCANCE_CIERRE then
-376: 		gui.Enabled = false
-377: 	end
-378: end)
+368: end)
+369: 
+370: -- Posesion en vivo: si la pieza se borra o se pierde con la tienda abierta, vuelve a poder forjarse
+371: task.spawn(function()
+372: 	local carpeta = player:WaitForChild("InventarioDatos", 60)
+373: 	if carpeta then
+374: 		carpeta.AttributeChanged:Connect(function()
+375: 			if not esperando then
+376: 				repintarConPosesion()
+377: 			end
+378: 		end)
+379: 	end
+380: end)
+381: 
+382: -- Cierre automatico al alejarse del NPC o al morir
+383: local acumulado = 0
+384: RunService.Heartbeat:Connect(function(dt: number)
+385: 	if not gui.Enabled then
+386: 		return
+387: 	end
+388: 	acumulado += dt
+389: 	if acumulado < 0.25 then
+390: 		return
+391: 	end
+392: 	acumulado = 0
+393: 	local char = player.Character
+394: 	local raiz = char and char:FindFirstChild("HumanoidRootPart")
+395: 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+396: 	local npc = Workspace:FindFirstChild(NOMBRE_NPC)
+397: 	if not raiz or not raiz:IsA("BasePart") or not hum or hum.Health <= 0 then
+398: 		gui.Enabled = false
+399: 	elseif npc and npc:IsA("Model") and (raiz.Position - npc:GetPivot().Position).Magnitude > ALCANCE_CIERRE then
+400: 		gui.Enabled = false
+401: 	end
+402: end)
 </file>
 
 <file path="src/Server/CicloDiaNoche.server.luau">
@@ -16096,7 +16129,7 @@ This section contains the contents of the repository's files.
 247: 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
 248: 				return nil
 249: 			end
-250: 			responder(string.format("%s forjada (-%d Cuarzo). Va a su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
+250: 			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya esta en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
 251: 			Aviso:FireClient(player, string.format("%s en tu mochila [B]: +%d Defensa equipada", def.visible, def.defensa))
 252: 		end
 253: 		return nil
@@ -16787,229 +16820,238 @@ This section contains the contents of the repository's files.
  31: local GIRO_BANCO = rad(-18) -- el banco se abre un poco hacia el NPC
  32: -- Huella del banco con la pila de sillares y el cubo (ancho, alto, fondo) para nivelar y comprobar solapes
  33: BancoCortarPiedra.HUELLA = V3(10, 5.2, 5.4)
- 34: 
- 35: function BancoCortarPiedra.punto(casa: Model): CFrame
- 36: 	local marcador = casa:FindFirstChild("PuntoCortePiedra", true)
- 37: 	local giro: CFrame
- 38: 	local base: Vector3
- 39: 	if marcador and marcador:IsA("BasePart") then
- 40: 		giro = ModeloPicapedrero.giroHorizontal(marcador.CFrame)
- 41: 		base = marcador.Position
- 42: 	else
- 43: 		local pivote = casa:GetPivot()
- 44: 		local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
- 45: 		local giroCasa = ModeloPicapedrero.giroHorizontal(pivote)
- 46: 		base = pivote.Position + giroCasa:VectorToWorldSpace(OFFSET_BANCO * factor)
- 47: 		giro = giroCasa * CFrame.Angles(0, GIRO_BANCO, 0)
- 48: 	end
- 49: 	local _, tamCasa = casa:GetBoundingBox()
- 50: 	local desde = casa:GetPivot().Position.Y + tamCasa.Y + 10
- 51: 	local suelo = ModeloPicapedrero.sueloEn(base.X, base.Z, desde, ModeloPicapedrero.excluidosZona(casa)) or base.Y
- 52: 	return CFrame.new(base.X, suelo, base.Z) * giro
- 53: end
- 54: 
- 55: local function rgb(r: number, g: number, b: number): Color3
- 56: 	return Color3.fromRGB(r, g, b)
- 57: end
- 58: 
- 59: type Extra = { [string]: any }
- 60: 
- 61: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
- 62: 	local p = Instance.new("Part")
- 63: 	p.Name = nombre
- 64: 	p.Anchored = true
- 65: 	p.CanCollide = true
- 66: 	p.TopSurface = Enum.SurfaceType.Smooth
- 67: 	p.BottomSurface = Enum.SurfaceType.Smooth
- 68: 	if extra and extra.Shape then
- 69: 		p.Shape = extra.Shape
- 70: 	end
- 71: 	p.Size = tam
- 72: 	p.CFrame = cf
- 73: 	p.Material = mat
- 74: 	p.Color = color
- 75: 	if extra then
- 76: 		for k, v in pairs(extra) do
- 77: 			if k ~= "Shape" then
- 78: 				(p :: any)[k] = v
- 79: 			end
- 80: 		end
- 81: 	end
- 82: 	-- Las piezas decorativas (sin colision) tampoco responden a rayos; ninguna dispara Touched
- 83: 	p.CanQuery = p.CanCollide
- 84: 	p.CanTouch = false
- 85: 	p.Parent = padre
- 86: 	return p
- 87: end
- 88: 
- 89: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
- 90: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
- 91: 	if extra then
- 92: 		for k, v in pairs(extra) do
- 93: 			e[k] = v
- 94: 		end
- 95: 	end
- 96: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
- 97: end
- 98: 
- 99: local C = {
-100: 	roble = rgb(108, 76, 46),
-101: 	robleOsc = rgb(78, 54, 34),
-102: 	maderaClara = rgb(146, 108, 66),
-103: 	hierro = rgb(52, 54, 60),
-104: 	acero = rgb(138, 142, 150),
-105: 	piedraBruta = rgb(154, 150, 142),
-106: 	piedraCorte = rgb(178, 174, 164),
-107: 	sillar = rgb(166, 162, 152),
-108: 	polvo = rgb(198, 194, 184),
-109: 	cuerda = rgb(186, 162, 118),
-110: 	agua = rgb(86, 134, 152),
-111: }
-112: 
-113: -- cfSuelo: punto del suelo donde se apoya el banco (su -Z local mira hacia el operario)
-114: function BancoCortarPiedra.construir(cfSuelo: CFrame): Model
-115: 	local m = Instance.new("Model")
-116: 	m.Name = "BancoCortarPiedra"
-117: 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-118: 
-119: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
-120: 		return parte(m, n, tam, cf, mat, col, ex)
-121: 	end
-122: 
-123: 	-- Base invisible de referencia en el suelo
-124: 	local baseRef = P("BaseReferencia", V3(8.5, 0.2, 5.2), cfSuelo * CF(0, 0.1, 0), MAT.SmoothPlastic, C.polvo, {
-125: 		Transparency = 1,
-126: 		CanCollide = false,
-127: 	})
-128: 	m.PrimaryPart = baseRef
-129: 
-130: 	-- Lecho sutil de polvo y gravilla de cantera
-131: 	cilindroCF(m, "PolvoSueloA", cfSuelo * CF(0, 0.04, 0), 3.6, 0.08, MAT.Sand, C.polvo, { CanCollide = false })
-132: 	cilindroCF(m, "PolvoSueloB", cfSuelo * CF(-2.1, 0.04, 0.8), 1.9, 0.07, MAT.Slate, C.piedraBruta, { CanCollide = false })
-133: 
-134: 	-- CABALLETE MEDIEVAL DE ROBLE (patas gruesas, vigas, travesanos, refuerzos y herrajes)
-135: 	for _, sx in ipairs({ -1, 1 }) do
-136: 		for _, sz in ipairs({ -1, 1 }) do
-137: 			P("PataBanco", V3(0.55, 2.5, 0.55), cfSuelo * CF(sx * 2.35, 1.25, sz * 1.15) * CFrame.Angles(rad(sz * -4), 0, rad(sx * 4)), MAT.Wood, C.robleOsc)
-138: 			P("HerrajeEsquina", V3(0.62, 0.22, 0.62), cfSuelo * CF(sx * 2.3, 2.35, sz * 1.12), MAT.Metal, C.hierro, { CanCollide = false })
-139: 		end
-140: 		P("TravesanoLateral", V3(0.36, 0.36, 2.4), cfSuelo * CF(sx * 2.35, 0.85, 0), MAT.Wood, C.roble)
-141: 		P("RefuerzoDiag", V3(0.28, 1.65, 0.28), cfSuelo * CF(sx * 1.65, 1.65, 0) * CFrame.Angles(0, 0, rad(sx * -38)), MAT.Wood, C.robleOsc, { CanCollide = false })
-142: 	end
-143: 	P("VigaInferior", V3(4.9, 0.36, 0.4), cfSuelo * CF(0, 0.85, 0), MAT.Wood, C.roble)
-144: 	-- Tablon superior formado por tres vigas macizas
-145: 	for i = -1, 1 do
-146: 		P("TablonBanco", V3(6.0, 0.42, 0.88), cfSuelo * CF(0, 2.66, i * 0.94), MAT.WoodPlanks, if i == 0 then C.roble else C.robleOsc)
+ 34: -- Caja real en ejes locales (la pila de sillares queda en -X/+Z y el cubo en +X): x de -5.2 a 4.2 y z de
+ 35: -- -1.45 (lado del operario, -Z) a 2.4. ColocarZonaPicapedrero la usa para encajarlo junto al NPC.
+ 36: BancoCortarPiedra.CAJA_CENTRO = V3(-0.5, 0, 0.475)
+ 37: BancoCortarPiedra.CAJA_TAM = V3(9.4, 5.2, 3.85)
+ 38: BancoCortarPiedra.FONDO_OPERARIO = 1.45 -- distancia del centro del banco a su borde del lado del operario
+ 39: 
+ 40: function BancoCortarPiedra.punto(casa: Model): CFrame
+ 41: 	local marcador = casa:FindFirstChild("PuntoCortePiedra", true)
+ 42: 	local giro: CFrame
+ 43: 	local base: Vector3
+ 44: 	if marcador and marcador:IsA("BasePart") then
+ 45: 		giro = ModeloPicapedrero.giroHorizontal(marcador.CFrame)
+ 46: 		base = marcador.Position
+ 47: 	else
+ 48: 		local pivote = casa:GetPivot()
+ 49: 		local factor = casa:GetScale() / ESCALA_REFERENCIA_CASA
+ 50: 		local giroCasa = ModeloPicapedrero.giroHorizontal(pivote)
+ 51: 		base = pivote.Position + giroCasa:VectorToWorldSpace(OFFSET_BANCO * factor)
+ 52: 		giro = giroCasa * CFrame.Angles(0, GIRO_BANCO, 0)
+ 53: 	end
+ 54: 	local _, tamCasa = casa:GetBoundingBox()
+ 55: 	local desde = casa:GetPivot().Position.Y + tamCasa.Y + 10
+ 56: 	local suelo = ModeloPicapedrero.sueloEn(base.X, base.Z, desde, ModeloPicapedrero.excluidosZona(casa)) or base.Y
+ 57: 	return CFrame.new(base.X, suelo, base.Z) * giro
+ 58: end
+ 59: 
+ 60: local function rgb(r: number, g: number, b: number): Color3
+ 61: 	return Color3.fromRGB(r, g, b)
+ 62: end
+ 63: 
+ 64: type Extra = { [string]: any }
+ 65: 
+ 66: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+ 67: 	local p = Instance.new("Part")
+ 68: 	p.Name = nombre
+ 69: 	p.Anchored = true
+ 70: 	p.CanCollide = true
+ 71: 	p.TopSurface = Enum.SurfaceType.Smooth
+ 72: 	p.BottomSurface = Enum.SurfaceType.Smooth
+ 73: 	if extra and extra.Shape then
+ 74: 		p.Shape = extra.Shape
+ 75: 	end
+ 76: 	p.Size = tam
+ 77: 	p.CFrame = cf
+ 78: 	p.Material = mat
+ 79: 	p.Color = color
+ 80: 	if extra then
+ 81: 		for k, v in pairs(extra) do
+ 82: 			if k ~= "Shape" then
+ 83: 				(p :: any)[k] = v
+ 84: 			end
+ 85: 		end
+ 86: 	end
+ 87: 	-- Las piezas decorativas (sin colision) tampoco responden a rayos; ninguna dispara Touched
+ 88: 	p.CanQuery = p.CanCollide
+ 89: 	p.CanTouch = false
+ 90: 	p.Parent = padre
+ 91: 	return p
+ 92: end
+ 93: 
+ 94: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+ 95: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
+ 96: 	if extra then
+ 97: 		for k, v in pairs(extra) do
+ 98: 			e[k] = v
+ 99: 		end
+100: 	end
+101: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
+102: end
+103: 
+104: local C = {
+105: 	roble = rgb(108, 76, 46),
+106: 	robleOsc = rgb(78, 54, 34),
+107: 	maderaClara = rgb(146, 108, 66),
+108: 	hierro = rgb(52, 54, 60),
+109: 	acero = rgb(138, 142, 150),
+110: 	piedraBruta = rgb(154, 150, 142),
+111: 	piedraCorte = rgb(178, 174, 164),
+112: 	sillar = rgb(166, 162, 152),
+113: 	polvo = rgb(198, 194, 184),
+114: 	cuerda = rgb(186, 162, 118),
+115: 	agua = rgb(86, 134, 152),
+116: }
+117: 
+118: -- cfSuelo: punto del suelo donde se apoya el banco (su -Z local mira hacia el operario)
+119: function BancoCortarPiedra.construir(cfSuelo: CFrame): Model
+120: 	local m = Instance.new("Model")
+121: 	m.Name = "BancoCortarPiedra"
+122: 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+123: 
+124: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
+125: 		return parte(m, n, tam, cf, mat, col, ex)
+126: 	end
+127: 
+128: 	-- Base invisible de referencia en el suelo
+129: 	local baseRef = P("BaseReferencia", V3(8.5, 0.2, 5.2), cfSuelo * CF(0, 0.1, 0), MAT.SmoothPlastic, C.polvo, {
+130: 		Transparency = 1,
+131: 		CanCollide = false,
+132: 	})
+133: 	m.PrimaryPart = baseRef
+134: 
+135: 	-- Lecho sutil de polvo y gravilla de cantera
+136: 	cilindroCF(m, "PolvoSueloA", cfSuelo * CF(0, 0.04, 0), 3.6, 0.08, MAT.Sand, C.polvo, { CanCollide = false })
+137: 	cilindroCF(m, "PolvoSueloB", cfSuelo * CF(-2.1, 0.04, 0.8), 1.9, 0.07, MAT.Slate, C.piedraBruta, { CanCollide = false })
+138: 
+139: 	-- CABALLETE MEDIEVAL DE ROBLE (patas gruesas, vigas, travesanos, refuerzos y herrajes)
+140: 	for _, sx in ipairs({ -1, 1 }) do
+141: 		for _, sz in ipairs({ -1, 1 }) do
+142: 			P("PataBanco", V3(0.55, 2.5, 0.55), cfSuelo * CF(sx * 2.35, 1.25, sz * 1.15) * CFrame.Angles(rad(sz * -4), 0, rad(sx * 4)), MAT.Wood, C.robleOsc)
+143: 			P("HerrajeEsquina", V3(0.62, 0.22, 0.62), cfSuelo * CF(sx * 2.3, 2.35, sz * 1.12), MAT.Metal, C.hierro, { CanCollide = false })
+144: 		end
+145: 		P("TravesanoLateral", V3(0.36, 0.36, 2.4), cfSuelo * CF(sx * 2.35, 0.85, 0), MAT.Wood, C.roble)
+146: 		P("RefuerzoDiag", V3(0.28, 1.65, 0.28), cfSuelo * CF(sx * 1.65, 1.65, 0) * CFrame.Angles(0, 0, rad(sx * -38)), MAT.Wood, C.robleOsc, { CanCollide = false })
 147: 	end
-148: 	-- Cunas de madera que inmovilizan la piedra sobre el banco
-149: 	for _, sx in ipairs({ -1, 1 }) do
-150: 		P("CunaTope", V3(0.36, 0.34, 2.1), cfSuelo * CF(sx * 2.1, 3.02, 0), MAT.Wood, C.maderaClara)
-151: 	end
-152: 
-153: 	-- BLOQUE DE PIEDRA EN PROCESO DE CORTE (dos mitades separadas por la ranura de la sierra)
-154: 	local zonaCorte = P("BloquePiedraIzq", V3(1.68, 1.62, 1.85), cfSuelo * CF(-0.92, 3.68, 0), MAT.Rock, C.piedraBruta)
-155: 	P("BloquePiedraDer", V3(1.68, 1.62, 1.85), cfSuelo * CF(0.92, 3.68, 0), MAT.Rock, C.piedraBruta)
-156: 	-- Cara interior recien aserrada (mas clara y lisa)
-157: 	P("CaraCorteIzq", V3(0.06, 1.56, 1.8), cfSuelo * CF(-0.09, 3.68, 0), MAT.Limestone, C.piedraCorte, { CanCollide = false })
-158: 	P("CaraCorteDer", V3(0.06, 1.56, 1.8), cfSuelo * CF(0.09, 3.68, 0), MAT.Limestone, C.piedraCorte, { CanCollide = false })
-159: 	-- Fondo de la ranura (aun sin terminar de partir por abajo)
-160: 	local nucleoCorte = P("NucleoCorte", V3(0.24, 0.72, 1.82), cfSuelo * CF(0, 3.22, 0), MAT.Rock, C.piedraBruta, { CanCollide = false })
-161: 
-162: 	-- Emisor de polvo de piedra en la ranura (desactivado en reposo; se puede encender al cortar)
-163: 	local attPolvo = Instance.new("Attachment")
-164: 	attPolvo.Name = "PuntoPolvo"
-165: 	attPolvo.Position = V3(0, 0.55, 0)
-166: 	attPolvo.Parent = nucleoCorte
-167: 
-168: 	local polvo = Instance.new("ParticleEmitter")
-169: 	polvo.Name = "PolvoPiedra"
-170: 	polvo.Enabled = false
-171: 	polvo.Rate = 24
-172: 	polvo.Lifetime = NumberRange.new(0.45, 0.9)
-173: 	polvo.Speed = NumberRange.new(1.2, 3.0)
-174: 	polvo.SpreadAngle = Vector2.new(35, 35)
-175: 	polvo.Acceleration = V3(0, -4, 0)
-176: 	polvo.Texture = "rbxasset://textures/particles/smoke_main.dds"
-177: 	polvo.Color = ColorSequence.new(C.polvo)
-178: 	polvo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0.65) })
-179: 	polvo.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
-180: 	polvo.Parent = attPolvo
-181: 
-182: 	-- SIERRA DE BASTIDOR MEDIEVAL (asentada dentro de la ranura de corte)
-183: 	local sierra = Instance.new("Model")
-184: 	sierra.Name = "SierraBastidor"
-185: 	sierra.Parent = m
+148: 	P("VigaInferior", V3(4.9, 0.36, 0.4), cfSuelo * CF(0, 0.85, 0), MAT.Wood, C.roble)
+149: 	-- Tablon superior formado por tres vigas macizas
+150: 	for i = -1, 1 do
+151: 		P("TablonBanco", V3(6.0, 0.42, 0.88), cfSuelo * CF(0, 2.66, i * 0.94), MAT.WoodPlanks, if i == 0 then C.roble else C.robleOsc)
+152: 	end
+153: 	-- Cunas de madera que inmovilizan la piedra sobre el banco
+154: 	for _, sx in ipairs({ -1, 1 }) do
+155: 		P("CunaTope", V3(0.36, 0.34, 2.1), cfSuelo * CF(sx * 2.1, 3.02, 0), MAT.Wood, C.maderaClara)
+156: 	end
+157: 
+158: 	-- BLOQUE DE PIEDRA EN PROCESO DE CORTE (dos mitades separadas por la ranura de la sierra)
+159: 	local zonaCorte = P("BloquePiedraIzq", V3(1.68, 1.62, 1.85), cfSuelo * CF(-0.92, 3.68, 0), MAT.Rock, C.piedraBruta)
+160: 	P("BloquePiedraDer", V3(1.68, 1.62, 1.85), cfSuelo * CF(0.92, 3.68, 0), MAT.Rock, C.piedraBruta)
+161: 	-- Cara interior recien aserrada (mas clara y lisa)
+162: 	P("CaraCorteIzq", V3(0.06, 1.56, 1.8), cfSuelo * CF(-0.09, 3.68, 0), MAT.Limestone, C.piedraCorte, { CanCollide = false })
+163: 	P("CaraCorteDer", V3(0.06, 1.56, 1.8), cfSuelo * CF(0.09, 3.68, 0), MAT.Limestone, C.piedraCorte, { CanCollide = false })
+164: 	-- Fondo de la ranura (aun sin terminar de partir por abajo)
+165: 	local nucleoCorte = P("NucleoCorte", V3(0.24, 0.72, 1.82), cfSuelo * CF(0, 3.22, 0), MAT.Rock, C.piedraBruta, { CanCollide = false })
+166: 
+167: 	-- Emisor de polvo de piedra en la ranura (desactivado en reposo; se puede encender al cortar)
+168: 	local attPolvo = Instance.new("Attachment")
+169: 	attPolvo.Name = "PuntoPolvo"
+170: 	attPolvo.Position = V3(0, 0.55, 0)
+171: 	attPolvo.Parent = nucleoCorte
+172: 
+173: 	local polvo = Instance.new("ParticleEmitter")
+174: 	polvo.Name = "PolvoPiedra"
+175: 	polvo.Enabled = false
+176: 	polvo.Rate = 24
+177: 	polvo.Lifetime = NumberRange.new(0.45, 0.9)
+178: 	polvo.Speed = NumberRange.new(1.2, 3.0)
+179: 	polvo.SpreadAngle = Vector2.new(35, 35)
+180: 	polvo.Acceleration = V3(0, -4, 0)
+181: 	polvo.Texture = "rbxasset://textures/particles/smoke_main.dds"
+182: 	polvo.Color = ColorSequence.new(C.polvo)
+183: 	polvo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0.65) })
+184: 	polvo.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+185: 	polvo.Parent = attPolvo
 186: 
-187: 	local sf = cfSuelo * CF(0, 4.15, 0) * CFrame.Angles(rad(-8), 0, 0)
-188: 	local function PS(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
-189: 		return parte(sierra, n, tam, cf, mat, col, ex)
-190: 	end
+187: 	-- SIERRA DE BASTIDOR MEDIEVAL (asentada dentro de la ranura de corte)
+188: 	local sierra = Instance.new("Model")
+189: 	sierra.Name = "SierraBastidor"
+190: 	sierra.Parent = m
 191: 
-192: 	-- Hoja metalica de la sierra dentro de la piedra + dientes
-193: 	local hoja = PS("HojaSierra", V3(0.05, 0.34, 3.15), sf * CF(0, -0.35, 0), MAT.Metal, C.acero, { CanCollide = false })
-194: 	sierra.PrimaryPart = hoja
-195: 	for i = -6, 6 do
-196: 		PS("DienteSierra", V3(0.05, 0.1, 0.12), sf * CF(0, -0.54, i * 0.22) * CFrame.Angles(rad(45), 0, 0), MAT.Metal, C.hierro, { CanCollide = false })
-197: 	end
-198: 	-- Brazos laterales del bastidor (con empuñaduras en ambos extremos)
-199: 	for _, sz in ipairs({ -1, 1 }) do
-200: 		PS("BrazoSierra", V3(0.18, 2.05, 0.2), sf * CF(0, 0.52, sz * 1.68), MAT.Wood, C.maderaClara, { CanCollide = false })
-201: 		cilindroCF(sierra, "AsaSierra", sf * CF(0, -0.35, sz * 1.98) * CFrame.Angles(rad(90), 0, 0), 0.08, 0.45, MAT.Wood, C.robleOsc, { CanCollide = false })
-202: 		PS("PasadorHoja", V3(0.24, 0.12, 0.12), sf * CF(0, -0.35, sz * 1.62), MAT.Metal, C.hierro, { CanCollide = false })
-203: 	end
-204: 	-- Travesano central, cuerda tensora superior y palanca de torsion
-205: 	PS("TravesanoSierra", V3(0.16, 0.22, 3.32), sf * CF(0, 0.62, 0), MAT.Wood, C.maderaClara, { CanCollide = false })
-206: 	cilindroCF(sierra, "CuerdaTensorA", sf * CF(0.04, 1.38, 0) * CFrame.Angles(rad(90), 0, 0), 0.04, 3.25, MAT.Fabric, C.cuerda, { CanCollide = false })
-207: 	cilindroCF(sierra, "CuerdaTensorB", sf * CF(-0.04, 1.38, 0) * CFrame.Angles(rad(90), 0, 0), 0.04, 3.25, MAT.Fabric, C.cuerda, { CanCollide = false })
-208: 	PS("PalancaTensor", V3(0.1, 0.95, 0.12), sf * CF(0, 1.05, 0.18) * CFrame.Angles(rad(14), 0, rad(8)), MAT.Wood, C.robleOsc, { CanCollide = false })
-209: 
-210: 	-- HERRAMIENTAS DE APOYO SOBRE EL BANCO (mazo de madera y cincel)
-211: 	local cfMazo = cfSuelo * CF(-2.55, 2.98, -0.82) * CFrame.Angles(0, rad(32), 0)
-212: 	-- Mango tumbado sobre el tablero (antes flotaba 0.1 studs: su centro estaba en y = 3.03 con radio 0.06
-213: 	-- y la cara superior del tablero en y = 2.87)
-214: 	cilindroCF(m, "MazoMango", cfMazo * CF(0, -0.05, 0) * CFrame.Angles(0, 0, rad(90)), 0.06, 0.95, MAT.Wood, C.maderaClara, { CanCollide = false })
-215: 	cilindroCF(m, "MazoCabeza", cfMazo * CF(0.45, 0.1, 0), 0.22, 0.48, MAT.Wood, C.roble, { CanCollide = false })
-216: 	cilindroCF(m, "CincelBanco", cfSuelo * CF(-2.45, 2.92, -0.22) * CFrame.Angles(rad(90), rad(-24), 0), 0.05, 0.72, MAT.Metal, C.hierro, { CanCollide = false })
-217: 
-218: 	-- CUBO DE AGUA Y ARENA ABRASIVA (junto al banco)
-219: 	local cfCubo = cfSuelo * CF(3.55, 0, -0.75)
-220: 	cilindroCF(m, "CuboMadera", cfCubo * CF(0, 0.65, 0), 0.56, 1.3, MAT.WoodPlanks, C.roble)
-221: 	cilindroCF(m, "CuboAroInf", cfCubo * CF(0, 0.28, 0), 0.585, 0.1, MAT.Metal, C.hierro, { CanCollide = false })
-222: 	cilindroCF(m, "CuboAroSup", cfCubo * CF(0, 1.02, 0), 0.585, 0.1, MAT.Metal, C.hierro, { CanCollide = false })
-223: 	cilindroCF(m, "CuboAgua", cfCubo * CF(0, 1.18, 0), 0.5, 0.06, MAT.Glass, C.agua, { Transparency = 0.25, CanCollide = false })
-224: 
-225: 	-- PILA DE SILLARES YA CORTADOS (a la izquierda del banco)
-226: 	local cfPila = cfSuelo * CF(-4.2, 0, 0.35) * CFrame.Angles(0, rad(14), 0)
-227: 	P("SillarBaseA", V3(1.55, 0.85, 1.15), cfPila * CF(0, 0.425, 0), MAT.Cobblestone, C.sillar)
-228: 	P("SillarBaseB", V3(1.45, 0.85, 1.1), cfPila * CF(0.15, 0.425, 1.25) * CFrame.Angles(0, rad(-8), 0), MAT.Cobblestone, C.piedraCorte)
-229: 	P("SillarSuperior", V3(1.5, 0.8, 1.1), cfPila * CF(0.05, 1.25, 0.55) * CFrame.Angles(0, rad(6), 0), MAT.Limestone, C.piedraCorte)
-230: 
-231: 	-- ESQUIRLAS DE PIEDRA EN EL SUELO
-232: 	local esquirlas = {
-233: 		{ x = -1.1, z = -1.65, s = V3(0.45, 0.22, 0.35), ry = 25 },
-234: 		{ x = 0.65, z = -1.8, s = V3(0.32, 0.18, 0.28), ry = -40 },
-235: 		{ x = 1.9, z = -1.45, s = V3(0.5, 0.24, 0.38), ry = 60 },
-236: 		{ x = -2.2, z = 1.6, s = V3(0.4, 0.2, 0.32), ry = 15 },
-237: 	}
-238: 	for i, e in ipairs(esquirlas) do
-239: 		P("Esquirla_" .. i, e.s, cfSuelo * CF(e.x, e.s.Y / 2, e.z) * CFrame.Angles(0, rad(e.ry), 0), MAT.Rock, C.piedraBruta, { CanCollide = false })
-240: 	end
-241: 
-242: 	-- PROMPT DE INTERACCION
-243: 	local pr = Instance.new("ProximityPrompt")
-244: 	pr.Name = "CortarPiedra"
-245: 	pr.KeyboardKeyCode = Enum.KeyCode.E
-246: 	pr.ActionText = "Cortar piedra"
-247: 	pr.ObjectText = "Banco de cantero"
-248: 	pr.HoldDuration = 0.5
-249: 	pr.MaxActivationDistance = 10
-250: 	pr.RequiresLineOfSight = false
-251: 	pr.Parent = zonaCorte
-252: 
-253: 	return m
-254: end
-255: 
-256: return BancoCortarPiedra
+192: 	local sf = cfSuelo * CF(0, 4.15, 0) * CFrame.Angles(rad(-8), 0, 0)
+193: 	local function PS(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
+194: 		return parte(sierra, n, tam, cf, mat, col, ex)
+195: 	end
+196: 
+197: 	-- Hoja metalica de la sierra dentro de la piedra + dientes
+198: 	local hoja = PS("HojaSierra", V3(0.05, 0.34, 3.15), sf * CF(0, -0.35, 0), MAT.Metal, C.acero, { CanCollide = false })
+199: 	sierra.PrimaryPart = hoja
+200: 	for i = -6, 6 do
+201: 		PS("DienteSierra", V3(0.05, 0.1, 0.12), sf * CF(0, -0.54, i * 0.22) * CFrame.Angles(rad(45), 0, 0), MAT.Metal, C.hierro, { CanCollide = false })
+202: 	end
+203: 	-- Brazos laterales del bastidor (con empuñaduras en ambos extremos)
+204: 	for _, sz in ipairs({ -1, 1 }) do
+205: 		PS("BrazoSierra", V3(0.18, 2.05, 0.2), sf * CF(0, 0.52, sz * 1.68), MAT.Wood, C.maderaClara, { CanCollide = false })
+206: 		cilindroCF(sierra, "AsaSierra", sf * CF(0, -0.35, sz * 1.98) * CFrame.Angles(rad(90), 0, 0), 0.08, 0.45, MAT.Wood, C.robleOsc, { CanCollide = false })
+207: 		PS("PasadorHoja", V3(0.24, 0.12, 0.12), sf * CF(0, -0.35, sz * 1.62), MAT.Metal, C.hierro, { CanCollide = false })
+208: 	end
+209: 	-- Travesano central, cuerda tensora superior y palanca de torsion
+210: 	PS("TravesanoSierra", V3(0.16, 0.22, 3.32), sf * CF(0, 0.62, 0), MAT.Wood, C.maderaClara, { CanCollide = false })
+211: 	cilindroCF(sierra, "CuerdaTensorA", sf * CF(0.04, 1.38, 0) * CFrame.Angles(rad(90), 0, 0), 0.04, 3.25, MAT.Fabric, C.cuerda, { CanCollide = false })
+212: 	cilindroCF(sierra, "CuerdaTensorB", sf * CF(-0.04, 1.38, 0) * CFrame.Angles(rad(90), 0, 0), 0.04, 3.25, MAT.Fabric, C.cuerda, { CanCollide = false })
+213: 	PS("PalancaTensor", V3(0.1, 0.95, 0.12), sf * CF(0, 1.05, 0.18) * CFrame.Angles(rad(14), 0, rad(8)), MAT.Wood, C.robleOsc, { CanCollide = false })
+214: 
+215: 	-- HERRAMIENTAS DE APOYO SOBRE EL BANCO (mazo de madera y cincel)
+216: 	local cfMazo = cfSuelo * CF(-2.55, 2.98, -0.82) * CFrame.Angles(0, rad(32), 0)
+217: 	-- Mango tumbado sobre el tablero (antes flotaba 0.1 studs: su centro estaba en y = 3.03 con radio 0.06
+218: 	-- y la cara superior del tablero en y = 2.87)
+219: 	cilindroCF(m, "MazoMango", cfMazo * CF(0, -0.05, 0) * CFrame.Angles(0, 0, rad(90)), 0.06, 0.95, MAT.Wood, C.maderaClara, { CanCollide = false })
+220: 	cilindroCF(m, "MazoCabeza", cfMazo * CF(0.45, 0.1, 0), 0.22, 0.48, MAT.Wood, C.roble, { CanCollide = false })
+221: 	cilindroCF(m, "CincelBanco", cfSuelo * CF(-2.45, 2.92, -0.22) * CFrame.Angles(rad(90), rad(-24), 0), 0.05, 0.72, MAT.Metal, C.hierro, { CanCollide = false })
+222: 
+223: 	-- CUBO DE AGUA Y ARENA ABRASIVA (junto al banco)
+224: 	local cfCubo = cfSuelo * CF(3.55, 0, -0.75)
+225: 	cilindroCF(m, "CuboMadera", cfCubo * CF(0, 0.65, 0), 0.56, 1.3, MAT.WoodPlanks, C.roble)
+226: 	cilindroCF(m, "CuboAroInf", cfCubo * CF(0, 0.28, 0), 0.585, 0.1, MAT.Metal, C.hierro, { CanCollide = false })
+227: 	cilindroCF(m, "CuboAroSup", cfCubo * CF(0, 1.02, 0), 0.585, 0.1, MAT.Metal, C.hierro, { CanCollide = false })
+228: 	cilindroCF(m, "CuboAgua", cfCubo * CF(0, 1.18, 0), 0.5, 0.06, MAT.Glass, C.agua, { Transparency = 0.25, CanCollide = false })
+229: 
+230: 	-- PILA DE SILLARES YA CORTADOS (a la izquierda del banco)
+231: 	local cfPila = cfSuelo * CF(-4.2, 0, 0.35) * CFrame.Angles(0, rad(14), 0)
+232: 	P("SillarBaseA", V3(1.55, 0.85, 1.15), cfPila * CF(0, 0.425, 0), MAT.Cobblestone, C.sillar)
+233: 	P("SillarBaseB", V3(1.45, 0.85, 1.1), cfPila * CF(0.15, 0.425, 1.25) * CFrame.Angles(0, rad(-8), 0), MAT.Cobblestone, C.piedraCorte)
+234: 	P("SillarSuperior", V3(1.5, 0.8, 1.1), cfPila * CF(0.05, 1.25, 0.55) * CFrame.Angles(0, rad(6), 0), MAT.Limestone, C.piedraCorte)
+235: 
+236: 	-- ESQUIRLAS DE PIEDRA EN EL SUELO
+237: 	local esquirlas = {
+238: 		{ x = -1.1, z = -1.65, s = V3(0.45, 0.22, 0.35), ry = 25 },
+239: 		{ x = 0.65, z = -1.8, s = V3(0.32, 0.18, 0.28), ry = -40 },
+240: 		{ x = 1.9, z = -1.45, s = V3(0.5, 0.24, 0.38), ry = 60 },
+241: 		{ x = -2.2, z = 1.6, s = V3(0.4, 0.2, 0.32), ry = 15 },
+242: 	}
+243: 	for i, e in ipairs(esquirlas) do
+244: 		P("Esquirla_" .. i, e.s, cfSuelo * CF(e.x, e.s.Y / 2, e.z) * CFrame.Angles(0, rad(e.ry), 0), MAT.Rock, C.piedraBruta, { CanCollide = false })
+245: 	end
+246: 
+247: 	-- PROMPT DE INTERACCION
+248: 	local pr = Instance.new("ProximityPrompt")
+249: 	pr.Name = "CortarPiedra"
+250: 	pr.KeyboardKeyCode = Enum.KeyCode.E
+251: 	pr.ActionText = "Cortar piedra"
+252: 	pr.ObjectText = "Banco de cantero"
+253: 	pr.HoldDuration = 0.5
+254: 	pr.MaxActivationDistance = 10
+255: 	pr.RequiresLineOfSight = false
+256: 	-- Desactivado hasta que exista la mecanica de cortar piedra (2026-11-29, medido en Play): con la misma
+257: 	-- tecla E y Exclusivity = OnePerButton, Roblox solo muestra el prompt mas cercano, y delante del banco
+258: 	-- este tapaba el "Hablar" del Picapedrero, asi que no se podia abrir su tienda.
+259: 	pr.Enabled = false
+260: 	pr.Parent = zonaCorte
+261: 
+262: 	return m
+263: end
+264: 
+265: return BancoCortarPiedra
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ColocarCasaAlquimista.lua">
@@ -17468,343 +17510,531 @@ This section contains the contents of the repository's files.
  15:      Indestructible = true (ProteccionEstructuras la vigila en Play).
  16:   2. Duplicados: borra TODAS las copias previas de NPC_Picapedrero y BancoCortarPiedra en Workspace
  17:      (tambien las anidadas en la casa o en el mapa).
- 18:   3. Sitio: ModeloPicapedrero.punto / BancoCortarPiedra.punto (marcadores PuntoPicapedrero /
- 19:      PuntoCortePiedra o el offset en ejes locales de la casa) con el suelo firme bajo el punto.
- 20:   4. Sin solapes: si la huella choca con piezas con colision (la casa, el otro objeto, vallas...) se aparta
- 21:      de la casa de 1 en 1 stud (hasta MAX_PASOS).
- 22:   5. Nivelado: mide el suelo en 9 puntos de la huella y usa la mediana (una roca suelta no lo levanta),
- 23:      hundido HUNDIR studs para que no quede rendija; avisa si el terreno es muy desigual.
- 24:   6. Vegetacion: los arbustos, flores, setos o arboles que invaden la huella se MUEVEN (no se destruyen) a
- 25:      ServerStorage.VegetacionRetiradaPicapedrero con el atributo PadreOriginal (se pueden devolver).
- 26:   7. Hierba del terreno: bajo la zona de trabajo el Terrain Grass pasa a Ground, asi las briznas de la
- 27:      decoracion no atraviesan el banco ni los pies del NPC.
- 28: Devuelve un resumen (tambien lo imprime).
- 29: ]]
- 30: 
- 31: local ChangeHistoryService = game:GetService("ChangeHistoryService")
- 32: local ServerStorage = game:GetService("ServerStorage")
- 33: local Workspace = game:GetService("Workspace")
- 34: 
- 35: local NOMBRES_CASA = { "CasaPicapedrero", "CasaDelPicapedrero", "ChozaPicapedrero" }
- 36: local NOMBRES_ZONA = { "NPC_Picapedrero", "BancoCortarPiedra" }
- 37: local CARPETA_RETIRADA = "VegetacionRetiradaPicapedrero"
- 38: local HUNDIR = 0.04 -- studs que la base queda bajo el suelo (sin rendijas visibles)
- 39: local MAX_PASOS = 30 -- studs maximos que se aparta un objeto de la casa para no solaparse
- 40: local DESIGUAL = 0.6 -- diferencia de alturas de la huella a partir de la que se avisa
- 41: local MARGEN_VEGETACION = 1.5 -- studs alrededor de la huella en los que se retira vegetacion
- 42: local MARGEN_HIERBA = 2 -- studs alrededor de la huella en los que el Terrain Grass pasa a Ground
- 43: 
- 44: local resumen: { string } = {}
- 45: local function anotar(texto: string)
- 46: 	print("[ColocarZonaPicapedrero] " .. texto)
- 47: 	table.insert(resumen, texto)
- 48: end
- 49: 
- 50: --------------------------------------------------------------------------------
- 51: -- Casa y modulos
- 52: --------------------------------------------------------------------------------
- 53: 
- 54: local function buscarCasa(): Model?
- 55: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
- 56: 	for _, nombre in ipairs(NOMBRES_CASA) do
- 57: 		local directa = Workspace:FindFirstChild(nombre)
- 58: 		if directa and directa:IsA("Model") then
- 59: 			return directa
- 60: 		end
- 61: 		local enMapa = mapa and mapa:FindFirstChild(nombre, true)
- 62: 		if enMapa and enMapa:IsA("Model") then
- 63: 			return enMapa
- 64: 		end
- 65: 	end
- 66: 	for _, d in ipairs(Workspace:GetDescendants()) do
- 67: 		if d:IsA("Model") and d:GetAttribute("Uso") == "Picapedrero" and not table.find(NOMBRES_ZONA, d.Name) then
- 68: 			return d
+ 18:   3. Sitio: DEBAJO DEL TEJADILLO DE MADERA de la casa (contenedor con "Roof" y "Wood Struts" fuera de
+ 19:      "Main House"; en CasaPicapedrero es "Extern Part [Optional].Wood Floor"). Busca en rejilla de 0.5 studs el
+ 20:      hueco libre mas centrado para el NPC, mirando hacia fuera de la casa, con el banco justo delante (su lado
+ 21:      de operario hacia el NPC); ambos dentro de los postes y sin chocar con el horno, la lena, el hacha o el
+ 22:      asiento. Guarda el resultado en los marcadores invisibles CasaPicapedrero.MarcadoresPicapedrero.
+ 23:      PuntoPicapedrero / PuntoCortePiedra (los usan ModeloPicapedrero.punto / BancoCortarPiedra.punto). Si hay
+ 24:      marcadores puestos a mano fuera de esa carpeta se respetan; sin tejadillo se usa el offset de respaldo.
+ 25:   4. Sin solapes: fuera del tejadillo, si la huella choca con piezas con colision (la casa, el otro objeto,
+ 26:      vallas...) se aparta de la casa de 1 en 1 stud (hasta MAX_PASOS).
+ 27:   5. Nivelado: mide el suelo en 9 puntos de la huella y usa la mediana (una roca suelta no lo levanta),
+ 28:      hundido HUNDIR studs para que no quede rendija; avisa si el terreno es muy desigual.
+ 29:   6. Vegetacion: los arbustos, flores, setos o arboles que invaden la huella se MUEVEN (no se destruyen) a
+ 30:      ServerStorage.VegetacionRetiradaPicapedrero con el atributo PadreOriginal (se pueden devolver).
+ 31:   7. Hierba del terreno: bajo la zona de trabajo el Terrain Grass pasa a Ground, asi las briznas de la
+ 32:      decoracion no atraviesan el banco ni los pies del NPC.
+ 33: Devuelve un resumen (tambien lo imprime).
+ 34: ]]
+ 35: 
+ 36: local ChangeHistoryService = game:GetService("ChangeHistoryService")
+ 37: local ServerStorage = game:GetService("ServerStorage")
+ 38: local Workspace = game:GetService("Workspace")
+ 39: 
+ 40: local NOMBRES_CASA = { "CasaPicapedrero", "CasaDelPicapedrero", "ChozaPicapedrero" }
+ 41: local NOMBRES_ZONA = { "NPC_Picapedrero", "BancoCortarPiedra" }
+ 42: local CARPETA_RETIRADA = "VegetacionRetiradaPicapedrero"
+ 43: local HUNDIR = 0.04 -- studs que la base queda bajo el suelo (sin rendijas visibles)
+ 44: local MAX_PASOS = 30 -- studs maximos que se aparta un objeto de la casa para no solaparse
+ 45: local DESIGUAL = 0.6 -- diferencia de alturas de la huella a partir de la que se avisa
+ 46: local MARGEN_VEGETACION = 1.5 -- studs alrededor de la huella en los que se retira vegetacion
+ 47: local MARGEN_HIERBA = 2 -- studs alrededor de la huella en los que el Terrain Grass pasa a Ground
+ 48: 
+ 49: local resumen: { string } = {}
+ 50: local function anotar(texto: string)
+ 51: 	print("[ColocarZonaPicapedrero] " .. texto)
+ 52: 	table.insert(resumen, texto)
+ 53: end
+ 54: 
+ 55: --------------------------------------------------------------------------------
+ 56: -- Casa y modulos
+ 57: --------------------------------------------------------------------------------
+ 58: 
+ 59: local function buscarCasa(): Model?
+ 60: 	local mapa = Workspace:FindFirstChild("MapaMedieval")
+ 61: 	for _, nombre in ipairs(NOMBRES_CASA) do
+ 62: 		local directa = Workspace:FindFirstChild(nombre)
+ 63: 		if directa and directa:IsA("Model") then
+ 64: 			return directa
+ 65: 		end
+ 66: 		local enMapa = mapa and mapa:FindFirstChild(nombre, true)
+ 67: 		if enMapa and enMapa:IsA("Model") then
+ 68: 			return enMapa
  69: 		end
  70: 	end
- 71: 	return nil
- 72: end
- 73: 
- 74: local casaEncontrada = buscarCasa()
- 75: if not casaEncontrada then
- 76: 	warn("[ColocarZonaPicapedrero] No se encontro la casa (CasaPicapedrero / CasaDelPicapedrero / ChozaPicapedrero o un Model con Uso = \"Picapedrero\") en Workspace.")
- 77: 	return "Falta la casa del Picapedrero"
- 78: end
- 79: local casa = casaEncontrada :: Model
- 80: 
- 81: local moduloNPC = ServerStorage:FindFirstChild("ModeloPicapedrero")
- 82: local herramientas = ServerStorage:FindFirstChild("HerramientasMapa")
- 83: local moduloBanco = herramientas and herramientas:FindFirstChild("BancoCortarPiedra")
- 84: if not moduloNPC or not moduloNPC:IsA("ModuleScript") or not moduloBanco or not moduloBanco:IsA("ModuleScript") then
- 85: 	warn("[ColocarZonaPicapedrero] Faltan ServerStorage.ModeloPicapedrero o HerramientasMapa.BancoCortarPiedra: reinicia argon serve y acepta el diff en Studio.")
- 86: 	return "Faltan los modulos (Argon sin sincronizar)"
- 87: end
- 88: 
- 89: local ModeloPicapedrero = require(moduloNPC) :: any
- 90: local BancoCortarPiedra = require(moduloBanco) :: any
- 91: 
- 92: --------------------------------------------------------------------------------
- 93: -- Utilidades
- 94: --------------------------------------------------------------------------------
- 95: 
- 96: local function esColgante(p: BasePart): boolean
- 97: 	local actual = p.Parent
- 98: 	while actual and actual ~= Workspace do
- 99: 		local soldador = actual:FindFirstChild("qPerfectionWeld")
-100: 		if soldador and soldador:IsA("LuaSourceContainer") then
-101: 			return true
-102: 		end
-103: 		actual = actual.Parent
-104: 	end
-105: 	return false
-106: end
-107: 
-108: local function contiene(raiz: Instance, d: Instance): boolean
-109: 	return d == raiz or d:IsDescendantOf(raiz)
-110: end
-111: 
-112: -- Piezas con colision (no vegetacion, no del propio objeto) que ocupan la caja.
-113: local function solapes(cf: CFrame, tam: Vector3, ignorar: { Instance }): { BasePart }
-114: 	local params = OverlapParams.new()
-115: 	params.FilterType = Enum.RaycastFilterType.Exclude
-116: 	params.FilterDescendantsInstances = ignorar
-117: 	params.RespectCanCollide = true
-118: 	local lista: { BasePart } = {}
-119: 	for _, p in ipairs(Workspace:GetPartBoundsInBox(cf, tam, params)) do
-120: 		if p.Transparency < 0.95 and not ModeloPicapedrero.esVegetacion(p) then
-121: 			table.insert(lista, p)
-122: 		end
-123: 	end
-124: 	return lista
-125: end
-126: 
-127: -- Mediana y dispersion del suelo en 9 puntos de la huella (esquinas, mitades de lado y centro).
-128: local function nivelar(cf: CFrame, huella: Vector3, desde: number, excluir: { Instance }): (number?, number)
-129: 	local alturas: { number } = {}
-130: 	for _, fx in ipairs({ -0.5, 0, 0.5 }) do
-131: 		for _, fz in ipairs({ -0.5, 0, 0.5 }) do
-132: 			local p = cf:PointToWorldSpace(Vector3.new(huella.X * fx, 0, huella.Z * fz))
-133: 			local y = ModeloPicapedrero.sueloEn(p.X, p.Z, desde, excluir)
-134: 			if y then
-135: 				table.insert(alturas, y)
-136: 			end
-137: 		end
-138: 	end
-139: 	if #alturas == 0 then
-140: 		return nil, 0
-141: 	end
-142: 	table.sort(alturas)
-143: 	return alturas[math.ceil(#alturas / 2)], alturas[#alturas] - alturas[1]
-144: end
-145: 
-146: local centroCasa, tamCasa = casa:GetBoundingBox()
-147: local DESDE = centroCasa.Position.Y + tamCasa.Y / 2 + 12
-148: 
-149: -- Ajusta el CFrame de suelo de un objeto: lo aparta de la casa (y de lo ya colocado) si se solapa y lo
-150: -- nivela. `noSuelo`: modelos ya colocados que no cuentan como suelo (sus piernas o tablero son horizontales)
-151: -- pero si como obstaculo.
-152: local function asentar(nombre: string, cfInicial: CFrame, huella: Vector3, noSuelo: { Instance }): CFrame
-153: 	local excluir = ModeloPicapedrero.excluidosZona(casa)
-154: 	for _, inst in ipairs(noSuelo) do
-155: 		table.insert(excluir, inst)
-156: 	end
-157: 	local cf = cfInicial
-158: 	local salida = Vector3.new(cf.Position.X - centroCasa.Position.X, 0, cf.Position.Z - centroCasa.Position.Z)
-159: 	if salida.Magnitude < 0.1 then
-160: 		salida = cf.LookVector
-161: 	end
-162: 	salida = Vector3.new(salida.X, 0, salida.Z).Unit
-163: 
-164: 	local pasos = 0
-165: 	local y: number? = cf.Position.Y
-166: 	local dispersion = 0
-167: 	while true do
-168: 		y, dispersion = nivelar(cf, huella, DESDE, excluir)
-169: 		local base = y or cf.Position.Y
-170: 		cf = CFrame.new(cf.Position.X, base, cf.Position.Z) * cf.Rotation
-171: 		-- La caja empieza 0.3 studs sobre el suelo: los bordillos y losas a ras no cuentan como choque
-172: 		local caja = cf * CFrame.new(0, 0.3 + huella.Y / 2, 0)
-173: 		local choques = solapes(caja, huella, {})
-174: 		if #choques == 0 or pasos >= MAX_PASOS then
-175: 			if #choques > 0 then
-176: 				warn(string.format("[ColocarZonaPicapedrero] %s sigue tocando %s tras apartarlo %d studs", nombre, choques[1]:GetFullName(), pasos))
-177: 			end
-178: 			break
-179: 		end
-180: 		pasos += 1
-181: 		cf = cf + salida
-182: 	end
-183: 	if pasos > 0 then
-184: 		anotar(string.format("%s apartado %d studs de la casa para no solaparse", nombre, pasos))
-185: 	end
-186: 	if dispersion > DESIGUAL then
-187: 		warn(string.format("[ColocarZonaPicapedrero] Suelo desigual bajo %s (%.2f studs entre el punto mas alto y el mas bajo)", nombre, dispersion))
-188: 	end
-189: 	if y == nil then
-190: 		warn("[ColocarZonaPicapedrero] No se encontro suelo bajo " .. nombre .. ": se deja a la altura calculada")
+ 71: 	for _, d in ipairs(Workspace:GetDescendants()) do
+ 72: 		if d:IsA("Model") and d:GetAttribute("Uso") == "Picapedrero" and not table.find(NOMBRES_ZONA, d.Name) then
+ 73: 			return d
+ 74: 		end
+ 75: 	end
+ 76: 	return nil
+ 77: end
+ 78: 
+ 79: local casaEncontrada = buscarCasa()
+ 80: if not casaEncontrada then
+ 81: 	warn("[ColocarZonaPicapedrero] No se encontro la casa (CasaPicapedrero / CasaDelPicapedrero / ChozaPicapedrero o un Model con Uso = \"Picapedrero\") en Workspace.")
+ 82: 	return "Falta la casa del Picapedrero"
+ 83: end
+ 84: local casa = casaEncontrada :: Model
+ 85: 
+ 86: local moduloNPC = ServerStorage:FindFirstChild("ModeloPicapedrero")
+ 87: local herramientas = ServerStorage:FindFirstChild("HerramientasMapa")
+ 88: local moduloBanco = herramientas and herramientas:FindFirstChild("BancoCortarPiedra")
+ 89: if not moduloNPC or not moduloNPC:IsA("ModuleScript") or not moduloBanco or not moduloBanco:IsA("ModuleScript") then
+ 90: 	warn("[ColocarZonaPicapedrero] Faltan ServerStorage.ModeloPicapedrero o HerramientasMapa.BancoCortarPiedra: reinicia argon serve y acepta el diff en Studio.")
+ 91: 	return "Faltan los modulos (Argon sin sincronizar)"
+ 92: end
+ 93: 
+ 94: -- Se requiere una COPIA de cada modulo: en Edit, require cachea el ModuleScript y tras actualizar su codigo
+ 95: -- (Argon o a mano) seguia construyendo con la version anterior (medido el 2026-11-29 con el banco).
+ 96: local ModeloPicapedrero = require(moduloNPC:Clone()) :: any
+ 97: local BancoCortarPiedra = require(moduloBanco:Clone()) :: any
+ 98: 
+ 99: --------------------------------------------------------------------------------
+100: -- Utilidades
+101: --------------------------------------------------------------------------------
+102: 
+103: local function esColgante(p: BasePart): boolean
+104: 	local actual = p.Parent
+105: 	while actual and actual ~= Workspace do
+106: 		local soldador = actual:FindFirstChild("qPerfectionWeld")
+107: 		if soldador and soldador:IsA("LuaSourceContainer") then
+108: 			return true
+109: 		end
+110: 		actual = actual.Parent
+111: 	end
+112: 	return false
+113: end
+114: 
+115: local function contiene(raiz: Instance, d: Instance): boolean
+116: 	return d == raiz or d:IsDescendantOf(raiz)
+117: end
+118: 
+119: -- Piezas con colision (no vegetacion, no del propio objeto) que ocupan la caja.
+120: local function solapes(cf: CFrame, tam: Vector3, ignorar: { Instance }): { BasePart }
+121: 	local params = OverlapParams.new()
+122: 	params.FilterType = Enum.RaycastFilterType.Exclude
+123: 	params.FilterDescendantsInstances = ignorar
+124: 	params.RespectCanCollide = true
+125: 	local lista: { BasePart } = {}
+126: 	for _, p in ipairs(Workspace:GetPartBoundsInBox(cf, tam, params)) do
+127: 		if p.Transparency < 0.95 and not ModeloPicapedrero.esVegetacion(p) then
+128: 			table.insert(lista, p)
+129: 		end
+130: 	end
+131: 	return lista
+132: end
+133: 
+134: -- Mediana y dispersion del suelo en 9 puntos de la huella (esquinas, mitades de lado y centro).
+135: local function nivelar(cf: CFrame, huella: Vector3, desde: number, excluir: { Instance }): (number?, number)
+136: 	local alturas: { number } = {}
+137: 	for _, fx in ipairs({ -0.5, 0, 0.5 }) do
+138: 		for _, fz in ipairs({ -0.5, 0, 0.5 }) do
+139: 			local p = cf:PointToWorldSpace(Vector3.new(huella.X * fx, 0, huella.Z * fz))
+140: 			local y = ModeloPicapedrero.sueloEn(p.X, p.Z, desde, excluir)
+141: 			if y then
+142: 				table.insert(alturas, y)
+143: 			end
+144: 		end
+145: 	end
+146: 	if #alturas == 0 then
+147: 		return nil, 0
+148: 	end
+149: 	table.sort(alturas)
+150: 	return alturas[math.ceil(#alturas / 2)], alturas[#alturas] - alturas[1]
+151: end
+152: 
+153: local centroCasa, tamCasa = casa:GetBoundingBox()
+154: local DESDE = centroCasa.Position.Y + tamCasa.Y / 2 + 12
+155: 
+156: -- Ajusta el CFrame de suelo de un objeto y lo nivela. Si `apartar` y su caja choca con piezas con colision,
+157: -- lo aparta de la casa de 1 en 1 stud (bajo el tejadillo no se aparta: el sitio ya se eligio libre).
+158: -- `noSuelo`: modelos ya colocados que no cuentan como suelo (sus piernas o tablero son horizontales) pero si
+159: -- como obstaculo. `centroCaja`: centro de la caja de choque en ejes locales (el banco no esta centrado).
+160: local function asentar(nombre: string, cfInicial: CFrame, huella: Vector3, noSuelo: { Instance }, centroCaja: Vector3?, apartar: boolean?): CFrame
+161: 	local excluir = ModeloPicapedrero.excluidosZona(casa)
+162: 	for _, inst in ipairs(noSuelo) do
+163: 		table.insert(excluir, inst)
+164: 	end
+165: 	local desplazamiento = centroCaja or Vector3.zero
+166: 	local cf = cfInicial
+167: 	local salida = Vector3.new(cf.Position.X - centroCasa.Position.X, 0, cf.Position.Z - centroCasa.Position.Z)
+168: 	if salida.Magnitude < 0.1 then
+169: 		salida = cf.LookVector
+170: 	end
+171: 	salida = Vector3.new(salida.X, 0, salida.Z).Unit
+172: 
+173: 	local pasos = 0
+174: 	local y: number? = cf.Position.Y
+175: 	local dispersion = 0
+176: 	while true do
+177: 		y, dispersion = nivelar(cf, huella, DESDE, excluir)
+178: 		local base = y or cf.Position.Y
+179: 		cf = CFrame.new(cf.Position.X, base, cf.Position.Z) * cf.Rotation
+180: 		-- La caja empieza 0.3 studs sobre el suelo: los bordillos y losas a ras no cuentan como choque
+181: 		local caja = cf * CFrame.new(desplazamiento + Vector3.new(0, 0.3 + huella.Y / 2, 0))
+182: 		local choques = solapes(caja, huella, {})
+183: 		if #choques == 0 or pasos >= MAX_PASOS or apartar == false then
+184: 			if #choques > 0 then
+185: 				warn(string.format("[ColocarZonaPicapedrero] %s sigue tocando %s tras apartarlo %d studs", nombre, choques[1]:GetFullName(), pasos))
+186: 			end
+187: 			break
+188: 		end
+189: 		pasos += 1
+190: 		cf = cf + salida
 191: 	end
-192: 	return cf * CFrame.new(0, -HUNDIR, 0)
-193: end
-194: 
-195: -- Unidad de vegetacion a retirar: el Model de la planta (Arbol_N, Arbusto_N...) que contiene la pieza.
-196: -- Nunca sube a contenedores grandes (MapaMedieval, Vegetacion, Arboledas): como mucho 40 studs de lado y,
-197: -- por encima del Model directo, solo Models cuyo propio nombre es de vegetacion.
-198: local TAM_MAXIMO_PLANTA = 40
-199: local function nombreVegetal(inst: Instance): boolean
-200: 	local n = string.lower(inst.Name)
-201: 	for _, patron in ipairs({ "arbol", "arbusto", "flor", "hierba", "helecho", "seto", "seta", "planta", "matorral", "junco", "pino" }) do
-202: 		if string.find(n, patron, 1, true) then
-203: 			return true
-204: 		end
-205: 	end
-206: 	return false
-207: end
-208: 
-209: local function unidadVegetal(p: BasePart): Instance
-210: 	local unidad: Instance = p
-211: 	while true do
-212: 		local padre = unidad.Parent
-213: 		if not padre or not padre:IsA("Model") or padre == Workspace or padre.Name == "MapaMedieval" then
-214: 			break
-215: 		end
-216: 		if unidad ~= p and not nombreVegetal(padre) then
-217: 			break
-218: 		end
-219: 		local _, tam = padre:GetBoundingBox()
-220: 		if tam.X > TAM_MAXIMO_PLANTA or tam.Y > TAM_MAXIMO_PLANTA or tam.Z > TAM_MAXIMO_PLANTA then
-221: 			break
-222: 		end
-223: 		unidad = padre
-224: 	end
-225: 	return unidad
-226: end
-227: 
-228: local function retirarVegetacion(cf: CFrame, huella: Vector3, protegidos: { Instance }): number
-229: 	local tam = huella + Vector3.new(MARGEN_VEGETACION * 2, 0.5, MARGEN_VEGETACION * 2)
-230: 	local caja = cf * CFrame.new(0, tam.Y / 2 - 0.4, 0)
-231: 	local params = OverlapParams.new()
-232: 	params.FilterType = Enum.RaycastFilterType.Exclude
-233: 	params.FilterDescendantsInstances = protegidos
-234: 	local carpeta = ServerStorage:FindFirstChild(CARPETA_RETIRADA)
-235: 	local retiradas = 0
-236: 	for _, p in ipairs(Workspace:GetPartBoundsInBox(caja, tam, params)) do
-237: 		if p.Parent and ModeloPicapedrero.esVegetacion(p) and not contiene(casa, p) then
-238: 			local unidad = unidadVegetal(p)
-239: 			if unidad:FindFirstChildWhichIsA("ProximityPrompt", true) or unidad:FindFirstChildWhichIsA("Humanoid", true) then
-240: 				continue -- nunca se tocan NPC ni objetos interactivos
-241: 			end
-242: 			if not carpeta then
-243: 				local nueva = Instance.new("Folder")
-244: 				nueva.Name = CARPETA_RETIRADA
-245: 				nueva.Parent = ServerStorage
-246: 				carpeta = nueva
+192: 	if pasos > 0 then
+193: 		anotar(string.format("%s apartado %d studs de la casa para no solaparse", nombre, pasos))
+194: 	end
+195: 	if dispersion > DESIGUAL then
+196: 		warn(string.format("[ColocarZonaPicapedrero] Suelo desigual bajo %s (%.2f studs entre el punto mas alto y el mas bajo)", nombre, dispersion))
+197: 	end
+198: 	if y == nil then
+199: 		warn("[ColocarZonaPicapedrero] No se encontro suelo bajo " .. nombre .. ": se deja a la altura calculada")
+200: 	end
+201: 	return cf * CFrame.new(0, -HUNDIR, 0)
+202: end
+203: 
+204: --------------------------------------------------------------------------------
+205: -- Tejadillo de madera (porche): el NPC y el banco van DEBAJO
+206: --------------------------------------------------------------------------------
+207: 
+208: local CARPETA_MARCADORES = "MarcadoresPicapedrero"
+209: -- Studs entre el frente de la huella del NPC y el borde del banco de su lado. Medido en Studio: con 0.6 la
+210: -- mano derecha y el martillo (llegan ~2.3 studs por delante del centro del NPC, a la altura del tablero) se
+211: -- metian en el tablero y en el bloque de piedra; con 1.7 quedan justo antes del borde.
+212: local SEPARACION_BANCO = 1.7
+213: local MARGEN_TEJADILLO = 0.9 -- studs desde los postes hacia dentro
+214: 
+215: -- Caja en ejes del mundo de las piezas de un contenedor.
+216: local function cajaMundo(raiz: Instance): (Vector3, Vector3)
+217: 	local minV = Vector3.new(math.huge, math.huge, math.huge)
+218: 	local maxV = -minV
+219: 	for _, d in ipairs(raiz:GetDescendants()) do
+220: 		if d:IsA("BasePart") then
+221: 			local s = d.Size / 2
+222: 			for _, sx in ipairs({ -1, 1 }) do
+223: 				for _, sy in ipairs({ -1, 1 }) do
+224: 					for _, sz in ipairs({ -1, 1 }) do
+225: 						local p = d.CFrame:PointToWorldSpace(Vector3.new(s.X * sx, s.Y * sy, s.Z * sz))
+226: 						minV = minV:Min(p)
+227: 						maxV = maxV:Max(p)
+228: 					end
+229: 				end
+230: 			end
+231: 		end
+232: 	end
+233: 	return minV, maxV
+234: end
+235: 
+236: -- El tejadillo es un contenedor de la casa con hijos "Roof" y "Wood Struts" fuera de "Main House" (el
+237: -- cuerpo de la casa tiene los mismos nombres); si hay varios, el de techo mas bajo.
+238: local function buscarTejadillo(): Instance?
+239: 	local mejor: Instance? = nil
+240: 	local techoMejor = math.huge
+241: 	for _, d in ipairs(casa:GetDescendants()) do
+242: 		if (d:IsA("Model") or d:IsA("Folder")) and d.Name ~= "Main House" and not d:FindFirstAncestor("Main House")
+243: 			and d:FindFirstChild("Roof") and d:FindFirstChild("Wood Struts") then
+244: 			local _, maxV = cajaMundo(d)
+245: 			if maxV.Y < techoMejor then
+246: 				mejor, techoMejor = d, maxV.Y
 247: 			end
-248: 			unidad:SetAttribute("PadreOriginal", if unidad.Parent then unidad.Parent:GetFullName() else "")
-249: 			unidad.Parent = carpeta
-250: 			retiradas += 1
-251: 		end
-252: 	end
-253: 	return retiradas
-254: end
-255: 
-256: -- Terrain Grass -> Ground bajo la zona de trabajo (las briznas decorativas solo salen sobre Grass).
-257: local function despejarHierba(cf: CFrame, huella: Vector3)
-258: 	local minV = Vector3.new(math.huge, math.huge, math.huge)
-259: 	local maxV = -minV
-260: 	for _, sx in ipairs({ -0.5, 0.5 }) do
-261: 		for _, sz in ipairs({ -0.5, 0.5 }) do
-262: 			local p = cf:PointToWorldSpace(Vector3.new(sx * (huella.X + MARGEN_HIERBA * 2), 0, sz * (huella.Z + MARGEN_HIERBA * 2)))
-263: 			minV = minV:Min(p)
-264: 			maxV = maxV:Max(p)
-265: 		end
-266: 	end
-267: 	local region = Region3.new(Vector3.new(minV.X, cf.Position.Y - 6, minV.Z), Vector3.new(maxV.X, cf.Position.Y + 2, maxV.Z)):ExpandToGrid(4)
-268: 	Workspace.Terrain:ReplaceMaterial(region, 4, Enum.Material.Grass, Enum.Material.Ground)
-269: end
-270: 
-271: --------------------------------------------------------------------------------
-272: -- Ejecucion (todo dentro de una grabacion; si falla se cancela)
-273: --------------------------------------------------------------------------------
-274: 
-275: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarZonaPicapedrero", "Colocar Picapedrero y Banco de Corte")
-276: 
-277: local ok, err = pcall(function()
-278: 	-- 1. Casa anclada y protegida
-279: 	local ancladas = 0
-280: 	for _, d in ipairs(casa:GetDescendants()) do
-281: 		if d:IsA("BasePart") and not d.Anchored and not esColgante(d) then
-282: 			d.Anchored = true
-283: 			ancladas += 1
-284: 		end
-285: 	end
-286: 	if casa.Parent == Workspace and casa:GetAttribute("Indestructible") ~= true then
-287: 		casa:SetAttribute("Indestructible", true)
-288: 	end
-289: 	anotar(string.format("Casa %s: %d piezas sueltas ancladas, Indestructible = %s", casa:GetFullName(), ancladas, tostring(casa:GetAttribute("Indestructible") == true)))
-290: 
-291: 	-- 2. Sin duplicados
-292: 	local borrados = 0
-293: 	for _, d in ipairs(Workspace:GetDescendants()) do
-294: 		if d:IsA("Model") and table.find(NOMBRES_ZONA, d.Name) and d.Parent then
-295: 			d:Destroy()
-296: 			borrados += 1
-297: 		end
-298: 	end
-299: 	if borrados > 0 then
-300: 		anotar(string.format("%d copias anteriores borradas", borrados))
-301: 	end
-302: 
-303: 	-- 3-5. NPC y banco asentados (el banco tiene en cuenta al NPC ya colocado)
-304: 	local cfNPC = asentar("NPC_Picapedrero", ModeloPicapedrero.punto(casa), ModeloPicapedrero.HUELLA, {})
-305: 	local npc = ModeloPicapedrero.construir(cfNPC) :: Model
-306: 	npc.Parent = Workspace
-307: 
-308: 	-- El NPC ya esta en Workspace: cuenta como obstaculo para el banco, pero no como suelo
-309: 	local cfBanco = asentar("BancoCortarPiedra", BancoCortarPiedra.punto(casa), BancoCortarPiedra.HUELLA, { npc })
-310: 	local banco = BancoCortarPiedra.construir(cfBanco) :: Model
-311: 	banco.Parent = Workspace
-312: 
-313: 	-- 6-7. Vegetacion y hierba
-314: 	local protegidos: { Instance } = { npc, banco, casa }
-315: 	local retiradas = retirarVegetacion(cfNPC, ModeloPicapedrero.HUELLA, protegidos)
-316: 		+ retirarVegetacion(cfBanco, BancoCortarPiedra.HUELLA, protegidos)
-317: 	despejarHierba(cfNPC, ModeloPicapedrero.HUELLA)
-318: 	despejarHierba(cfBanco, BancoCortarPiedra.HUELLA)
-319: 	if retiradas > 0 then
-320: 		anotar(string.format("%d elementos de vegetacion movidos a ServerStorage.%s", retiradas, CARPETA_RETIRADA))
+248: 		end
+249: 	end
+250: 	return mejor
+251: end
+252: 
+253: -- Esquinas en planta (XZ) de una caja orientada.
+254: local function esquinas(cf: CFrame, centro: Vector3, tam: Vector3): { Vector3 }
+255: 	local lista = {}
+256: 	for _, sx in ipairs({ -0.5, 0.5 }) do
+257: 		for _, sz in ipairs({ -0.5, 0.5 }) do
+258: 			table.insert(lista, cf:PointToWorldSpace(centro + Vector3.new(tam.X * sx, 0, tam.Z * sz)))
+259: 		end
+260: 	end
+261: 	return lista
+262: end
+263: 
+264: -- Busca bajo el tejadillo el hueco libre para el NPC (mirando hacia fuera de la casa) con el banco delante de
+265: -- el (su lado de operario hacia el NPC). Recorre una rejilla de 0.5 studs y se queda con la posicion valida
+266: -- mas centrada: las dos cajas dentro del tejadillo y sin chocar con postes, horno, lena, asientos...
+267: local function planTejadillo(tejadillo: Instance): (CFrame?, CFrame?, string)
+268: 	local minV, maxV = cajaMundo(tejadillo)
+269: 	local centroTej = (minV + maxV) / 2
+270: 	local cuerpo = casa:FindFirstChild("Main House")
+271: 	local centroCuerpo = if cuerpo and cuerpo:IsA("Model") then cuerpo:GetBoundingBox().Position else centroCasa.Position
+272: 	local d = Vector3.new(centroTej.X - centroCuerpo.X, 0, centroTej.Z - centroCuerpo.Z)
+273: 	local salida = if math.abs(d.X) > math.abs(d.Z) then Vector3.new(math.sign(d.X), 0, 0) else Vector3.new(0, 0, if d.Z < 0 then -1 else 1)
+274: 	local lateral = Vector3.new(-salida.Z, 0, salida.X)
+275: 	local giroNPC = CFrame.lookAt(Vector3.zero, salida)
+276: 	local giroBanco = CFrame.lookAt(Vector3.zero, -salida) -- el -Z del banco (operario) mira al NPC
+277: 
+278: 	local hNPC: Vector3 = ModeloPicapedrero.HUELLA
+279: 	local hBanco: Vector3 = BancoCortarPiedra.CAJA_TAM
+280: 	local cBanco: Vector3 = BancoCortarPiedra.CAJA_CENTRO
+281: 	local distancia = hNPC.Z / 2 + SEPARACION_BANCO + BancoCortarPiedra.FONDO_OPERARIO
+282: 	local lo = Vector3.new(minV.X + MARGEN_TEJADILLO, 0, minV.Z + MARGEN_TEJADILLO)
+283: 	local hi = Vector3.new(maxV.X - MARGEN_TEJADILLO, 0, maxV.Z - MARGEN_TEJADILLO)
+284: 	local function dentro(lista: { Vector3 }): boolean
+285: 		for _, p in ipairs(lista) do
+286: 			if p.X < lo.X or p.X > hi.X or p.Z < lo.Z or p.Z > hi.Z then
+287: 				return false
+288: 			end
+289: 		end
+290: 		return true
+291: 	end
+292: 	local excluir = ModeloPicapedrero.excluidosZona(casa)
+293: 
+294: 	local mejorNPC: CFrame? = nil
+295: 	local mejorBanco: CFrame? = nil
+296: 	local mejorPuntos = math.huge
+297: 	local probados = 0
+298: 	for x = lo.X, hi.X, 0.5 do
+299: 		for z = lo.Z, hi.Z, 0.5 do
+300: 			local cfN = CFrame.new(x, 0, z) * giroNPC
+301: 			local posB = Vector3.new(x, 0, z) + salida * distancia
+302: 			local cfB = CFrame.new(posB) * giroBanco
+303: 			if dentro(esquinas(cfN, Vector3.zero, hNPC)) and dentro(esquinas(cfB, cBanco, hBanco)) then
+304: 				probados += 1
+305: 				-- El par (NPC + banco) lo mas centrado posible bajo el tejadillo
+306: 				local medio = (Vector3.new(x, 0, z) + posB) / 2 - Vector3.new(centroTej.X, 0, centroTej.Z)
+307: 				local puntos = math.abs(medio:Dot(lateral)) + 0.5 * math.abs(medio:Dot(salida))
+308: 				if puntos < mejorPuntos then
+309: 					local yN = ModeloPicapedrero.sueloEn(x, z, maxV.Y - 0.5, excluir) or 0
+310: 					local yB = ModeloPicapedrero.sueloEn(posB.X, posB.Z, maxV.Y - 0.5, excluir) or yN
+311: 					local cajaN = CFrame.new(x, yN, z) * giroNPC * CFrame.new(0, 0.3 + hNPC.Y / 2, 0)
+312: 					local cajaB = CFrame.new(posB.X, yB, posB.Z) * giroBanco * CFrame.new(cBanco + Vector3.new(0, 0.3 + hBanco.Y / 2, 0))
+313: 					if #solapes(cajaN, hNPC, {}) == 0 and #solapes(cajaB, hBanco, {}) == 0 then
+314: 						mejorPuntos = puntos
+315: 						mejorNPC = CFrame.new(x, yN, z) * giroNPC
+316: 						mejorBanco = CFrame.new(posB.X, yB, posB.Z) * giroBanco
+317: 					end
+318: 				end
+319: 			end
+320: 		end
 321: 	end
-322: 
-323: 	local function piezas(m: Model): (number, number)
-324: 		local total, sueltas = 0, 0
-325: 		for _, d in ipairs(m:GetDescendants()) do
-326: 			if d:IsA("BasePart") then
-327: 				total += 1
-328: 				if not d.Anchored then
-329: 					sueltas += 1
-330: 				end
-331: 			end
-332: 		end
-333: 		return total, sueltas
-334: 	end
-335: 	local tNPC, sNPC = piezas(npc)
-336: 	local tBanco, sBanco = piezas(banco)
-337: 	anotar(string.format(
-338: 		"NPC (%.2f, %.2f, %.2f): %d piezas (%d sin anclar), prompt=%s | Banco (%.2f, %.2f, %.2f): %d piezas (%d sin anclar), prompt=%s",
-339: 		cfNPC.Position.X, cfNPC.Position.Y, cfNPC.Position.Z, tNPC, sNPC,
-340: 		tostring(npc:FindFirstChild("HablarPicapedrero", true) ~= nil),
-341: 		cfBanco.Position.X, cfBanco.Position.Y, cfBanco.Position.Z, tBanco, sBanco,
-342: 		tostring(banco:FindFirstChild("CortarPiedra", true) ~= nil)
-343: 	))
-344: end)
-345: 
-346: if grabacion then
-347: 	ChangeHistoryService:FinishRecording(grabacion, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
-348: end
-349: if not ok then
-350: 	warn("[ColocarZonaPicapedrero] Error, cambios cancelados: " .. tostring(err))
-351: 	return "Error: " .. tostring(err)
-352: end
-353: 
-354: return table.concat(resumen, "\n")
+322: 	local info = string.format("tejadillo %s (%.1f..%.1f, %.1f..%.1f, techo y=%.1f), salida (%d, %d), %d posiciones dentro",
+323: 		tejadillo:GetFullName(), minV.X, maxV.X, minV.Z, maxV.Z, maxV.Y, salida.X, salida.Z, probados)
+324: 	return mejorNPC, mejorBanco, info
+325: end
+326: 
+327: -- Marcadores invisibles en la casa (los usan ModeloPicapedrero.punto / BancoCortarPiedra.punto, tambien en
+328: -- runtime si faltara el NPC). Se rehacen en cada ejecucion; no tocan marcadores puestos a mano.
+329: local function marcador(carpeta: Folder, nombre: string, cf: CFrame)
+330: 	local p = carpeta:FindFirstChild(nombre)
+331: 	local parte: Part
+332: 	if p and p:IsA("Part") then
+333: 		parte = p
+334: 	else
+335: 		parte = Instance.new("Part")
+336: 		parte.Name = nombre
+337: 		parte.Parent = carpeta
+338: 	end
+339: 	parte.Size = Vector3.new(1, 0.2, 1)
+340: 	parte.CFrame = cf * CFrame.new(0, 0.1, 0)
+341: 	parte.Transparency = 1
+342: 	parte.Anchored = true
+343: 	parte.CanCollide = false
+344: 	parte.CanQuery = false
+345: 	parte.CanTouch = false
+346: 	parte.Locked = true
+347: end
+348: 
+349: -- Unidad de vegetacion a retirar: el Model de la planta (Arbol_N, Arbusto_N...) que contiene la pieza.
+350: -- Nunca sube a contenedores grandes (MapaMedieval, Vegetacion, Arboledas): como mucho 40 studs de lado y,
+351: -- por encima del Model directo, solo Models cuyo propio nombre es de vegetacion.
+352: local TAM_MAXIMO_PLANTA = 40
+353: local function nombreVegetal(inst: Instance): boolean
+354: 	local n = string.lower(inst.Name)
+355: 	for _, patron in ipairs({ "arbol", "arbusto", "flor", "hierba", "helecho", "seto", "seta", "planta", "matorral", "junco", "pino" }) do
+356: 		if string.find(n, patron, 1, true) then
+357: 			return true
+358: 		end
+359: 	end
+360: 	return false
+361: end
+362: 
+363: local function unidadVegetal(p: BasePart): Instance
+364: 	local unidad: Instance = p
+365: 	while true do
+366: 		local padre = unidad.Parent
+367: 		if not padre or not padre:IsA("Model") or padre == Workspace or padre.Name == "MapaMedieval" then
+368: 			break
+369: 		end
+370: 		if unidad ~= p and not nombreVegetal(padre) then
+371: 			break
+372: 		end
+373: 		local _, tam = padre:GetBoundingBox()
+374: 		if tam.X > TAM_MAXIMO_PLANTA or tam.Y > TAM_MAXIMO_PLANTA or tam.Z > TAM_MAXIMO_PLANTA then
+375: 			break
+376: 		end
+377: 		unidad = padre
+378: 	end
+379: 	return unidad
+380: end
+381: 
+382: local function retirarVegetacion(cf: CFrame, huella: Vector3, protegidos: { Instance }): number
+383: 	local tam = huella + Vector3.new(MARGEN_VEGETACION * 2, 0.5, MARGEN_VEGETACION * 2)
+384: 	local caja = cf * CFrame.new(0, tam.Y / 2 - 0.4, 0)
+385: 	local params = OverlapParams.new()
+386: 	params.FilterType = Enum.RaycastFilterType.Exclude
+387: 	params.FilterDescendantsInstances = protegidos
+388: 	local carpeta = ServerStorage:FindFirstChild(CARPETA_RETIRADA)
+389: 	local retiradas = 0
+390: 	for _, p in ipairs(Workspace:GetPartBoundsInBox(caja, tam, params)) do
+391: 		if p.Parent and ModeloPicapedrero.esVegetacion(p) and not contiene(casa, p) then
+392: 			local unidad = unidadVegetal(p)
+393: 			if unidad:FindFirstChildWhichIsA("ProximityPrompt", true) or unidad:FindFirstChildWhichIsA("Humanoid", true) then
+394: 				continue -- nunca se tocan NPC ni objetos interactivos
+395: 			end
+396: 			if not carpeta then
+397: 				local nueva = Instance.new("Folder")
+398: 				nueva.Name = CARPETA_RETIRADA
+399: 				nueva.Parent = ServerStorage
+400: 				carpeta = nueva
+401: 			end
+402: 			unidad:SetAttribute("PadreOriginal", if unidad.Parent then unidad.Parent:GetFullName() else "")
+403: 			unidad.Parent = carpeta
+404: 			retiradas += 1
+405: 		end
+406: 	end
+407: 	return retiradas
+408: end
+409: 
+410: -- Terrain Grass -> Ground bajo la zona de trabajo (las briznas decorativas solo salen sobre Grass).
+411: local function despejarHierba(cf: CFrame, huella: Vector3)
+412: 	local minV = Vector3.new(math.huge, math.huge, math.huge)
+413: 	local maxV = -minV
+414: 	for _, sx in ipairs({ -0.5, 0.5 }) do
+415: 		for _, sz in ipairs({ -0.5, 0.5 }) do
+416: 			local p = cf:PointToWorldSpace(Vector3.new(sx * (huella.X + MARGEN_HIERBA * 2), 0, sz * (huella.Z + MARGEN_HIERBA * 2)))
+417: 			minV = minV:Min(p)
+418: 			maxV = maxV:Max(p)
+419: 		end
+420: 	end
+421: 	local region = Region3.new(Vector3.new(minV.X, cf.Position.Y - 6, minV.Z), Vector3.new(maxV.X, cf.Position.Y + 2, maxV.Z)):ExpandToGrid(4)
+422: 	Workspace.Terrain:ReplaceMaterial(region, 4, Enum.Material.Grass, Enum.Material.Ground)
+423: end
+424: 
+425: --------------------------------------------------------------------------------
+426: -- Ejecucion (todo dentro de una grabacion; si falla se cancela)
+427: --------------------------------------------------------------------------------
+428: 
+429: local grabacion = ChangeHistoryService:TryBeginRecording("ColocarZonaPicapedrero", "Colocar Picapedrero y Banco de Corte")
+430: 
+431: local ok, err = pcall(function()
+432: 	-- 1. Casa anclada y protegida
+433: 	local ancladas = 0
+434: 	for _, d in ipairs(casa:GetDescendants()) do
+435: 		if d:IsA("BasePart") and not d.Anchored and not esColgante(d) then
+436: 			d.Anchored = true
+437: 			ancladas += 1
+438: 		end
+439: 	end
+440: 	if casa.Parent == Workspace and casa:GetAttribute("Indestructible") ~= true then
+441: 		casa:SetAttribute("Indestructible", true)
+442: 	end
+443: 	anotar(string.format("Casa %s: %d piezas sueltas ancladas, Indestructible = %s", casa:GetFullName(), ancladas, tostring(casa:GetAttribute("Indestructible") == true)))
+444: 
+445: 	-- 2. Sin duplicados
+446: 	local borrados = 0
+447: 	for _, d in ipairs(Workspace:GetDescendants()) do
+448: 		if d:IsA("Model") and table.find(NOMBRES_ZONA, d.Name) and d.Parent then
+449: 			d:Destroy()
+450: 			borrados += 1
+451: 		end
+452: 	end
+453: 	if borrados > 0 then
+454: 		anotar(string.format("%d copias anteriores borradas", borrados))
+455: 	end
+456: 
+457: 	-- 3. Sitio bajo el tejadillo de madera (si la casa lo tiene y no hay marcadores puestos a mano)
+458: 	local propia = casa:FindFirstChild(CARPETA_MARCADORES)
+459: 	local manual = false
+460: 	for _, nombre in ipairs({ "PuntoPicapedrero", "PuntoCortePiedra" }) do
+461: 		local m = casa:FindFirstChild(nombre, true)
+462: 		if m and not (propia and m:IsDescendantOf(propia)) then
+463: 			manual = true
+464: 		end
+465: 	end
+466: 	local bajoTejadillo = false
+467: 	local tejadillo = buscarTejadillo()
+468: 	if manual then
+469: 		anotar("Se usan los marcadores PuntoPicapedrero / PuntoCortePiedra puestos a mano")
+470: 	elseif tejadillo then
+471: 		local cfN, cfB, info = planTejadillo(tejadillo)
+472: 		anotar(info)
+473: 		if cfN and cfB then
+474: 			local carpeta = propia
+475: 			if not carpeta or not carpeta:IsA("Folder") then
+476: 				local nueva = Instance.new("Folder")
+477: 				nueva.Name = CARPETA_MARCADORES
+478: 				nueva.Parent = casa
+479: 				carpeta = nueva
+480: 			end
+481: 			marcador(carpeta :: Folder, "PuntoPicapedrero", cfN)
+482: 			marcador(carpeta :: Folder, "PuntoCortePiedra", cfB)
+483: 			bajoTejadillo = true
+484: 		else
+485: 			warn("[ColocarZonaPicapedrero] No cabe el NPC con el banco bajo el tejadillo sin chocar: se usa el sitio de respaldo")
+486: 		end
+487: 	end
+488: 
+489: 	-- 4-5. NPC y banco asentados (el banco tiene en cuenta al NPC ya colocado). Bajo el tejadillo el sitio
+490: 	-- ya es libre: solo se nivelan, no se apartan (apartarlos los sacaria de debajo del techo).
+491: 	local apartar = not bajoTejadillo
+492: 	local cfNPC = asentar("NPC_Picapedrero", ModeloPicapedrero.punto(casa), ModeloPicapedrero.HUELLA, {}, nil, apartar)
+493: 	local npc = ModeloPicapedrero.construir(cfNPC) :: Model
+494: 	npc.Parent = Workspace
+495: 
+496: 	-- El NPC ya esta en Workspace: cuenta como obstaculo para el banco, pero no como suelo
+497: 	local cfBanco = asentar("BancoCortarPiedra", BancoCortarPiedra.punto(casa), BancoCortarPiedra.CAJA_TAM, { npc }, BancoCortarPiedra.CAJA_CENTRO, apartar)
+498: 	local banco = BancoCortarPiedra.construir(cfBanco) :: Model
+499: 	banco.Parent = Workspace
+500: 
+501: 	-- 6-7. Vegetacion y hierba
+502: 	local protegidos: { Instance } = { npc, banco, casa }
+503: 	local retiradas = retirarVegetacion(cfNPC, ModeloPicapedrero.HUELLA, protegidos)
+504: 		+ retirarVegetacion(cfBanco, BancoCortarPiedra.HUELLA, protegidos)
+505: 	despejarHierba(cfNPC, ModeloPicapedrero.HUELLA)
+506: 	despejarHierba(cfBanco, BancoCortarPiedra.HUELLA)
+507: 	if retiradas > 0 then
+508: 		anotar(string.format("%d elementos de vegetacion movidos a ServerStorage.%s", retiradas, CARPETA_RETIRADA))
+509: 	end
+510: 
+511: 	local function piezas(m: Model): (number, number)
+512: 		local total, sueltas = 0, 0
+513: 		for _, d in ipairs(m:GetDescendants()) do
+514: 			if d:IsA("BasePart") then
+515: 				total += 1
+516: 				if not d.Anchored then
+517: 					sueltas += 1
+518: 				end
+519: 			end
+520: 		end
+521: 		return total, sueltas
+522: 	end
+523: 	local tNPC, sNPC = piezas(npc)
+524: 	local tBanco, sBanco = piezas(banco)
+525: 	anotar(string.format(
+526: 		"NPC (%.2f, %.2f, %.2f): %d piezas (%d sin anclar), prompt=%s | Banco (%.2f, %.2f, %.2f): %d piezas (%d sin anclar), prompt=%s",
+527: 		cfNPC.Position.X, cfNPC.Position.Y, cfNPC.Position.Z, tNPC, sNPC,
+528: 		tostring(npc:FindFirstChild("HablarPicapedrero", true) ~= nil),
+529: 		cfBanco.Position.X, cfBanco.Position.Y, cfBanco.Position.Z, tBanco, sBanco,
+530: 		tostring(banco:FindFirstChild("CortarPiedra", true) ~= nil)
+531: 	))
+532: end)
+533: 
+534: if grabacion then
+535: 	ChangeHistoryService:FinishRecording(grabacion, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+536: end
+537: if not ok then
+538: 	warn("[ColocarZonaPicapedrero] Error, cambios cancelados: " .. tostring(err))
+539: 	return "Error: " .. tostring(err)
+540: end
+541: 
+542: return table.concat(resumen, "\n")
 </file>
 
 <file path="src/ServerStorage/HerramientasMapa/ConstruirMapaMedieval_Completo.lua">
@@ -30149,233 +30379,260 @@ This section contains the contents of the repository's files.
 154: local HIERRO = rgb(62, 64, 70)
 155: local ACERO = rgb(130, 134, 142)
 156: 
-157: -- Paleta del Picapedrero (traje de tela beis, cinturon marron, boina y martillo de cantero)
-158: local C = {
-159: 	piel = rgb(216, 174, 140),
-160: 	pelo = rgb(88, 66, 48),
-161: 	ojo = rgb(78, 96, 112),
-162: 	ceja = 4,
-163: 	trajeBeis = rgb(214, 198, 166),       -- tela beis principal (tunica/chaqueta)
-164: 	trajeBeisOsc = rgb(194, 176, 144),    -- solapas, chaleco y faldones beis
-165: 	camisaInterior = rgb(232, 222, 200),  -- lino crema claro en el cuello
-166: 	pantalon = rgb(184, 168, 138),        -- pantalon de tela beis algo mas sufrido
-167: 	boina = rgb(96, 78, 60),              -- boina artesanal tono pardo/topo
-168: 	cinto = rgb(104, 62, 34),             -- cinturon marron de cuero
-169: 	bota = rgb(72, 48, 30),               -- botas de faena marrones
-170: 	madera = rgb(138, 96, 56),            -- mango de fresno del martillo
-171: 	boton = rgb(146, 124, 92),            -- botones de hueso/madera
-172: }
-173: 
-174: type Extra = { [string]: any }
-175: 
-176: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
-177: 	local p = Instance.new("Part")
-178: 	p.Name = nombre
-179: 	p.Anchored = true
-180: 	p.CanCollide = false
-181: 	p.TopSurface = Enum.SurfaceType.Smooth
-182: 	p.BottomSurface = Enum.SurfaceType.Smooth
-183: 	if extra and extra.Shape then
-184: 		p.Shape = extra.Shape
-185: 	end
-186: 	p.Size = tam
-187: 	p.CFrame = cf
-188: 	p.Material = mat
-189: 	p.Color = color
-190: 	if extra then
-191: 		for k, v in pairs(extra) do
-192: 			if k ~= "Shape" then
-193: 				(p :: any)[k] = v
-194: 			end
-195: 		end
-196: 	end
-197: 	-- Solo las piezas con colision responden a rayos (suelo, Pico, camara); ninguna dispara Touched
-198: 	p.CanQuery = p.CanCollide
-199: 	p.CanTouch = false
-200: 	p.Parent = padre
-201: 	return p
-202: end
-203: 
-204: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
-205: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
-206: 	if extra then
-207: 		for k, v in pairs(extra) do
-208: 			e[k] = v
-209: 		end
-210: 	end
-211: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
-212: end
-213: 
-214: local function etiqueta(hrp: BasePart)
-215: 	local bb = Instance.new("BillboardGui")
-216: 	bb.Name = "EtiquetaPicapedrero"
-217: 	bb.Adornee = hrp
-218: 	bb.Size = UDim2.fromOffset(180, 42)
-219: 	bb.StudsOffset = V3(0, 4.15, 0)
-220: 	bb.MaxDistance = 60
-221: 	bb.Parent = hrp
-222: 
-223: 	local lbl = Instance.new("TextLabel")
-224: 	lbl.Size = UDim2.fromScale(1, 1)
-225: 	lbl.BackgroundColor3 = rgb(20, 20, 26)
-226: 	lbl.BackgroundTransparency = 0.25
-227: 	lbl.Font = Enum.Font.GothamBold
-228: 	lbl.Text = "PICAPEDRERO"
-229: 	lbl.TextColor3 = DORADO
-230: 	lbl.TextScaled = true
-231: 	lbl.Parent = bb
-232: 
-233: 	local cn = Instance.new("UICorner")
-234: 	cn.CornerRadius = UDim.new(0, 8)
-235: 	cn.Parent = lbl
-236: end
-237: 
-238: -- cfSuelo: punto del suelo donde se planta, con el LookVector hacia donde mira
-239: function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
-240: 	local m = Instance.new("Model")
-241: 	m.Name = "NPC_Picapedrero"
-242: 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- llega entero al cliente (StreamingEnabled)
-243: 	local base = cfSuelo * CF(0, 3, 0) -- HumanoidRootPart: suelo en y - 3.0, cara a -Z
-244: 	local c = C
-245: 
-246: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
-247: 		return parte(m, n, tam, cf, mat, col, ex)
-248: 	end
-249: 
-250: 	local hrp = P("HumanoidRootPart", V3(2, 2, 1), base, MAT.SmoothPlastic, rgb(120, 120, 120), { Transparency = 1 })
-251: 	m.PrimaryPart = hrp
+157: -- Paleta del Picapedrero (traje de lino beis, pantalon de pana parda, delantal de cuero de cantero,
+158: -- boina de lana y martillo). Materiales (2026-11-29): Fabric en tonos claros parecia lana peluda, asi que
+159: -- la chaqueta es de lino (Plaster: grano fino y mate), el pantalon y la boina de pana/lana (Fabric en
+160: -- tonos oscuros), el delantal, el cinturon y las botas de cuero (Leather) y el polvo de piedra es Sand.
+161: local C = {
+162: 	piel = rgb(216, 174, 140),
+163: 	pelo = rgb(88, 66, 48),
+164: 	ojo = rgb(78, 96, 112),
+165: 	ceja = 4,
+166: 	trajeBeis = rgb(204, 188, 154),       -- lino beis de la chaqueta y las mangas
+167: 	trajeBeisOsc = rgb(178, 160, 128),    -- solapas, cuello y punos
+168: 	camisaInterior = rgb(232, 222, 200),  -- lino crema claro en el cuello
+169: 	pantalon = rgb(112, 98, 82),          -- pana parda sufrida
+170: 	boina = rgb(70, 58, 50),              -- boina de lana gris parduzca
+171: 	cinto = rgb(104, 62, 34),             -- cinturon marron de cuero
+172: 	delantal = rgb(122, 80, 46),          -- delantal de cuero curtido
+173: 	polvo = rgb(206, 202, 192),           -- polvo de piedra pegado a la ropa
+174: 	bota = rgb(72, 48, 30),               -- botas de faena marrones
+175: 	madera = rgb(138, 96, 56),            -- mango de fresno del martillo
+176: 	boton = rgb(146, 124, 92),            -- botones de hueso/madera
+177: }
+178: local LINO = MAT.Plaster
+179: local PANA = MAT.Fabric
+180: 
+181: type Extra = { [string]: any }
+182: 
+183: local function parte(padre: Instance, nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+184: 	local p = Instance.new("Part")
+185: 	p.Name = nombre
+186: 	p.Anchored = true
+187: 	p.CanCollide = false
+188: 	p.TopSurface = Enum.SurfaceType.Smooth
+189: 	p.BottomSurface = Enum.SurfaceType.Smooth
+190: 	if extra and extra.Shape then
+191: 		p.Shape = extra.Shape
+192: 	end
+193: 	p.Size = tam
+194: 	p.CFrame = cf
+195: 	p.Material = mat
+196: 	p.Color = color
+197: 	if extra then
+198: 		for k, v in pairs(extra) do
+199: 			if k ~= "Shape" then
+200: 				(p :: any)[k] = v
+201: 			end
+202: 		end
+203: 	end
+204: 	-- Solo las piezas con colision responden a rayos (suelo, Pico, camara); ninguna dispara Touched
+205: 	p.CanQuery = p.CanCollide
+206: 	p.CanTouch = false
+207: 	p.Parent = padre
+208: 	return p
+209: end
+210: 
+211: local function cilindroCF(padre: Instance, nombre: string, cf: CFrame, radio: number, alto: number, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+212: 	local e: Extra = { Shape = Enum.PartType.Cylinder }
+213: 	if extra then
+214: 		for k, v in pairs(extra) do
+215: 			e[k] = v
+216: 		end
+217: 	end
+218: 	return parte(padre, nombre, V3(alto, radio * 2, radio * 2), cf * CFrame.Angles(0, 0, PI / 2), mat, color, e)
+219: end
+220: 
+221: local function etiqueta(hrp: BasePart)
+222: 	local bb = Instance.new("BillboardGui")
+223: 	bb.Name = "EtiquetaPicapedrero"
+224: 	bb.Adornee = hrp
+225: 	bb.Size = UDim2.fromOffset(180, 42)
+226: 	bb.StudsOffset = V3(0, 4.15, 0)
+227: 	bb.MaxDistance = 60
+228: 	bb.Parent = hrp
+229: 
+230: 	local lbl = Instance.new("TextLabel")
+231: 	lbl.Size = UDim2.fromScale(1, 1)
+232: 	lbl.BackgroundColor3 = rgb(20, 20, 26)
+233: 	lbl.BackgroundTransparency = 0.25
+234: 	lbl.Font = Enum.Font.GothamBold
+235: 	lbl.Text = "PICAPEDRERO"
+236: 	lbl.TextColor3 = DORADO
+237: 	lbl.TextScaled = true
+238: 	lbl.Parent = bb
+239: 
+240: 	local cn = Instance.new("UICorner")
+241: 	cn.CornerRadius = UDim.new(0, 8)
+242: 	cn.Parent = lbl
+243: end
+244: 
+245: -- cfSuelo: punto del suelo donde se planta, con el LookVector hacia donde mira
+246: function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
+247: 	local m = Instance.new("Model")
+248: 	m.Name = "NPC_Picapedrero"
+249: 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- llega entero al cliente (StreamingEnabled)
+250: 	local base = cfSuelo * CF(0, 3, 0) -- HumanoidRootPart: suelo en y - 3.0, cara a -Z
+251: 	local c = C
 252: 
-253: 	-- Tronco con ligera postura natural (pivote en la cadera)
-254: 	local tb = base * CF(0, -1, 0) * CFrame.Angles(rad(-2), rad(-3), rad(-1)) * CF(0, 1, 0)
-255: 	local cab = tb * CF(0, 1.8, 0)
+253: 	local function P(n: string, tam: Vector3, cf: CFrame, mat: Enum.Material, col: Color3, ex: Extra?): BasePart
+254: 		return parte(m, n, tam, cf, mat, col, ex)
+255: 	end
 256: 
-257: 	-- PIERNAS (pantalon de tela beis con rodilleras reforzadas) Y BOTAS DE TRABAJO
-258: 	for _, s in ipairs({ -1, 1 }) do
-259: 		local n = s < 0 and "Izq" or "Der"
-260: 		P("Pierna" .. n, V3(0.9, 2.0, 0.9), base * CF(s * 0.5, -2.0, 0), MAT.Fabric, c.pantalon, { CanCollide = true })
-261: 		P("Rodillera" .. n, V3(0.54, 0.42, 0.06), base * CF(s * 0.5, -1.62, -0.47), MAT.Fabric, oscurecer(c.pantalon, 0.88))
-262: 		P("Bota" .. n, V3(1.0, 0.52, 1.25), base * CF(s * 0.5, -2.67, -0.12), MAT.Leather, c.bota)
-263: 		P("SuelaBota" .. n, V3(1.04, 0.14, 1.3), base * CF(s * 0.5, -2.93, -0.12), MAT.Slate, rgb(34, 28, 24))
-264: 		P("VueltaBota" .. n, V3(1.06, 0.24, 1.06), base * CF(s * 0.5, -2.4, 0), MAT.Leather, oscurecer(c.bota, 1.18))
-265: 	end
-266: 
-267: 	-- TORSO Y TRAJE DE TELA BEIS (tunica/chaqueta artesanal con solapas, cuello y faldones)
-268: 	local torso = P("Torso", V3(2.0, 2.0, 1.0), tb, MAT.Fabric, c.trajeBeis, { CanCollide = true })
-269: 	P("PecheraLino", V3(0.52, 0.58, 0.08), tb * CF(0, 0.68, -0.52), MAT.Fabric, c.camisaInterior)
-270: 	P("CuelloTraje", V3(1.48, 0.24, 1.06), tb * CF(0, 0.98, 0.04), MAT.Fabric, c.trajeBeisOsc)
-271: 	P("TapetaCentral", V3(0.24, 1.4, 0.08), tb * CF(0, -0.08, -0.54), MAT.Fabric, c.trajeBeisOsc)
-272: 	for i = 0, 3 do
-273: 		P("BotonTraje", V3(0.11, 0.11, 0.11), tb * CF(0, 0.42 - i * 0.34, -0.59), MAT.Wood, c.boton, { Shape = Enum.PartType.Ball })
-274: 	end
-275: 	for _, s in ipairs({ -1, 1 }) do
-276: 		P("Hombro", V3(1.0, 1.0, 1.0), tb * CF(s * 1.3, 0.85, 0), MAT.Fabric, c.trajeBeis, { Shape = Enum.PartType.Ball })
-277: 		P("SolapaTraje", V3(0.32, 0.68, 0.1), tb * CF(s * 0.34, 0.62, -0.54) * CFrame.Angles(0, 0, rad(s * 16)), MAT.Fabric, c.trajeBeisOsc)
-278: 		P("BolsilloTraje", V3(0.46, 0.38, 0.08), tb * CF(s * 0.56, -0.44, -0.54), MAT.Fabric, c.trajeBeisOsc)
-279: 		P("FaldonDelantero", V3(0.86, 0.62, 0.1), tb * CF(s * 0.52, -1.24, -0.53) * CFrame.Angles(rad(-4), 0, 0), MAT.Fabric, c.trajeBeis)
-280: 		P("FaldonTrasero", V3(0.96, 0.68, 0.1), tb * CF(s * 0.5, -1.26, 0.53) * CFrame.Angles(rad(4), 0, 0), MAT.Fabric, c.trajeBeis)
-281: 		P("FaldonLado", V3(0.1, 0.64, 1.02), tb * CF(s * 1.03, -1.25, 0), MAT.Fabric, c.trajeBeis)
-282: 	end
-283: 	P("CosturaEspalda", V3(0.16, 1.85, 0.06), tb * CF(0, 0, 0.52), MAT.Fabric, c.trajeBeisOsc)
-284: 
-285: 	-- CINTURON MARRON de cuero, hebilla de hierro, bolsa y cincel de cantero
-286: 	P("Cinturon", V3(2.12, 0.34, 1.12), tb * CF(0, -0.82, 0), MAT.Leather, c.cinto)
-287: 	P("Hebilla", V3(0.44, 0.34, 0.12), tb * CF(0, -0.82, -0.58), MAT.Metal, HIERRO)
-288: 	P("HebillaHueco", V3(0.24, 0.18, 0.14), tb * CF(0, -0.82, -0.59), MAT.Leather, c.cinto)
-289: 	P("TrabillaCinto", V3(0.14, 0.38, 0.12), tb * CF(0.36, -0.82, -0.57), MAT.Leather, oscurecer(c.cinto, 0.82))
-290: 	-- Bolsa de cuero marron en la cadera izquierda
-291: 	P("BolsaCinto", V3(0.42, 0.46, 0.24), tb * CF(-0.74, -1.04, -0.58), MAT.Leather, oscurecer(c.cinto, 0.9))
-292: 	P("BolsaTapa", V3(0.44, 0.18, 0.26), tb * CF(-0.74, -0.88, -0.6), MAT.Leather, oscurecer(c.cinto, 0.78))
-293: 	-- Cincel colgado en el costado derecho del cinturon
-294: 	P("PresillaCincel", V3(0.18, 0.18, 0.18), tb * CF(0.76, -0.84, -0.56), MAT.Leather, oscurecer(c.cinto, 0.8))
-295: 	cilindroCF(m, "CincelCuerpo", tb * CF(0.76, -1.12, -0.62) * CFrame.Angles(0, 0, rad(-8)), 0.055, 0.62, MAT.Metal, HIERRO)
-296: 	P("CincelFilo", V3(0.12, 0.14, 0.04), tb * CF(0.81, -1.44, -0.62) * CFrame.Angles(0, 0, rad(-8)), MAT.Metal, ACERO)
-297: 
-298: 	-- CARA comun (mismo formato que ModeloAlquimista / caraNPC)
-299: 	P("Cabeza", V3(1.2, 1.25, 1.2), cab, MAT.SmoothPlastic, c.piel)
-300: 	P("Cuello", V3(0.55, 0.4, 0.55), tb * CF(0, 1.1, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
-301: 	for _, s in ipairs({ -1, 1 }) do
-302: 		local n = s < 0 and "I" or "D"
-303: 		P("OjoBlanco" .. n, V3(0.3, 0.2, 0.06), cab * CF(s * 0.28, 0.1, -0.6), MAT.SmoothPlastic, rgb(244, 242, 236))
-304: 		P("Iris" .. n, V3(0.16, 0.18, 0.06), cab * CF(s * 0.28, 0.1, -0.635), MAT.SmoothPlastic, c.ojo)
-305: 		P("Pupila" .. n, V3(0.08, 0.1, 0.06), cab * CF(s * 0.28, 0.1, -0.665), MAT.SmoothPlastic, rgb(10, 10, 12))
-306: 		P("Parpado" .. n, V3(0.34, 0.07, 0.08), cab * CF(s * 0.28, 0.23, -0.6), MAT.SmoothPlastic, oscurecer(c.piel, 0.84))
-307: 		P("Ceja" .. n, V3(0.4, 0.12, 0.09), cab * CF(s * 0.28, 0.37, -0.61) * CFrame.Angles(0, 0, rad(s * c.ceja)), MAT.SmoothPlastic, c.pelo)
-308: 		P("Oreja" .. n, V3(0.12, 0.32, 0.22), cab * CF(s * 0.66, -0.02, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.96))
-309: 		P("Mejilla" .. n, V3(0.22, 0.12, 0.04), cab * CF(s * 0.4, -0.17, -0.6), MAT.SmoothPlastic, rgb(206, 128, 114), { Transparency = 0.58 })
-310: 	end
-311: 	P("Nariz", V3(0.24, 0.34, 0.26), cab * CF(0, -0.06, -0.68), MAT.SmoothPlastic, oscurecer(c.piel, 0.93))
-312: 	P("NarizPunta", V3(0.22, 0.14, 0.14), cab * CF(0, -0.2, -0.74), MAT.SmoothPlastic, oscurecer(c.piel, 0.9))
-313: 	P("Boca", V3(0.36, 0.06, 0.04), cab * CF(0, -0.34, -0.665), MAT.SmoothPlastic, rgb(120, 56, 52))
-314: 	P("Labio", V3(0.3, 0.05, 0.04), cab * CF(0, -0.39, -0.665), MAT.SmoothPlastic, rgb(172, 96, 86))
-315: 
-316: 	-- PELO corto bajo la boina y barba recortada de artesano
-317: 	P("PeloAtras", V3(1.24, 0.64, 0.2), cab * CF(0, 0.08, 0.6), MAT.SmoothPlastic, c.pelo)
-318: 	for _, s in ipairs({ -1, 1 }) do
-319: 		P("PeloLado", V3(0.14, 0.46, 0.86), cab * CF(s * 0.63, 0.16, 0.12), MAT.SmoothPlastic, c.pelo)
-320: 		P("Patilla", V3(0.14, 0.42, 0.24), cab * CF(s * 0.61, -0.24, -0.28), MAT.SmoothPlastic, c.pelo)
-321: 	end
-322: 	P("Bigote", V3(0.48, 0.11, 0.12), cab * CF(0, -0.25, -0.67), MAT.SmoothPlastic, c.pelo)
-323: 	P("BarbaMenton", V3(0.76, 0.28, 0.38), cab * CF(0, -0.52, -0.48), MAT.SmoothPlastic, c.pelo)
-324: 
-325: 	-- BOINA de tela ladeada con banda ajustada, copa abombada y rabillo superior
-326: 	local hb = cab * CFrame.Angles(rad(-4), 0, rad(10))
-327: 	cilindroCF(m, "BoinaBanda", hb * CF(0, 0.56, 0), 0.67, 0.18, MAT.Fabric, oscurecer(c.boina, 0.82))
-328: 	local copa = P("BoinaCopa", V3(1.82, 0.48, 1.76), hb * CF(-0.12, 0.78, 0.03), MAT.Fabric, c.boina)
-329: 	local mallaCopa = Instance.new("SpecialMesh")
-330: 	mallaCopa.MeshType = Enum.MeshType.Sphere
-331: 	mallaCopa.Parent = copa
-332: 	cilindroCF(m, "BoinaRabillo", hb * CF(-0.12, 1.03, 0.03) * CFrame.Angles(rad(10), 0, rad(-12)), 0.06, 0.16, MAT.Fabric, oscurecer(c.boina, 0.72))
-333: 
-334: 	-- BRAZOS articulados (mangas de tela beis con punos doblados y manos descubiertas)
-335: 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
-336: 		local n = lado < 0 and "Izq" or "Der"
-337: 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-338: 		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), MAT.Fabric, c.trajeBeis)
-339: 		local codo = sh * CF(0, -1.2, 0)
-340: 		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.Fabric, c.trajeBeis, { Shape = Enum.PartType.Ball })
-341: 		local el = codo * CFrame.Angles(p2, 0, 0)
-342: 		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), MAT.Fabric, c.trajeBeis)
-343: 		P("Puno" .. n, V3(0.84, 0.24, 0.84), el * CF(0, -1.04, 0), MAT.Fabric, c.trajeBeisOsc)
-344: 		P("Mano" .. n, V3(0.62, 0.6, 0.5), el * CF(0, -1.36, 0), MAT.SmoothPlastic, c.piel)
-345: 		P("Dedos" .. n, V3(0.58, 0.28, 0.46), el * CF(0, -1.7, -0.02), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
-346: 		P("Pulgar" .. n, V3(0.16, 0.34, 0.2), el * CF(-lado * 0.3, -1.4, -0.1), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
-347: 		return el * CF(0, -1.45, 0)
-348: 	end
-349: 
-350: 	-- Derecho: sujeta el martillo de cantero al frente; izquierdo: relajado al costado
-351: 	local manoD = brazo(1, rad(24), rad(6), rad(58))
-352: 	brazo(-1, rad(-6), rad(-5), rad(16))
-353: 
-354: 	-- MARTILLO DE CANTERO (mango de madera, empuñadura de cuero, boca plana y pico/cincel trasero)
-355: 	local hm = CF(manoD.Position) * (base - base.Position) * CFrame.Angles(rad(-22), rad(8), rad(-10))
-356: 	cilindroCF(m, "MartilloMango", hm * CF(0, 0.42, 0), 0.085, 1.78, MAT.Wood, c.madera)
-357: 	cilindroCF(m, "MartilloEmpunadura", hm * CF(0, -0.02, 0), 0.098, 0.54, MAT.Leather, c.cinto)
-358: 	cilindroCF(m, "MartilloPomo", hm * CF(0, -0.45, 0), 0.105, 0.08, MAT.Metal, HIERRO)
-359: 	cilindroCF(m, "MartilloCollar", hm * CF(0, 1.04, 0), 0.115, 0.18, MAT.Metal, HIERRO)
-360: 	-- Cabeza forjada: bloque central + boca plana delantera + filo de cantero trasero
-361: 	P("MartilloCabeza", V3(0.38, 0.42, 0.54), hm * CF(0, 1.25, 0), MAT.Metal, HIERRO)
-362: 	P("MartilloBocaPlana", V3(0.44, 0.48, 0.24), hm * CF(0, 1.25, -0.35), MAT.Metal, oscurecer(HIERRO, 1.28))
-363: 	P("MartilloPicoBase", V3(0.32, 0.34, 0.24), hm * CF(0, 1.25, 0.35), MAT.Metal, HIERRO)
-364: 	P("MartilloPicoMedio", V3(0.22, 0.24, 0.24), hm * CF(0, 1.25, 0.55), MAT.Metal, oscurecer(HIERRO, 1.18))
-365: 	P("MartilloPicoFilo", V3(0.1, 0.18, 0.18), hm * CF(0, 1.25, 0.72), MAT.Metal, ACERO)
-366: 	P("MartilloCuna", V3(0.14, 0.07, 0.16), hm * CF(0, 1.48, 0), MAT.Wood, oscurecer(c.madera, 0.78))
-367: 
-368: 	etiqueta(hrp)
-369: 
-370: 	local pr = Instance.new("ProximityPrompt")
-371: 	pr.Name = "HablarPicapedrero"
-372: 	pr.KeyboardKeyCode = Enum.KeyCode.E
-373: 	pr.ActionText = "Hablar"
-374: 	pr.ObjectText = "Picapedrero"
-375: 	pr.HoldDuration = 0
-376: 	pr.MaxActivationDistance = 14
-377: 	pr.RequiresLineOfSight = false
-378: 	pr.Parent = torso
-379: 
-380: 	return m
-381: end
-382: 
-383: return ModeloPicapedrero
+257: 	local hrp = P("HumanoidRootPart", V3(2, 2, 1), base, MAT.SmoothPlastic, rgb(120, 120, 120), { Transparency = 1 })
+258: 	m.PrimaryPart = hrp
+259: 
+260: 	-- Tronco con ligera postura natural (pivote en la cadera)
+261: 	local tb = base * CF(0, -1, 0) * CFrame.Angles(rad(-2), rad(-3), rad(-1)) * CF(0, 1, 0)
+262: 	local cab = tb * CF(0, 1.8, 0)
+263: 
+264: 	-- PIERNAS (pantalon de pana parda con rodilleras de cuero empolvadas) Y BOTAS DE TRABAJO
+265: 	for _, s in ipairs({ -1, 1 }) do
+266: 		local n = s < 0 and "Izq" or "Der"
+267: 		P("Pierna" .. n, V3(0.9, 2.0, 0.9), base * CF(s * 0.5, -2.0, 0), PANA, c.pantalon, { CanCollide = true })
+268: 		P("Rodillera" .. n, V3(0.6, 0.46, 0.07), base * CF(s * 0.5, -1.62, -0.47), MAT.Leather, oscurecer(c.delantal, 0.85))
+269: 		P("PolvoRodilla" .. n, V3(0.5, 0.3, 0.02), base * CF(s * 0.5, -1.66, -0.515), MAT.Sand, c.polvo, { Transparency = 0.35 })
+270: 		P("Bota" .. n, V3(1.0, 0.52, 1.25), base * CF(s * 0.5, -2.67, -0.12), MAT.Leather, c.bota)
+271: 		P("PunteraBota" .. n, V3(0.9, 0.3, 0.2), base * CF(s * 0.5, -2.76, -0.72), MAT.Leather, oscurecer(c.bota, 0.85))
+272: 		P("SuelaBota" .. n, V3(1.04, 0.14, 1.3), base * CF(s * 0.5, -2.93, -0.12), MAT.Slate, rgb(34, 28, 24))
+273: 		P("VueltaBota" .. n, V3(1.06, 0.24, 1.06), base * CF(s * 0.5, -2.4, 0), MAT.Leather, oscurecer(c.bota, 1.18))
+274: 		P("CordonBota" .. n, V3(0.3, 0.05, 0.03), base * CF(s * 0.5, -2.52, -0.755), MAT.Fabric, rgb(150, 120, 80))
+275: 	end
+276: 
+277: 	-- TORSO Y CHAQUETA DE LINO (cuello, solapas, faldones y costura)
+278: 	local torso = P("Torso", V3(2.0, 2.0, 1.0), tb, LINO, c.trajeBeis, { CanCollide = true })
+279: 	P("PecheraLino", V3(0.52, 0.58, 0.08), tb * CF(0, 0.68, -0.52), LINO, c.camisaInterior)
+280: 	P("CuelloTraje", V3(1.48, 0.24, 1.06), tb * CF(0, 0.98, 0.04), LINO, c.trajeBeisOsc)
+281: 	for _, s in ipairs({ -1, 1 }) do
+282: 		-- Hombros redondeados pero sin abultar por encima del torso
+283: 		P("Hombro", V3(0.9, 0.9, 0.9), tb * CF(s * 1.22, 0.74, 0), LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
+284: 		P("SolapaTraje", V3(0.32, 0.68, 0.1), tb * CF(s * 0.34, 0.62, -0.54) * CFrame.Angles(0, 0, rad(s * 16)), LINO, c.trajeBeisOsc)
+285: 		P("FaldonDelantero", V3(0.86, 0.62, 0.1), tb * CF(s * 0.52, -1.24, -0.53) * CFrame.Angles(rad(-4), 0, 0), LINO, c.trajeBeis)
+286: 		P("FaldonTrasero", V3(0.96, 0.68, 0.1), tb * CF(s * 0.5, -1.26, 0.53) * CFrame.Angles(rad(4), 0, 0), LINO, c.trajeBeis)
+287: 		P("FaldonLado", V3(0.1, 0.64, 1.02), tb * CF(s * 1.03, -1.25, 0), LINO, c.trajeBeis)
+288: 	end
+289: 	P("CosturaEspalda", V3(0.16, 1.85, 0.06), tb * CF(0, 0, 0.52), LINO, c.trajeBeisOsc)
+290: 
+291: 	-- CINTURON MARRON de cuero con hebilla de hierro (la hebilla queda bajo el delantal, se ven los lados)
+292: 	P("Cinturon", V3(2.12, 0.34, 1.12), tb * CF(0, -0.82, 0), MAT.Leather, c.cinto)
+293: 	P("Hebilla", V3(0.44, 0.34, 0.12), tb * CF(0, -0.82, -0.58), MAT.Metal, HIERRO)
+294: 	-- Bolsa de cuero en la cadera izquierda y cincel en la derecha: en el hueco entre el borde del delantal
+295: 	-- (|x| 0.78) y el brazo (|x| 0.98)
+296: 	P("BolsaCinto", V3(0.2, 0.46, 0.4), tb * CF(-0.88, -1.04, -0.3), MAT.Leather, oscurecer(c.cinto, 0.9))
+297: 	P("BolsaTapa", V3(0.22, 0.18, 0.42), tb * CF(-0.88, -0.88, -0.3), MAT.Leather, oscurecer(c.cinto, 0.78))
+298: 	P("PresillaCincel", V3(0.16, 0.18, 0.18), tb * CF(0.88, -0.84, -0.36), MAT.Leather, oscurecer(c.cinto, 0.8))
+299: 	cilindroCF(m, "CincelCuerpo", tb * CF(0.89, -1.12, -0.36) * CFrame.Angles(0, 0, rad(-6)), 0.055, 0.62, MAT.Metal, HIERRO)
+300: 	P("CincelFilo", V3(0.12, 0.14, 0.04), tb * CF(0.92, -1.44, -0.36) * CFrame.Angles(0, 0, rad(-6)), MAT.Metal, ACERO)
+301: 
+302: 	-- DELANTAL DE CUERO DE CANTERO: peto, faldon hasta las rodillas algo abierto hacia delante, tirantes
+303: 	-- que suben a los hombros, bolsillo con tiza y regla, y polvo de piedra pegado
+304: 	local dl = tb * CF(0, 0, -0.6)
+305: 	P("DelantalPeto", V3(1.3, 1.1, 0.07), dl * CF(0, 0.1, 0), MAT.Leather, c.delantal)
+306: 	P("DelantalCostura", V3(1.34, 0.06, 0.09), dl * CF(0, -0.42, -0.01), MAT.Leather, oscurecer(c.delantal, 0.75))
+307: 	for _, s in ipairs({ -1, 1 }) do
+308: 		P("DelantalTirante", V3(0.14, 0.42, 0.06), dl * CF(s * 0.52, 0.82, 0.03) * CFrame.Angles(rad(-18), 0, rad(s * 12)), MAT.Leather, oscurecer(c.delantal, 0.8))
+309: 		P("DelantalRemache", V3(0.08, 0.08, 0.08), dl * CF(s * 0.55, 0.6, -0.04), MAT.Metal, ACERO, { Shape = Enum.PartType.Ball })
+310: 		P("DelantalCinta", V3(0.22, 0.12, 0.08), dl * CF(s * 0.78, -0.42, 0.02), MAT.Leather, oscurecer(c.delantal, 0.8))
+311: 	end
+312: 	local fd = dl * CF(0, -1.3, -0.02) * CFrame.Angles(rad(4), 0, 0) -- faldon (sus piezas siguen su inclinacion)
+313: 	P("DelantalFaldon", V3(1.55, 1.95, 0.07), fd, MAT.Leather, c.delantal)
+314: 	P("DelantalRibete", V3(1.57, 0.08, 0.09), fd * CF(0, -0.95, -0.01), MAT.Leather, oscurecer(c.delantal, 0.72))
+315: 	P("DelantalBolsillo", V3(0.62, 0.42, 0.05), fd * CF(0.18, 0.45, -0.055), MAT.Leather, oscurecer(c.delantal, 0.86))
+316: 	P("TizaBolsillo", V3(0.08, 0.22, 0.08), fd * CF(0.02, 0.7, -0.07), MAT.Limestone, rgb(240, 238, 230))
+317: 	P("ReglaBolsillo", V3(0.1, 0.4, 0.04), fd * CF(0.36, 0.74, -0.075) * CFrame.Angles(0, 0, rad(-10)), MAT.Wood, rgb(186, 150, 96))
+318: 	P("PolvoDelantalA", V3(0.46, 0.24, 0.02), fd * CF(-0.32, -0.3, -0.045) * CFrame.Angles(0, 0, rad(12)), MAT.Sand, c.polvo, { Transparency = 0.62 })
+319: 	P("PolvoDelantalB", V3(0.32, 0.18, 0.02), fd * CF(0.38, -0.65, -0.045) * CFrame.Angles(0, 0, rad(-20)), MAT.Sand, c.polvo, { Transparency = 0.66 })
+320: 	-- CARA comun (mismo formato que ModeloAlquimista / caraNPC)
+321: 	P("Cabeza", V3(1.2, 1.25, 1.2), cab, MAT.SmoothPlastic, c.piel)
+322: 	P("Cuello", V3(0.55, 0.4, 0.55), tb * CF(0, 1.1, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
+323: 	for _, s in ipairs({ -1, 1 }) do
+324: 		local n = s < 0 and "I" or "D"
+325: 		P("OjoBlanco" .. n, V3(0.3, 0.2, 0.06), cab * CF(s * 0.28, 0.1, -0.6), MAT.SmoothPlastic, rgb(244, 242, 236))
+326: 		P("Iris" .. n, V3(0.16, 0.18, 0.06), cab * CF(s * 0.28, 0.1, -0.635), MAT.SmoothPlastic, c.ojo)
+327: 		P("Pupila" .. n, V3(0.08, 0.1, 0.06), cab * CF(s * 0.28, 0.1, -0.665), MAT.SmoothPlastic, rgb(10, 10, 12))
+328: 		P("Parpado" .. n, V3(0.34, 0.07, 0.08), cab * CF(s * 0.28, 0.23, -0.6), MAT.SmoothPlastic, oscurecer(c.piel, 0.84))
+329: 		P("Ceja" .. n, V3(0.4, 0.12, 0.09), cab * CF(s * 0.28, 0.37, -0.61) * CFrame.Angles(0, 0, rad(s * c.ceja)), MAT.SmoothPlastic, c.pelo)
+330: 		P("Oreja" .. n, V3(0.12, 0.32, 0.22), cab * CF(s * 0.66, -0.02, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.96))
+331: 		P("Mejilla" .. n, V3(0.22, 0.12, 0.04), cab * CF(s * 0.4, -0.17, -0.6), MAT.SmoothPlastic, rgb(206, 128, 114), { Transparency = 0.62 })
+332: 	end
+333: 	P("Nariz", V3(0.24, 0.34, 0.26), cab * CF(0, -0.06, -0.68), MAT.SmoothPlastic, oscurecer(c.piel, 0.93))
+334: 	P("NarizPunta", V3(0.22, 0.14, 0.14), cab * CF(0, -0.2, -0.74), MAT.SmoothPlastic, oscurecer(c.piel, 0.9))
+335: 	-- Boca discreta (antes el labio rojo parecia pintado)
+336: 	P("Boca", V3(0.34, 0.06, 0.04), cab * CF(0, -0.35, -0.665), MAT.SmoothPlastic, rgb(112, 62, 54))
+337: 	P("Labio", V3(0.28, 0.04, 0.04), cab * CF(0, -0.395, -0.665), MAT.SmoothPlastic, oscurecer(c.piel, 0.78))
+338: 
+339: 	-- PELO corto (pegado a la cabeza: los laterales ya no sobresalen como bloques) y barba recortada
+340: 	P("PeloAtras", V3(1.22, 0.7, 0.12), cab * CF(0, 0.02, 0.6), MAT.SmoothPlastic, c.pelo)
+341: 	for _, s in ipairs({ -1, 1 }) do
+342: 		P("PeloLado", V3(0.06, 0.34, 0.72), cab * CF(s * 0.615, 0.14, 0.18), MAT.SmoothPlastic, c.pelo)
+343: 		P("Patilla", V3(0.06, 0.4, 0.2), cab * CF(s * 0.615, -0.2, -0.3), MAT.SmoothPlastic, c.pelo)
+344: 	end
+345: 	P("Bigote", V3(0.48, 0.11, 0.12), cab * CF(0, -0.25, -0.67), MAT.SmoothPlastic, c.pelo)
+346: 	P("BarbaMenton", V3(0.76, 0.28, 0.38), cab * CF(0, -0.52, -0.48), MAT.SmoothPlastic, c.pelo)
+347: 
+348: 	-- BOINA de lana: el giro se aplica en la CORONILLA (antes giraba sobre el centro de la cabeza y por un
+349: 	-- lado se hundia y por el otro quedaba despegada). Banda ajustada al craneo, copa plana y ancha caida
+350: 	-- hacia la derecha y rabillo arriba.
+351: 	local coronilla = cab * CF(0, 0.6, 0) * CFrame.Angles(rad(-5), 0, rad(-8))
+352: 	cilindroCF(m, "BoinaBanda", coronilla * CF(0, -0.05, 0), 0.645, 0.2, PANA, oscurecer(c.boina, 0.8))
+353: 	local copa = P("BoinaCopa", V3(1.6, 0.4, 1.56), coronilla * CF(0.12, 0.15, 0.03), PANA, c.boina)
+354: 	local mallaCopa = Instance.new("SpecialMesh")
+355: 	mallaCopa.MeshType = Enum.MeshType.Sphere
+356: 	mallaCopa.Parent = copa
+357: 	cilindroCF(m, "BoinaRabillo", coronilla * CF(0.05, 0.38, 0.02) * CFrame.Angles(rad(8), 0, rad(12)), 0.05, 0.16, PANA, oscurecer(c.boina, 0.7))
+358: 	P("PolvoBoina", V3(0.5, 0.04, 0.4), coronilla * CF(-0.25, 0.33, -0.2), MAT.Sand, c.polvo, { Transparency = 0.55 })
+359: 
+360: 	-- BRAZOS articulados (mangas de lino remangadas con punos doblados, antebrazos empolvados y manos)
+361: 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
+362: 		local n = lado < 0 and "Izq" or "Der"
+363: 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
+364: 		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), LINO, c.trajeBeis)
+365: 		local codo = sh * CF(0, -1.2, 0)
+366: 		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
+367: 		local el = codo * CFrame.Angles(p2, 0, 0)
+368: 		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), LINO, c.trajeBeis)
+369: 		P("Puno" .. n, V3(0.84, 0.24, 0.84), el * CF(0, -1.04, 0), LINO, c.trajeBeisOsc)
+370: 		P("PolvoManga" .. n, V3(0.5, 0.36, 0.02), el * CF(0, -0.62, -0.39), MAT.Sand, c.polvo, { Transparency = 0.64 })
+371: 		P("Mano" .. n, V3(0.62, 0.6, 0.5), el * CF(0, -1.36, 0), MAT.SmoothPlastic, c.piel)
+372: 		P("Dedos" .. n, V3(0.58, 0.28, 0.46), el * CF(0, -1.7, -0.02), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
+373: 		P("Pulgar" .. n, V3(0.16, 0.34, 0.2), el * CF(-lado * 0.3, -1.4, -0.1), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
+374: 		return el * CF(0, -1.45, 0)
+375: 	end
+376: 
+377: 	-- Derecho: sujeta el martillo de cantero al frente; izquierdo: relajado al costado
+378: 	local manoD = brazo(1, rad(24), rad(6), rad(58))
+379: 	brazo(-1, rad(-6), rad(-5), rad(16))
+380: 
+381: 	-- MARTILLO DE CANTERO (mango de madera, empuñadura de cuero, boca plana y pico/cincel trasero)
+382: 	local hm = CF(manoD.Position) * (base - base.Position) * CFrame.Angles(rad(-22), rad(8), rad(-10))
+383: 	cilindroCF(m, "MartilloMango", hm * CF(0, 0.42, 0), 0.085, 1.78, MAT.Wood, c.madera)
+384: 	cilindroCF(m, "MartilloEmpunadura", hm * CF(0, -0.02, 0), 0.098, 0.54, MAT.Leather, c.cinto)
+385: 	cilindroCF(m, "MartilloPomo", hm * CF(0, -0.45, 0), 0.105, 0.08, MAT.Metal, HIERRO)
+386: 	cilindroCF(m, "MartilloCollar", hm * CF(0, 1.04, 0), 0.115, 0.18, MAT.Metal, HIERRO)
+387: 	-- Cabeza forjada: bloque central + boca plana delantera + filo de cantero trasero
+388: 	P("MartilloCabeza", V3(0.38, 0.42, 0.54), hm * CF(0, 1.25, 0), MAT.Metal, HIERRO)
+389: 	P("MartilloBocaPlana", V3(0.44, 0.48, 0.24), hm * CF(0, 1.25, -0.35), MAT.Metal, oscurecer(HIERRO, 1.28))
+390: 	P("MartilloPicoBase", V3(0.32, 0.34, 0.24), hm * CF(0, 1.25, 0.35), MAT.Metal, HIERRO)
+391: 	P("MartilloPicoMedio", V3(0.22, 0.24, 0.24), hm * CF(0, 1.25, 0.55), MAT.Metal, oscurecer(HIERRO, 1.18))
+392: 	P("MartilloPicoFilo", V3(0.1, 0.18, 0.18), hm * CF(0, 1.25, 0.72), MAT.Metal, ACERO)
+393: 	P("MartilloCuna", V3(0.14, 0.07, 0.16), hm * CF(0, 1.48, 0), MAT.Wood, oscurecer(c.madera, 0.78))
+394: 
+395: 	etiqueta(hrp)
+396: 
+397: 	local pr = Instance.new("ProximityPrompt")
+398: 	pr.Name = "HablarPicapedrero"
+399: 	pr.KeyboardKeyCode = Enum.KeyCode.E
+400: 	pr.ActionText = "Hablar"
+401: 	pr.ObjectText = "Picapedrero"
+402: 	pr.HoldDuration = 0
+403: 	pr.MaxActivationDistance = 14
+404: 	pr.RequiresLineOfSight = false
+405: 	pr.Parent = torso
+406: 
+407: 	return m
+408: end
+409: 
+410: return ModeloPicapedrero
 </file>
 
 <file path="src/Shared/AnimacionCombate.luau">

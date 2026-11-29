@@ -247,7 +247,7 @@ local function procesarCompra(player: Player, nombre: string)
 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
 				return nil
 			end
-			responder(string.format("%s forjada (-%d Cuarzo). Va a su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
+			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya esta en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
 			Aviso:FireClient(player, string.format("%s en tu mochila [B]: +%d Defensa equipada", def.visible, def.defensa))
 		end
 		return nil

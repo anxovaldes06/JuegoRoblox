@@ -154,22 +154,29 @@ local DORADO = rgb(220, 170, 60)
 local HIERRO = rgb(62, 64, 70)
 local ACERO = rgb(130, 134, 142)
 
--- Paleta del Picapedrero (traje de tela beis, cinturon marron, boina y martillo de cantero)
+-- Paleta del Picapedrero (traje de lino beis, pantalon de pana parda, delantal de cuero de cantero,
+-- boina de lana y martillo). Materiales (2026-11-29): Fabric en tonos claros parecia lana peluda, asi que
+-- la chaqueta es de lino (Plaster: grano fino y mate), el pantalon y la boina de pana/lana (Fabric en
+-- tonos oscuros), el delantal, el cinturon y las botas de cuero (Leather) y el polvo de piedra es Sand.
 local C = {
 	piel = rgb(216, 174, 140),
 	pelo = rgb(88, 66, 48),
 	ojo = rgb(78, 96, 112),
 	ceja = 4,
-	trajeBeis = rgb(214, 198, 166),       -- tela beis principal (tunica/chaqueta)
-	trajeBeisOsc = rgb(194, 176, 144),    -- solapas, chaleco y faldones beis
+	trajeBeis = rgb(204, 188, 154),       -- lino beis de la chaqueta y las mangas
+	trajeBeisOsc = rgb(178, 160, 128),    -- solapas, cuello y punos
 	camisaInterior = rgb(232, 222, 200),  -- lino crema claro en el cuello
-	pantalon = rgb(184, 168, 138),        -- pantalon de tela beis algo mas sufrido
-	boina = rgb(96, 78, 60),              -- boina artesanal tono pardo/topo
+	pantalon = rgb(112, 98, 82),          -- pana parda sufrida
+	boina = rgb(70, 58, 50),              -- boina de lana gris parduzca
 	cinto = rgb(104, 62, 34),             -- cinturon marron de cuero
+	delantal = rgb(122, 80, 46),          -- delantal de cuero curtido
+	polvo = rgb(206, 202, 192),           -- polvo de piedra pegado a la ropa
 	bota = rgb(72, 48, 30),               -- botas de faena marrones
 	madera = rgb(138, 96, 56),            -- mango de fresno del martillo
 	boton = rgb(146, 124, 92),            -- botones de hueso/madera
 }
+local LINO = MAT.Plaster
+local PANA = MAT.Fabric
 
 type Extra = { [string]: any }
 
@@ -254,47 +261,62 @@ function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
 	local tb = base * CF(0, -1, 0) * CFrame.Angles(rad(-2), rad(-3), rad(-1)) * CF(0, 1, 0)
 	local cab = tb * CF(0, 1.8, 0)
 
-	-- PIERNAS (pantalon de tela beis con rodilleras reforzadas) Y BOTAS DE TRABAJO
+	-- PIERNAS (pantalon de pana parda con rodilleras de cuero empolvadas) Y BOTAS DE TRABAJO
 	for _, s in ipairs({ -1, 1 }) do
 		local n = s < 0 and "Izq" or "Der"
-		P("Pierna" .. n, V3(0.9, 2.0, 0.9), base * CF(s * 0.5, -2.0, 0), MAT.Fabric, c.pantalon, { CanCollide = true })
-		P("Rodillera" .. n, V3(0.54, 0.42, 0.06), base * CF(s * 0.5, -1.62, -0.47), MAT.Fabric, oscurecer(c.pantalon, 0.88))
+		P("Pierna" .. n, V3(0.9, 2.0, 0.9), base * CF(s * 0.5, -2.0, 0), PANA, c.pantalon, { CanCollide = true })
+		P("Rodillera" .. n, V3(0.6, 0.46, 0.07), base * CF(s * 0.5, -1.62, -0.47), MAT.Leather, oscurecer(c.delantal, 0.85))
+		P("PolvoRodilla" .. n, V3(0.5, 0.3, 0.02), base * CF(s * 0.5, -1.66, -0.515), MAT.Sand, c.polvo, { Transparency = 0.35 })
 		P("Bota" .. n, V3(1.0, 0.52, 1.25), base * CF(s * 0.5, -2.67, -0.12), MAT.Leather, c.bota)
+		P("PunteraBota" .. n, V3(0.9, 0.3, 0.2), base * CF(s * 0.5, -2.76, -0.72), MAT.Leather, oscurecer(c.bota, 0.85))
 		P("SuelaBota" .. n, V3(1.04, 0.14, 1.3), base * CF(s * 0.5, -2.93, -0.12), MAT.Slate, rgb(34, 28, 24))
 		P("VueltaBota" .. n, V3(1.06, 0.24, 1.06), base * CF(s * 0.5, -2.4, 0), MAT.Leather, oscurecer(c.bota, 1.18))
+		P("CordonBota" .. n, V3(0.3, 0.05, 0.03), base * CF(s * 0.5, -2.52, -0.755), MAT.Fabric, rgb(150, 120, 80))
 	end
 
-	-- TORSO Y TRAJE DE TELA BEIS (tunica/chaqueta artesanal con solapas, cuello y faldones)
-	local torso = P("Torso", V3(2.0, 2.0, 1.0), tb, MAT.Fabric, c.trajeBeis, { CanCollide = true })
-	P("PecheraLino", V3(0.52, 0.58, 0.08), tb * CF(0, 0.68, -0.52), MAT.Fabric, c.camisaInterior)
-	P("CuelloTraje", V3(1.48, 0.24, 1.06), tb * CF(0, 0.98, 0.04), MAT.Fabric, c.trajeBeisOsc)
-	P("TapetaCentral", V3(0.24, 1.4, 0.08), tb * CF(0, -0.08, -0.54), MAT.Fabric, c.trajeBeisOsc)
-	for i = 0, 3 do
-		P("BotonTraje", V3(0.11, 0.11, 0.11), tb * CF(0, 0.42 - i * 0.34, -0.59), MAT.Wood, c.boton, { Shape = Enum.PartType.Ball })
-	end
+	-- TORSO Y CHAQUETA DE LINO (cuello, solapas, faldones y costura)
+	local torso = P("Torso", V3(2.0, 2.0, 1.0), tb, LINO, c.trajeBeis, { CanCollide = true })
+	P("PecheraLino", V3(0.52, 0.58, 0.08), tb * CF(0, 0.68, -0.52), LINO, c.camisaInterior)
+	P("CuelloTraje", V3(1.48, 0.24, 1.06), tb * CF(0, 0.98, 0.04), LINO, c.trajeBeisOsc)
 	for _, s in ipairs({ -1, 1 }) do
-		P("Hombro", V3(1.0, 1.0, 1.0), tb * CF(s * 1.3, 0.85, 0), MAT.Fabric, c.trajeBeis, { Shape = Enum.PartType.Ball })
-		P("SolapaTraje", V3(0.32, 0.68, 0.1), tb * CF(s * 0.34, 0.62, -0.54) * CFrame.Angles(0, 0, rad(s * 16)), MAT.Fabric, c.trajeBeisOsc)
-		P("BolsilloTraje", V3(0.46, 0.38, 0.08), tb * CF(s * 0.56, -0.44, -0.54), MAT.Fabric, c.trajeBeisOsc)
-		P("FaldonDelantero", V3(0.86, 0.62, 0.1), tb * CF(s * 0.52, -1.24, -0.53) * CFrame.Angles(rad(-4), 0, 0), MAT.Fabric, c.trajeBeis)
-		P("FaldonTrasero", V3(0.96, 0.68, 0.1), tb * CF(s * 0.5, -1.26, 0.53) * CFrame.Angles(rad(4), 0, 0), MAT.Fabric, c.trajeBeis)
-		P("FaldonLado", V3(0.1, 0.64, 1.02), tb * CF(s * 1.03, -1.25, 0), MAT.Fabric, c.trajeBeis)
+		-- Hombros redondeados pero sin abultar por encima del torso
+		P("Hombro", V3(0.9, 0.9, 0.9), tb * CF(s * 1.22, 0.74, 0), LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
+		P("SolapaTraje", V3(0.32, 0.68, 0.1), tb * CF(s * 0.34, 0.62, -0.54) * CFrame.Angles(0, 0, rad(s * 16)), LINO, c.trajeBeisOsc)
+		P("FaldonDelantero", V3(0.86, 0.62, 0.1), tb * CF(s * 0.52, -1.24, -0.53) * CFrame.Angles(rad(-4), 0, 0), LINO, c.trajeBeis)
+		P("FaldonTrasero", V3(0.96, 0.68, 0.1), tb * CF(s * 0.5, -1.26, 0.53) * CFrame.Angles(rad(4), 0, 0), LINO, c.trajeBeis)
+		P("FaldonLado", V3(0.1, 0.64, 1.02), tb * CF(s * 1.03, -1.25, 0), LINO, c.trajeBeis)
 	end
-	P("CosturaEspalda", V3(0.16, 1.85, 0.06), tb * CF(0, 0, 0.52), MAT.Fabric, c.trajeBeisOsc)
+	P("CosturaEspalda", V3(0.16, 1.85, 0.06), tb * CF(0, 0, 0.52), LINO, c.trajeBeisOsc)
 
-	-- CINTURON MARRON de cuero, hebilla de hierro, bolsa y cincel de cantero
+	-- CINTURON MARRON de cuero con hebilla de hierro (la hebilla queda bajo el delantal, se ven los lados)
 	P("Cinturon", V3(2.12, 0.34, 1.12), tb * CF(0, -0.82, 0), MAT.Leather, c.cinto)
 	P("Hebilla", V3(0.44, 0.34, 0.12), tb * CF(0, -0.82, -0.58), MAT.Metal, HIERRO)
-	P("HebillaHueco", V3(0.24, 0.18, 0.14), tb * CF(0, -0.82, -0.59), MAT.Leather, c.cinto)
-	P("TrabillaCinto", V3(0.14, 0.38, 0.12), tb * CF(0.36, -0.82, -0.57), MAT.Leather, oscurecer(c.cinto, 0.82))
-	-- Bolsa de cuero marron en la cadera izquierda
-	P("BolsaCinto", V3(0.42, 0.46, 0.24), tb * CF(-0.74, -1.04, -0.58), MAT.Leather, oscurecer(c.cinto, 0.9))
-	P("BolsaTapa", V3(0.44, 0.18, 0.26), tb * CF(-0.74, -0.88, -0.6), MAT.Leather, oscurecer(c.cinto, 0.78))
-	-- Cincel colgado en el costado derecho del cinturon
-	P("PresillaCincel", V3(0.18, 0.18, 0.18), tb * CF(0.76, -0.84, -0.56), MAT.Leather, oscurecer(c.cinto, 0.8))
-	cilindroCF(m, "CincelCuerpo", tb * CF(0.76, -1.12, -0.62) * CFrame.Angles(0, 0, rad(-8)), 0.055, 0.62, MAT.Metal, HIERRO)
-	P("CincelFilo", V3(0.12, 0.14, 0.04), tb * CF(0.81, -1.44, -0.62) * CFrame.Angles(0, 0, rad(-8)), MAT.Metal, ACERO)
+	-- Bolsa de cuero en la cadera izquierda y cincel en la derecha: en el hueco entre el borde del delantal
+	-- (|x| 0.78) y el brazo (|x| 0.98)
+	P("BolsaCinto", V3(0.2, 0.46, 0.4), tb * CF(-0.88, -1.04, -0.3), MAT.Leather, oscurecer(c.cinto, 0.9))
+	P("BolsaTapa", V3(0.22, 0.18, 0.42), tb * CF(-0.88, -0.88, -0.3), MAT.Leather, oscurecer(c.cinto, 0.78))
+	P("PresillaCincel", V3(0.16, 0.18, 0.18), tb * CF(0.88, -0.84, -0.36), MAT.Leather, oscurecer(c.cinto, 0.8))
+	cilindroCF(m, "CincelCuerpo", tb * CF(0.89, -1.12, -0.36) * CFrame.Angles(0, 0, rad(-6)), 0.055, 0.62, MAT.Metal, HIERRO)
+	P("CincelFilo", V3(0.12, 0.14, 0.04), tb * CF(0.92, -1.44, -0.36) * CFrame.Angles(0, 0, rad(-6)), MAT.Metal, ACERO)
 
+	-- DELANTAL DE CUERO DE CANTERO: peto, faldon hasta las rodillas algo abierto hacia delante, tirantes
+	-- que suben a los hombros, bolsillo con tiza y regla, y polvo de piedra pegado
+	local dl = tb * CF(0, 0, -0.6)
+	P("DelantalPeto", V3(1.3, 1.1, 0.07), dl * CF(0, 0.1, 0), MAT.Leather, c.delantal)
+	P("DelantalCostura", V3(1.34, 0.06, 0.09), dl * CF(0, -0.42, -0.01), MAT.Leather, oscurecer(c.delantal, 0.75))
+	for _, s in ipairs({ -1, 1 }) do
+		P("DelantalTirante", V3(0.14, 0.42, 0.06), dl * CF(s * 0.52, 0.82, 0.03) * CFrame.Angles(rad(-18), 0, rad(s * 12)), MAT.Leather, oscurecer(c.delantal, 0.8))
+		P("DelantalRemache", V3(0.08, 0.08, 0.08), dl * CF(s * 0.55, 0.6, -0.04), MAT.Metal, ACERO, { Shape = Enum.PartType.Ball })
+		P("DelantalCinta", V3(0.22, 0.12, 0.08), dl * CF(s * 0.78, -0.42, 0.02), MAT.Leather, oscurecer(c.delantal, 0.8))
+	end
+	local fd = dl * CF(0, -1.3, -0.02) * CFrame.Angles(rad(4), 0, 0) -- faldon (sus piezas siguen su inclinacion)
+	P("DelantalFaldon", V3(1.55, 1.95, 0.07), fd, MAT.Leather, c.delantal)
+	P("DelantalRibete", V3(1.57, 0.08, 0.09), fd * CF(0, -0.95, -0.01), MAT.Leather, oscurecer(c.delantal, 0.72))
+	P("DelantalBolsillo", V3(0.62, 0.42, 0.05), fd * CF(0.18, 0.45, -0.055), MAT.Leather, oscurecer(c.delantal, 0.86))
+	P("TizaBolsillo", V3(0.08, 0.22, 0.08), fd * CF(0.02, 0.7, -0.07), MAT.Limestone, rgb(240, 238, 230))
+	P("ReglaBolsillo", V3(0.1, 0.4, 0.04), fd * CF(0.36, 0.74, -0.075) * CFrame.Angles(0, 0, rad(-10)), MAT.Wood, rgb(186, 150, 96))
+	P("PolvoDelantalA", V3(0.46, 0.24, 0.02), fd * CF(-0.32, -0.3, -0.045) * CFrame.Angles(0, 0, rad(12)), MAT.Sand, c.polvo, { Transparency = 0.62 })
+	P("PolvoDelantalB", V3(0.32, 0.18, 0.02), fd * CF(0.38, -0.65, -0.045) * CFrame.Angles(0, 0, rad(-20)), MAT.Sand, c.polvo, { Transparency = 0.66 })
 	-- CARA comun (mismo formato que ModeloAlquimista / caraNPC)
 	P("Cabeza", V3(1.2, 1.25, 1.2), cab, MAT.SmoothPlastic, c.piel)
 	P("Cuello", V3(0.55, 0.4, 0.55), tb * CF(0, 1.1, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.92))
@@ -306,41 +328,46 @@ function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
 		P("Parpado" .. n, V3(0.34, 0.07, 0.08), cab * CF(s * 0.28, 0.23, -0.6), MAT.SmoothPlastic, oscurecer(c.piel, 0.84))
 		P("Ceja" .. n, V3(0.4, 0.12, 0.09), cab * CF(s * 0.28, 0.37, -0.61) * CFrame.Angles(0, 0, rad(s * c.ceja)), MAT.SmoothPlastic, c.pelo)
 		P("Oreja" .. n, V3(0.12, 0.32, 0.22), cab * CF(s * 0.66, -0.02, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.96))
-		P("Mejilla" .. n, V3(0.22, 0.12, 0.04), cab * CF(s * 0.4, -0.17, -0.6), MAT.SmoothPlastic, rgb(206, 128, 114), { Transparency = 0.58 })
+		P("Mejilla" .. n, V3(0.22, 0.12, 0.04), cab * CF(s * 0.4, -0.17, -0.6), MAT.SmoothPlastic, rgb(206, 128, 114), { Transparency = 0.62 })
 	end
 	P("Nariz", V3(0.24, 0.34, 0.26), cab * CF(0, -0.06, -0.68), MAT.SmoothPlastic, oscurecer(c.piel, 0.93))
 	P("NarizPunta", V3(0.22, 0.14, 0.14), cab * CF(0, -0.2, -0.74), MAT.SmoothPlastic, oscurecer(c.piel, 0.9))
-	P("Boca", V3(0.36, 0.06, 0.04), cab * CF(0, -0.34, -0.665), MAT.SmoothPlastic, rgb(120, 56, 52))
-	P("Labio", V3(0.3, 0.05, 0.04), cab * CF(0, -0.39, -0.665), MAT.SmoothPlastic, rgb(172, 96, 86))
+	-- Boca discreta (antes el labio rojo parecia pintado)
+	P("Boca", V3(0.34, 0.06, 0.04), cab * CF(0, -0.35, -0.665), MAT.SmoothPlastic, rgb(112, 62, 54))
+	P("Labio", V3(0.28, 0.04, 0.04), cab * CF(0, -0.395, -0.665), MAT.SmoothPlastic, oscurecer(c.piel, 0.78))
 
-	-- PELO corto bajo la boina y barba recortada de artesano
-	P("PeloAtras", V3(1.24, 0.64, 0.2), cab * CF(0, 0.08, 0.6), MAT.SmoothPlastic, c.pelo)
+	-- PELO corto (pegado a la cabeza: los laterales ya no sobresalen como bloques) y barba recortada
+	P("PeloAtras", V3(1.22, 0.7, 0.12), cab * CF(0, 0.02, 0.6), MAT.SmoothPlastic, c.pelo)
 	for _, s in ipairs({ -1, 1 }) do
-		P("PeloLado", V3(0.14, 0.46, 0.86), cab * CF(s * 0.63, 0.16, 0.12), MAT.SmoothPlastic, c.pelo)
-		P("Patilla", V3(0.14, 0.42, 0.24), cab * CF(s * 0.61, -0.24, -0.28), MAT.SmoothPlastic, c.pelo)
+		P("PeloLado", V3(0.06, 0.34, 0.72), cab * CF(s * 0.615, 0.14, 0.18), MAT.SmoothPlastic, c.pelo)
+		P("Patilla", V3(0.06, 0.4, 0.2), cab * CF(s * 0.615, -0.2, -0.3), MAT.SmoothPlastic, c.pelo)
 	end
 	P("Bigote", V3(0.48, 0.11, 0.12), cab * CF(0, -0.25, -0.67), MAT.SmoothPlastic, c.pelo)
 	P("BarbaMenton", V3(0.76, 0.28, 0.38), cab * CF(0, -0.52, -0.48), MAT.SmoothPlastic, c.pelo)
 
-	-- BOINA de tela ladeada con banda ajustada, copa abombada y rabillo superior
-	local hb = cab * CFrame.Angles(rad(-4), 0, rad(10))
-	cilindroCF(m, "BoinaBanda", hb * CF(0, 0.56, 0), 0.67, 0.18, MAT.Fabric, oscurecer(c.boina, 0.82))
-	local copa = P("BoinaCopa", V3(1.82, 0.48, 1.76), hb * CF(-0.12, 0.78, 0.03), MAT.Fabric, c.boina)
+	-- BOINA de lana: el giro se aplica en la CORONILLA (antes giraba sobre el centro de la cabeza y por un
+	-- lado se hundia y por el otro quedaba despegada). Banda ajustada al craneo, copa plana y ancha caida
+	-- hacia la derecha y rabillo arriba.
+	local coronilla = cab * CF(0, 0.6, 0) * CFrame.Angles(rad(-5), 0, rad(-8))
+	cilindroCF(m, "BoinaBanda", coronilla * CF(0, -0.05, 0), 0.645, 0.2, PANA, oscurecer(c.boina, 0.8))
+	local copa = P("BoinaCopa", V3(1.6, 0.4, 1.56), coronilla * CF(0.12, 0.15, 0.03), PANA, c.boina)
 	local mallaCopa = Instance.new("SpecialMesh")
 	mallaCopa.MeshType = Enum.MeshType.Sphere
 	mallaCopa.Parent = copa
-	cilindroCF(m, "BoinaRabillo", hb * CF(-0.12, 1.03, 0.03) * CFrame.Angles(rad(10), 0, rad(-12)), 0.06, 0.16, MAT.Fabric, oscurecer(c.boina, 0.72))
+	cilindroCF(m, "BoinaRabillo", coronilla * CF(0.05, 0.38, 0.02) * CFrame.Angles(rad(8), 0, rad(12)), 0.05, 0.16, PANA, oscurecer(c.boina, 0.7))
+	P("PolvoBoina", V3(0.5, 0.04, 0.4), coronilla * CF(-0.25, 0.33, -0.2), MAT.Sand, c.polvo, { Transparency = 0.55 })
 
-	-- BRAZOS articulados (mangas de tela beis con punos doblados y manos descubiertas)
+	-- BRAZOS articulados (mangas de lino remangadas con punos doblados, antebrazos empolvados y manos)
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), MAT.Fabric, c.trajeBeis)
+		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), LINO, c.trajeBeis)
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.Fabric, c.trajeBeis, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
 		local el = codo * CFrame.Angles(p2, 0, 0)
-		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), MAT.Fabric, c.trajeBeis)
-		P("Puno" .. n, V3(0.84, 0.24, 0.84), el * CF(0, -1.04, 0), MAT.Fabric, c.trajeBeisOsc)
+		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), LINO, c.trajeBeis)
+		P("Puno" .. n, V3(0.84, 0.24, 0.84), el * CF(0, -1.04, 0), LINO, c.trajeBeisOsc)
+		P("PolvoManga" .. n, V3(0.5, 0.36, 0.02), el * CF(0, -0.62, -0.39), MAT.Sand, c.polvo, { Transparency = 0.64 })
 		P("Mano" .. n, V3(0.62, 0.6, 0.5), el * CF(0, -1.36, 0), MAT.SmoothPlastic, c.piel)
 		P("Dedos" .. n, V3(0.58, 0.28, 0.46), el * CF(0, -1.7, -0.02), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))
 		P("Pulgar" .. n, V3(0.16, 0.34, 0.2), el * CF(-lado * 0.3, -1.4, -0.1), MAT.SmoothPlastic, oscurecer(c.piel, 0.94))

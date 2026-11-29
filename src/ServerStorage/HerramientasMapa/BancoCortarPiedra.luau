@@ -31,6 +31,11 @@ local ESCALA_REFERENCIA_CASA = 1
 local GIRO_BANCO = rad(-18) -- el banco se abre un poco hacia el NPC
 -- Huella del banco con la pila de sillares y el cubo (ancho, alto, fondo) para nivelar y comprobar solapes
 BancoCortarPiedra.HUELLA = V3(10, 5.2, 5.4)
+-- Caja real en ejes locales (la pila de sillares queda en -X/+Z y el cubo en +X): x de -5.2 a 4.2 y z de
+-- -1.45 (lado del operario, -Z) a 2.4. ColocarZonaPicapedrero la usa para encajarlo junto al NPC.
+BancoCortarPiedra.CAJA_CENTRO = V3(-0.5, 0, 0.475)
+BancoCortarPiedra.CAJA_TAM = V3(9.4, 5.2, 3.85)
+BancoCortarPiedra.FONDO_OPERARIO = 1.45 -- distancia del centro del banco a su borde del lado del operario
 
 function BancoCortarPiedra.punto(casa: Model): CFrame
 	local marcador = casa:FindFirstChild("PuntoCortePiedra", true)
@@ -248,6 +253,10 @@ function BancoCortarPiedra.construir(cfSuelo: CFrame): Model
 	pr.HoldDuration = 0.5
 	pr.MaxActivationDistance = 10
 	pr.RequiresLineOfSight = false
+	-- Desactivado hasta que exista la mecanica de cortar piedra (2026-11-29, medido en Play): con la misma
+	-- tecla E y Exclusivity = OnePerButton, Roblox solo muestra el prompt mas cercano, y delante del banco
+	-- este tapaba el "Hablar" del Picapedrero, asi que no se podia abrir su tienda.
+	pr.Enabled = false
 	pr.Parent = zonaCorte
 
 	return m

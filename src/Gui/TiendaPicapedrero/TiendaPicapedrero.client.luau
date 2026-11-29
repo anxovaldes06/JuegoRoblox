@@ -1,7 +1,7 @@
 --!strict
 -- TiendaPicapedrero (StarterGui.TiendaPicapedrero.TiendaPicapedrero): forja de armadura de cuarzo.
 -- Se abre cuando el servidor dispara AbrirTiendaPicapedrero (ProximityPrompt HablarPicapedrero, tecla E) y
--- se refresca con la respuesta de cada intercambio. Tres tarjetas (Casco 30, Coraza 60, Perneras 20 Cuarzo)
+-- se refresca con la respuesta de cada intercambio. Ventana VERTICAL con tres filas, una debajo de otra (Casco 30, Coraza 60, Perneras 20 Cuarzo)
 -- con vista 3D de la pieza, Defensa, ranura de armadura y estado:
 --   * "FORJAR (N Cuarzo)"   si no la tienes y te llega el Cuarzo;
 --   * "FALTA CUARZO (N)"    si no te llega;
@@ -46,21 +46,25 @@ fondo.BackgroundTransparency = 0.45
 fondo.BorderSizePixel = 0
 fondo.Parent = gui
 
-local panel = MedievalUI.panelMadera(fondo, "PanelForja", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.62, 0.64), Vector2.new(0.5, 0.5))
-MedievalUI.aspecto(panel, 1.6)
-MedievalUI.limitarTamano(panel, Vector2.new(380, 238), Vector2.new(780, 488))
+-- Panel VERTICAL (retrato): cabecera, contador de Cuarzo y las tres piezas una debajo de otra
+local panel = MedievalUI.panelMadera(fondo, "PanelForja", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.5, 0.86), Vector2.new(0.5, 0.5))
+-- Manda el ALTO (86% de la pantalla) y el ancho sale de la proporcion: con el ancho dominante el panel se
+-- salia por arriba en ventanas bajas (medido en Play: 341 x 502 px en una ventana de ~470 px de alto)
+local proporcion = MedievalUI.aspecto(panel, 0.68)
+proporcion.DominantAxis = Enum.DominantAxis.Height
+MedievalUI.limitarTamano(panel, Vector2.new(250, 360), Vector2.new(470, 690))
 
-local lblTitulo = MedievalUI.etiqueta(panel, "Titulo", "PICAPEDRERO", UDim2.fromScale(0.04, 0.035), UDim2.fromScale(0.72, 0.09), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
-local lblSubtitulo = MedievalUI.etiqueta(panel, "Subtitulo", "", UDim2.fromScale(0.04, 0.125), UDim2.fromScale(0.6, 0.055), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
+local lblTitulo = MedievalUI.etiqueta(panel, "Titulo", "PICAPEDRERO", UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.76, 0.06), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
+local lblSubtitulo = MedievalUI.etiqueta(panel, "Subtitulo", "", UDim2.fromScale(0.05, 0.085), UDim2.fromScale(0.9, 0.035), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
 
-local btnCerrar = MedievalUI.botonMedieval(panel, "Cerrar", "X", UDim2.fromScale(0.895, 0.035), UDim2.fromScale(0.07, 0.1), Paleta.RojoCerrar)
+local btnCerrar = MedievalUI.botonMedieval(panel, "Cerrar", "X", UDim2.fromScale(0.85, 0.018), UDim2.fromScale(0.11, 0.075), Paleta.RojoCerrar)
 MedievalUI.aspecto(btnCerrar, 1)
 
 -- Contador de Cuarzo con un cristalito
 local marcoCuarzo = Instance.new("Frame")
 marcoCuarzo.Name = "Cuarzo"
-marcoCuarzo.Position = UDim2.fromScale(0.62, 0.115)
-marcoCuarzo.Size = UDim2.fromScale(0.34, 0.075)
+marcoCuarzo.Position = UDim2.fromScale(0.05, 0.13)
+marcoCuarzo.Size = UDim2.fromScale(0.9, 0.055)
 marcoCuarzo.BackgroundColor3 = Paleta.MaderaMedia
 marcoCuarzo.BorderSizePixel = 0
 marcoCuarzo.Parent = panel
@@ -71,31 +75,44 @@ local iconoCuarzo = Instance.new("ViewportFrame")
 iconoCuarzo.Name = "Icono"
 iconoCuarzo.BackgroundTransparency = 1
 iconoCuarzo.Position = UDim2.fromScale(0.02, 0)
-iconoCuarzo.Size = UDim2.fromScale(0.2, 1)
+iconoCuarzo.Size = UDim2.fromScale(0.12, 1)
 iconoCuarzo.Ambient = Color3.fromRGB(200, 190, 210)
 iconoCuarzo.LightColor = Color3.fromRGB(255, 244, 255)
 iconoCuarzo.Parent = marcoCuarzo
 MedievalUI.aspecto(iconoCuarzo, 1)
 MedievalUI.encuadrarVista(iconoCuarzo, MedievalUI.modeloMaterial("Cuarzo"), CFrame.Angles(math.rad(-15), math.rad(30), 0), 1.0)
 
-local lblCuarzo = MedievalUI.etiqueta(marcoCuarzo, "Cantidad", "Cuarzo: 0", UDim2.fromScale(0.24, 0.1), UDim2.fromScale(0.72, 0.8), LILA, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Left)
+local lblCuarzo = MedievalUI.etiqueta(marcoCuarzo, "Cantidad", "Cuarzo: 0", UDim2.fromScale(0.16, 0.12), UDim2.fromScale(0.8, 0.76), LILA, MedievalUI.Fuentes.Negrita, Enum.TextXAlignment.Left)
 
-local fila = Instance.new("Frame")
+-- Lista VERTICAL de piezas (Casco, Coraza, Perneras); se desplaza si la pantalla es baja
+local fila = Instance.new("ScrollingFrame")
 fila.Name = "Piezas"
-fila.Position = UDim2.fromScale(0.03, 0.215)
-fila.Size = UDim2.fromScale(0.94, 0.665)
+fila.Position = UDim2.fromScale(0.04, 0.2)
+fila.Size = UDim2.fromScale(0.92, 0.72)
 fila.BackgroundTransparency = 1
+fila.BorderSizePixel = 0
+fila.CanvasSize = UDim2.fromScale(0, 0)
+fila.AutomaticCanvasSize = Enum.AutomaticSize.Y
+fila.ScrollingDirection = Enum.ScrollingDirection.Y
+fila.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+fila.ScrollBarThickness = 5
+fila.ScrollBarImageColor3 = Paleta.OroApagado
 fila.Parent = panel
 
+local relleno = Instance.new("UIPadding")
+relleno.PaddingTop = UDim.new(0, 3)
+relleno.PaddingBottom = UDim.new(0, 3)
+relleno.PaddingRight = UDim.new(0, 7)
+relleno.Parent = fila
+
 local layout = Instance.new("UIListLayout")
-layout.FillDirection = Enum.FillDirection.Horizontal
+layout.FillDirection = Enum.FillDirection.Vertical
 layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-layout.VerticalAlignment = Enum.VerticalAlignment.Center
 layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Padding = UDim.new(0.02, 0)
+layout.Padding = UDim.new(0, 8)
 layout.Parent = fila
 
-local lblMensaje = MedievalUI.etiqueta(panel, "Mensaje", "", UDim2.fromScale(0.04, 0.9), UDim2.fromScale(0.92, 0.07), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+local lblMensaje = MedievalUI.etiqueta(panel, "Mensaje", "", UDim2.fromScale(0.05, 0.93), UDim2.fromScale(0.9, 0.05), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
 
 -- ============================================================================
 -- TARJETAS
@@ -139,7 +156,9 @@ local function crearTarjeta(id: string, orden: number): Tarjeta?
 	local marco = Instance.new("Frame")
 	marco.Name = "Tarjeta_" .. id
 	marco.LayoutOrder = orden
-	marco.Size = UDim2.fromScale(0.315, 1)
+	-- Cada pieza es una FILA a lo ancho de 132 px (las tres se apilan en vertical; con pantallas bajas la
+	-- lista se desplaza). Alto en pixeles: en un ScrollingFrame con lienzo automatico la escala es circular.
+	marco.Size = UDim2.new(1, 0, 0, 132)
 	marco.BackgroundColor3 = Paleta.MaderaMedia
 	marco.BorderSizePixel = 0
 	marco.Parent = fila
@@ -148,8 +167,10 @@ local function crearTarjeta(id: string, orden: number): Tarjeta?
 
 	local fondoVista = Instance.new("Frame")
 	fondoVista.Name = "MarcoVista"
-	fondoVista.Position = UDim2.fromScale(0.07, 0.04)
-	fondoVista.Size = UDim2.fromScale(0.86, 0.43)
+	fondoVista.AnchorPoint = Vector2.new(0, 0.5)
+	fondoVista.Position = UDim2.fromScale(0.03, 0.5)
+	fondoVista.Size = UDim2.fromScale(0.3, 0.86)
+	MedievalUI.aspecto(fondoVista, 1)
 	fondoVista.BackgroundColor3 = Paleta.MaderaOscura
 	fondoVista.BorderSizePixel = 0
 	fondoVista.Parent = marco
@@ -166,22 +187,25 @@ local function crearTarjeta(id: string, orden: number): Tarjeta?
 	vista.Parent = fondoVista
 	pintarVista(vista, id, def.tipo)
 
-	MedievalUI.etiqueta(marco, "Nombre", def.visible, UDim2.fromScale(0.05, 0.49), UDim2.fromScale(0.9, 0.09), Paleta.TextoClaro, MedievalUI.Fuentes.Titulo)
+	-- Columna de datos a la derecha de la vista 3D
+	local izq = Enum.TextXAlignment.Left
+	MedievalUI.etiqueta(marco, "Nombre", def.visible, UDim2.fromScale(0.36, 0.06), UDim2.fromScale(0.61, 0.17), Paleta.TextoClaro, MedievalUI.Fuentes.Titulo, izq)
 	MedievalUI.etiqueta(
 		marco,
 		"Defensa",
 		string.format("+%d Defensa · %s (%s)", def.defensa, def.tipo, def.ranura),
-		UDim2.fromScale(0.05, 0.585),
-		UDim2.fromScale(0.9, 0.065),
+		UDim2.fromScale(0.36, 0.24),
+		UDim2.fromScale(0.61, 0.11),
 		Color3.fromRGB(116, 184, 255),
-		MedievalUI.Fuentes.Negrita
+		MedievalUI.Fuentes.Negrita,
+		izq
 	)
-	local lblDesc = MedievalUI.etiqueta(marco, "Descripcion", def.descripcion, UDim2.fromScale(0.06, 0.66), UDim2.fromScale(0.88, 0.13), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+	local lblDesc = MedievalUI.etiqueta(marco, "Descripcion", def.descripcion, UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.61, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, izq)
 	lblDesc.TextWrapped = true
 	lblDesc.TextYAlignment = Enum.TextYAlignment.Top
-	local lblEstado = MedievalUI.etiqueta(marco, "Estado", "", UDim2.fromScale(0.05, 0.795), UDim2.fromScale(0.9, 0.055), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+	local lblEstado = MedievalUI.etiqueta(marco, "Estado", "", UDim2.fromScale(0.36, 0.57), UDim2.fromScale(0.61, 0.1), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, izq)
 
-	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.07, 0.86), UDim2.fromScale(0.86, 0.11), Paleta.VerdeActivo)
+	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.36, 0.71), UDim2.fromScale(0.6, 0.23), Paleta.VerdeActivo)
 
 	local t: Tarjeta = {
 		id = id,
