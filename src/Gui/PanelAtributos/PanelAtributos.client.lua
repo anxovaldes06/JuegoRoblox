@@ -173,7 +173,12 @@ local function actualizarUI(puntos: number, fuerza: number, estamina: number, es
 
 	etiquetasValor.Vida.Text = string.format("Nivel %d (%d Salud max)", vida, vidaMax)
 	etiquetasValor.Estamina.Text = string.format("Nivel %d (%d Estamina max)", estamina, estaminaMax)
-	etiquetasValor.Defensa.Text = string.format("Defensa actual: %d", defensa)
+	-- La armadura equipada (A1..A3) suma aparte: no se gasta con puntos
+	local extra = player:GetAttribute("DefensaArmadura")
+	local armadura = if type(extra) == "number" then extra else 0
+	etiquetasValor.Defensa.Text = if armadura > 0
+		then string.format("Defensa actual: %d (+%d armadura)", defensa, armadura)
+		else string.format("Defensa actual: %d", defensa)
 	etiquetasValor.Fuerza.Text = string.format("Fuerza actual: %d", fuerza)
 
 	for _, btn in pairs(botonesMas) do
@@ -239,4 +244,5 @@ task.spawn(function()
 	vVida.Changed:Connect(refrescarLocal)
 	vDef.Changed:Connect(refrescarLocal)
 	vNivel.Changed:Connect(refrescarLocal)
+	player:GetAttributeChangedSignal("DefensaArmadura"):Connect(refrescarLocal)
 end)

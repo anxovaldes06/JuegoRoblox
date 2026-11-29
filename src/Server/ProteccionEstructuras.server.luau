@@ -31,6 +31,7 @@ local ESTRUCTURAS_FIJAS: { [string]: boolean } = {
 	MedievalHouse_2 = false,
 	MedievalHouse_3 = false,
 	MedievalHouse_4 = false,
+	CasaPicapedrero = false, -- 2026-11-29: casa del Picapedrero (si existe; ColocarZonaPicapedrero la ancla en Edit)
 }
 
 -- Piezas de farolillos colgantes: las suelda qPerfectionWeld en Play y cuelgan de una cuerda.

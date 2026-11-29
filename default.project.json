@@ -39,6 +39,9 @@
       "MedievalUI": {
         "$path": "src/Shared/MedievalUI.luau"
       },
+      "ArmaduraCuarzo": {
+        "$path": "src/Shared/ArmaduraCuarzo.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -76,6 +79,12 @@
           "$className": "RemoteEvent"
         },
         "UsarLinterna": {
+          "$className": "RemoteEvent"
+        },
+        "AbrirTiendaPicapedrero": {
+          "$className": "RemoteEvent"
+        },
+        "ComprarPicapedrero": {
           "$className": "RemoteEvent"
         }
       }
@@ -127,6 +136,9 @@
       },
       "Mineria": {
         "$path": "src/Server/Mineria.luau"
+      },
+      "SistemaPicapedrero": {
+        "$path": "src/Server/SistemaPicapedrero.server.luau"
       }
     },
     "ServerStorage": {
@@ -147,6 +159,9 @@
       },
       "ModeloMedicoBrujo": {
         "$path": "src/ServerStorage/ModeloMedicoBrujo.luau"
+      },
+      "ModeloPicapedrero": {
+        "$path": "src/ServerStorage/ModeloPicapedrero.luau"
       },
       "Pico": {
         "$className": "Tool",
@@ -238,6 +253,12 @@
         },
         "RenovarCriaturas": {
           "$path": "src/ServerStorage/HerramientasMapa/RenovarCriaturas.lua"
+        },
+        "BancoCortarPiedra": {
+          "$path": "src/ServerStorage/HerramientasMapa/BancoCortarPiedra.luau"
+        },
+        "ColocarZonaPicapedrero": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarZonaPicapedrero.lua"
         }
       }
     },
@@ -316,6 +337,17 @@
         },
         "TiendaAlquimista": {
           "$path": "src/Gui/TiendaAlquimista/TiendaAlquimista.client.luau"
+        }
+      },
+      "TiendaPicapedrero": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 25,
+          "ResetOnSpawn": false,
+          "Enabled": false
+        },
+        "TiendaPicapedrero": {
+          "$path": "src/Gui/TiendaPicapedrero/TiendaPicapedrero.client.luau"
         }
       },
       "Inventario": {

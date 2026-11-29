@@ -10,7 +10,9 @@
 --   4. Exclusión mutua con el Menú Principal (ControladorInputs).
 --   5. Columna de ARMADURA a la izquierda (2026-11-28): Casco (A1), Coraza (A2) y Pernera (A3), cada una
 --      con su silueta dibujada con Frames cuando está vacía. Solo admiten una Tool con el atributo
---      TipoArmadura de su tipo (el servidor lo valida igual).
+--      TipoArmadura de su tipo (el servidor lo valida igual). Las piezas de cuarzo del Picapedrero
+--      (Casco A1, Coraza A2, Perneras A3) solo protegen (y se ven en el personaje) puestas en su ranura;
+--      el detalle muestra su Defensa.
 -- La ventana es más compacta que la original (máx. 760 x 434 px frente a 900 x 562) con la misma
 -- distribución: armadura | rejilla 6 x 5 | detalle + papelera.
 -- El servidor (SistemaInventario) es la autoridad: publica la distribución en los atributos de
@@ -434,6 +436,17 @@ local function tipoArmaduraDe(item: string?): string?
 	return if type(tipo) == "string" then tipo else nil
 end
 
+-- Defensa que aporta una pieza de armadura puesta en su ranura (atributo Defensa de la Tool, que pone
+-- SistemaPicapedrero: Coraza de Cuarzo 5 > Casco 3 > Perneras 2)
+local function defensaDe(item: string?): number
+	if not item then
+		return 0
+	end
+	local tool = MedievalUI.buscarTool(player, item)
+	local d = tool and tool:GetAttribute("Defensa")
+	return if type(d) == "number" then d else 0
+end
+
 -- Panel lateral: detalle del objeto seleccionado y Papelera
 local panelLateral = Instance.new("Frame")
 panelLateral.Name = "PanelDetalle"
@@ -786,9 +799,10 @@ local function pintarDetalle(id: string?)
 	elseif id and item then
 		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
 		local tipoArmadura = tipoArmaduraDe(item)
+		local defensa = defensaDe(item)
 		lblDetalleAyuda.Text = if ARMADURA_POR_ID[id]
-			then "Armadura equipada (" .. ARMADURA_POR_ID[id].tipo .. ").\nArrástrala a la mochila para quitártela."
-			elseif tipoArmadura then "Pieza de armadura (" .. tipoArmadura .. ").\nArrástrala a su ranura de la izquierda."
+			then string.format("Armadura equipada (%s): +%d Defensa.\nArrástrala a la mochila para quitártela.", ARMADURA_POR_ID[id].tipo, defensa)
+			elseif tipoArmadura then string.format("Pieza de armadura (%s, +%d Defensa).\nArrástrala a su ranura de la izquierda.", tipoArmadura, defensa)
 			elseif string.sub(id, 1, 1) == "H" then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
 			else "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
 	else

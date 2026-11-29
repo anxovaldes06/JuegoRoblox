@@ -1,13 +1,15 @@
 --!strict
 -- ObjetosUnicos (ModuleScript en ServerScriptService): unica fuente de verdad sobre la POSESION de las
--- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna).
+-- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna) y de las piezas de la
+-- armadura de cuarzo (Casco, Coraza y Perneras de Cuarzo, ver ReplicatedStorage.ArmaduraCuarzo).
 --
 -- Un jugador "posee" un objeto unico si se cumple cualquiera de estas condiciones:
 --   1. la Tool esta en su Backpack o en su personaje;
---   2. SistemaInventario la tiene apuntada en una ranura (Player.InventarioDatos M1..M30 / H3..H5),
+--   2. SistemaInventario la tiene apuntada en una ranura (Player.InventarioDatos M1..M30 / H3..H5 / A1..A3),
 --      lo que cubre el instante de la reaparicion, cuando la Tool aun no se ha vuelto a entregar;
---   3. su marca de Perfil (TienePipa, TienePico, TieneFlautaPan, TieneLinterna) vale 1 y el personaje esta
---      reapareciendo (la Tool se esta recreando).
+--   3. su marca de Perfil (TienePipa, TienePico, TieneFlautaPan, TieneLinterna, TieneCascoCuarzo,
+--      TieneCorazaCuarzo, TienePernerasCuarzo) vale 1 y el personaje esta reapareciendo (la Tool se esta
+--      recreando).
 -- Si la marca vale 1 pero el objeto no esta en ningun sitio con el personaje vivo y estable, el objeto
 -- se ha PERDIDO (borrado, descartado, destruido...): la marca se pone a 0 y se puede volver a comprar.
 --
@@ -19,7 +21,7 @@ export type Definicion = {
 	nombre: string, -- Tool.Name
 	marca: string, -- IntValue de Perfil que dice "lo ha comprado"
 	visible: string, -- nombre para avisos
-	ranura: number, -- hueco preferido de la Hotbar
+	ranura: number, -- hueco preferido de la Hotbar (0 = no va en la barra: armadura)
 }
 
 local DEFINICIONES: { [string]: Definicion } = {
@@ -27,6 +29,11 @@ local DEFINICIONES: { [string]: Definicion } = {
 	Pico = { nombre = "Pico", marca = "TienePico", visible = "Pico de Minero", ranura = 4 },
 	FlautaDePan = { nombre = "FlautaDePan", marca = "TieneFlautaPan", visible = "Flauta de Pan", ranura = 5 },
 	Linterna = { nombre = "Linterna", marca = "TieneLinterna", visible = "Linterna de Minero", ranura = 4 },
+	-- Armadura de cuarzo del Picapedrero (ArmaduraCuarzo): no va en la barra (ranura 0); SistemaInventario la
+	-- coloca en su ranura de armadura A1..A3. Se recompra si se elimina o se pierde, igual que las demas.
+	CascoCuarzo = { nombre = "CascoCuarzo", marca = "TieneCascoCuarzo", visible = "Casco de Cuarzo", ranura = 0 },
+	CorazaCuarzo = { nombre = "CorazaCuarzo", marca = "TieneCorazaCuarzo", visible = "Coraza de Cuarzo", ranura = 0 },
+	PernerasCuarzo = { nombre = "PernerasCuarzo", marca = "TienePernerasCuarzo", visible = "Perneras de Cuarzo", ranura = 0 },
 }
 ObjetosUnicos.DEFINICIONES = DEFINICIONES
 

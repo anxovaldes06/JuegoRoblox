@@ -108,6 +108,17 @@ local function valorPerfil(player: Player, nombre: string): number
 	return if v and v:IsA("IntValue") then v.Value else 0
 end
 
+-- Defensa con la que se mitiga el dano: Perfil.Defensa (minimo 1) + la armadura equipada en A1..A3
+-- (atributo DefensaArmadura que publica SistemaInventario: Coraza de Cuarzo 5 > Casco 3 > Perneras 2).
+local MITIGACION_POR_PUNTO = 0.04
+local MITIGACION_MAXIMA = 0.65
+
+local function defensaTotal(player: Player): number
+	local extra = player:GetAttribute("DefensaArmadura")
+	local armadura = if type(extra) == "number" then math.max(0, extra) else 0
+	return math.max(1, valorPerfil(player, "Defensa")) + armadura
+end
+
 local function valorStat(player: Player, nombre: string): number
 	local stats = player:FindFirstChild("leaderstats")
 	local v = stats and stats:FindFirstChild(nombre)
@@ -646,7 +657,7 @@ local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp:
 	end
 end
 
--- Dano recibido: primero Escudo, despues Defensa de Perfil.
+-- Dano recibido: primero Escudo, despues Defensa de Perfil + armadura equipada (defensaTotal).
 -- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
 local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
 	-- nombreEnemigo es el nombre visible (Duende, Gólem de Cuarzo...), solo se usa en el aviso
@@ -662,8 +673,7 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 		return danoReducido, true, guardiaRota
 	end
 
-	local defensa = math.max(1, valorPerfil(player, "Defensa"))
-	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
+	local mitigacion = math.min(MITIGACION_MAXIMA, (defensaTotal(player) - 1) * MITIGACION_POR_PUNTO)
 	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
 	hum:TakeDamage(danoFinal)
 	return danoFinal, false, false

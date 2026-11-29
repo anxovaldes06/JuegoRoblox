@@ -62,7 +62,20 @@ local PERFIL_POR_DEFECTO = {
 	TienePico = 0, -- 1 = compro el Pico al Demoledor (SistemaNPCsChozas lo entrega al aparecer)
 	TieneFlautaPan = 0, -- 1 = compro la Flauta de Pan al Medico Brujo (SistemaNPCsChozas la entrega al aparecer)
 	TieneLinterna = 0,
+	-- Armadura de cuarzo del Picapedrero (SistemaPicapedrero la entrega al aparecer; 0 = la perdio o la borro)
+	TieneCascoCuarzo = 0,
+	TieneCorazaCuarzo = 0,
+	TienePernerasCuarzo = 0,
 }
+
+-- Defensa extra de la armadura equipada (A1..A3): la publica SistemaInventario en este atributo del Player.
+-- No se guarda en el Perfil: se recalcula siempre con lo que lleva puesto.
+local ATRIBUTO_DEFENSA_ARMADURA = "DefensaArmadura"
+
+local function defensaArmadura(player: Player): number
+	local v = player:GetAttribute(ATRIBUTO_DEFENSA_ARMADURA)
+	return if type(v) == "number" then math.max(0, v) else 0
+end
 
 local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)
 
@@ -107,12 +120,16 @@ local function enviarEstadoAtributos(player: Player)
 	local defensa = perfil:FindFirstChild("Defensa") :: IntValue?
 	local nivel = stats:FindFirstChild("Nivel") :: IntValue?
 
+	local defensaBase = if defensa then defensa.Value else 1
+	local extraArmadura = defensaArmadura(player)
 	EstadoAtributos:FireClient(player, {
 		puntos = if puntos then puntos.Value else 0,
 		fuerza = if fuerza then fuerza.Value else 10,
 		estamina = if estamina then estamina.Value else 1,
 		vida = if vida then vida.Value else 1,
-		defensa = if defensa then defensa.Value else 1,
+		defensa = defensaBase,
+		defensaArmadura = extraArmadura, -- piezas de cuarzo equipadas (Coraza 5 > Casco 3 > Perneras 2)
+		defensaTotal = math.max(1, defensaBase) + extraArmadura, -- la que usa SistemaCombate
 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
 		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
 	})
@@ -273,6 +290,10 @@ local function crearEstadisticas(player: Player)
 		enviarEstadoAtributos(player)
 	end)
 	defensa.Changed:Connect(function()
+		enviarEstadoAtributos(player)
+	end)
+	-- Equipar o quitar una pieza de armadura cambia la Defensa total del panel
+	player:GetAttributeChangedSignal(ATRIBUTO_DEFENSA_ARMADURA):Connect(function()
 		enviarEstadoAtributos(player)
 	end)
 end

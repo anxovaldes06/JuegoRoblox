@@ -1554,5 +1554,395 @@ function ModelosEquipo.establecerLuzLinterna(tool: Tool, encendida: boolean)
 	end
 end
 
+--------------------------------------------------------------------------------
+-- ARMADURA DE CUARZO (Casco, Coraza y Perneras del Picapedrero)
+--------------------------------------------------------------------------------
+-- Cada pieza se dibuja sobre "segmentos" del cuerpo (CFrame + tamano de una parte del cuerpo), asi el mismo
+-- diseno sirve para dos cosas:
+--   * aplicarArmaduraCuarzo(tool, tipo): vista 3D de la Tool (inventario, tienda) sobre un cuerpo R15
+--     nominal, con piezas ANCLADAS dentro del Model "VisualArmadura" (pivote centrado y sin giro).
+--   * vestirArmaduraCuarzo(personaje, tipo): la pieza puesta en el personaje (R15 o R6), medida sobre sus
+--     partes reales (avatares de cualquier tamano). Cada placa va unida a su parte con un Weld cuyo C0 es
+--     relativo a la parte: no hereda la pose del instante en que se crea y sigue las animaciones.
+-- Estetica: placas de cuarzo lila (Ice, aspecto cristalino) sobre un armazon de acero forjado con ribetes,
+-- remaches de hierro, correas de cuero y cristales de cuarzo (Glass con nucleo Neon).
+-- Frente del cuerpo = -Z de cada parte (convencion de Roblox). Solo se cubren las caras que no chocan con
+-- los brazos ni con la otra pierna (sin placas laterales en el torso ni en el interior de los muslos).
+
+type SegmentoArmadura = { cf: CFrame, tam: Vector3, parte: BasePart? }
+type CtxArmadura = { modelo: Model, anclado: boolean }
+
+local ARM_CUARZO = rgb(222, 190, 240)
+local ARM_CUARZO_CLARO = rgb(242, 226, 252)
+local ARM_CUARZO_OSC = rgb(176, 136, 210)
+local ARM_CRISTAL = rgb(236, 212, 255)
+local ARM_NUCLEO = rgb(250, 228, 255)
+local ARM_ACERO = rgb(170, 174, 184)
+local ARM_HIERRO = rgb(64, 66, 74)
+local ARM_CUERO = rgb(94, 62, 40)
+
+-- Cuerpo R15 nominal (escala 1) para la vista 3D de las Tools.
+local CUERPO_NOMINAL: { [string]: SegmentoArmadura } = {
+	Head = { cf = CF(0, 2.45, 0), tam = V3(1.2, 1.2, 1.2) },
+	UpperTorso = { cf = CF(0, 1.0, 0), tam = V3(2, 1.6, 1) },
+	LowerTorso = { cf = CF(0, 0, 0), tam = V3(2, 0.4, 1) },
+	LeftUpperLeg = { cf = CF(-0.5, -0.8, 0), tam = V3(1, 1.2, 1) },
+	LeftLowerLeg = { cf = CF(-0.5, -2.0, 0), tam = V3(1, 1.2, 1) },
+	RightUpperLeg = { cf = CF(0.5, -0.8, 0), tam = V3(1, 1.2, 1) },
+	RightLowerLeg = { cf = CF(0.5, -2.0, 0), tam = V3(1, 1.2, 1) },
+}
+
+-- Placa de la armadura colocada en `offset` respecto al segmento.
+local function placaArmadura(
+	ctx: CtxArmadura,
+	seg: SegmentoArmadura,
+	nombre: string,
+	tam: Vector3,
+	offset: CFrame,
+	mat: Enum.Material,
+	color: Color3,
+	extra: Extra?
+): BasePart
+	local p = crear(ctx.modelo, nombre, tam, seg.cf * offset, mat, color, extra)
+	if ctx.anclado then
+		p.Anchored = true
+	else
+		local parte = seg.parte
+		if parte then
+			local w = Instance.new("Weld")
+			w.Name = "UnionArmadura"
+			w.Part0 = parte
+			w.Part1 = p
+			-- En el personaje seg.cf es el offset del segmento respecto a su parte (ver segmentosPersonaje)
+			w.C0 = seg.cf * offset
+			w.C1 = CFrame.identity
+			w.Parent = p
+		end
+	end
+	return p
+end
+
+local function remacheArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, offset: CFrame, d: number?)
+	local r = d or 0.09
+	placaArmadura(ctx, seg, "Remache", V3(r, r, r), offset, MAT.Metal, ARM_HIERRO, { forma = Enum.PartType.Ball })
+end
+
+-- Cristal de cuarzo: prisma de cristal con punta y nucleo luminoso. `offset` es la base del cristal y su +Y
+-- apunta hacia fuera.
+local function cristalArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, nombre: string, offset: CFrame, alto: number, ancho: number)
+	local base = offset * ANG(0, PI / 4, 0)
+	placaArmadura(ctx, seg, nombre, V3(ancho, alto, ancho), base * CF(0, alto / 2, 0), MAT.Glass, ARM_CRISTAL, { transparencia = 0.22, reflejo = 0.12 })
+	placaArmadura(
+		ctx,
+		seg,
+		nombre .. "Punta",
+		V3(ancho * 0.62, ancho * 0.62, ancho * 0.62),
+		base * CF(0, alto, 0) * ANG(PI / 4, 0, PI / 4),
+		MAT.Glass,
+		ARM_CUARZO_CLARO,
+		{ transparencia = 0.18, reflejo = 0.12 }
+	)
+	placaArmadura(ctx, seg, nombre .. "Nucleo", V3(ancho * 0.4, alto * 0.72, ancho * 0.4), base * CF(0, alto * 0.48, 0), MAT.Neon, ARM_NUCLEO)
+end
+
+-- Gema en rombo con engaste de acero (frente del casco y pecho de la coraza). -Z del offset = hacia fuera.
+local function gemaArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, nombre: string, offset: CFrame, lado: number)
+	local rombo = offset * ANG(0, 0, PI / 4)
+	placaArmadura(ctx, seg, nombre .. "Engaste", V3(lado * 1.3, lado * 1.3, 0.06), rombo, MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, seg, nombre, V3(lado, lado, 0.1), rombo * CF(0, 0, -0.04), MAT.Glass, ARM_CRISTAL, { transparencia = 0.15, reflejo = 0.2 })
+	placaArmadura(ctx, seg, nombre .. "Brillo", V3(lado * 0.5, lado * 0.5, 0.06), rombo * CF(0, 0, -0.06), MAT.Neon, ARM_NUCLEO)
+end
+
+local function construirCasco(ctx: CtxArmadura, cabeza: SegmentoArmadura)
+	local s = cabeza.tam
+	local g = 0.1 -- grosor de placa
+	local ax, ay, az = s.X / 2 + 0.09, s.Y / 2, s.Z / 2 + 0.09
+
+	-- Calota en dos niveles (abombada) sobre la cabeza
+	placaArmadura(ctx, cabeza, "Calota", V3(ax * 2 + g, 0.14, az * 2 + g), CF(0, ay + 0.07, 0), MAT.Ice, ARM_CUARZO)
+	placaArmadura(ctx, cabeza, "CalotaAlta", V3(ax * 1.45, 0.12, az * 1.45), CF(0, ay + 0.2, 0), MAT.Ice, ARM_CUARZO_CLARO)
+	-- Laterales (cubren las orejas), cubrenuca y frente sobre el cerco
+	for _, sx in ipairs({ -1, 1 }) do
+		placaArmadura(ctx, cabeza, "Lateral", V3(g, ay * 1.55, az * 2 + g), CF(sx * (ax + g / 2), ay * 0.22, 0), MAT.Ice, ARM_CUARZO)
+		-- Carrilleras algo abiertas hacia fuera
+		placaArmadura(
+			ctx,
+			cabeza,
+			"Carrillera",
+			V3(g, ay * 0.72, az * 0.95),
+			CF(sx * (ax + g / 2 + 0.02), -ay * 0.4, -az * 0.3) * ANG(0, 0, rad(sx * -6)),
+			MAT.Ice,
+			ARM_CUARZO_OSC
+		)
+		placaArmadura(ctx, cabeza, "RibeteCarrillera", V3(g * 1.3, 0.07, az * 0.97), CF(sx * (ax + g / 2 + 0.05), -ay * 0.76, -az * 0.3), MAT.Metal, ARM_ACERO)
+	end
+	placaArmadura(ctx, cabeza, "Nuca", V3(ax * 2 + g, ay * 1.6, g), CF(0, ay * 0.18, az + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+	placaArmadura(ctx, cabeza, "RibeteNuca", V3(ax * 2 + g * 1.6, 0.08, g * 1.5), CF(0, -ay * 0.6, az + g / 2), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, cabeza, "Frente", V3(ax * 2 + g, ay * 0.42, g), CF(0, ay * 0.78, -(az + g / 2)), MAT.Ice, ARM_CUARZO)
+
+	-- Cerco de acero forjado a la altura de la frente, con remaches
+	placaArmadura(ctx, cabeza, "CercoFrontal", V3(ax * 2 + g * 1.8, 0.17, g * 1.4), CF(0, ay * 0.5, -(az + g / 2)), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, cabeza, "CercoTrasero", V3(ax * 2 + g * 1.8, 0.17, g * 1.4), CF(0, ay * 0.5, az + g / 2), MAT.Metal, ARM_ACERO)
+	for _, sx in ipairs({ -1, 1 }) do
+		placaArmadura(ctx, cabeza, "CercoLateral", V3(g * 1.4, 0.17, az * 2 + g * 1.8), CF(sx * (ax + g / 2), ay * 0.5, 0), MAT.Metal, ARM_ACERO)
+	end
+	for i = -2, 2 do
+		if i ~= 0 then
+			remacheArmadura(ctx, cabeza, CF(i * ax * 0.42, ay * 0.5, -(az + g * 1.25)))
+		end
+	end
+
+	-- Nasal de acero y gema de cuarzo en el centro del cerco
+	placaArmadura(ctx, cabeza, "Nasal", V3(0.15, ay * 0.78, g * 1.2), CF(0, ay * 0.08, -(az + g * 0.7)), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, cabeza, "NasalPunta", V3(0.1, 0.1, g * 1.2), CF(0, -ay * 0.32, -(az + g * 0.7)) * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
+	gemaArmadura(ctx, cabeza, "GemaFrontal", CF(0, ay * 0.5, -(az + g * 1.25)), 0.16)
+
+	-- Cresta: pletina de acero de delante atras con tres cristales de cuarzo
+	placaArmadura(ctx, cabeza, "CrestaBase", V3(0.17, 0.12, az * 1.75), CF(0, ay + 0.32, 0), MAT.Metal, ARM_ACERO)
+	cristalArmadura(ctx, cabeza, "CrestaCristalA", CF(0, ay + 0.36, -az * 0.5) * ANG(rad(-14), 0, 0), 0.34, 0.15)
+	cristalArmadura(ctx, cabeza, "CrestaCristalB", CF(0, ay + 0.36, 0), 0.5, 0.18)
+	cristalArmadura(ctx, cabeza, "CrestaCristalC", CF(0, ay + 0.36, az * 0.5) * ANG(rad(14), 0, 0), 0.3, 0.14)
+end
+
+local function construirCoraza(ctx: CtxArmadura, torso: SegmentoArmadura, cadera: SegmentoArmadura?)
+	local s = torso.tam
+	local g = 0.12
+	-- El ancho no sobresale del torso (los brazos estan pegados a sus costados)
+	local ax, ay, az = s.X / 2 * 0.98, s.Y / 2, s.Z / 2 + 0.07
+
+	-- Peto con pectoral abombado, arista central y faja inferior
+	placaArmadura(ctx, torso, "Peto", V3(ax * 2, ay * 1.82, g), CF(0, -ay * 0.04, -(az + g / 2)), MAT.Ice, ARM_CUARZO)
+	placaArmadura(ctx, torso, "Pectoral", V3(ax * 1.62, ay * 0.72, g * 0.9), CF(0, ay * 0.36, -(az + g * 1.3)), MAT.Ice, ARM_CUARZO_CLARO)
+	-- Arista apoyada en el peto (cara exterior en az + g) y asomando 0.01 sobre el pectoral
+	placaArmadura(ctx, torso, "Arista", V3(0.13, ay * 1.7, 0.1), CF(0, -ay * 0.06, -(az + g + 0.05)), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, torso, "FajaPeto", V3(ax * 1.9, ay * 0.3, g * 0.8), CF(0, -ay * 0.6, -(az + g * 1.2)), MAT.Ice, ARM_CUARZO_OSC)
+	placaArmadura(ctx, torso, "RibetePeto", V3(ax * 2 + 0.04, 0.08, g * 1.4), CF(0, ay * 0.88, -(az + g / 2)), MAT.Metal, ARM_ACERO)
+	gemaArmadura(ctx, torso, "GemaPecho", CF(0, ay * 0.36, -(az + g * 1.85)), 0.3)
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, fy in ipairs({ 0.62, -0.1, -0.6 }) do
+			remacheArmadura(ctx, torso, CF(sx * ax * 0.86, ay * fy, -(az + g * 1.05)))
+		end
+	end
+
+	-- Espaldar
+	placaArmadura(ctx, torso, "Espaldar", V3(ax * 2, ay * 1.82, g), CF(0, -ay * 0.04, az + g / 2), MAT.Ice, ARM_CUARZO_OSC)
+	placaArmadura(ctx, torso, "EspinazoEspaldar", V3(0.12, ay * 1.6, 0.07), CF(0, -ay * 0.04, az + g + 0.03), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, torso, "RibeteEspaldar", V3(ax * 2 + 0.04, 0.08, g * 1.4), CF(0, ay * 0.88, az + g / 2), MAT.Metal, ARM_ACERO)
+
+	-- Gorjal: marco de acero alrededor del cuello (deja hueco para la cabeza)
+	-- (a ras del borde superior del torso: no roza la barbilla)
+	placaArmadura(ctx, torso, "GorjalFrente", V3(ax * 1.05, 0.16, g), CF(0, ay - 0.02, -az * 0.62), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, torso, "GorjalTrasero", V3(ax * 1.05, 0.16, g), CF(0, ay - 0.02, az * 0.62), MAT.Metal, ARM_ACERO)
+	for _, sx in ipairs({ -1, 1 }) do
+		placaArmadura(ctx, torso, "GorjalLado", V3(g, 0.16, az * 1.34), CF(sx * ax * 0.5, ay - 0.02, 0), MAT.Metal, ARM_ACERO)
+	end
+
+	-- Hombreras: dos capas apiladas sobre el hombro, inclinadas hacia fuera, con ribete y punta de cristal.
+	-- Van por ENCIMA del brazo (el brazo R15 ocupa |x| 1..2 bajo el borde superior del torso).
+	for _, sx in ipairs({ -1, 1 }) do
+		-- Centradas sobre la articulacion del hombro: el extremo interior toca el gorjal (no flotan sueltas)
+		local hombro = CF(sx * (ax - 0.02), ay + 0.1, 0)
+		local caida = ANG(0, 0, rad(-sx * 20))
+		placaArmadura(ctx, torso, "Hombrera", V3(0.84, 0.2, az * 2 + 0.26), hombro * caida, MAT.Ice, ARM_CUARZO)
+		placaArmadura(ctx, torso, "HombreraAlta", V3(0.6, 0.14, az * 2 + 0.1), hombro * caida * CF(-sx * 0.06, 0.16, 0), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, torso, "RibeteHombrera", V3(0.88, 0.07, az * 2 + 0.3), hombro * caida * CF(0, -0.1, 0), MAT.Metal, ARM_ACERO)
+		remacheArmadura(ctx, torso, hombro * caida * CF(sx * 0.2, 0.02, -(az + 0.14)))
+		cristalArmadura(ctx, torso, "PuntaHombrera", hombro * caida * CF(-sx * 0.06, 0.22, 0) * ANG(0, 0, rad(-sx * 12)), 0.4, 0.16)
+	end
+
+	-- Costados: van por dentro del volumen del brazo (|x| 1..1.12 frente a un brazo R15 en |x| 1..2), asi
+	-- que no asoman en reposo; cierran la coraza en la vista 3D y cuando se levanta el brazo.
+	for _, sx in ipairs({ -1, 1 }) do
+		placaArmadura(ctx, torso, "Costado", V3(g, ay * 1.5, az * 2 + g * 2), CF(sx * (s.X / 2 + g / 2), -ay * 0.14, 0), MAT.Ice, ARM_CUARZO_OSC)
+	end
+
+	-- Cinturon de cuero (cuatro tiras alrededor de las placas, hueco por dentro) con hebilla de acero
+	local cx, cz = s.X / 2 + g + 0.02, az + g + 0.02
+	placaArmadura(ctx, torso, "Cinturon", V3(cx * 2, 0.2, 0.05), CF(0, -ay * 0.88, -(cz - 0.025)), MAT.Leather, ARM_CUERO)
+	placaArmadura(ctx, torso, "CinturonTrasero", V3(cx * 2, 0.2, 0.05), CF(0, -ay * 0.88, cz - 0.025), MAT.Leather, ARM_CUERO)
+	for _, sx in ipairs({ -1, 1 }) do
+		placaArmadura(ctx, torso, "CinturonLado", V3(0.05, 0.2, cz * 2), CF(sx * (cx - 0.025), -ay * 0.88, 0), MAT.Leather, ARM_CUERO)
+	end
+	placaArmadura(ctx, torso, "Hebilla", V3(0.34, 0.26, 0.08), CF(0, -ay * 0.88, -(az + g + 0.06)), MAT.Metal, ARM_ACERO)
+	placaArmadura(ctx, torso, "HebillaHueco", V3(0.18, 0.12, 0.09), CF(0, -ay * 0.88, -(az + g + 0.065)), MAT.Leather, ARM_CUERO)
+
+	-- Faldar: lamas delanteras y traseras colgando de la cadera (sin laterales, ahi van las manos)
+	if cadera then
+		local c = cadera.tam
+		local bz = c.Z / 2 + 0.07 + g + 0.06 -- por fuera del cinturon y de los quijotes (sin z-fighting)
+		-- La lama empieza en el borde superior de la cadera (justo bajo el cinturon: sin hueco) y cuelga 0.6
+		local centroLama = c.Y / 2 - 0.3
+		for _, sz in ipairs({ -1, 1 }) do
+			local nombre = if sz < 0 then "FaldarDelantero" else "FaldarTrasero"
+			for _, sx in ipairs({ -1, 1 }) do
+				local lama = CF(sx * c.X * 0.25, centroLama, sz * bz) * ANG(rad(-sz * 10), 0, 0)
+				placaArmadura(ctx, cadera, nombre, V3(c.X * 0.47, 0.6, 0.08), lama, MAT.Ice, if sz < 0 then ARM_CUARZO else ARM_CUARZO_OSC)
+				placaArmadura(ctx, cadera, nombre .. "Ribete", V3(c.X * 0.48, 0.07, 0.1), lama * CF(0, -0.29, 0), MAT.Metal, ARM_ACERO)
+				remacheArmadura(ctx, cadera, lama * CF(0, 0.12, sz * 0.05), 0.08)
+			end
+		end
+	end
+end
+
+local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoArmadura, espinilla: SegmentoArmadura, lado: number } })
+	local g = 0.1
+	for _, pierna in ipairs(piernas) do
+		local muslo, espinilla, lado = pierna.muslo, pierna.espinilla, pierna.lado
+
+		-- Quijote (muslo): placa frontal, placa del lado exterior, ribete y correa
+		local m = muslo.tam
+		local mx, my, mz = m.X / 2 * 0.96, m.Y / 2, m.Z / 2 + 0.06
+		placaArmadura(ctx, muslo, "Quijote", V3(mx * 2, my * 1.62, g), CF(0, my * 0.12, -(mz + g / 2)), MAT.Ice, ARM_CUARZO)
+		placaArmadura(ctx, muslo, "QuijoteLado", V3(g, my * 1.5, mz * 1.7), CF(lado * (m.X / 2 + g / 2 + 0.02), my * 0.1, -mz * 0.12), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, muslo, "RibeteQuijote", V3(mx * 2 + 0.04, 0.08, g * 1.4), CF(0, my * 0.92, -(mz + g / 2)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, muslo, "CorreaQuijote", V3(mx * 2 + 0.02, 0.12, 0.05), CF(0, my * 0.42, -(mz + g + 0.02)), MAT.Leather, ARM_CUERO)
+		remacheArmadura(ctx, muslo, CF(0, my * 0.42, -(mz + g + 0.05)), 0.1)
+		cristalArmadura(ctx, muslo, "CristalQuijote", CF(lado * (m.X / 2 + g + 0.02), my * 0.35, -mz * 0.1) * ANG(0, 0, rad(-lado * 90)), 0.22, 0.12)
+
+		-- Rodillera (arriba de la espinilla): copa en rombo de acero con cuarzo y un cristal corto al frente
+		local e = espinilla.tam
+		local ex, ey, ez = e.X / 2 * 0.96, e.Y / 2, e.Z / 2 + 0.06
+		local rodilla = CF(0, ey - 0.05, -(ez + g * 0.9)) * ANG(rad(-12), 0, 0)
+		local lado2 = ex * 1.15
+		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g * 0.9), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.78, lado2 * 0.78, g), rodilla * CF(0, 0, -g * 0.45) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
+		placaArmadura(ctx, espinilla, "AletaRodilla", V3(g, 0.36, ez * 1.1), CF(lado * (e.X / 2 + g / 2 + 0.03), ey - 0.05, -ez * 0.35), MAT.Metal, ARM_ACERO)
+		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 0.9) * ANG(rad(-90), 0, 0), 0.14, 0.11)
+
+		-- Greba (espinilla): frontal, trasera, lado exterior, ribete inferior y dos correas
+		placaArmadura(ctx, espinilla, "Greba", V3(ex * 2, ey * 1.5, g), CF(0, -ey * 0.14, -(ez + g / 2)), MAT.Ice, ARM_CUARZO)
+		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.1, ey * 1.3, 0.06), CF(0, -ey * 0.14, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(ex * 2, ey * 1.2, g * 0.8), CF(0, -ey * 0.1, ez + g * 0.4), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, espinilla, "GrebaLado", V3(g, ey * 1.4, ez * 2), CF(lado * (e.X / 2 + g / 2 + 0.02), -ey * 0.12, 0), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, espinilla, "RibeteGreba", V3(ex * 2 + 0.04, 0.08, g * 1.4), CF(0, -ey * 0.86, -(ez + g / 2)), MAT.Metal, ARM_ACERO)
+		for _, fy in ipairs({ 0.3, -0.55 }) do
+			placaArmadura(ctx, espinilla, "CorreaGreba", V3(ex * 2 + 0.02, 0.1, 0.05), CF(0, ey * fy, -(ez + g + 0.02)), MAT.Leather, ARM_CUERO)
+			remacheArmadura(ctx, espinilla, CF(lado * ex * 0.7, ey * fy, -(ez + g + 0.05)), 0.08)
+		end
+	end
+end
+
+-- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
+local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
+	if tipo == "Casco" then
+		local cabeza = seg.Head
+		if not cabeza then
+			return false
+		end
+		construirCasco(ctx, cabeza)
+	elseif tipo == "Coraza" then
+		local torso = seg.UpperTorso
+		if not torso then
+			return false
+		end
+		construirCoraza(ctx, torso, seg.LowerTorso)
+	elseif tipo == "Pernera" then
+		local mi, ei, md, ed = seg.LeftUpperLeg, seg.LeftLowerLeg, seg.RightUpperLeg, seg.RightLowerLeg
+		if not mi or not ei or not md or not ed then
+			return false
+		end
+		construirPerneras(ctx, {
+			{ muslo = mi, espinilla = ei, lado = -1 },
+			{ muslo = md, espinilla = ed, lado = 1 },
+		})
+	else
+		return false
+	end
+	return true
+end
+
+-- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
+-- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
+function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
+	local previo = herramienta:FindFirstChild("VisualArmadura")
+	if previo then
+		previo:Destroy()
+	end
+	herramienta.RequiresHandle = false
+	herramienta.CanBeDropped = false
+	herramienta:SetAttribute("TipoArmadura", tipo)
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualArmadura"
+	local ctx: CtxArmadura = { modelo = visual, anclado = true }
+	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
+	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
+	local centro = visual:GetBoundingBox()
+	visual.WorldPivot = CFrame.new(centro.Position)
+	visual.Parent = herramienta
+end
+
+-- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
+local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadura }
+	local seg: { [string]: SegmentoArmadura } = {}
+	local function parte(nombre: string): BasePart?
+		local p = personaje:FindFirstChild(nombre)
+		return if p and p:IsA("BasePart") then p else nil
+	end
+	local function directo(nombre: string)
+		local p = parte(nombre)
+		if p then
+			seg[nombre] = { cf = p.CFrame, tam = p.Size, parte = p }
+		end
+	end
+	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
+		directo(n)
+	end
+	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
+	local torso = parte("Torso")
+	if torso and not seg.UpperTorso then
+		local t = torso.Size
+		seg.UpperTorso = { cf = torso.CFrame * CF(0, t.Y * 0.1, 0), tam = V3(t.X, t.Y * 0.8, t.Z), parte = torso }
+		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
+	end
+	for _, lado in ipairs({ "Left", "Right" }) do
+		local pierna = parte(lado .. " Leg")
+		if pierna and not seg[lado .. "UpperLeg"] then
+			local l = pierna.Size
+			seg[lado .. "UpperLeg"] = { cf = pierna.CFrame * CF(0, l.Y * 0.25, 0), tam = V3(l.X, l.Y * 0.5, l.Z), parte = pierna }
+			seg[lado .. "LowerLeg"] = { cf = pierna.CFrame * CF(0, -l.Y * 0.22, 0), tam = V3(l.X, l.Y * 0.45, l.Z), parte = pierna }
+		end
+	end
+	-- Los offsets de las placas se calculan desde la parte: en R6 se componen con el corte del segmento
+	for _, s in pairs(seg) do
+		local p = s.parte
+		if p then
+			s.cf = p.CFrame:ToObjectSpace(s.cf) -- offset del segmento respecto a su parte
+		end
+	end
+	return seg
+end
+
+-- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
+-- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
+function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
+	local nombreModelo = "ArmaduraCuarzo_" .. tipo
+	local previo = personaje:FindFirstChild(nombreModelo)
+	if previo then
+		previo:Destroy()
+	end
+	local seg = segmentosPersonaje(personaje)
+	local modelo = Instance.new("Model")
+	modelo.Name = nombreModelo
+	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
+	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
+	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
+	if not construirPiezaArmadura(ctx, tipo, seg) then
+		modelo:Destroy()
+		return nil
+	end
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("Weld") and d.Part0 then
+			local p1 = d.Part1
+			if p1 then
+				p1.CFrame = d.Part0.CFrame * d.C0
+			end
+		end
+	end
+	modelo:SetAttribute("TipoArmadura", tipo)
+	modelo.Parent = personaje
+	return modelo
+end
+
 
 return ModelosEquipo

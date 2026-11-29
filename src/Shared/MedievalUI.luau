@@ -154,6 +154,9 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	Escudo = "Escudo",
 	Carbon = "Carbón",
 	Cuarzo = "Cuarzo",
+	CascoCuarzo = "Casco de Cuarzo",
+	CorazaCuarzo = "Coraza de Cuarzo",
+	PernerasCuarzo = "Perneras de Cuarzo",
 }
 
 -- Materiales apilables del inventario (no son Tools): la cantidad es el IntValue Perfil.<nombre>.
@@ -226,6 +229,11 @@ function MedievalUI.giroVista(nombre: string): CFrame
 		return CFrame.Angles(0, math.rad(28), 0)
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
+	elseif nombre == "CascoCuarzo" or nombre == "CorazaCuarzo" or nombre == "PernerasCuarzo" then
+		-- Armadura de cuarzo: su frente es -Z (como el personaje) y la camara mira desde +Z, asi que se gira
+		-- media vuelta mas un poco (vista 3/4) y se inclina hacia la camara para ver tambien la parte de arriba.
+		local giro = if nombre == "PernerasCuarzo" then 20 else 28
+		return CFrame.Angles(math.rad(12), math.pi + math.rad(giro), 0)
 	end
 	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
 end
@@ -237,6 +245,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualPico")
 		or tool:FindFirstChild("VisualLinterna")
 		or tool:FindFirstChild("VisualFlautaPan")
+		or tool:FindFirstChild("VisualArmadura")
 		or tool:FindFirstChild("Handle")
 	if not visual then
 		return nil
@@ -249,6 +258,10 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		end
 	end
 	copia.Parent = modelo
+	-- Armadura de cuarzo: el Model trae su pivote centrado y sin giro (ModelosEquipo.aplicarArmaduraCuarzo)
+	if copia:IsA("Model") and copia.Name == "VisualArmadura" then
+		modelo.WorldPivot = copia.WorldPivot
+	end
 
 	-- Linterna: un Model sin PrimaryPart hereda el pivote de su primera pieza (un tramo girado del asa,
 	-- con su "arriba" en -X), y giroVista la dejaba tumbada de lado. Se usa el Handle como referencia:

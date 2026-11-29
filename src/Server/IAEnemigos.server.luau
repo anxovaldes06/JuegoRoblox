@@ -801,7 +801,8 @@ local function danoRespaldo(player: Player, e: Enemigo): (number?, boolean, bool
 	if player:GetAttribute("Bloqueando") == true then
 		return 0, true, false -- el escudo absorbe el 100% (misma regla que SistemaCombate)
 	end
-	local defensa = math.max(1, valorPerfil(player, "Defensa"))
+	local extra = player:GetAttribute("DefensaArmadura") -- armadura equipada (SistemaInventario)
+	local defensa = math.max(1, valorPerfil(player, "Defensa")) + (if type(extra) == "number" then math.max(0, extra) else 0)
 	local mitigacion = math.min(0.65, (defensa - 1) * 0.04)
 	local final = math.max(1, math.floor(dano * (1 - mitigacion)))
 	hum:TakeDamage(final)

@@ -17,6 +17,10 @@
 --     Tool con el atributo TipoArmadura igual al tipo de la ranura ("Casco", "Coraza", "Pernera"). Las
 --     piezas de armadura nunca se ponen en la barra (no se llevan en la mano). Una pieza nueva va a su
 --     ranura si esta libre (si no, a la mochila); el resto de objetos nunca cae en estas ranuras.
+--   * Defensa de la armadura (2026-11-29): cada vez que cambian A1..A3 se recalcula el atributo del Player
+--     DefensaArmadura (suma de la Defensa de las piezas puestas en SU ranura: Coraza de Cuarzo 5 > Casco 3 >
+--     Perneras 2, ver ArmaduraCuarzo; otra Tool de armadura puede declarar su atributo Defensa). Lo usan
+--     SistemaCombate (mitigacion) y EstadisticasJugador (panel). Una pieza en la mochila no protege.
 -- Remotes (cliente -> servidor):
 --   MoverObjetoInventario(origen: string, destino: string)  mueve o intercambia dos ranuras.
 --   EliminarObjetoInventario(ranura: string)                destruye el objeto para siempre.
@@ -27,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
 
 local RANURAS_MOCHILA = 30
 local HUECOS_BARRA = { 3, 4, 5 }
@@ -68,6 +73,7 @@ end
 local avisoDataStore = false
 
 type Estado = {
+	player: Player,
 	ranuras: { [string]: string },
 	carpeta: Folder,
 	cargado: boolean,
@@ -195,12 +201,39 @@ local function primeraLibre(e: Estado, prefijo: string): string?
 	return nil
 end
 
+-- Defensa que suman las piezas puestas en las ranuras de armadura. Solo cuenta una pieza en la ranura de
+-- su tipo (MoverObjetoInventario ya lo impone; aqui se vuelve a comprobar por si llega un guardado viejo).
+local function defensaArmadura(e: Estado): number
+	local total = 0
+	for id, requerido in pairs(RANURAS_ARMADURA) do
+		local nombre = e.ranuras[id]
+		if nombre then
+			local def = ArmaduraCuarzo.definicion(nombre)
+			if def then
+				total += ArmaduraCuarzo.defensaEn(nombre, requerido)
+			else
+				-- Otra pieza de armadura: su Tool declara TipoArmadura y Defensa
+				local tool = ObjetosUnicos.buscarTool(e.player, nombre)
+				local d = tool and tool:GetAttribute("Defensa")
+				if tool and tool:GetAttribute("TipoArmadura") == requerido and type(d) == "number" then
+					total += math.max(0, d)
+				end
+			end
+		end
+	end
+	return total
+end
+
 local function publicar(e: Estado)
 	for _, id in ipairs(ORDEN_IDS) do
 		local valor = e.ranuras[id] or ""
 		if e.carpeta:GetAttribute(id) ~= valor then
 			e.carpeta:SetAttribute(id, valor)
 		end
+	end
+	local defensa = defensaArmadura(e)
+	if e.player:GetAttribute(ArmaduraCuarzo.ATRIBUTO_DEFENSA) ~= defensa then
+		e.player:SetAttribute(ArmaduraCuarzo.ATRIBUTO_DEFENSA, defensa)
 	end
 end
 
@@ -555,6 +588,7 @@ local function alEntrar(player: Player)
 	local carpeta = Instance.new("Folder")
 	carpeta.Name = CARPETA_DATOS
 	local e: Estado = {
+		player = player,
 		ranuras = {},
 		carpeta = carpeta,
 		cargado = false,
