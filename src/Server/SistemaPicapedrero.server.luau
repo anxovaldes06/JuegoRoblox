@@ -15,8 +15,9 @@
 --   * Reentrega al reaparecer (solo cuando Roblox recrea la Backpack), igual que SistemaNPCsChozas.
 --   * Armadura visible: las piezas puestas en su ranura se visten en el personaje
 --     (ModelosEquipo.vestirArmaduraCuarzo, Weld a cada parte del cuerpo) y se ven en todos los clientes;
---     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen, y
---     con las Perneras la ropa por capas de las piernas (Pants/Shorts/DressSkirt), que las tapaba.
+--     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen;
+--     con la Coraza y las Perneras se RETIRA (y se devuelve al quitarlas) la ropa por capas que las tapaba
+--     (ver TAPADOS: hacerla transparente borraba tambien los brazos/piernas que cubria).
 --     La Defensa la calcula SistemaInventario (atributo DefensaArmadura) y la aplica SistemaCombate.
 
 local Players = game:GetService("Players")
@@ -286,35 +287,120 @@ end
 
 local TIPOS_RANURA: { [string]: string } = { A1 = "Casco", A2 = "Coraza", A3 = "Pernera" }
 
--- Accesorios que tapa cada pieza: el Casco oculta sombreros y pelo (lo atravesaban) y las Perneras la ropa
--- por capas de las piernas (pantalones, shorts, faldas y tunicas con WrapLayer se dibujan POR ENCIMA de las
--- placas: medido el 2026-11-29 con una tunica DressSkirt que dejaba ver solo la rodillera).
-local TAPADOS: { [string]: { tipos: { Enum.AccessoryType }, atributo: string } } = {
-	Casco = { tipos = { Enum.AccessoryType.Hat, Enum.AccessoryType.Hair }, atributo = ATRIBUTO_OCULTO },
-	Pernera = {
-		tipos = { Enum.AccessoryType.Pants, Enum.AccessoryType.Shorts, Enum.AccessoryType.DressSkirt },
-		atributo = "OcultoPorPerneras",
+-- Accesorios que tapa cada pieza:
+--   * Casco: sombreros y pelo (lo atravesaban).
+--   * Coraza: camisetas, camisas, chaquetas, jerseis y tunicas por capas (asomaban por los costados).
+--   * Perneras: pantalones, shorts y faldas/tunicas por capas (se dibujaban POR ENCIMA de las placas: medido
+--     el 2026-11-29 con una tunica DressSkirt que solo dejaba ver la rodillera).
+-- La ropa POR CAPAS (Handle con WrapLayer) se RETIRA del personaje y se guarda en
+-- ServerStorage.RopaGuardadaArmadura.<UserId>; al quitarse la pieza vuelve con Humanoid:AddAccessory. No se
+-- puede ocultar con Transparency: Roblox no dibuja las partes del cuerpo que tapa la ropa por capas (las
+-- elimina como superficies ocultas), asi que al hacerla transparente desaparecian tambien los brazos, el
+-- torso o las piernas (medido en Play: "brazos invisibles"). Los accesorios rigidos (sombreros) si se ocultan
+-- con Transparency (atributo OcultoPorArmadura con la original).
+local TAPADOS: { [string]: { Enum.AccessoryType } } = {
+	Casco = { Enum.AccessoryType.Hat, Enum.AccessoryType.Hair },
+	Coraza = {
+		Enum.AccessoryType.TShirt,
+		Enum.AccessoryType.Shirt,
+		Enum.AccessoryType.Jacket,
+		Enum.AccessoryType.Sweater,
+		Enum.AccessoryType.DressSkirt,
 	},
+	Pernera = { Enum.AccessoryType.Pants, Enum.AccessoryType.Shorts, Enum.AccessoryType.DressSkirt },
 }
+local ATRIBUTO_RIGIDO = "OcultoPorArmadura"
+-- Atributos de versiones anteriores (transparencia guardada): se restauran al pasar por aqui
+local ATRIBUTOS_ANTIGUOS = { ATRIBUTO_OCULTO, "OcultoPorPerneras" }
+local CARPETA_ROPA = "RopaGuardadaArmadura"
 
--- Oculta (o restaura) los accesorios de esos tipos. Cada pieza usa su propio atributo para guardar la
--- transparencia original, asi quitarse una pieza no destapa lo que oculta otra.
-local function ocultarAccesorios(character: Model, tipos: { Enum.AccessoryType }, atributo: string, ocultar: boolean)
-	for _, acc in ipairs(character:GetChildren()) do
-		if acc:IsA("Accessory") and table.find(tipos, acc.AccessoryType) then
-			for _, d in ipairs(acc:GetDescendants()) do
-				if d:IsA("BasePart") then
-					local original = d:GetAttribute(atributo)
-					if ocultar and original == nil then
-						d:SetAttribute(atributo, d.Transparency)
-						d.Transparency = 1
-					elseif not ocultar and type(original) == "number" then
-						d.Transparency = original
-						d:SetAttribute(atributo, nil)
-					end
+local function guardaRopa(player: Player, crear: boolean): Folder?
+	local raiz = ServerStorage:FindFirstChild(CARPETA_ROPA)
+	if not raiz then
+		if not crear then
+			return nil
+		end
+		raiz = Instance.new("Folder")
+		raiz.Name = CARPETA_ROPA
+		raiz.Parent = ServerStorage
+	end
+	local nombre = tostring(player.UserId)
+	local f = (raiz :: Instance):FindFirstChild(nombre)
+	if not f and crear then
+		local nueva = Instance.new("Folder")
+		nueva.Name = nombre
+		nueva.Parent = raiz
+		f = nueva
+	end
+	return if f and f:IsA("Folder") then f else nil
+end
+
+local function esPorCapas(acc: Accessory): boolean
+	local h = acc:FindFirstChild("Handle")
+	return h ~= nil and h:FindFirstChildOfClass("WrapLayer") ~= nil
+end
+
+-- Restaura la transparencia guardada (esta version o anteriores) de un accesorio.
+local function destapar(acc: Accessory)
+	for _, d in ipairs(acc:GetDescendants()) do
+		if d:IsA("BasePart") then
+			for _, atributo in ipairs({ ATRIBUTO_RIGIDO, table.unpack(ATRIBUTOS_ANTIGUOS) }) do
+				local original = d:GetAttribute(atributo)
+				if type(original) == "number" then
+					d.Transparency = original
+				end
+				if original ~= nil then
+					d:SetAttribute(atributo, nil)
 				end
 			end
 		end
+	end
+end
+
+-- Deja tapados (o devueltos) los accesorios segun las piezas puestas.
+local function ajustarRopa(player: Player, character: Model, hum: Humanoid, puestas: { [string]: boolean })
+	local tapar: { [Enum.AccessoryType]: boolean } = {}
+	for tipo, tipos in pairs(TAPADOS) do
+		if puestas[tipo] then
+			for _, t in ipairs(tipos) do
+				tapar[t] = true
+			end
+		end
+	end
+	for _, acc in ipairs(character:GetChildren()) do
+		if acc:IsA("Accessory") then
+			if tapar[acc.AccessoryType] then
+				if esPorCapas(acc) then
+					destapar(acc) -- por si venia transparente de la version anterior
+					acc.Parent = guardaRopa(player, true)
+				else
+					for _, d in ipairs(acc:GetDescendants()) do
+						if d:IsA("BasePart") and d:GetAttribute(ATRIBUTO_RIGIDO) == nil then
+							d:SetAttribute(ATRIBUTO_RIGIDO, d.Transparency)
+							d.Transparency = 1
+						end
+					end
+				end
+			else
+				destapar(acc)
+			end
+		end
+	end
+	local guardada = guardaRopa(player, false)
+	if guardada then
+		for _, acc in ipairs(guardada:GetChildren()) do
+			if acc:IsA("Accessory") and not tapar[acc.AccessoryType] then
+				hum:AddAccessory(acc)
+			end
+		end
+	end
+end
+
+-- La ropa guardada pertenece a un personaje concreto: al reaparecer el nuevo trae la suya.
+local function olvidarRopa(player: Player)
+	local guardada = guardaRopa(player, false)
+	if guardada then
+		guardada:Destroy()
 	end
 end
 
@@ -350,9 +436,7 @@ local function actualizarArmadura(player: Player)
 			puesta:Destroy()
 		end
 	end
-	for tipo, tapa in pairs(TAPADOS) do
-		ocultarAccesorios(character, tapa.tipos, tapa.atributo, puestas[tipo] == true)
-	end
+	ajustarRopa(player, character, hum, puestas)
 end
 
 local function programarArmadura(player: Player)
@@ -448,6 +532,7 @@ local function alEntrar(player: Player)
 	end
 
 	player.CharacterAdded:Connect(function(character)
+		olvidarRopa(player) -- la ropa guardada era del personaje anterior
 		task.spawn(alAparecer, character)
 	end)
 	player.CharacterAppearanceLoaded:Connect(function()
@@ -474,4 +559,5 @@ Players.PlayerRemoving:Connect(function(player)
 	ultimaCompra[player] = nil
 	ultimoPrompt[player] = nil
 	vistiendo[player] = nil
+	olvidarRopa(player)
 end)
