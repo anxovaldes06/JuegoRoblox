@@ -1844,10 +1844,6 @@ local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoA
 		for _, sx in ipairs({ -1, 1 }) do
 			remacheArmadura(ctx, muslo, CF(sx * m.X * 0.19, yQ + altoQ / 2 - 0.12, -(mz + g + 0.01)), 0.07)
 		end
-		-- Guardarrodilla unida al muslo: con la pierna algo doblada (reposo, andar) el muslo y la espinilla se
-		-- separan por delante y quedaba la rodilla a la vista (medido en Play); esta placa curva tapa la junta
-		placaRedonda(ctx, muslo, "Guardarrodilla", m.X * 0.98, 0.34, -largo / 2 + 0.04, mz + g + 0.01, g, ARM_CUARZO_CLARO, ARM_CUARZO)
-		placaArmadura(ctx, muslo, "RibeteGuardarrodilla", V3(m.X * 0.56, 0.06, g * 1.4), CF(0, -largo / 2 + 0.21, -(mz + g * 1.5 + 0.01)), MAT.Metal, ARM_ACERO)
 		-- Correa trasera (solo se ve por detras y de perfil)
 		placaArmadura(ctx, muslo, "CorreaQuijote", V3(m.X * 0.84, 0.09, 0.04), CF(0, yQ, m.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
 
@@ -1856,7 +1852,17 @@ local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoA
 		local corto = e.Y
 		local ez = e.Z / 2 + 0.03
 		local lado2 = math.clamp(math.min(e.X * 0.62, corto * 0.75 + 0.1), 0.3, 0.6)
-		local rodilla = CF(0, corto / 2, -(ez + g * 2 + 0.05)) * ANG(rad(-10), 0, 0) -- por delante de la guardarrodilla
+		-- Todo el conjunto de la rodilla (guardarrodilla, ribetes, rombo y rodela) va unido a la ESPINILLA y
+		-- centrado en la articulacion, asi se mueve como una sola pieza. Antes la guardarrodilla iba unida al
+		-- muslo y el rombo a la espinilla: con la rodilla doblada (32 grados en reposo, medido en Play) cada
+		-- chapa giraba con su hueso y se separaban. La guardarrodilla sube por encima de la articulacion y
+		-- tapa por delante la junta con el muslo.
+		local zRodilla = math.max(mz, ez) + g + 0.01
+		local anchoRodilla = math.max(m.X, e.X) * 0.98
+		placaRedonda(ctx, espinilla, "Guardarrodilla", anchoRodilla, 0.36, corto / 2 + 0.04, zRodilla, g, ARM_CUARZO_CLARO, ARM_CUARZO)
+		placaArmadura(ctx, espinilla, "RibeteGuardarrodilla", V3(anchoRodilla * 0.56, 0.06, g * 1.4), CF(0, corto / 2 + 0.22, -(zRodilla + g * 0.5)), MAT.Metal, ARM_ACERO)
+		placaArmadura(ctx, espinilla, "BordeGuardarrodilla", V3(anchoRodilla * 0.56, 0.06, g * 1.4), CF(0, corto / 2 - 0.14, -(zRodilla + g * 0.5)), MAT.Metal, ARM_ACERO)
+		local rodilla = CF(0, corto / 2, -(zRodilla + g + 0.04)) * ANG(rad(-10), 0, 0) -- por delante de la guardarrodilla
 		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
 		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.74, lado2 * 0.74, g), rodilla * CF(0, 0, -g * 0.6) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
 		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 1.1) * ANG(rad(-90), 0, 0), lado2 * 0.3, lado2 * 0.22)

@@ -473,18 +473,22 @@ This section contains the contents of the repository's files.
 325: - **Perneras**: placas interiores en muslo y espinilla, placas exterior y trasera a todo el ancho y alto, **guardarrodilla** unida al muslo (al doblar la pierna en reposo/andar el muslo y la espinilla se separaban y quedaba la rodilla a la vista), rombo de la rodilla por delante de ella, placas exterior y trasera de la greba que suben 0.2 por fuera de las del muslo (tapan la junta de perfil y por detras sin parpadeo), rodela separada y **escarpes** (empeine, puntera y ribete sobre el pie; R15 y vista 3D). Las articulaciones se usan solo para la altura del segmento: en horizontal se centra en la malla (las del avatar estaban 0.11 hacia fuera y metian la placa interior dentro de la pierna). 70 piezas puestas (62 en la vista sin pies en el arnes R6).
 326: - **Verificacion**: capturas en Play de frente, perfil, espalda y pies (primero con el modulo cargado en la partida y al final con el codigo del place): brazos y torso visibles, piernas cubiertas por los cuatro lados y los pies, coraza cerrada. Con el codigo del place: tunica guardada (0 accesorios en el personaje, 1 guardado), quitar las perneras la mantiene guardada (la tapa la coraza), quitar tambien la coraza la devuelve con `Transparency` 0, ponerlas otra vez la vuelve a guardar; `DefensaArmadura` 8 / 3 / 10. Simulacion con `luau`: vista anclada, version puesta con `Weld` y error 0, R6 sin errores. `luau-lsp` sin diagnosticos nuevos, `luau-compile` sin errores. Scripts escritos en Studio (coinciden byte a byte) y place guardado (version 252). Queda un resquicio detras de la rodilla al doblarla y la franja interior entre las rodillas.
 327: 
-328: ## Backups
-329: 
-330: | Archivo | Fecha |
-331: |---|---|
-332: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-333: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
-334: 
-335: No hay copias `.rbxl` dentro del repositorio.
-336: 
-337: ## Historico
+328: Rodillera de una sola pieza (2026-11-29, noche; verificado en Play)
+329: - La guardarrodilla iba unida al muslo y el rombo y la rodela a la espinilla: con la rodilla doblada (32 grados en reposo y hasta 81 al andar, medido en Play) cada chapa giraba con su hueso y se separaban. Ahora todo el conjunto de la rodilla (guardarrodilla curva con ribete superior e inferior, rombo con cristal y rodela) va unido a la **espinilla** y centrado en la articulacion; la guardarrodilla sube por encima de ella y tapa por delante la junta con el muslo. Ancho y fondo = el mayor entre muslo y espinilla. 72 piezas.
+330: - Verificado con el codigo del place: 11 piezas de rodilla unidas a `LeftLowerLeg` y 11 a `RightLowerLeg`, brazos visibles, `DefensaArmadura = 10`; captura de frente. `luau-lsp` sin diagnosticos nuevos, `luau-compile` sin errores, simulacion con `luau` (Weld coherente, error 0). Place guardado (version 253).
+331: 
+332: ## Backups
+333: 
+334: | Archivo | Fecha |
+335: |---|---|
+336: | `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
+337: | `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
 338: 
-339: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
+339: No hay copias `.rbxl` dentro del repositorio.
+340: 
+341: ## Historico
+342: 
+343: Las fases 1a/2 de la migracion Argon, los duplicados resueltos y el inventario original se conservan en el historial de Git de este archivo.
 </file>
 
 <file path="src/Client/AmbienteRio.client.luau">
@@ -35641,206 +35645,212 @@ This section contains the contents of the repository's files.
 1844: 		for _, sx in ipairs({ -1, 1 }) do
 1845: 			remacheArmadura(ctx, muslo, CF(sx * m.X * 0.19, yQ + altoQ / 2 - 0.12, -(mz + g + 0.01)), 0.07)
 1846: 		end
-1847: 		-- Guardarrodilla unida al muslo: con la pierna algo doblada (reposo, andar) el muslo y la espinilla se
-1848: 		-- separan por delante y quedaba la rodilla a la vista (medido en Play); esta placa curva tapa la junta
-1849: 		placaRedonda(ctx, muslo, "Guardarrodilla", m.X * 0.98, 0.34, -largo / 2 + 0.04, mz + g + 0.01, g, ARM_CUARZO_CLARO, ARM_CUARZO)
-1850: 		placaArmadura(ctx, muslo, "RibeteGuardarrodilla", V3(m.X * 0.56, 0.06, g * 1.4), CF(0, -largo / 2 + 0.21, -(mz + g * 1.5 + 0.01)), MAT.Metal, ARM_ACERO)
-1851: 		-- Correa trasera (solo se ve por detras y de perfil)
-1852: 		placaArmadura(ctx, muslo, "CorreaQuijote", V3(m.X * 0.84, 0.09, 0.04), CF(0, yQ, m.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
-1853: 
-1854: 		-- RODILLERA: rombo de acero con cuarzo centrado en la articulacion (borde superior de la espinilla)
-1855: 		local e = espinilla.tam
-1856: 		local corto = e.Y
-1857: 		local ez = e.Z / 2 + 0.03
-1858: 		local lado2 = math.clamp(math.min(e.X * 0.62, corto * 0.75 + 0.1), 0.3, 0.6)
-1859: 		local rodilla = CF(0, corto / 2, -(ez + g * 2 + 0.05)) * ANG(rad(-10), 0, 0) -- por delante de la guardarrodilla
-1860: 		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
-1861: 		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.74, lado2 * 0.74, g), rodilla * CF(0, 0, -g * 0.6) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
-1862: 		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 1.1) * ANG(rad(-90), 0, 0), lado2 * 0.3, lado2 * 0.22)
-1863: 		-- Rodela redonda de acero pegada al lado exterior de la rodilla (el rombo lateral sobresalia)
-1864: 		placaArmadura(ctx, espinilla, "RodelaRodilla", V3(g, lado2 * 0.7, lado2 * 0.7), CF(lado * (e.X / 2 + g * 2.5 + 0.02), corto / 2, -ez * 0.1), MAT.Metal, ARM_ACERO, { forma = Enum.PartType.Cylinder })
-1865: 		remacheArmadura(ctx, espinilla, CF(lado * (e.X / 2 + g * 3 + 0.03), corto / 2, -ez * 0.1), 0.08)
-1866: 
-1867: 		-- GREBA (espinilla): de bajo la rodillera al tobillo, con arista central, borde inferior abierto y
-1868: 		-- placa trasera
-1869: 		-- (empieza justo bajo la rodilla y la rodillera la tapa por delante: medido en Play, empezando
-1870: 		-- 0.55 x rombo mas abajo quedaba una franja de pierna a la vista alrededor de la rodilla)
-1871: 		local altoG = math.max(0.25, corto - 0.03)
-1872: 		local yG = -corto / 2 + altoG / 2
-1873: 		placaRedonda(ctx, espinilla, "Greba", e.X * 0.98, altoG, yG, ez, g, ARM_CUARZO, ARM_CUARZO_OSC)
-1874: 		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.07, altoG * 0.9, 0.05), CF(0, yG, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
-1875: 		placaArmadura(ctx, espinilla, "BordeGreba", V3(e.X * 0.6, 0.07, g * 1.6), CF(0, yG - altoG / 2, -(ez + g / 2 + 0.01)), MAT.Metal, ARM_ACERO)
-1876: 		-- Exterior y trasera suben 0.2 por FUERA de las del muslo: al doblar la rodilla tapan la junta de perfil y
-1877: 		-- por detras (medido en Play) sin parpadear donde se solapan
-1878: 		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(e.X * 0.98, altoG * 0.96 + 0.2, g), CF(0, yG + 0.1, e.Z / 2 + 0.03 + g * 1.5 + 0.005), MAT.Ice, ARM_CUARZO_OSC)
-1879: 		placaArmadura(ctx, espinilla, "GrebaExterior", V3(g, altoG * 0.94 + 0.2, e.Z * 0.9), CF(lado * (e.X / 2 + g * 1.5 + 0.005), yG + 0.1, e.Z * 0.04), MAT.Ice, ARM_CUARZO_OSC)
-1880: 		placaArmadura(ctx, espinilla, "GrebaInterior", V3(0.05, altoG * 0.94, e.Z * 0.9), CF(-lado * (e.X / 2 + 0.025), yG, 0), MAT.Ice, ARM_CUARZO_OSC)
-1881: 
-1882: 		-- ESCARPE (pie): empeine inclinado desde el tobillo, puntera y ribete de acero
-1883: 		local pie = pierna.pie
-1884: 		if pie then
-1885: 			local f = pie.tam
-1886: 			placaArmadura(ctx, pie, "Empeine", V3(f.X * 0.92, g, f.Z * 0.56), CF(0, f.Y * 0.08, -f.Z * 0.14) * ANG(rad(-16), 0, 0), MAT.Ice, ARM_CUARZO)
-1887: 			placaArmadura(ctx, pie, "Puntera", V3(f.X * 0.92, f.Y * 0.36, g), CF(0, -f.Y * 0.2, -(f.Z / 2 + g / 2)), MAT.Ice, ARM_CUARZO_OSC)
-1888: 			placaArmadura(ctx, pie, "RibeteEscarpe", V3(f.X * 0.96, 0.06, g * 1.4), CF(0, f.Y * 0.16, f.Z * 0.12) * ANG(rad(-16), 0, 0), MAT.Metal, ARM_ACERO)
-1889: 			remacheArmadura(ctx, pie, CF(0, f.Y * 0.15, -f.Z * 0.14) * ANG(rad(-16), 0, 0), 0.07)
-1890: 		end
-1891: 		placaArmadura(ctx, espinilla, "CorreaGreba", V3(e.X * 0.84, 0.08, 0.04), CF(0, yG, e.Z / 2 + 0.03 + g * 2 + 0.03), MAT.Leather, ARM_CUERO)
-1892: 	end
-1893: end
-1894: 
-1895: -- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
-1896: local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
-1897: 	if tipo == "Casco" then
-1898: 		local cabeza = seg.Head
-1899: 		if not cabeza then
-1900: 			return false
-1901: 		end
-1902: 		construirCasco(ctx, cabeza)
-1903: 	elseif tipo == "Coraza" then
-1904: 		local torso = seg.UpperTorso
-1905: 		if not torso then
+1847: 		-- Correa trasera (solo se ve por detras y de perfil)
+1848: 		placaArmadura(ctx, muslo, "CorreaQuijote", V3(m.X * 0.84, 0.09, 0.04), CF(0, yQ, m.Z / 2 + 0.03 + g + 0.02), MAT.Leather, ARM_CUERO)
+1849: 
+1850: 		-- RODILLERA: rombo de acero con cuarzo centrado en la articulacion (borde superior de la espinilla)
+1851: 		local e = espinilla.tam
+1852: 		local corto = e.Y
+1853: 		local ez = e.Z / 2 + 0.03
+1854: 		local lado2 = math.clamp(math.min(e.X * 0.62, corto * 0.75 + 0.1), 0.3, 0.6)
+1855: 		-- Todo el conjunto de la rodilla (guardarrodilla, ribetes, rombo y rodela) va unido a la ESPINILLA y
+1856: 		-- centrado en la articulacion, asi se mueve como una sola pieza. Antes la guardarrodilla iba unida al
+1857: 		-- muslo y el rombo a la espinilla: con la rodilla doblada (32 grados en reposo, medido en Play) cada
+1858: 		-- chapa giraba con su hueso y se separaban. La guardarrodilla sube por encima de la articulacion y
+1859: 		-- tapa por delante la junta con el muslo.
+1860: 		local zRodilla = math.max(mz, ez) + g + 0.01
+1861: 		local anchoRodilla = math.max(m.X, e.X) * 0.98
+1862: 		placaRedonda(ctx, espinilla, "Guardarrodilla", anchoRodilla, 0.36, corto / 2 + 0.04, zRodilla, g, ARM_CUARZO_CLARO, ARM_CUARZO)
+1863: 		placaArmadura(ctx, espinilla, "RibeteGuardarrodilla", V3(anchoRodilla * 0.56, 0.06, g * 1.4), CF(0, corto / 2 + 0.22, -(zRodilla + g * 0.5)), MAT.Metal, ARM_ACERO)
+1864: 		placaArmadura(ctx, espinilla, "BordeGuardarrodilla", V3(anchoRodilla * 0.56, 0.06, g * 1.4), CF(0, corto / 2 - 0.14, -(zRodilla + g * 0.5)), MAT.Metal, ARM_ACERO)
+1865: 		local rodilla = CF(0, corto / 2, -(zRodilla + g + 0.04)) * ANG(rad(-10), 0, 0) -- por delante de la guardarrodilla
+1866: 		placaArmadura(ctx, espinilla, "RodilleraMarco", V3(lado2, lado2, g), rodilla * ANG(0, 0, PI / 4), MAT.Metal, ARM_ACERO)
+1867: 		placaArmadura(ctx, espinilla, "Rodillera", V3(lado2 * 0.74, lado2 * 0.74, g), rodilla * CF(0, 0, -g * 0.6) * ANG(0, 0, PI / 4), MAT.Ice, ARM_CUARZO_CLARO)
+1868: 		cristalArmadura(ctx, espinilla, "CristalRodilla", rodilla * CF(0, 0, -g * 1.1) * ANG(rad(-90), 0, 0), lado2 * 0.3, lado2 * 0.22)
+1869: 		-- Rodela redonda de acero pegada al lado exterior de la rodilla (el rombo lateral sobresalia)
+1870: 		placaArmadura(ctx, espinilla, "RodelaRodilla", V3(g, lado2 * 0.7, lado2 * 0.7), CF(lado * (e.X / 2 + g * 2.5 + 0.02), corto / 2, -ez * 0.1), MAT.Metal, ARM_ACERO, { forma = Enum.PartType.Cylinder })
+1871: 		remacheArmadura(ctx, espinilla, CF(lado * (e.X / 2 + g * 3 + 0.03), corto / 2, -ez * 0.1), 0.08)
+1872: 
+1873: 		-- GREBA (espinilla): de bajo la rodillera al tobillo, con arista central, borde inferior abierto y
+1874: 		-- placa trasera
+1875: 		-- (empieza justo bajo la rodilla y la rodillera la tapa por delante: medido en Play, empezando
+1876: 		-- 0.55 x rombo mas abajo quedaba una franja de pierna a la vista alrededor de la rodilla)
+1877: 		local altoG = math.max(0.25, corto - 0.03)
+1878: 		local yG = -corto / 2 + altoG / 2
+1879: 		placaRedonda(ctx, espinilla, "Greba", e.X * 0.98, altoG, yG, ez, g, ARM_CUARZO, ARM_CUARZO_OSC)
+1880: 		placaArmadura(ctx, espinilla, "AristaGreba", V3(0.07, altoG * 0.9, 0.05), CF(0, yG, -(ez + g + 0.02)), MAT.Metal, ARM_ACERO)
+1881: 		placaArmadura(ctx, espinilla, "BordeGreba", V3(e.X * 0.6, 0.07, g * 1.6), CF(0, yG - altoG / 2, -(ez + g / 2 + 0.01)), MAT.Metal, ARM_ACERO)
+1882: 		-- Exterior y trasera suben 0.2 por FUERA de las del muslo: al doblar la rodilla tapan la junta de perfil y
+1883: 		-- por detras (medido en Play) sin parpadear donde se solapan
+1884: 		placaArmadura(ctx, espinilla, "GrebaTrasera", V3(e.X * 0.98, altoG * 0.96 + 0.2, g), CF(0, yG + 0.1, e.Z / 2 + 0.03 + g * 1.5 + 0.005), MAT.Ice, ARM_CUARZO_OSC)
+1885: 		placaArmadura(ctx, espinilla, "GrebaExterior", V3(g, altoG * 0.94 + 0.2, e.Z * 0.9), CF(lado * (e.X / 2 + g * 1.5 + 0.005), yG + 0.1, e.Z * 0.04), MAT.Ice, ARM_CUARZO_OSC)
+1886: 		placaArmadura(ctx, espinilla, "GrebaInterior", V3(0.05, altoG * 0.94, e.Z * 0.9), CF(-lado * (e.X / 2 + 0.025), yG, 0), MAT.Ice, ARM_CUARZO_OSC)
+1887: 
+1888: 		-- ESCARPE (pie): empeine inclinado desde el tobillo, puntera y ribete de acero
+1889: 		local pie = pierna.pie
+1890: 		if pie then
+1891: 			local f = pie.tam
+1892: 			placaArmadura(ctx, pie, "Empeine", V3(f.X * 0.92, g, f.Z * 0.56), CF(0, f.Y * 0.08, -f.Z * 0.14) * ANG(rad(-16), 0, 0), MAT.Ice, ARM_CUARZO)
+1893: 			placaArmadura(ctx, pie, "Puntera", V3(f.X * 0.92, f.Y * 0.36, g), CF(0, -f.Y * 0.2, -(f.Z / 2 + g / 2)), MAT.Ice, ARM_CUARZO_OSC)
+1894: 			placaArmadura(ctx, pie, "RibeteEscarpe", V3(f.X * 0.96, 0.06, g * 1.4), CF(0, f.Y * 0.16, f.Z * 0.12) * ANG(rad(-16), 0, 0), MAT.Metal, ARM_ACERO)
+1895: 			remacheArmadura(ctx, pie, CF(0, f.Y * 0.15, -f.Z * 0.14) * ANG(rad(-16), 0, 0), 0.07)
+1896: 		end
+1897: 		placaArmadura(ctx, espinilla, "CorreaGreba", V3(e.X * 0.84, 0.08, 0.04), CF(0, yG, e.Z / 2 + 0.03 + g * 2 + 0.03), MAT.Leather, ARM_CUERO)
+1898: 	end
+1899: end
+1900: 
+1901: -- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
+1902: local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
+1903: 	if tipo == "Casco" then
+1904: 		local cabeza = seg.Head
+1905: 		if not cabeza then
 1906: 			return false
 1907: 		end
-1908: 		construirCoraza(ctx, torso, seg.LowerTorso)
-1909: 	elseif tipo == "Pernera" then
-1910: 		local mi, ei, md, ed = seg.LeftUpperLeg, seg.LeftLowerLeg, seg.RightUpperLeg, seg.RightLowerLeg
-1911: 		if not mi or not ei or not md or not ed then
+1908: 		construirCasco(ctx, cabeza)
+1909: 	elseif tipo == "Coraza" then
+1910: 		local torso = seg.UpperTorso
+1911: 		if not torso then
 1912: 			return false
 1913: 		end
-1914: 		construirPerneras(ctx, {
-1915: 			{ muslo = mi, espinilla = ei, pie = seg.LeftFoot, lado = -1 },
-1916: 			{ muslo = md, espinilla = ed, pie = seg.RightFoot, lado = 1 },
-1917: 		})
-1918: 	else
-1919: 		return false
-1920: 	end
-1921: 	return true
-1922: end
-1923: 
-1924: -- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
-1925: -- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
-1926: function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
-1927: 	local previo = herramienta:FindFirstChild("VisualArmadura")
-1928: 	if previo then
-1929: 		previo:Destroy()
-1930: 	end
-1931: 	herramienta.RequiresHandle = false
-1932: 	herramienta.CanBeDropped = false
-1933: 	herramienta:SetAttribute("TipoArmadura", tipo)
-1934: 
-1935: 	local visual = Instance.new("Model")
-1936: 	visual.Name = "VisualArmadura"
-1937: 	local ctx: CtxArmadura = { modelo = visual, anclado = true }
-1938: 	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
-1939: 	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
-1940: 	local centro = visual:GetBoundingBox()
-1941: 	visual.WorldPivot = CFrame.new(centro.Position)
-1942: 	visual.Parent = herramienta
-1943: end
-1944: 
-1945: -- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
-1946: local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadura }
-1947: 	local seg: { [string]: SegmentoArmadura } = {}
-1948: 	local function parte(nombre: string): BasePart?
-1949: 		local p = personaje:FindFirstChild(nombre)
-1950: 		return if p and p:IsA("BasePart") then p else nil
-1951: 	end
-1952: 	local function directo(nombre: string)
-1953: 		local p = parte(nombre)
-1954: 		if p then
-1955: 			seg[nombre] = { cf = p.CFrame, tam = p.Size, parte = p }
-1956: 		end
+1914: 		construirCoraza(ctx, torso, seg.LowerTorso)
+1915: 	elseif tipo == "Pernera" then
+1916: 		local mi, ei, md, ed = seg.LeftUpperLeg, seg.LeftLowerLeg, seg.RightUpperLeg, seg.RightLowerLeg
+1917: 		if not mi or not ei or not md or not ed then
+1918: 			return false
+1919: 		end
+1920: 		construirPerneras(ctx, {
+1921: 			{ muslo = mi, espinilla = ei, pie = seg.LeftFoot, lado = -1 },
+1922: 			{ muslo = md, espinilla = ed, pie = seg.RightFoot, lado = 1 },
+1923: 		})
+1924: 	else
+1925: 		return false
+1926: 	end
+1927: 	return true
+1928: end
+1929: 
+1930: -- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
+1931: -- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
+1932: function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
+1933: 	local previo = herramienta:FindFirstChild("VisualArmadura")
+1934: 	if previo then
+1935: 		previo:Destroy()
+1936: 	end
+1937: 	herramienta.RequiresHandle = false
+1938: 	herramienta.CanBeDropped = false
+1939: 	herramienta:SetAttribute("TipoArmadura", tipo)
+1940: 
+1941: 	local visual = Instance.new("Model")
+1942: 	visual.Name = "VisualArmadura"
+1943: 	local ctx: CtxArmadura = { modelo = visual, anclado = true }
+1944: 	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
+1945: 	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
+1946: 	local centro = visual:GetBoundingBox()
+1947: 	visual.WorldPivot = CFrame.new(centro.Position)
+1948: 	visual.Parent = herramienta
+1949: end
+1950: 
+1951: -- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
+1952: local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadura }
+1953: 	local seg: { [string]: SegmentoArmadura } = {}
+1954: 	local function parte(nombre: string): BasePart?
+1955: 		local p = personaje:FindFirstChild(nombre)
+1956: 		return if p and p:IsA("BasePart") then p else nil
 1957: 	end
-1958: 	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
-1959: 		directo(n)
-1960: 	end
-1961: 	-- Piernas R15: el segmento va de articulacion a articulacion (RigAttachments). La caja de una pierna de
-1962: 	-- malla suele ser mucho mayor que el segmento real (medido en un avatar: muslo de 1.74 de alto con solo
-1963: 	-- 0.96 entre cadera y rodilla; espinilla de 1.26 con 0.57 entre rodilla y tobillo) y las placas quedaban
-1964: 	-- enormes, solapadas y con la rodillera a media altura del muslo.
-1965: 	local function entreArticulaciones(nombre: string, arriba: string, abajo: string)
-1966: 		local p = parte(nombre)
-1967: 		local a = p and p:FindFirstChild(arriba)
-1968: 		local b = p and p:FindFirstChild(abajo)
-1969: 		if p and a and b and a:IsA("Attachment") and b:IsA("Attachment") then
-1970: 			local largo = (a.Position - b.Position).Magnitude
-1971: 			if largo > 0.2 then
-1972: 				-- Solo la ALTURA sale de las articulaciones; en horizontal se centra en la malla (las
-1973: 				-- articulaciones del avatar medido estaban 0.11 studs hacia fuera y metian la placa interior
-1974: 				-- dentro de la pierna y separaban la exterior)
-1975: 				local medio = V3(0, (a.Position.Y + b.Position.Y) / 2, 0)
-1976: 				seg[nombre] = { cf = p.CFrame * CF(medio), tam = V3(p.Size.X, largo, p.Size.Z), parte = p }
-1977: 			end
-1978: 		end
-1979: 	end
-1980: 	for _, l in ipairs({ "Left", "Right" }) do
-1981: 		entreArticulaciones(l .. "UpperLeg", l .. "HipRigAttachment", l .. "KneeRigAttachment")
-1982: 		entreArticulaciones(l .. "LowerLeg", l .. "KneeRigAttachment", l .. "AnkleRigAttachment")
-1983: 		directo(l .. "Foot")
-1984: 	end
-1985: 	-- Torso R15: de la cintura al cuello (la caja de la malla tambien es mayor: 1.90 de alto con 1.60 entre
-1986: 	-- WaistRigAttachment y NeckRigAttachment en el avatar medido) y la cadera de la cintura a la raiz
-1987: 	entreArticulaciones("UpperTorso", "NeckRigAttachment", "WaistRigAttachment")
-1988: 	entreArticulaciones("LowerTorso", "WaistRigAttachment", "RootRigAttachment")
-1989: 	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
-1990: 	local torso = parte("Torso")
-1991: 	if torso and not seg.UpperTorso then
-1992: 		local t = torso.Size
-1993: 		seg.UpperTorso = { cf = torso.CFrame * CF(0, t.Y * 0.1, 0), tam = V3(t.X, t.Y * 0.8, t.Z), parte = torso }
-1994: 		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
-1995: 	end
-1996: 	for _, lado in ipairs({ "Left", "Right" }) do
-1997: 		local pierna = parte(lado .. " Leg")
-1998: 		if pierna and not seg[lado .. "UpperLeg"] then
-1999: 			local l = pierna.Size
-2000: 			seg[lado .. "UpperLeg"] = { cf = pierna.CFrame * CF(0, l.Y * 0.25, 0), tam = V3(l.X, l.Y * 0.5, l.Z), parte = pierna }
-2001: 			seg[lado .. "LowerLeg"] = { cf = pierna.CFrame * CF(0, -l.Y * 0.22, 0), tam = V3(l.X, l.Y * 0.45, l.Z), parte = pierna }
-2002: 		end
-2003: 	end
-2004: 	-- Los offsets de las placas se calculan desde la parte: en R6 se componen con el corte del segmento
-2005: 	for _, s in pairs(seg) do
-2006: 		local p = s.parte
-2007: 		if p then
-2008: 			s.cf = p.CFrame:ToObjectSpace(s.cf) -- offset del segmento respecto a su parte
-2009: 		end
-2010: 	end
-2011: 	return seg
-2012: end
-2013: 
-2014: -- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
-2015: -- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
-2016: function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
-2017: 	local nombreModelo = "ArmaduraCuarzo_" .. tipo
-2018: 	local previo = personaje:FindFirstChild(nombreModelo)
-2019: 	if previo then
-2020: 		previo:Destroy()
-2021: 	end
-2022: 	local seg = segmentosPersonaje(personaje)
-2023: 	local modelo = Instance.new("Model")
-2024: 	modelo.Name = nombreModelo
-2025: 	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
-2026: 	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
-2027: 	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
-2028: 	if not construirPiezaArmadura(ctx, tipo, seg) then
-2029: 		modelo:Destroy()
-2030: 		return nil
-2031: 	end
-2032: 	for _, d in ipairs(modelo:GetDescendants()) do
-2033: 		if d:IsA("Weld") and d.Part0 then
-2034: 			local p1 = d.Part1
-2035: 			if p1 then
-2036: 				p1.CFrame = d.Part0.CFrame * d.C0
-2037: 			end
-2038: 		end
-2039: 	end
-2040: 	modelo:SetAttribute("TipoArmadura", tipo)
-2041: 	modelo.Parent = personaje
-2042: 	return modelo
-2043: end
-2044: 
-2045: 
-2046: return ModelosEquipo
+1958: 	local function directo(nombre: string)
+1959: 		local p = parte(nombre)
+1960: 		if p then
+1961: 			seg[nombre] = { cf = p.CFrame, tam = p.Size, parte = p }
+1962: 		end
+1963: 	end
+1964: 	for _, n in ipairs({ "Head", "UpperTorso", "LowerTorso", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg" }) do
+1965: 		directo(n)
+1966: 	end
+1967: 	-- Piernas R15: el segmento va de articulacion a articulacion (RigAttachments). La caja de una pierna de
+1968: 	-- malla suele ser mucho mayor que el segmento real (medido en un avatar: muslo de 1.74 de alto con solo
+1969: 	-- 0.96 entre cadera y rodilla; espinilla de 1.26 con 0.57 entre rodilla y tobillo) y las placas quedaban
+1970: 	-- enormes, solapadas y con la rodillera a media altura del muslo.
+1971: 	local function entreArticulaciones(nombre: string, arriba: string, abajo: string)
+1972: 		local p = parte(nombre)
+1973: 		local a = p and p:FindFirstChild(arriba)
+1974: 		local b = p and p:FindFirstChild(abajo)
+1975: 		if p and a and b and a:IsA("Attachment") and b:IsA("Attachment") then
+1976: 			local largo = (a.Position - b.Position).Magnitude
+1977: 			if largo > 0.2 then
+1978: 				-- Solo la ALTURA sale de las articulaciones; en horizontal se centra en la malla (las
+1979: 				-- articulaciones del avatar medido estaban 0.11 studs hacia fuera y metian la placa interior
+1980: 				-- dentro de la pierna y separaban la exterior)
+1981: 				local medio = V3(0, (a.Position.Y + b.Position.Y) / 2, 0)
+1982: 				seg[nombre] = { cf = p.CFrame * CF(medio), tam = V3(p.Size.X, largo, p.Size.Z), parte = p }
+1983: 			end
+1984: 		end
+1985: 	end
+1986: 	for _, l in ipairs({ "Left", "Right" }) do
+1987: 		entreArticulaciones(l .. "UpperLeg", l .. "HipRigAttachment", l .. "KneeRigAttachment")
+1988: 		entreArticulaciones(l .. "LowerLeg", l .. "KneeRigAttachment", l .. "AnkleRigAttachment")
+1989: 		directo(l .. "Foot")
+1990: 	end
+1991: 	-- Torso R15: de la cintura al cuello (la caja de la malla tambien es mayor: 1.90 de alto con 1.60 entre
+1992: 	-- WaistRigAttachment y NeckRigAttachment en el avatar medido) y la cadera de la cintura a la raiz
+1993: 	entreArticulaciones("UpperTorso", "NeckRigAttachment", "WaistRigAttachment")
+1994: 	entreArticulaciones("LowerTorso", "WaistRigAttachment", "RootRigAttachment")
+1995: 	-- R6: Torso (2x2x1) y piernas enteras (1x2x1)
+1996: 	local torso = parte("Torso")
+1997: 	if torso and not seg.UpperTorso then
+1998: 		local t = torso.Size
+1999: 		seg.UpperTorso = { cf = torso.CFrame * CF(0, t.Y * 0.1, 0), tam = V3(t.X, t.Y * 0.8, t.Z), parte = torso }
+2000: 		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
+2001: 	end
+2002: 	for _, lado in ipairs({ "Left", "Right" }) do
+2003: 		local pierna = parte(lado .. " Leg")
+2004: 		if pierna and not seg[lado .. "UpperLeg"] then
+2005: 			local l = pierna.Size
+2006: 			seg[lado .. "UpperLeg"] = { cf = pierna.CFrame * CF(0, l.Y * 0.25, 0), tam = V3(l.X, l.Y * 0.5, l.Z), parte = pierna }
+2007: 			seg[lado .. "LowerLeg"] = { cf = pierna.CFrame * CF(0, -l.Y * 0.22, 0), tam = V3(l.X, l.Y * 0.45, l.Z), parte = pierna }
+2008: 		end
+2009: 	end
+2010: 	-- Los offsets de las placas se calculan desde la parte: en R6 se componen con el corte del segmento
+2011: 	for _, s in pairs(seg) do
+2012: 		local p = s.parte
+2013: 		if p then
+2014: 			s.cf = p.CFrame:ToObjectSpace(s.cf) -- offset del segmento respecto a su parte
+2015: 		end
+2016: 	end
+2017: 	return seg
+2018: end
+2019: 
+2020: -- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
+2021: -- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
+2022: function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
+2023: 	local nombreModelo = "ArmaduraCuarzo_" .. tipo
+2024: 	local previo = personaje:FindFirstChild(nombreModelo)
+2025: 	if previo then
+2026: 		previo:Destroy()
+2027: 	end
+2028: 	local seg = segmentosPersonaje(personaje)
+2029: 	local modelo = Instance.new("Model")
+2030: 	modelo.Name = nombreModelo
+2031: 	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
+2032: 	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
+2033: 	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
+2034: 	if not construirPiezaArmadura(ctx, tipo, seg) then
+2035: 		modelo:Destroy()
+2036: 		return nil
+2037: 	end
+2038: 	for _, d in ipairs(modelo:GetDescendants()) do
+2039: 		if d:IsA("Weld") and d.Part0 then
+2040: 			local p1 = d.Part1
+2041: 			if p1 then
+2042: 				p1.CFrame = d.Part0.CFrame * d.C0
+2043: 			end
+2044: 		end
+2045: 	end
+2046: 	modelo:SetAttribute("TipoArmadura", tipo)
+2047: 	modelo.Parent = personaje
+2048: 	return modelo
+2049: end
+2050: 
+2051: 
+2052: return ModelosEquipo
 </file>
 
 <file path="default.project.json">
