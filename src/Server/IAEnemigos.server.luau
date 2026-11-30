@@ -329,27 +329,47 @@ end
 
 -- TROL: Torso (Cuerpo) -> Head (Cabeza) y Brazo x2; Pierna x2 al HRP. El brazo con atributo ConMaza es el
 -- que golpea (ConArma en su Motor6D). Maza, hombrera y brazal llevan UnidoA = "Brazo"; pelo, UnidoA = "Cabeza".
+-- Las mallas del Trol salen de segmentar una malla unica: no hay huesos, asi que los pivotes se colocan
+-- donde estaria la articulacion para que las piezas no se separen al moverse:
+--   * Cuerpo: en la cadera (alto de las piernas), no en el centro del torso: al inclinarse, la base del
+--     torso sigue pegada a las piernas.
+--   * Brazo: dentro del hombro (un 22 % por debajo de lo alto del brazo y desplazado hacia el torso), no
+--     en lo alto de su caja: con el pivote arriba el brazo se despegaba del hombro al alzar la maza.
 local function planTrol(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
 	local torso = buscarParte(partes, { "Torso", "Cuerpo" })
 	local nucleo = torso or raiz
+	local piernas = filtrar(partes, "Pierna")
 	if torso then
-		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+		local pivote = torso.Position
+		if #piernas > 0 then
+			local cadera = 0
+			for _, p in ipairs(piernas) do
+				cadera += superior(p).Y
+			end
+			pivote = Vector3.new(torso.Position.X, cadera / #piernas, torso.Position.Z)
+		end
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = pivote }
 	end
 	local cabeza = buscarParte(partes, { "Head", "Cabeza" })
 	if cabeza then
 		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, nucleo.Position) }
 	end
 	for _, b in ipairs(filtrar(partes, "Brazo")) do
+		local hombro = superior(b) - Vector3.new(0, b.Size.Y * 0.22, 0)
+		local haciaTorso = plano(nucleo.Position - b.Position)
+		if haciaTorso.Magnitude > 0.05 then
+			hombro += haciaTorso.Unit * math.min(b.Size.X, b.Size.Z) * 0.3
+		end
 		plan[b] = {
 			padre = nucleo,
 			motor = true,
 			rol = "Brazo",
-			pivote = superior(b),
+			pivote = hombro,
 			lado = ladoDe(marco, b.Position),
 			arma = b:GetAttribute("ConMaza") == true,
 		}
 	end
-	for _, p in ipairs(filtrar(partes, "Pierna")) do
+	for _, p in ipairs(piernas) do
 		plan[p] = { padre = raiz, motor = true, rol = "Pierna", pivote = superior(p), lado = ladoDe(marco, p.Position) }
 	end
 	return nucleo
@@ -1742,10 +1762,23 @@ for _, nombre in ipairs({ "MapaMedieval", "EnemigosMision" }) do
 	end
 end
 
+-- Enemigos sueltos directamente en Workspace (p. ej. TrolCaverna, GuardianAmatista y EspirituAmatista
+-- mientras no tengan zona): solo los que llevan el atributo TipoEnemigo, para no confundir NPCs con Humanoid.
+local function enemigoSuelto(inst: Instance): boolean
+	return inst:IsA("Model") and type(inst:GetAttribute("TipoEnemigo")) == "string"
+end
+for _, hijo in ipairs(Workspace:GetChildren()) do
+	if enemigoSuelto(hijo) then
+		candidato(hijo)
+	end
+end
+
 Workspace.ChildAdded:Connect(function(child)
 	if child.Name == "MapaMedieval" or child.Name == "EnemigosMision" then
 		task.wait(0.2)
 		vigilar(child)
+	elseif enemigoSuelto(child) then
+		candidato(child)
 	end
 end)
 

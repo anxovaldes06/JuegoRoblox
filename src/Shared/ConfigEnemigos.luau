@@ -115,6 +115,7 @@ ConfigEnemigos.ORDEN_DIFICULTAD = {
 local ALIAS: { [string]: string } = {
 	duende = "Goblin",
 	["araña"] = "Arana",
+	trolcaverna = "TrolCaberna", -- nombre del modelo en Workspace
 }
 
 local TIPOS: { [string]: ConfigTipo } = {

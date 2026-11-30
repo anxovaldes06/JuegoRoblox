@@ -373,13 +373,14 @@ POSES.EspirituAmatista = {
 -- frente y el otro brazo en contrapeso. Mazazo: ruge echando la cabeza y el torso atras mientras alza la
 -- maza por encima de la cabeza (prep) y la descarga de frente contra el suelo inclinandose (golpe).
 POSES.TrolCaberna = {
+	-- El pivote del cuerpo esta en la cadera (IAEnemigos.planTrol): solo gira; sin desplazarse, la base del
+	-- torso no se separa de las piernas.
 	Cuerpo = function(_j, c)
 		local w = c.peso
-		local y = -abs(sin(c.fase)) * 0.25 * w + sin(c.tiempo * 1.2) * 0.04 * (1 - w)
-		y += 0.1 * c.prep - 0.45 * c.golpe
-		local rx = -0.08 * w + 0.24 * c.prep - 0.42 * c.golpe
-		local rz = sin(c.fase) * 0.08 * w
-		return pose(0, y, -0.5 * c.golpe, rx, 0, rz)
+		local rx = -0.08 * w + 0.2 * c.prep - 0.36 * c.golpe + sin(c.tiempo * 1.2) * 0.015 * (1 - w)
+		local ry = sin(c.fase) * 0.06 * w
+		local rz = sin(c.fase) * 0.06 * w
+		return ANG(rx, ry, rz)
 	end,
 	Cabeza = function(_j, c)
 		local w = c.peso

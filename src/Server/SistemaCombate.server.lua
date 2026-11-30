@@ -1153,10 +1153,23 @@ if mapaMedieval then
 	escanearCarpeta(mapaMedieval)
 end
 
+-- Enemigos sueltos directamente en Workspace (sin zona todavia): solo con atributo TipoEnemigo, asi los
+-- NPC_* con Humanoid de Workspace no se registran como enemigos. Reaparecen en Workspace.
+local function enemigoSuelto(inst: Instance): boolean
+	return type(inst:GetAttribute("TipoEnemigo")) == "string" and esModeloEnemigo(inst)
+end
+for _, hijo in ipairs(Workspace:GetChildren()) do
+	if enemigoSuelto(hijo) then
+		registrarEnemigo(hijo :: Model, Workspace)
+	end
+end
+
 Workspace.ChildAdded:Connect(function(child)
 	if child.Name == "MapaMedieval" or child.Name == "EnemigosMision" then
 		task.wait(0.2)
 		escanearCarpeta(child)
+	elseif enemigoSuelto(child) then
+		registrarEnemigo(child :: Model, Workspace)
 	end
 end)
 

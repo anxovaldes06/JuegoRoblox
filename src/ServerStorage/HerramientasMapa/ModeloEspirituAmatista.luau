@@ -8,12 +8,14 @@ El .glb no trae texturas: en Blender los colores salen de la emision de los shad
 que Roblox no importa. Aqui se le dan los materiales y colores del render (spirit_turnaround.png):
   Amethyst_Spirit_Body  -> Torso: cristal violeta translucido (Glass)
   Spirit_Fire_Aura      -> Llama: aura de fuego espectral (Neon violeta muy translucido)
-  Spirit_Eyes / Mouth / Nose -> cara de calabaza Neon lila casi blanco
-  Spirit_Eye_Flames     -> llamas de los ojos Neon magenta
+  Spirit_Eyes / Mouth / Nose -> cara de calabaza Neon morado oscuro
+  Spirit_Eye_Flames     -> llamas de los ojos Neon morado
   Spirit_Wisps          -> Cola: jirones Neon violeta translucidos
-  Spirit_Particles      -> Orbe_1: chispas de amatista Neon que giran alrededor
-  + luz violeta, destellos, AuraSuelo (disco a ras de suelo: fija la altura de flote) y PuntoMagia
-    (Attachment delante de la boca: de ahi sale el orbe magico).
+  Spirit_Particles      -> Orbe_1 invisible (sus colores por vertice salian azules): eje de giro de 30
+                           chispas "Chispa" (rombos Neon rosa/lila/blanco/violeta, UnidoA = "Orbe")
+  + luz violeta, particulas (DestellosAmatista que suben, LlamaEspectral que sale del aura, Titileos),
+    AuraSuelo (disco a ras de suelo: fija la altura de flote) y PuntoMagia (Attachment delante de la
+    boca: de ahi sale el orbe magico).
 Rig compatible con IAEnemigos.planFlotante (Torso, Llama, Cola, Orbe_1, AuraSuelo al HRP).
 
 Uso:  M.crear(padre, plantilla, cfSuelo)  -- cfSuelo: punto del suelo; su LookVector es hacia donde mira
@@ -29,13 +31,23 @@ ModeloEspirituAmatista.FLOTE = 2.0 -- studs entre el suelo y la punta inferior (
 local COL = {
 	Cuerpo = Color3.fromRGB(168, 110, 245),
 	Aura = Color3.fromRGB(150, 70, 255),
-	Cara = Color3.fromRGB(250, 222, 255),
-	LlamaOjos = Color3.fromRGB(226, 140, 255),
+	Cara = Color3.fromRGB(58, 12, 104), -- ojos, boca y nariz: morado oscuro (huecos de la calabaza)
+	LlamaOjos = Color3.fromRGB(92, 26, 160), -- llamas de los ojos: morado algo mas vivo
 	Jirones = Color3.fromRGB(140, 72, 230),
 	Chispas = Color3.fromRGB(240, 204, 255),
 	Luz = Color3.fromRGB(176, 96, 255),
 	Suelo = Color3.fromRGB(124, 58, 184),
 }
+
+-- Chispas de amatista (rombos) que orbitan alrededor del cuerpo, como en el render. Sustituyen a la malla
+-- Spirit_Particles: trae colores por vertice (COLOR_0) que Roblox multiplica por Color y salian azules.
+local COLORES_CHISPA = {
+	Color3.fromRGB(255, 150, 240), -- rosa
+	Color3.fromRGB(226, 184, 255), -- lila
+	Color3.fromRGB(255, 240, 255), -- casi blanco
+	Color3.fromRGB(184, 104, 255), -- violeta
+}
+local NUM_CHISPAS = 30
 
 type Estilo = { nombre: string, material: Enum.Material, color: Color3, transparencia: number, reflejo: number? }
 
@@ -57,7 +69,8 @@ local function estiloDe(nombre: string): Estilo?
 	elseif string.find(n, "wisp", 1, true) then
 		return { nombre = "Cola", material = Enum.Material.Neon, color = COL.Jirones, transparencia = 0.45 }
 	elseif string.find(n, "particle", 1, true) then
-		return { nombre = "Orbe_1", material = Enum.Material.Neon, color = COL.Chispas, transparencia = 0 }
+		-- invisible: solo hace de eje de giro (motor Orbe) para las chispas "Chispa" (UnidoA = "Orbe")
+		return { nombre = "Orbe_1", material = Enum.Material.Neon, color = COL.Chispas, transparencia = 1 }
 	end
 	return nil
 end
@@ -253,7 +266,7 @@ function ModeloEspirituAmatista.crear(padre: Instance, plantilla: Instance, cfSu
 	hrp.Parent = m
 	m.PrimaryPart = hrp
 
-	-- Luz violeta en el pecho y polvo de amatista
+	-- Luz violeta en el pecho
 	local luz = Instance.new("PointLight")
 	luz.Name = "LuzAmatista"
 	luz.Color = COL.Luz
@@ -261,7 +274,87 @@ function ModeloEspirituAmatista.crear(padre: Instance, plantilla: Instance, cfSu
 	luz.Range = 16
 	luz.Shadows = false
 	luz.Parent = torso
-	destellos(torso, 8, 180)
+
+	-- Particulas: destellos que suben desde el cuerpo, llama espectral que sale del aura y titileos
+	local subir = destellos(torso, 14, 180)
+	subir.Name = "DestellosAmatista"
+	subir.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, COLORES_CHISPA[1]),
+		ColorSequenceKeypoint.new(0.5, COLORES_CHISPA[2]),
+		ColorSequenceKeypoint.new(1, COLORES_CHISPA[4]),
+	})
+	subir.Lifetime = NumberRange.new(1.2, 2.2)
+	subir.Speed = NumberRange.new(0.4, 1.2)
+	subir.Acceleration = V3(0, 1.4, 0)
+	subir.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.2, 0.34),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+
+	local llamaParte = m:FindFirstChild("Llama")
+	if llamaParte and llamaParte:IsA("BasePart") then
+		local fuego = Instance.new("ParticleEmitter")
+		fuego.Name = "LlamaEspectral"
+		fuego.Texture = "rbxasset://textures/particles/fire_main.dds"
+		fuego.Color = ColorSequence.new(COL.Luz, Color3.fromRGB(70, 20, 130))
+		fuego.LightEmission = 0.9
+		fuego.LightInfluence = 0
+		fuego.Rate = 18
+		fuego.Lifetime = NumberRange.new(0.5, 0.9)
+		fuego.Speed = NumberRange.new(1.5, 3)
+		fuego.EmissionDirection = Enum.NormalId.Top
+		fuego.SpreadAngle = Vector2.new(15, 15)
+		fuego.Acceleration = V3(0, 3, 0)
+		fuego.Rotation = NumberRange.new(0, 360)
+		fuego.RotSpeed = NumberRange.new(-60, 60)
+		fuego.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 0.2) })
+		fuego.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		fuego.Parent = llamaParte
+	end
+
+	local titileo = Instance.new("ParticleEmitter")
+	titileo.Name = "Titileos"
+	titileo.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	titileo.Color = ColorSequence.new(COLORES_CHISPA[3], COLORES_CHISPA[1])
+	titileo.LightEmission = 1
+	titileo.LightInfluence = 0
+	titileo.Rate = 6
+	titileo.Lifetime = NumberRange.new(0.3, 0.6)
+	titileo.Speed = NumberRange.new(0, 0)
+	titileo.Rotation = NumberRange.new(0, 360)
+	titileo.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.5, 0.5),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	titileo.Parent = torso
+
+	-- Chispas de amatista (rombos Neon) en una nube alrededor del cuerpo: giran con el motor del Orbe_1
+	local rng = Random.new(4242)
+	local baseY = torso.Position.Y - torso.Size.Y * 0.45
+	local altoNube = torso.Size.Y * 1.05
+	for k = 1, NUM_CHISPAS do
+		local a = rng:NextNumber(0, 2 * math.pi)
+		local r = rng:NextNumber(1.1, 2.1)
+		local pos = V3(centro.X + math.cos(a) * r, baseY + rng:NextNumber(0, altoNube), centro.Z + math.sin(a) * r)
+		local lado = rng:NextNumber(0.16, 0.34)
+		local chispa = Instance.new("Part")
+		chispa.Name = "Chispa"
+		chispa.Size = V3(lado, lado, 0.06)
+		-- cuadrado girado 45 grados sobre su eje Z = rombo; giro aleatorio en Y para que no miren todas igual
+		chispa.CFrame = CF(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0) * CFrame.Angles(0, 0, math.rad(45))
+		chispa.Material = Enum.Material.Neon
+		chispa.Color = COLORES_CHISPA[(k - 1) % #COLORES_CHISPA + 1]
+		chispa.Transparency = rng:NextNumber(0, 0.25)
+		chispa.Anchored = true
+		chispa.CanCollide = false
+		chispa.CanTouch = false
+		chispa.CanQuery = false
+		chispa.CastShadow = false
+		chispa:SetAttribute("UnidoA", "Orbe")
+		chispa.Parent = m
+	end
 
 	-- Punto de magia: delante de la boca (de ahi sale el orbe; IAEnemigos.puntoMagia)
 	local boca = m:FindFirstChild("Boca")

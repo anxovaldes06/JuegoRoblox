@@ -1,24 +1,26 @@
 --!strict
 --[[
-ColocarEnemigosPueblo (2026-11-30): coloca juntos, en el sitio del Trol junto al pueblo, los tres enemigos
-Nv 7: TROL DE LAS CAVERNAS, GUARDIAN DE AMATISTA y ESPIRITU AMATISTA. Provisional: mas adelante cada uno
-tendra su propia zona. Ejecutar en modo Edit.
+ColocarEnemigosPueblo (2026-11-30): (re)construye los tres enemigos Nv 7 que estan junto al pueblo, sueltos
+en Workspace: TrolCaverna (Trol de las Cavernas), GuardianAmatista y EspirituAmatista. Provisional: mas
+adelante cada uno tendra su propia zona. Ejecutar en modo Edit.
 
 USO: pega este archivo en la Command Bar y pulsa Enter, o ejecuta:
   loadstring(game.ServerStorage.HerramientasMapa.ColocarEnemigosPueblo.Source)()
-Se puede deshacer con Ctrl+Z. Es idempotente (sustituye MapaMedieval.EnemigosPueblo).
+Se puede deshacer con Ctrl+Z. Es idempotente.
 
   1) Plantillas (ServerStorage.PlantillasEnemigos): los modelos importados que esten sueltos en Workspace
      (sin Humanoid) se guardan como plantilla y salen de Workspace:
        Workspace.TrolCaberna        (TrolCaberna_Roblox.glb, con las mallas segmentadas en Studio)
        Workspace.Espiritu_Amatista  (EspirituAmatista_Roblox.glb; tambien vale EspirituAmatista[_Roblox])
      Si se vuelve a importar uno, la plantilla nueva sustituye a la anterior.
-  2) MapaMedieval.EnemigosPueblo (IAEnemigos y SistemaCombate solo vigilan MapaMedieval y EnemigosMision):
-       TrolCaberna       donde estaba el Trol importado, mirando como el (+Z, hacia las parcelas)
+  2) Enemigos, directamente en Workspace (IAEnemigos y SistemaCombate detectan los Models de Workspace con
+     el atributo TipoEnemigo). Si ya existe uno con ese nombre se sustituye EN SU SITIO (misma posicion en el
+     suelo y mismo giro); si no, va a su sitio por defecto junto al Trol (mirando a +Z, hacia las parcelas):
+       TrolCaverna       donde estaba el Trol importado
        GuardianAmatista  10 studs a la derecha del Trol
        EspirituAmatista  20 studs a la derecha del Trol
-     Los tres miran al mismo lado. Si falta una plantilla, ese enemigo se salta (y se avisa).
-  3) Borra MapaMedieval.ZonaAmatista (la zona provisional anterior, con las drusas).
+     Si falta una plantilla, ese enemigo se salta (y se avisa).
+  3) Borra las carpetas provisionales anteriores (MapaMedieval.ZonaAmatista y MapaMedieval.EnemigosPueblo).
 Los modulos se cargan con loadstring (y no con require) para usar siempre su version actual.
 ]]
 
@@ -41,11 +43,6 @@ local ModeloTrol = cargarModulo("ModeloTrolCaberna")
 local ModeloGuardian = cargarModulo("ModeloGuardianAmatista")
 local ModeloEspiritu = cargarModulo("ModeloEspirituAmatista")
 
-local mapa = workspace:FindFirstChild("MapaMedieval")
-if not mapa then
-	error("[ColocarEnemigosPueblo] No existe Workspace.MapaMedieval")
-end
-
 local V3 = Vector3.new
 -- Medido en Studio (capturas de frente y de perfil): la cara del Trol importado mira a +Z
 local FRENTE_TROL = V3(0, 0, 1)
@@ -62,6 +59,24 @@ end
 
 local function esImportado(inst: Instance?): boolean
 	return inst ~= nil and inst:IsA("Model") and inst:FindFirstChildWhichIsA("Humanoid", true) == nil
+end
+
+local function cfEnSuelo(p: Vector3, frente: Vector3): CFrame
+	local b = V3(p.X, suelo(p.X, p.Z, p.Y), p.Z)
+	return CFrame.lookAt(b, b + frente)
+end
+
+-- Sitio de un enemigo ya colocado (punto del suelo bajo su HumanoidRootPart y hacia donde mira)
+local function sitioDe(modelo: Instance?): CFrame?
+	if not modelo or not modelo:IsA("Model") or type(modelo:GetAttribute("TipoEnemigo")) ~= "string" then
+		return nil
+	end
+	local raiz = modelo.PrimaryPart or modelo:FindFirstChild("HumanoidRootPart")
+	if not raiz or not raiz:IsA("BasePart") then
+		return nil
+	end
+	local mira = V3(raiz.CFrame.LookVector.X, 0, raiz.CFrame.LookVector.Z)
+	return cfEnSuelo(raiz.Position, if mira.Magnitude > 1e-3 then mira.Unit else FRENTE_TROL)
 end
 
 local grabacion = ChangeHistoryService:TryBeginRecording("ColocarEnemigosPueblo")
@@ -89,9 +104,12 @@ local ok, resultado = pcall(function()
 		t.Parent = plantillas
 		table.insert(avisos, "plantilla TrolCaberna guardada")
 	end
-	local espirituWS = workspace:FindFirstChild("EspirituAmatista")
-		or workspace:FindFirstChild("Espiritu_Amatista") -- nombre de la escena del .glb (3D Importer)
+	local espirituWS = workspace:FindFirstChild("Espiritu_Amatista") -- nombre de la escena del .glb (3D Importer)
 		or workspace:FindFirstChild("EspirituAmatista_Roblox")
+	local suelto = workspace:FindFirstChild("EspirituAmatista")
+	if not espirituWS and esImportado(suelto) then
+		espirituWS = suelto
+	end
 	if esImportado(espirituWS) then
 		local e = espirituWS :: Model
 		e.Name = "EspirituAmatista"
@@ -105,44 +123,48 @@ local ok, resultado = pcall(function()
 	local plantillaTrol = plantillas:FindFirstChild("TrolCaberna")
 	local plantillaEspiritu = plantillas:FindFirstChild("EspirituAmatista")
 
-	-- 2) Sitio: el del Trol importado
+	-- 2) Sitios: el actual de cada enemigo o, si no existe, el de por defecto junto al Trol
 	local puntoAttr = plantillaTrol and plantillaTrol:GetAttribute("PuntoSuelo")
 	local punto = if typeof(puntoAttr) == "Vector3" then puntoAttr else PUNTO_RESPALDO
-	local frente = FRENTE_TROL
-	local derecha = frente:Cross(V3(0, 1, 0)).Unit -- derecha del Trol
-	local function cfEn(p: Vector3): CFrame
-		local b = V3(p.X, suelo(p.X, p.Z, p.Y), p.Z)
-		return CFrame.lookAt(b, b + frente)
-	end
+	local derecha = FRENTE_TROL:Cross(V3(0, 1, 0)).Unit
+	local sitios: { [string]: CFrame } = {
+		TrolCaverna = sitioDe(workspace:FindFirstChild("TrolCaverna")) or cfEnSuelo(punto, FRENTE_TROL),
+		GuardianAmatista = sitioDe(workspace:FindFirstChild("GuardianAmatista")) or cfEnSuelo(punto + derecha * SEPARACION, FRENTE_TROL),
+		EspirituAmatista = sitioDe(workspace:FindFirstChild("EspirituAmatista"))
+			or cfEnSuelo(punto + derecha * SEPARACION * 2, FRENTE_TROL),
+	}
 
-	local zonaVieja = mapa:FindFirstChild("ZonaAmatista")
-	if zonaVieja then
-		zonaVieja:Destroy()
+	-- 3) Quitar lo anterior (enemigos de Workspace con estos nombres y carpetas provisionales)
+	for nombre in pairs(sitios) do
+		local viejo = workspace:FindFirstChild(nombre)
+		if viejo and viejo:IsA("Model") and type(viejo:GetAttribute("TipoEnemigo")) == "string" then
+			viejo:Destroy()
+		end
 	end
-	local anterior = mapa:FindFirstChild("EnemigosPueblo")
-	if anterior then
-		anterior:Destroy()
+	local mapa = workspace:FindFirstChild("MapaMedieval")
+	for _, n in ipairs({ "ZonaAmatista", "EnemigosPueblo" }) do
+		local c = mapa and mapa:FindFirstChild(n)
+		if c then
+			c:Destroy()
+		end
 	end
-	local carpeta = Instance.new("Folder")
-	carpeta.Name = "EnemigosPueblo"
 
 	local creados: { string } = {}
 	if plantillaTrol and plantillaTrol:IsA("Model") then
-		local _, inf = ModeloTrol.crear(carpeta, plantillaTrol, cfEn(punto))
-		table.insert(creados, string.format("TrolCaberna (%d piezas: %d con la maza, %d en la cabeza; maza girada al frente: %s)",
+		local _, inf = ModeloTrol.crear(workspace, plantillaTrol, sitios.TrolCaverna)
+		table.insert(creados, string.format("TrolCaverna (%d piezas: %d con la maza, %d en la cabeza; maza girada al frente: %s)",
 			inf.piezas, inf.brazo, inf.cabeza, tostring(inf.mazaGirada)))
 	else
 		table.insert(avisos, "FALTA la plantilla del Trol (Workspace.TrolCaberna): no se crea")
 	end
-	ModeloGuardian.crear(carpeta, cfEn(punto + derecha * SEPARACION))
+	ModeloGuardian.crear(workspace, sitios.GuardianAmatista)
 	table.insert(creados, "GuardianAmatista")
 	if plantillaEspiritu then
-		local _, inf = ModeloEspiritu.crear(carpeta, plantillaEspiritu, cfEn(punto + derecha * SEPARACION * 2))
+		local _, inf = ModeloEspiritu.crear(workspace, plantillaEspiritu, sitios.EspirituAmatista)
 		table.insert(creados, string.format("EspirituAmatista (%d piezas, escala %.2f, %d sin reconocer)", inf.piezas, inf.escala, inf.desconocidas))
 	else
-		table.insert(avisos, "FALTA la plantilla del Espiritu: importa EspirituAmatista_Roblox.glb y dejalo en Workspace como EspirituAmatista")
+		table.insert(avisos, "FALTA la plantilla del Espiritu: importa EspirituAmatista_Roblox.glb y dejalo en Workspace")
 	end
-	carpeta.Parent = mapa
 	return { creados = creados, avisos = avisos }
 end)
 
@@ -156,4 +178,4 @@ local r = resultado :: any
 for _, a in ipairs(r.avisos) do
 	print("[ColocarEnemigosPueblo] " .. a)
 end
-print("[ColocarEnemigosPueblo] Colocados en MapaMedieval.EnemigosPueblo: " .. table.concat(r.creados, ", "))
+print("[ColocarEnemigosPueblo] Colocados en Workspace: " .. table.concat(r.creados, ", "))

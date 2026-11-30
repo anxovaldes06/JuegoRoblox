@@ -178,7 +178,7 @@ function ModeloTrolCaberna.crear(padre: Instance, plantilla: Model, cfSuelo: CFr
 	-- Piezas de ropa que van con el brazo de la maza (hombrera, brazal): pequenas y dentro de su caja
 	local informe: Informe = { piezas = #partes, brazo = 0, cabeza = 0, torso = 0, mazaGirada = mazaGirada }
 	local m = Instance.new("Model")
-	m.Name = "TrolCaberna"
+	m.Name = "TrolCaverna" -- nombre del modelo en Workspace; el tipo interno sigue siendo TrolCaberna
 	m:SetAttribute("TipoEnemigo", "TrolCaberna")
 	m:SetAttribute("GiroFrontal", 0)
 
