@@ -2,7 +2,8 @@
 -- AnimadorEnemigos: animacion procedural (sin AnimationIds) de enemigos hechos con piezas.
 --
 -- IAEnemigos (servidor) convierte las WeldConstraint de las extremidades en Motor6D con:
---   * atributo RolIA  : "Cuerpo", "Femur", "Tibia", "Pierna", "Brazo", "Pata", "Cabeza", "Hocico", "Cola"
+--   * atributo RolIA  : "Cuerpo", "Femur", "Tibia", "Pierna", "Brazo", "Pata", "Cabeza", "Hocico", "Cola",
+--                       "Antebrazo", "Muneca" (Trol), "Llama", "Orbe" (espiritus)
 --   * atributo Lado   : -1 izquierda / 1 derecha
 --   * atributo Indice : orden delante-atras (patas de Arana 1..4, patas de Lobo 1 delantera / 2 trasera)
 --   * atributo C0Base : C0 en reposo
@@ -372,7 +373,7 @@ POSES.EspirituAmatista = {
 -- Trol de las Cavernas (planTrol): andar pesado balanceandose, con la maza (brazo ConArma) colgando al
 -- frente y el otro brazo en contrapeso. Mazazo: ruge echando la cabeza y el torso atras mientras alza la
 -- maza por encima de la cabeza (prep) y la descarga de frente contra el suelo inclinandose (golpe).
-POSES.TrolCaberna = {
+POSES.TrolCaverna = {
 	-- El pivote del cuerpo esta en la cadera (IAEnemigos.planTrol): solo gira; sin desplazarse, la base del
 	-- torso no se separa de las piernas.
 	Cuerpo = function(_j, c)
@@ -395,18 +396,33 @@ POSES.TrolCaberna = {
 		rx += (if j.lado > 0 then 0.3 else -0.2) * c.golpe -- abre la zancada al descargar
 		return ANG(rx, 0, j.lado * 0.05 * c.golpe)
 	end,
+	-- Trol articulado (ModeloTrolCaverna + generar_trol_articulado.py): hombro (Brazo), codo (Antebrazo) y
+	-- puno (Muneca, solo la maza). Golpe RECTO: todo gira sobre X (sin giros laterales), asi la maza sube y
+	-- baja en un plano vertical, de frente. Angulos en el pico de la preparacion y del golpe, los mismos que
+	-- la preview de Blender: maza en alto sobre la cabeza (hombro 2.75, codo 0.45, muneca -1.0) y descarga
+	-- con brazo y maza en linea, apuntando al frente y un poco abajo (hombro 1.2, codo 0.2, muneca -1.35).
 	Brazo = function(j, c)
 		local w = c.peso
 		if j.arma then
-			local rx = 0.15 - sin(c.fase) * 0.22 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w)
-			rx += 2.9 * c.prep + 0.9 * c.golpe -- maza por encima de la cabeza y descarga al frente
-			local rz = -j.lado * 0.18 * c.prep + j.lado * 0.05 * c.golpe
-			return ANG(rx, 0, rz)
+			local rx = 0.05 - sin(c.fase) * 0.22 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w)
+			rx += 2.7 * c.prep + 1.15 * c.golpe
+			return ANG(rx, 0, 0)
 		end
-		local rx = 0.1 - sin(c.fase + PI) * 0.35 * w
-		rx += -0.45 * c.prep + 0.35 * c.golpe -- contrapeso
-		local rz = j.lado * (0.06 + 0.3 * c.prep)
+		local rx = 0.05 - sin(c.fase + PI) * 0.35 * w
+		rx += -0.35 * c.prep + 0.4 * c.golpe -- contrapeso
+		local rz = j.lado * (0.04 + 0.3 * c.prep)
 		return ANG(rx, 0, rz)
+	end,
+	Antebrazo = function(j, c)
+		local w = c.peso
+		if j.arma then
+			return ANG(0.1 + 0.15 * w + 0.35 * c.prep + 0.1 * c.golpe, 0, 0)
+		end
+		return ANG(0.15 + 0.25 * w + 0.45 * c.prep + 0.35 * c.golpe, 0, 0)
+	end,
+	Muneca = function(_j, c)
+		local w = c.peso
+		return ANG(sin(c.fase) * 0.12 * w + sin(c.tiempo * 1.3) * 0.04 * (1 - w) - 1.0 * c.prep - 1.35 * c.golpe, 0, 0)
 	end,
 }
 

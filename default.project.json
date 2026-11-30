@@ -266,8 +266,8 @@
         "ModeloEspirituAmatista": {
           "$path": "src/ServerStorage/HerramientasMapa/ModeloEspirituAmatista.luau"
         },
-        "ModeloTrolCaberna": {
-          "$path": "src/ServerStorage/HerramientasMapa/ModeloTrolCaberna.luau"
+        "ModeloTrolCaverna": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloTrolCaverna.luau"
         },
         "ColocarEnemigosPueblo": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarEnemigosPueblo.lua"

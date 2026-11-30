@@ -90,7 +90,7 @@ ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lej
 ConfigEnemigos.ORDEN = {
 	"GuardianAmatista",
 	"EspirituAmatista",
-	"TrolCaberna",
+	"TrolCaverna",
 	"Arana",
 	"GolemCarbon",
 	"Golem",
@@ -108,14 +108,13 @@ ConfigEnemigos.ORDEN_DIFICULTAD = {
 	"GolemCarbon",
 	"EspirituAmatista",
 	"GuardianAmatista",
-	"TrolCaberna",
+	"TrolCaverna",
 }
 
 -- Otros nombres que identifican a un tipo (en minusculas).
 local ALIAS: { [string]: string } = {
 	duende = "Goblin",
 	["araña"] = "Arana",
-	trolcaverna = "TrolCaberna", -- nombre del modelo en Workspace
 }
 
 local TIPOS: { [string]: ConfigTipo } = {
@@ -344,9 +343,9 @@ local TIPOS: { [string]: ConfigTipo } = {
 			guiado = 1.6,
 		},
 	},
-	-- Nv 7: trol de las cavernas (modelo importado TrolCaberna). Lento y pesado: alza la maza por encima de la
+	-- Nv 7: trol de las cavernas (modelo importado TrolCaverna). Lento y pesado: alza la maza por encima de la
 	-- cabeza y la descarga de frente. Pega muy fuerte y lanza lejos; no se aturde con los tajos.
-	TrolCaberna = {
+	TrolCaverna = {
 		nivel = 7,
 		nombreMostrar = "Trol de las Cavernas",
 		vidaMaxima = 2600,

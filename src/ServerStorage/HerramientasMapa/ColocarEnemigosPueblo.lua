@@ -10,7 +10,8 @@ Se puede deshacer con Ctrl+Z. Es idempotente.
 
   1) Plantillas (ServerStorage.PlantillasEnemigos): los modelos importados que esten sueltos en Workspace
      (sin Humanoid) se guardan como plantilla y salen de Workspace:
-       Workspace.TrolCaberna        (TrolCaberna_Roblox.glb, con las mallas segmentadas en Studio)
+       Trol articulado              (TrolCaverna_Articulado_Roblox.glb, de generar_trol_articulado.py; con
+                                    cualquier nombre: se reconoce por sus marcadores Pivote_*)
        Workspace.Espiritu_Amatista  (EspirituAmatista_Roblox.glb; tambien vale EspirituAmatista[_Roblox])
      Si se vuelve a importar uno, la plantilla nueva sustituye a la anterior.
   2) Enemigos, directamente en Workspace (IAEnemigos y SistemaCombate detectan los Models de Workspace con
@@ -39,7 +40,7 @@ local function cargarModulo(nombre: string): any
 	end
 	return (fn :: any)()
 end
-local ModeloTrol = cargarModulo("ModeloTrolCaberna")
+local ModeloTrol = cargarModulo("ModeloTrolCaverna")
 local ModeloGuardian = cargarModulo("ModeloGuardianAmatista")
 local ModeloEspiritu = cargarModulo("ModeloEspirituAmatista")
 
@@ -90,19 +91,23 @@ local ok, resultado = pcall(function()
 		plantillas.Parent = ServerStorage
 	end
 
-	-- 1) Plantillas
-	local trolWS = workspace:FindFirstChild("TrolCaberna")
-	if esImportado(trolWS) then
-		local t = trolWS :: Model
-		local cf, tam = t:GetBoundingBox()
-		t:SetAttribute("PuntoSuelo", V3(cf.Position.X, cf.Position.Y - tam.Y / 2, cf.Position.Z))
-		t:SetAttribute("Frente", FRENTE_TROL)
-		local vieja = plantillas:FindFirstChild("TrolCaberna")
-		if vieja then
-			vieja:Destroy()
+	-- 1) Plantillas. Trol: el articulado importado (TrolCaverna_Articulado_Roblox.glb), con cualquier nombre:
+	-- se reconoce por sus marcadores Pivote_*. Sustituye a la plantilla anterior (la segmentada).
+	for _, hijo in ipairs(workspace:GetChildren()) do
+		if ModeloTrol.esPlantilla(hijo) then
+			local t = hijo :: Model
+			-- el sitio por defecto del Trol es el original (no donde se haya importado la plantilla)
+			local vieja = plantillas:FindFirstChild("TrolCaverna")
+			local puntoViejo = vieja and vieja:GetAttribute("PuntoSuelo")
+			t:SetAttribute("PuntoSuelo", if typeof(puntoViejo) == "Vector3" then puntoViejo else PUNTO_RESPALDO)
+			if vieja then
+				vieja:Destroy()
+			end
+			t.Name = "TrolCaverna"
+			t.Parent = plantillas
+			table.insert(avisos, "plantilla TrolCaverna (articulada) guardada")
+			break
 		end
-		t.Parent = plantillas
-		table.insert(avisos, "plantilla TrolCaberna guardada")
 	end
 	local espirituWS = workspace:FindFirstChild("Espiritu_Amatista") -- nombre de la escena del .glb (3D Importer)
 		or workspace:FindFirstChild("EspirituAmatista_Roblox")
@@ -120,7 +125,7 @@ local ok, resultado = pcall(function()
 		e.Parent = plantillas
 		table.insert(avisos, "plantilla EspirituAmatista guardada")
 	end
-	local plantillaTrol = plantillas:FindFirstChild("TrolCaberna")
+	local plantillaTrol = plantillas:FindFirstChild("TrolCaverna")
 	local plantillaEspiritu = plantillas:FindFirstChild("EspirituAmatista")
 
 	-- 2) Sitios: el actual de cada enemigo o, si no existe, el de por defecto junto al Trol
@@ -133,6 +138,12 @@ local ok, resultado = pcall(function()
 		EspirituAmatista = sitioDe(workspace:FindFirstChild("EspirituAmatista"))
 			or cfEnSuelo(punto + derecha * SEPARACION * 2, FRENTE_TROL),
 	}
+
+	-- Sin Trol articulado no se toca el Trol que haya en Workspace (ni se borra)
+	local hayTrol = plantillaTrol ~= nil and ModeloTrol.esPlantilla(plantillaTrol)
+	if not hayTrol then
+		sitios.TrolCaverna = nil :: any
+	end
 
 	-- 3) Quitar lo anterior (enemigos de Workspace con estos nombres y carpetas provisionales)
 	for nombre in pairs(sitios) do
@@ -150,12 +161,11 @@ local ok, resultado = pcall(function()
 	end
 
 	local creados: { string } = {}
-	if plantillaTrol and plantillaTrol:IsA("Model") then
-		local _, inf = ModeloTrol.crear(workspace, plantillaTrol, sitios.TrolCaverna)
-		table.insert(creados, string.format("TrolCaverna (%d piezas: %d con la maza, %d en la cabeza; maza girada al frente: %s)",
-			inf.piezas, inf.brazo, inf.cabeza, tostring(inf.mazaGirada)))
+	if hayTrol then
+		local _, inf = ModeloTrol.crear(workspace, plantillaTrol :: Model, sitios.TrolCaverna)
+		table.insert(creados, string.format("TrolCaverna (%d piezas, %d pivotes, %d soldadas)", inf.piezas, inf.pivotes, inf.soldadas))
 	else
-		table.insert(avisos, "FALTA la plantilla del Trol (Workspace.TrolCaberna): no se crea")
+		table.insert(avisos, "FALTA el Trol articulado: importa TrolCaverna_Articulado_Roblox.glb y dejalo en Workspace (el Trol actual se mantiene)")
 	end
 	ModeloGuardian.crear(workspace, sitios.GuardianAmatista)
 	table.insert(creados, "GuardianAmatista")

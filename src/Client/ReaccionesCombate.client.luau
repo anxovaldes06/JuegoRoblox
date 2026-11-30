@@ -29,7 +29,7 @@ local COLOR_FRAGMENTOS: { [string]: { Color3 } } = {
 	GolemCarbon = { Color3.fromRGB(36, 34, 36), Color3.fromRGB(255, 120, 40) }, -- carbon y brasas
 	GuardianAmatista = { Color3.fromRGB(150, 80, 210), Color3.fromRGB(222, 196, 255) }, -- amatista y lila
 	EspirituAmatista = { Color3.fromRGB(176, 96, 255), Color3.fromRGB(240, 214, 255) }, -- llama espectral
-	TrolCaberna = { Color3.fromRGB(112, 140, 78), Color3.fromRGB(70, 46, 30) }, -- piel verde y cuero
+	TrolCaverna = { Color3.fromRGB(112, 140, 78), Color3.fromRGB(70, 46, 30) }, -- piel verde y cuero
 	Arana = { Color3.fromRGB(96, 150, 60), Color3.fromRGB(40, 60, 30) },
 	Goblin = { Color3.fromRGB(120, 30, 26), Color3.fromRGB(70, 110, 40) },
 }

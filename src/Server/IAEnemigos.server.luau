@@ -329,7 +329,55 @@ end
 
 -- TROL: Torso (Cuerpo) -> Head (Cabeza) y Brazo x2; Pierna x2 al HRP. El brazo con atributo ConMaza es el
 -- que golpea (ConArma en su Motor6D). Maza, hombrera y brazal llevan UnidoA = "Brazo"; pelo, UnidoA = "Cabeza".
--- Las mallas del Trol salen de segmentar una malla unica: no hay huesos, asi que los pivotes se colocan
+-- POR DATOS (Trol articulado de ModeloTrolCaverna): cada pieza dice como se articula con atributos:
+--   RolIA (rol del Motor6D: Cuerpo, Cabeza, Brazo, Antebrazo, Muneca, Pierna...), PadreIA (nombre de la
+--   pieza padre; sin el, el HRP), ConArma (bool), LadoIA (-1/1) y un Attachment "PivoteIA" en la
+--   articulacion. SoldarA = nombre de la pieza a la que va soldada (ropa, pelo). El resto, al Cuerpo.
+local function planPorDatos(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local porNombre: { [string]: BasePart } = {}
+	for _, p in ipairs(partes) do
+		porNombre[p.Name] = p
+	end
+	local nucleo = raiz
+	for _, p in ipairs(partes) do
+		local rol = p:GetAttribute("RolIA")
+		if type(rol) == "string" then
+			local padreNombre = p:GetAttribute("PadreIA")
+			local padre = if type(padreNombre) == "string" then porNombre[padreNombre] or raiz else raiz
+			local at = p:FindFirstChild("PivoteIA")
+			local lado = p:GetAttribute("LadoIA")
+			plan[p] = {
+				padre = padre,
+				motor = true,
+				rol = rol,
+				pivote = if at and at:IsA("Attachment") then at.WorldPosition else p.Position,
+				lado = if type(lado) == "number" then lado else ladoDe(marco, p.Position),
+				arma = p:GetAttribute("ConArma") == true,
+			}
+			if rol == "Cuerpo" then
+				nucleo = p
+			end
+		end
+	end
+	for _, p in ipairs(partes) do
+		local destino = p:GetAttribute("SoldarA")
+		if not plan[p] and type(destino) == "string" and porNombre[destino] then
+			plan[p] = { padre = porNombre[destino], motor = false }
+		end
+	end
+	return nucleo
+end
+
+local function tieneDatosRig(partes: { BasePart }): boolean
+	for _, p in ipairs(partes) do
+		if type(p:GetAttribute("RolIA")) == "string" then
+			return true
+		end
+	end
+	return false
+end
+
+-- (Version anterior, sin datos) Las mallas del Trol salian de segmentar una malla unica: no hay huesos, asi que los pivotes se colocan
 -- donde estaria la articulacion para que las piezas no se separen al moverse:
 --   * Cuerpo: en la cadera (alto de las piernas), no en el centro del torso: al inclinarse, la base del
 --     torso sigue pegada a las piernas.
@@ -701,7 +749,9 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 		nucleo = planGolem(raiz, marco, partes, plan)
 	elseif tipo == "GuardianAmatista" or tipo == "EspirituAmatista" then
 		nucleo = planFlotante(raiz, marco, partes, plan)
-	elseif tipo == "TrolCaberna" then
+	elseif tieneDatosRig(partes) then
+		nucleo = planPorDatos(raiz, marco, partes, plan)
+	elseif tipo == "TrolCaverna" then
 		nucleo = planTrol(raiz, marco, partes, plan)
 	elseif tipo == "Lobo" then
 		nucleo = planLobo(raiz, marco, partes, plan)
