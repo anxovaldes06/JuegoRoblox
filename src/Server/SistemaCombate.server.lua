@@ -696,7 +696,12 @@ end
 
 local registrarEnemigo: (modelo: Model, carpetaPadre: Instance) -> ()
 
+-- Pesados (golems, Trol de las Cavernas): un tajo no los empuja ni los aturde.
 local function esPesado(modelo: Model): boolean
+	local cfg = configDe(modelo)
+	if cfg and cfg.pesado == true then
+		return true
+	end
 	local tipo = modelo:GetAttribute("TipoEnemigo")
 	return tipo == "Golem" or string.find(modelo.Name, "Golem", 1, true) ~= nil
 end

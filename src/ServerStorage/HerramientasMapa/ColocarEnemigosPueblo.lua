@@ -1,0 +1,159 @@
+--!strict
+--[[
+ColocarEnemigosPueblo (2026-11-30): coloca juntos, en el sitio del Trol junto al pueblo, los tres enemigos
+Nv 7: TROL DE LAS CAVERNAS, GUARDIAN DE AMATISTA y ESPIRITU AMATISTA. Provisional: mas adelante cada uno
+tendra su propia zona. Ejecutar en modo Edit.
+
+USO: pega este archivo en la Command Bar y pulsa Enter, o ejecuta:
+  loadstring(game.ServerStorage.HerramientasMapa.ColocarEnemigosPueblo.Source)()
+Se puede deshacer con Ctrl+Z. Es idempotente (sustituye MapaMedieval.EnemigosPueblo).
+
+  1) Plantillas (ServerStorage.PlantillasEnemigos): los modelos importados que esten sueltos en Workspace
+     (sin Humanoid) se guardan como plantilla y salen de Workspace:
+       Workspace.TrolCaberna        (TrolCaberna_Roblox.glb, con las mallas segmentadas en Studio)
+       Workspace.Espiritu_Amatista  (EspirituAmatista_Roblox.glb; tambien vale EspirituAmatista[_Roblox])
+     Si se vuelve a importar uno, la plantilla nueva sustituye a la anterior.
+  2) MapaMedieval.EnemigosPueblo (IAEnemigos y SistemaCombate solo vigilan MapaMedieval y EnemigosMision):
+       TrolCaberna       donde estaba el Trol importado, mirando como el (+Z, hacia las parcelas)
+       GuardianAmatista  10 studs a la derecha del Trol
+       EspirituAmatista  20 studs a la derecha del Trol
+     Los tres miran al mismo lado. Si falta una plantilla, ese enemigo se salta (y se avisa).
+  3) Borra MapaMedieval.ZonaAmatista (la zona provisional anterior, con las drusas).
+Los modulos se cargan con loadstring (y no con require) para usar siempre su version actual.
+]]
+
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local herramientas = ServerStorage:FindFirstChild("HerramientasMapa")
+local function cargarModulo(nombre: string): any
+	local modulo = herramientas and herramientas:FindFirstChild(nombre)
+	if not modulo or not modulo:IsA("ModuleScript") then
+		error("[ColocarEnemigosPueblo] Falta ServerStorage.HerramientasMapa." .. nombre)
+	end
+	local fn, err = loadstring(modulo.Source, "=" .. nombre)
+	if not fn then
+		error("[ColocarEnemigosPueblo] error de compilacion en " .. nombre .. ": " .. tostring(err))
+	end
+	return (fn :: any)()
+end
+local ModeloTrol = cargarModulo("ModeloTrolCaberna")
+local ModeloGuardian = cargarModulo("ModeloGuardianAmatista")
+local ModeloEspiritu = cargarModulo("ModeloEspirituAmatista")
+
+local mapa = workspace:FindFirstChild("MapaMedieval")
+if not mapa then
+	error("[ColocarEnemigosPueblo] No existe Workspace.MapaMedieval")
+end
+
+local V3 = Vector3.new
+-- Medido en Studio (capturas de frente y de perfil): la cara del Trol importado mira a +Z
+local FRENTE_TROL = V3(0, 0, 1)
+local PUNTO_RESPALDO = V3(-77.6, 0, 81.2) -- sitio original del Trol, por si no hay plantilla
+local SEPARACION = 10
+
+local function suelo(x: number, z: number, respaldo: number): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	local r = workspace:Raycast(V3(x, 200, z), V3(0, -400, 0), params)
+	return if r then r.Position.Y else respaldo
+end
+
+local function esImportado(inst: Instance?): boolean
+	return inst ~= nil and inst:IsA("Model") and inst:FindFirstChildWhichIsA("Humanoid", true) == nil
+end
+
+local grabacion = ChangeHistoryService:TryBeginRecording("ColocarEnemigosPueblo")
+
+local ok, resultado = pcall(function()
+	local avisos: { string } = {}
+	local plantillas = ServerStorage:FindFirstChild("PlantillasEnemigos")
+	if not plantillas then
+		plantillas = Instance.new("Folder")
+		plantillas.Name = "PlantillasEnemigos"
+		plantillas.Parent = ServerStorage
+	end
+
+	-- 1) Plantillas
+	local trolWS = workspace:FindFirstChild("TrolCaberna")
+	if esImportado(trolWS) then
+		local t = trolWS :: Model
+		local cf, tam = t:GetBoundingBox()
+		t:SetAttribute("PuntoSuelo", V3(cf.Position.X, cf.Position.Y - tam.Y / 2, cf.Position.Z))
+		t:SetAttribute("Frente", FRENTE_TROL)
+		local vieja = plantillas:FindFirstChild("TrolCaberna")
+		if vieja then
+			vieja:Destroy()
+		end
+		t.Parent = plantillas
+		table.insert(avisos, "plantilla TrolCaberna guardada")
+	end
+	local espirituWS = workspace:FindFirstChild("EspirituAmatista")
+		or workspace:FindFirstChild("Espiritu_Amatista") -- nombre de la escena del .glb (3D Importer)
+		or workspace:FindFirstChild("EspirituAmatista_Roblox")
+	if esImportado(espirituWS) then
+		local e = espirituWS :: Model
+		e.Name = "EspirituAmatista"
+		local vieja = plantillas:FindFirstChild("EspirituAmatista")
+		if vieja then
+			vieja:Destroy()
+		end
+		e.Parent = plantillas
+		table.insert(avisos, "plantilla EspirituAmatista guardada")
+	end
+	local plantillaTrol = plantillas:FindFirstChild("TrolCaberna")
+	local plantillaEspiritu = plantillas:FindFirstChild("EspirituAmatista")
+
+	-- 2) Sitio: el del Trol importado
+	local puntoAttr = plantillaTrol and plantillaTrol:GetAttribute("PuntoSuelo")
+	local punto = if typeof(puntoAttr) == "Vector3" then puntoAttr else PUNTO_RESPALDO
+	local frente = FRENTE_TROL
+	local derecha = frente:Cross(V3(0, 1, 0)).Unit -- derecha del Trol
+	local function cfEn(p: Vector3): CFrame
+		local b = V3(p.X, suelo(p.X, p.Z, p.Y), p.Z)
+		return CFrame.lookAt(b, b + frente)
+	end
+
+	local zonaVieja = mapa:FindFirstChild("ZonaAmatista")
+	if zonaVieja then
+		zonaVieja:Destroy()
+	end
+	local anterior = mapa:FindFirstChild("EnemigosPueblo")
+	if anterior then
+		anterior:Destroy()
+	end
+	local carpeta = Instance.new("Folder")
+	carpeta.Name = "EnemigosPueblo"
+
+	local creados: { string } = {}
+	if plantillaTrol and plantillaTrol:IsA("Model") then
+		local _, inf = ModeloTrol.crear(carpeta, plantillaTrol, cfEn(punto))
+		table.insert(creados, string.format("TrolCaberna (%d piezas: %d con la maza, %d en la cabeza; maza girada al frente: %s)",
+			inf.piezas, inf.brazo, inf.cabeza, tostring(inf.mazaGirada)))
+	else
+		table.insert(avisos, "FALTA la plantilla del Trol (Workspace.TrolCaberna): no se crea")
+	end
+	ModeloGuardian.crear(carpeta, cfEn(punto + derecha * SEPARACION))
+	table.insert(creados, "GuardianAmatista")
+	if plantillaEspiritu then
+		local _, inf = ModeloEspiritu.crear(carpeta, plantillaEspiritu, cfEn(punto + derecha * SEPARACION * 2))
+		table.insert(creados, string.format("EspirituAmatista (%d piezas, escala %.2f, %d sin reconocer)", inf.piezas, inf.escala, inf.desconocidas))
+	else
+		table.insert(avisos, "FALTA la plantilla del Espiritu: importa EspirituAmatista_Roblox.glb y dejalo en Workspace como EspirituAmatista")
+	end
+	carpeta.Parent = mapa
+	return { creados = creados, avisos = avisos }
+end)
+
+if grabacion then
+	ChangeHistoryService:FinishRecording(grabacion, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+end
+if not ok then
+	error("[ColocarEnemigosPueblo] " .. tostring(resultado))
+end
+local r = resultado :: any
+for _, a in ipairs(r.avisos) do
+	print("[ColocarEnemigosPueblo] " .. a)
+end
+print("[ColocarEnemigosPueblo] Colocados en MapaMedieval.EnemigosPueblo: " .. table.concat(r.creados, ", "))

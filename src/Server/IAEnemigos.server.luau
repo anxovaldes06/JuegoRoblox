@@ -1,5 +1,8 @@
 --!strict
--- IAEnemigos: rig procedural, fisica, persecucion y ataque de Arana, Golem, Golem de Carbon, Lobo y Bandido.
+-- IAEnemigos: rig procedural, fisica, persecucion y ataque de Arana, Golem, Golem de Carbon, Lobo, Bandido y
+-- la Zona Amatista: Guardian de Amatista (flota; pulso en area via radioArea), Espiritu Amatista (mago:
+-- proyectil magico via cfg.proyectil y retrocede si te acercas, cfg.distanciaMinima) y Trol de las Cavernas
+-- (mazazo; rig planTrol).
 --
 -- Golem de Carbon (ConfigEnemigos.GolemCarbon, zona sur):
 --   * Pisoton igneo: su golpe normal tiene radioArea; en el impacto dana a TODOS los jugadores dentro del
@@ -280,6 +283,74 @@ local function planGolem(raiz: BasePart, marco: CFrame, partes: { BasePart }, pl
 				plan[p] = { padre = destino, motor = false }
 			end
 		end
+	end
+	return nucleo
+end
+
+-- FLOTANTES (Guardian de Amatista y Espiritu Amatista): flotan, no tienen piernas.
+--   Torso (Cuerpo) -> Head (Cabeza), Brazo x2, Cola (cristal colgante / jirones) y Llama (aura de fuego).
+--   Orbe_N (cristales o chispas que orbitan) y AuraSuelo van al HRP: no se mecen con el cuerpo. El
+--   AuraSuelo, a ras de suelo, es la pieza mas baja y fija la altura de cadera: el resto queda flotando.
+--   Las piezas de detalle siguen a su extremidad con UnidoA ("Cabeza", "Brazo", "Cola"); el resto, al Torso.
+local function planFlotante(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local torso = buscarParte(partes, { "Torso", "Cuerpo" })
+	local nucleo = torso or raiz
+	if torso then
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+	end
+	local cabeza = buscarParte(partes, { "Head", "Cabeza" })
+	if cabeza then
+		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, nucleo.Position) }
+	end
+	for _, b in ipairs(filtrar(partes, "Brazo")) do
+		plan[b] = { padre = nucleo, motor = true, rol = "Brazo", pivote = superior(b), lado = ladoDe(marco, b.Position) }
+	end
+	local cola = buscarParte(partes, { "Cola" })
+	if cola then
+		plan[cola] = { padre = nucleo, motor = true, rol = "Cola", pivote = superior(cola) }
+	end
+	local llama = buscarParte(partes, { "Llama" })
+	if llama then
+		plan[llama] = { padre = nucleo, motor = true, rol = "Llama", pivote = nucleo.Position }
+	end
+	for _, p in ipairs(partes) do
+		local n = string.lower(p.Name)
+		if string.sub(n, 1, 5) == "orbe_" then
+			local indice = tonumber(string.sub(n, 6)) or 1
+			-- pivote en el eje vertical del cuerpo, a la altura del orbe: la pose lo hace girar alrededor
+			local eje = Vector3.new(raiz.Position.X, p.Position.Y, raiz.Position.Z)
+			plan[p] = { padre = raiz, motor = true, rol = "Orbe", pivote = eje, indice = indice }
+		elseif n == "aurasuelo" then
+			plan[p] = { padre = raiz, motor = false }
+		end
+	end
+	return nucleo
+end
+
+-- TROL: Torso (Cuerpo) -> Head (Cabeza) y Brazo x2; Pierna x2 al HRP. El brazo con atributo ConMaza es el
+-- que golpea (ConArma en su Motor6D). Maza, hombrera y brazal llevan UnidoA = "Brazo"; pelo, UnidoA = "Cabeza".
+local function planTrol(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
+	local torso = buscarParte(partes, { "Torso", "Cuerpo" })
+	local nucleo = torso or raiz
+	if torso then
+		plan[torso] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torso.Position }
+	end
+	local cabeza = buscarParte(partes, { "Head", "Cabeza" })
+	if cabeza then
+		plan[cabeza] = { padre = nucleo, motor = true, rol = "Cabeza", pivote = puntoHacia(cabeza, nucleo.Position) }
+	end
+	for _, b in ipairs(filtrar(partes, "Brazo")) do
+		plan[b] = {
+			padre = nucleo,
+			motor = true,
+			rol = "Brazo",
+			pivote = superior(b),
+			lado = ladoDe(marco, b.Position),
+			arma = b:GetAttribute("ConMaza") == true,
+		}
+	end
+	for _, p in ipairs(filtrar(partes, "Pierna")) do
+		plan[p] = { padre = raiz, motor = true, rol = "Pierna", pivote = superior(p), lado = ladoDe(marco, p.Position) }
 	end
 	return nucleo
 end
@@ -608,6 +679,10 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 		nucleo = planArana(raiz, marco, partes, plan)
 	elseif ConfigEnemigos.esGolem(tipo) then
 		nucleo = planGolem(raiz, marco, partes, plan)
+	elseif tipo == "GuardianAmatista" or tipo == "EspirituAmatista" then
+		nucleo = planFlotante(raiz, marco, partes, plan)
+	elseif tipo == "TrolCaberna" then
+		nucleo = planTrol(raiz, marco, partes, plan)
 	elseif tipo == "Lobo" then
 		nucleo = planLobo(raiz, marco, partes, plan)
 	else
@@ -931,8 +1006,179 @@ local function resolverImpactoArea(e: Enemigo, radio: number)
 	end
 end
 
+--------------------------------------------------------------------------------
+-- Proyectil magico (Espiritu Amatista): orbe de amatista que vuela hacia el objetivo, lo persigue un poco
+-- (cfg.proyectil.guiado) y estalla al tocar a un jugador, el suelo o algo solido, o al agotar su alcance.
+-- El dano pasa por SistemaCombate (escudo + Defensa), igual que un golpe cuerpo a cuerpo.
+--------------------------------------------------------------------------------
+
+local carpetaProyectiles: Folder? = nil
+local function contenedorProyectiles(): Folder
+	local f = carpetaProyectiles
+	if f and f.Parent then
+		return f
+	end
+	local nueva = Instance.new("Folder")
+	nueva.Name = "ProyectilesEnemigos"
+	nueva.Parent = Workspace
+	carpetaProyectiles = nueva
+	return nueva
+end
+
+-- Punto desde el que sale la magia: Attachment "PuntoMagia" del modelo o, si no hay, delante del pecho.
+local function puntoMagia(e: Enemigo): Vector3
+	local at = e.modelo:FindFirstChild("PuntoMagia", true)
+	if at and at:IsA("Attachment") then
+		return at.WorldPosition
+	end
+	return e.raiz.Position + frente(e) * 2 + Vector3.new(0, 1, 0)
+end
+
+-- Distancia de un punto al segmento a-b (para que un orbe rapido no atraviese al jugador entre dos frames).
+local function distanciaSegmento(punto: Vector3, a: Vector3, b: Vector3): number
+	local ab = b - a
+	local largo2 = ab:Dot(ab)
+	local t = if largo2 > 1e-6 then math.clamp((punto - a):Dot(ab) / largo2, 0, 1) else 0
+	return (punto - (a + ab * t)).Magnitude
+end
+
+local COLOR_ORBE = Color3.fromRGB(196, 120, 255)
+local COLOR_ORBE_CLARO = Color3.fromRGB(240, 214, 255)
+
+local function crearOrbe(tamano: number, pos: Vector3): BasePart
+	local bola = Instance.new("Part")
+	bola.Name = "OrbeAmatista"
+	bola.Shape = Enum.PartType.Ball
+	bola.Size = Vector3.one * tamano
+	bola.Material = Enum.Material.Neon
+	bola.Color = COLOR_ORBE
+	bola.Anchored = true
+	bola.CanCollide = false
+	bola.CanQuery = false
+	bola.CanTouch = false
+	bola.CastShadow = false
+	bola.CFrame = CFrame.new(pos)
+	local luz = Instance.new("PointLight")
+	luz.Color = COLOR_ORBE
+	luz.Brightness = 3
+	luz.Range = 12
+	luz.Shadows = false
+	luz.Parent = bola
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, tamano * 0.35, 0)
+	a0.Parent = bola
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -tamano * 0.35, 0)
+	a1.Parent = bola
+	local estela = Instance.new("Trail")
+	estela.Attachment0 = a0
+	estela.Attachment1 = a1
+	estela.Lifetime = 0.35
+	estela.LightEmission = 1
+	estela.FaceCamera = true
+	estela.Color = ColorSequence.new(COLOR_ORBE_CLARO, COLOR_ORBE)
+	estela.Transparency = NumberSequence.new(0.1, 1)
+	estela.WidthScale = NumberSequence.new(1, 0)
+	estela.Parent = bola
+	local chispas = Instance.new("ParticleEmitter")
+	chispas.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	chispas.Color = ColorSequence.new(COLOR_ORBE_CLARO, COLOR_ORBE)
+	chispas.LightEmission = 1
+	chispas.Rate = 40
+	chispas.Lifetime = NumberRange.new(0.3, 0.7)
+	chispas.Speed = NumberRange.new(1, 3)
+	chispas.SpreadAngle = Vector2.new(180, 180)
+	chispas.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, tamano * 0.3), NumberSequenceKeypoint.new(1, 0) })
+	chispas.Transparency = NumberSequence.new(0, 1)
+	chispas.Parent = bola
+	bola.Parent = contenedorProyectiles()
+	return bola
+end
+
+local function lanzarProyectil(e: Enemigo, objetivo: Player)
+	local p = e.cfg.proyectil
+	if not p then
+		return
+	end
+	local origen = puntoMagia(e)
+	local r = raizValida(objetivo)
+	local dir = if r then r.Position - origen else frente(e)
+	dir = if dir.Magnitude > 0.05 then dir.Unit else frente(e)
+	local bola = crearOrbe(p.tamano, origen)
+	sonidoEnemigo(e, SONIDO_BRASAS, 0.8, 2)
+
+	local excluir: { Instance } = { e.modelo, contenedorProyectiles() }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			table.insert(excluir, plr.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.RespectCanCollide = true
+
+	local pos = origen
+	local recorrido = 0
+	local terminado = false
+	local conexion: RBXScriptConnection? = nil
+	local function estallar(punto: Vector3)
+		if terminado then
+			return
+		end
+		terminado = true
+		if conexion then
+			conexion:Disconnect()
+		end
+		bola:Destroy()
+		ReaccionCombate:FireAllClients({ tipo = "onda", modelo = e.modelo, direccion = dir, punto = punto, radio = 4 })
+	end
+	conexion = RunService.Heartbeat:Connect(function(dt: number)
+		if terminado then
+			return
+		end
+		local rr = raizValida(objetivo)
+		if rr and p.guiado > 0 then
+			local hacia = rr.Position - pos
+			if hacia.Magnitude > 0.1 then
+				dir = dir:Lerp(hacia.Unit, math.min(1, p.guiado * dt)).Unit
+			end
+		end
+		local paso = dir * p.velocidad * dt
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local rp = raizValida(plr)
+			if rp and distanciaSegmento(rp.Position, pos, pos + paso) <= p.radio then
+				local dano, bloqueado, roto = aplicarDano(plr, e)
+				if dano ~= nil then
+					enviarFeedback(plr, e, rp.Position - pos, dano, bloqueado, roto)
+				end
+				estallar(rp.Position)
+				return
+			end
+		end
+		local choque = Workspace:Raycast(pos, paso, params)
+		if choque then
+			estallar(choque.Position)
+			return
+		end
+		pos += paso
+		recorrido += paso.Magnitude
+		bola.CFrame = CFrame.lookAt(pos, pos + dir)
+		if recorrido >= p.alcanceMax then
+			estallar(pos)
+		end
+	end)
+	task.delay(p.alcanceMax / p.velocidad + 2, function()
+		estallar(pos) -- seguridad: nunca queda un orbe huerfano
+	end)
+end
+
 local function resolverImpacto(e: Enemigo, objetivo: Player)
 	if not sigueVivo(e) then
+		return
+	end
+	if e.cfg.proyectil then
+		lanzarProyectil(e, objetivo)
 		return
 	end
 	local radioArea = e.cfg.radioArea
@@ -970,6 +1216,17 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	e.seq += 1
 	e.modelo:SetAttribute("AtaqueSeq", e.seq)
 	detener(e)
+
+	-- Conjuro (magos): los clientes muestran el orbe cargandose en el punto de magia hasta que sale
+	if cfg.proyectil then
+		ReaccionCombate:FireAllClients({
+			tipo = "conjuro",
+			modelo = e.modelo,
+			punto = puntoMagia(e),
+			direccion = frente(e),
+			duracion = cfg.impacto,
+		})
+	end
 
 	-- Embestida fisica real (Arana, Lobo con salto, Bandido) justo antes del impacto
 	if cfg.embestida > 0 and cfg.duracionEmbestida > 0 then
@@ -1190,6 +1447,16 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			return
 		end
 		if dist <= cfg.alcance and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
+			local minima = cfg.distanciaMinima
+			if minima and dist < minima and ahora < e.proximoAtaque then
+				-- Mago demasiado cerca del jugador: retrocede sin dejar de mirarle mientras recarga
+				local atras = -plano(delta)
+				atras = if atras.Magnitude > 0.05 then atras.Unit else -frente(e)
+				hum.WalkSpeed = cfg.velocidad
+				hum:MoveTo(pos + atras * 8)
+				fijarEstado(e, "Perseguir")
+				return
+			end
 			detener(e)
 			fijarEstado(e, "Perseguir")
 			if ahora >= e.proximoAtaque and mirandoA(e, delta, 0.5) then

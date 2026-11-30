@@ -27,6 +27,9 @@ local SONIDO_IMPACTO = "rbxassetid://9119747138" -- "Sword Impact 202" (ProSound
 local COLOR_FRAGMENTOS: { [string]: { Color3 } } = {
 	Golem = { Color3.fromRGB(120, 118, 112), Color3.fromRGB(176, 220, 236) }, -- roca y cuarzo
 	GolemCarbon = { Color3.fromRGB(36, 34, 36), Color3.fromRGB(255, 120, 40) }, -- carbon y brasas
+	GuardianAmatista = { Color3.fromRGB(150, 80, 210), Color3.fromRGB(222, 196, 255) }, -- amatista y lila
+	EspirituAmatista = { Color3.fromRGB(176, 96, 255), Color3.fromRGB(240, 214, 255) }, -- llama espectral
+	TrolCaberna = { Color3.fromRGB(112, 140, 78), Color3.fromRGB(70, 46, 30) }, -- piel verde y cuero
 	Arana = { Color3.fromRGB(96, 150, 60), Color3.fromRGB(40, 60, 30) },
 	Goblin = { Color3.fromRGB(120, 30, 26), Color3.fromRGB(70, 110, 40) },
 }
@@ -291,9 +294,30 @@ local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, du
 	chispas:Emit(22)
 end
 
--- Pisoton igneo (Golem de Carbon): anillo de brasas que se expande por el suelo hasta 'radio',
--- polvo de carbon y chispas. Solo visual (el dano lo decide IAEnemigos).
-local function alOnda(punto: Vector3, radio: number)
+-- Colores de la onda en area segun el enemigo: anillo, chispa clara, chispa oscura, polvo claro, polvo oscuro
+type ColoresOnda = { anillo: Color3, chispa1: Color3, chispa2: Color3, polvo1: Color3, polvo2: Color3 }
+local ONDA_BRASAS: ColoresOnda = {
+	anillo = Color3.fromRGB(255, 120, 40),
+	chispa1 = Color3.fromRGB(255, 220, 120),
+	chispa2 = Color3.fromRGB(255, 90, 30),
+	polvo1 = Color3.fromRGB(60, 56, 56),
+	polvo2 = Color3.fromRGB(30, 28, 30),
+}
+local ONDA_AMATISTA: ColoresOnda = {
+	anillo = Color3.fromRGB(176, 96, 255),
+	chispa1 = Color3.fromRGB(236, 214, 255),
+	chispa2 = Color3.fromRGB(140, 60, 220),
+	polvo1 = Color3.fromRGB(120, 86, 150),
+	polvo2 = Color3.fromRGB(60, 40, 80),
+}
+local COLORES_ONDA: { [string]: ColoresOnda } = {
+	GuardianAmatista = ONDA_AMATISTA,
+	EspirituAmatista = ONDA_AMATISTA, -- estallido del orbe magico
+}
+
+-- Pisoton igneo (Golem de Carbon) / pulso de amatista (Espiritu Amatista): anillo que se expande por el
+-- suelo hasta 'radio', polvo y chispas. Solo visual (el dano lo decide IAEnemigos).
+local function alOnda(punto: Vector3, radio: number, colores: ColoresOnda)
 	local anillo = Instance.new("Part")
 	anillo.Name = "OndaPisoton"
 	anillo.Shape = Enum.PartType.Cylinder
@@ -303,7 +327,7 @@ local function alOnda(punto: Vector3, radio: number)
 	anillo.CanTouch = false
 	anillo.CastShadow = false
 	anillo.Material = Enum.Material.Neon
-	anillo.Color = Color3.fromRGB(255, 120, 40)
+	anillo.Color = colores.anillo
 	anillo.Transparency = 0.15
 	anillo.Size = Vector3.new(0.25, 1, 1)
 	-- el eje del cilindro (X) en vertical: disco plano sobre el suelo
@@ -318,7 +342,7 @@ local function alOnda(punto: Vector3, radio: number)
 
 	local base = soporte(punto + Vector3.new(0, 0.4, 0), 2.5)
 	local brasas = emisor(base, {
-		Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 90, 30)),
+		Color = ColorSequence.new(colores.chispa1, colores.chispa2),
 		LightEmission = 1,
 		Lifetime = NumberRange.new(0.5, 1.1),
 		Speed = NumberRange.new(10, 22),
@@ -329,7 +353,7 @@ local function alOnda(punto: Vector3, radio: number)
 	})
 	local polvo = emisor(base, {
 		Texture = "rbxasset://textures/particles/smoke_main.dds",
-		Color = ColorSequence.new(Color3.fromRGB(60, 56, 56), Color3.fromRGB(30, 28, 30)),
+		Color = ColorSequence.new(colores.polvo1, colores.polvo2),
 		LightInfluence = 0.7,
 		Lifetime = NumberRange.new(1.0, 1.8),
 		Speed = NumberRange.new(6, 12),
@@ -342,6 +366,91 @@ local function alOnda(punto: Vector3, radio: number)
 	})
 	brasas:Emit(40)
 	polvo:Emit(18)
+end
+
+-- Conjuro (Espiritu Amatista): un orbe de amatista se carga en el punto de magia durante 'duracion'
+-- (crece, gira y absorbe chispas hacia dentro) y el modelo destella en violeta. Justo al terminar, el
+-- servidor lanza el orbe real (IAEnemigos.lanzarProyectil). Solo visual.
+local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
+	destellar(modelo, Color3.fromRGB(190, 110, 255), duracion)
+	local orbe = Instance.new("Part")
+	orbe.Name = "ConjuroAmatista"
+	orbe.Shape = Enum.PartType.Ball
+	orbe.Anchored = true
+	orbe.CanCollide = false
+	orbe.CanQuery = false
+	orbe.CanTouch = false
+	orbe.CastShadow = false
+	orbe.Material = Enum.Material.Neon
+	orbe.Color = Color3.fromRGB(214, 150, 255)
+	orbe.Transparency = 0.2
+	orbe.Size = Vector3.one * 0.2
+	orbe.CFrame = CFrame.new(punto)
+	local luz = Instance.new("PointLight")
+	luz.Color = Color3.fromRGB(176, 96, 255)
+	luz.Brightness = 0
+	luz.Range = 14
+	luz.Shadows = false
+	luz.Parent = orbe
+	local halo = Instance.new("Part")
+	halo.Name = "HaloConjuro"
+	halo.Shape = Enum.PartType.Ball
+	halo.Anchored = true
+	halo.CanCollide = false
+	halo.CanQuery = false
+	halo.CanTouch = false
+	halo.CastShadow = false
+	halo.Material = Enum.Material.ForceField
+	halo.Color = Color3.fromRGB(176, 96, 255)
+	halo.Size = Vector3.one * 0.4
+	halo.CFrame = CFrame.new(punto)
+	halo.Parent = contenedor()
+	orbe.Parent = contenedor()
+
+	-- chispas que convergen hacia el orbe: nacen en la superficie de una esfera invisible de 3.5 studs
+	-- alrededor del punto y viajan hacia dentro (velocidad negativa con ShapeInOut = Outward)
+	local absorber = Instance.new("ParticleEmitter")
+	absorber.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	absorber.Color = ColorSequence.new(Color3.fromRGB(240, 214, 255), Color3.fromRGB(176, 96, 255))
+	absorber.LightEmission = 1
+	absorber.Rate = 60
+	absorber.Lifetime = NumberRange.new(0.35, 0.5)
+	absorber.Speed = NumberRange.new(-9, -7) -- velocidad negativa: hacia el centro
+	absorber.SpreadAngle = Vector2.new(180, 180)
+	absorber.Shape = Enum.ParticleEmitterShape.Sphere
+	absorber.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	absorber.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	absorber.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.05) })
+	absorber.Transparency = NumberSequence.new(0.1, 0.6)
+	local esfera = Instance.new("Part")
+	esfera.Name = "FormaConjuro"
+	esfera.Transparency = 1
+	esfera.Anchored = true
+	esfera.CanCollide = false
+	esfera.CanQuery = false
+	esfera.CanTouch = false
+	esfera.Size = Vector3.one * 3.5
+	esfera.CFrame = CFrame.new(punto)
+	esfera.Parent = contenedor()
+	absorber.Parent = esfera
+
+	local info = TweenInfo.new(math.max(0.1, duracion), Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	TweenService:Create(orbe, info, { Size = Vector3.one * 1.4 }):Play()
+	TweenService:Create(halo, info, { Size = Vector3.one * 2.6 }):Play()
+	TweenService:Create(luz, info, { Brightness = 4 }):Play()
+	local inicio = os.clock()
+	local conexion: RBXScriptConnection
+	conexion = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - inicio
+		if t >= duracion or not orbe.Parent then
+			conexion:Disconnect()
+			orbe:Destroy()
+			halo:Destroy()
+			esfera:Destroy()
+			return
+		end
+		halo.CFrame = CFrame.new(punto) * CFrame.Angles(t * 3, t * 5, 0)
+	end)
 end
 
 ReaccionCombate.OnClientEvent:Connect(function(datos: any)
@@ -370,6 +479,9 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 		alBloqueado(modelo, punto, direccion, duracion)
 	elseif datos.tipo == "onda" then
 		local radio = if type(datos.radio) == "number" then math.clamp(datos.radio, 2, 30) else 10
-		alOnda(punto, radio)
+		alOnda(punto, radio, COLORES_ONDA[tipoDe(modelo)] or ONDA_BRASAS)
+	elseif datos.tipo == "conjuro" then
+		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 0.7
+		alConjuro(modelo, punto, duracion)
 	end
 end)

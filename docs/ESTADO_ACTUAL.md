@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-11-29
+- Ultima actualizacion: 2026-11-30
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (74 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (78 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -66,6 +66,7 @@ src/
     HerramientasMapa/
       BancoCortarPiedra.luau               (2026-11-29)
       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
+      ColocarEnemigosPueblo.lua            (2026-11-30, Command Bar)
       ColocarNPCAlquimista.lua             (2026-11-27, Command Bar)
       ColocarNPCsChozas.lua                (2026-11-27, Command Bar)
       ColocarZonaPicapedrero.lua           (2026-11-29, Command Bar)
@@ -77,6 +78,9 @@ src/
       MapaParte1_BaseYCiudad.lua
       MapaParte2_ZonasYVegetacion.lua
       ModelosCriaturas.luau                (2026-11-28, compartido constructor/Command Bar)
+      ModeloEspirituAmatista.luau          (2026-11-30, convierte el .glb importado)
+      ModeloGuardianAmatista.luau          (2026-11-30)
+      ModeloTrolCaberna.luau               (2026-11-30, convierte el Trol segmentado)
       ModelosPlaza.luau
       PulirChozaMinero.lua                 (2026-11-26, Command Bar)
       PulirZonasClave.lua                  (2026-11-27, Command Bar)
@@ -109,7 +113,7 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaberna`, `ColocarEnemigosPueblo` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (12), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`) — DisplayOrder entre parentesis |
 | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas` |
 
@@ -154,7 +158,7 @@ Los archivos del Picapedrero (entradas del 2026-11-29) ya estan declarados en `d
 
 ## Verificacion de sincronizacion
 
-Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19, 35 y 63 scripts son los inventarios de esos dias, no el actual (74 archivos en `src/`). El estado vigente es el de la ultima entrada (2026-11-29, armadura de cuarzo) y el arbol del principio.
+Las cifras y hashes de las entradas fechadas de esta seccion son registros historicos: 19, 35 y 63 scripts son los inventarios de esos dias, no el actual (78 archivos en `src/`). El estado vigente es el de la ultima entrada (2026-11-30, enemigos Nv 7 junto al pueblo) y el arbol del principio.
 
 Los 19 scripts mapeados en ese momento se comparaban byte-a-byte (hash Lua `h=(h*31+byte)%2147483647`) entre disco y Studio. El 2026-11-24, tras corregir el nombre de `AnimacionEnemigos.client.luau` (antes el `$path` apuntaba a `AnimacionEnemigos.luau`, que no existia), se reinicio `argon serve --host localhost --port 8000` y se sincronizaron los 19 scripts de entonces: todos coincidieron. Los nuevos: `ConfigEnemigos` `3847|1908556813`, `AnimadorEnemigos` `12818|1968602411`, `IAEnemigos` `36041|1236383164`, `AnimacionEnemigos` `2760|1919782424`, `FeedbackDano` `10037|1642618793`; `SistemaCombate` paso a `23233|98522452`. Los archivos con CRLF se escriben en Studio reconstruyendo `\\r\\n` explicitamente, porque asignar el texto directamente normaliza los saltos a LF y cambia el hash.
 
@@ -328,6 +332,15 @@ Brazos visibles, piernas y coraza bien cubiertas (2026-11-29, noche; verificado 
 Rodillera de una sola pieza (2026-11-29, noche; verificado en Play)
 - La guardarrodilla iba unida al muslo y el rombo y la rodela a la espinilla: con la rodilla doblada (32 grados en reposo y hasta 81 al andar, medido en Play) cada chapa giraba con su hueso y se separaban. Ahora todo el conjunto de la rodilla (guardarrodilla curva con ribete superior e inferior, rombo con cristal y rodela) va unido a la **espinilla** y centrado en la articulacion; la guardarrodilla sube por encima de ella y tapa por delante la junta con el muslo. Ancho y fondo = el mayor entre muslo y espinilla. 72 piezas.
 - Verificado con el codigo del place: 11 piezas de rodilla unidas a `LeftLowerLeg` y 11 a `RightLowerLeg`, brazos visibles, `DefensaArmadura = 10`; captura de frente. `luau-lsp` sin diagnosticos nuevos, `luau-compile` sin errores, simulacion con `luau` (Weld coherente, error 0). Place guardado (version 253).
+
+Enemigos Nv 7 junto al pueblo: Trol de las Cavernas, Guardian de Amatista y Espiritu Amatista (2026-11-30; verificado en Play)
+- **Ubicacion provisional**: los tres juntos en `MapaMedieval.EnemigosPueblo` (IA y combate solo vigilan `MapaMedieval` y `EnemigosMision`), en el sitio del Trol importado, mirando a +Z (hacia las parcelas): Trol en (-77.6, 81.2), Guardian 10 studs a su derecha (-87.6) y Espiritu 20 (-97.6). Sin zona ni decoracion: mas adelante cada uno tendra su zona. Los coloca `HerramientasMapa.ColocarEnemigosPueblo` (Command Bar, idempotente, Ctrl+Z): guarda como plantilla en `ServerStorage.PlantillasEnemigos` los modelos importados que esten sueltos en `Workspace` sin Humanoid (`TrolCaberna`; `Espiritu_Amatista` / `EspirituAmatista[_Roblox]`), borra la `ZonaAmatista` provisional anterior y recrea la carpeta. `loadstring(game.ServerStorage.HerramientasMapa.ColocarEnemigosPueblo.Source)()`.
+- **Balance** (`ConfigEnemigos`, Nv 7 los tres; ninguno tiene contrato del Cazador): **Trol de las Cavernas** 2600 HP, 125 dano, 20 % resistencia, 700 XP / 340 Oro, `pesado` (no salta ni se aturde con los tajos: `SistemaCombate.esPesado` lee ahora `cfg.pesado`), mazazo cada 2.5 s con pequena embestida. **Guardian de Amatista** (el enemigo de cristal procedural de la entrada anterior, renombrado; tipo `GuardianAmatista`): 2400 HP, 110 dano, 25 %, pulso en area radio 9. **Espiritu Amatista** (modelo importado): 1600 HP, 75 dano, 15 %, 600 XP / 300 Oro, mago a distancia: `alcance` 22, `distanciaMinima` 9 (si te acercas retrocede mientras recarga), `proyectil` {velocidad 42, radio 2.6, tamano 1.4, alcanceMax 46, guiado 1.6}.
+- **Trol** (`HerramientasMapa.ModeloTrolCaberna`): el `TrolCaberna` importado era una malla de cuerpo unica sin huesos. Se segmento en Studio con `segment_mesh` (IA): `Trol_Cuerpo` -> torso, head, left/right leg, left/right arm; `Trol_Ropa` -> delantal (con correa), hombrera, brazales y adornos (los nombres de la IA no son fiables: se clasifican por posicion). La plantilla segmentada esta en `ServerStorage.PlantillasEnemigos.TrolCaberna` (atributos `Frente` = (0,0,1), medido: la cara mira a +Z, y `PuntoSuelo`). El convertidor aplana las piezas y monta el rig `IAEnemigos.planTrol`: Torso (Cuerpo), Head (Cabeza), Pierna x2, `Brazo` = el brazo mas cercano a la maza (atributo `ConMaza` -> `ConArma` en su Motor6D) con Maza, hombrera y brazal (`UnidoA = "Brazo"`) y `BrazoFijo` soldado al torso (su brazal forma parte del delantal). En la importacion la maza apuntaba hacia atras; se gira 180 grados sobre la mano para que apunte al frente, como dice `generar_trol_cavernas.py`. 5 Motor6D. Poses `AnimadorEnemigos.POSES.TrolCaberna`: andar pesado balanceandose, ruge y alza la maza por encima de la cabeza (prep) y la descarga de frente inclinandose (golpe); el otro brazo hace de contrapeso.
+- **Espiritu Amatista** (`HerramientasMapa.ModeloEspirituAmatista`): importado a mano por el usuario con el 3D Importer desde `diseño3d/EspirituAmatista/EspirituAmatista_Roblox.glb` (copia del .glb con solo la escena `Espiritu_Amatista`; el original trae ademas la escena `Espiritu_Turnaround` con 3 copias). El .glb no tiene texturas (0 imagenes) y sus colores salen de la emision de los shaders de Blender, que Roblox no importa, asi que el convertidor da materiales y colores del render: cuerpo `Glass` violeta (168, 110, 245) translucido, cara (ojos, boca, nariz) `Neon` lila (250, 222, 255), llamas de los ojos `Neon` magenta, aura de fuego `Neon` violeta al 78 % de transparencia, jirones `Neon` violeta y chispas `Neon`; mas `PointLight`, destellos, `AuraSuelo` y `PuntoMagia` (Attachment delante de la boca). Escala a 7.2 studs de alto, flota 2 studs. Rig `planFlotante` (antes `planEspiritu`, compartido con el Guardian; anade el rol `Llama`): Torso (Cuerpo), Llama (aura), Cola (jirones), Orbe_1 (chispas). 4 Motor6D. Poses `POSES.EspirituAmatista`: flota ondulando, aura que titila, jirones que ondean y chispas que giran; conjuro: se echa atras y se eleva temblando con el aura avivada y se lanza de frente al soltar el orbe.
+- **Ataque magico** (`IAEnemigos`): al empezar el ataque envia `ReaccionCombate` `tipo = "conjuro"` (los clientes, `ReaccionesCombate.alConjuro`, muestran un orbe que crece en el `PuntoMagia` con halo `ForceField`, chispas que convergen y destello violeta en el modelo); en el impacto (`resolverImpacto` con `cfg.proyectil`) `lanzarProyectil` crea en `Workspace.ProyectilesEnemigos` un orbe `Neon` anclado con luz, `Trail` y chispas que el servidor mueve en `Heartbeat`, corrigiendo un poco hacia el objetivo. Comprueba jugadores por distancia al segmento recorrido (no atraviesa a nadie entre frames) y estalla al tocar a un jugador (dano por `SistemaCombate`: escudo y Defensa), algo solido (`Raycast` con `RespectCanCollide`) o al agotar el alcance; el estallido usa la onda violeta (`COLORES_ONDA`, radio 4).
+- **Prueba en Play**: al arrancar, los tres con rig (Trol 5, Guardian 8 y Espiritu 4 Motor6D), 0 piezas ancladas y 0 sueltas; el Guardian flota a 2.39 y el Espiritu a 2.73 studs. Trol: persigue, mazazo (capturas: maza en alto y descarga contra el jugador, 60 de dano tras Defensa) y en todo momento 0 piezas sueltas y sin volcarse; al lanzar al jugador lejos, una parcela elevada lo frena (es pesado, no salta). Espiritu: lanza desde 18-21 studs, el orbe vuela (capturas de la carga y del vuelo con estela), acierta (36 de dano tras Defensa); con el jugador a 5.2 studs retrocede hasta 12. Muertos los tres con `Health = 0`: reaparecen a los 12 s en su sitio con sus motores y 0 piezas sueltas. Consola sin errores.
+- **Sincronizacion**: los 9 scripts tocados se escribieron en Studio con `ScriptEditorService:UpdateSourceAsync` (contenido servido por un HTTP local temporal y leido desde el runtime del asistente; el `HttpService` de Studio lo bloquea la allowlist del Assistant) y coinciden byte a byte con el disco. Argon: al renombrar/anadir entradas de `default.project.json` el `argon serve` de VS Code las dejo como carpetas vacias; se reinicio a mano (`argon serve default.project.json --sourcemap --host localhost --port 8000 --yes`, proceso oculto, fuera de VS Code) pero el plugin de Studio no se reconecto solo: **reconectar Argon en Studio** (o reiniciarlo desde VS Code) antes de seguir editando. Place **no guardado** desde aqui.
 
 ## Backups
 

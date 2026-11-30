@@ -259,6 +259,18 @@
         },
         "ColocarZonaPicapedrero": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarZonaPicapedrero.lua"
+        },
+        "ModeloGuardianAmatista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloGuardianAmatista.luau"
+        },
+        "ModeloEspirituAmatista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloEspirituAmatista.luau"
+        },
+        "ModeloTrolCaberna": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloTrolCaberna.luau"
+        },
+        "ColocarEnemigosPueblo": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarEnemigosPueblo.lua"
         }
       }
     },

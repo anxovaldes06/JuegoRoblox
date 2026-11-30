@@ -15,6 +15,12 @@
 --        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
 --        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
 --          media distancia (12-28 studs); arrolla a quien encuentre en el camino.
+--   Nv 7 junto al pueblo (MapaMedieval.EnemigosPueblo, provisional hasta que cada uno tenga su zona):
+--        * Guardian de Amatista 2400 HP, 110 dano, 25% de resistencia. Flota sobre un aura de amatista; su
+--          ataque es un pulso de cristal en area (radio 9) que dana a todos los jugadores cercanos.
+--        * Espiritu Amatista 1600 HP, 75 dano, 15% de resistencia. Mago a distancia: carga un orbe de
+--          amatista y lo lanza (proyectil teledirigido que se bloquea con el escudo); mantiene la distancia.
+--        * Trol de las Cavernas 2600 HP, 125 dano, 20% de resistencia, pesado. Mazazo por encima de la cabeza.
 -- El Duende se sigue llamando "Goblin" internamente (modelos, poses y colores); solo cambia el nombre visible.
 
 export type ConfigTipo = {
@@ -45,6 +51,16 @@ export type ConfigTipo = {
 	pesado: boolean?, -- golems: no saltan, no se aturden con un tajo y rebotan menos al bloquear
 	radioArea: number?, -- si existe, el golpe dana a todos los jugadores en este radio (onda de choque)
 	rodar: ConfigRodar?, -- si existe, puede hacer una embestida rodante
+	proyectil: ConfigProyectil?, -- si existe, el golpe es un proyectil magico (ataque a distancia)
+	distanciaMinima: number?, -- si el objetivo esta mas cerca, retrocede (magos)
+}
+
+export type ConfigProyectil = {
+	velocidad: number, -- studs/s
+	radio: number, -- radio de impacto alrededor del proyectil
+	tamano: number, -- diametro visible
+	alcanceMax: number, -- distancia maxima que recorre antes de disiparse
+	guiado: number, -- cuanto corrige la direccion hacia el objetivo (por segundo, 0 = recto)
 }
 
 export type ConfigRodar = {
@@ -71,9 +87,29 @@ ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lej
 
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
 -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
-ConfigEnemigos.ORDEN = { "Arana", "GolemCarbon", "Golem", "Lobo", "Bandido", "Goblin" }
+ConfigEnemigos.ORDEN = {
+	"GuardianAmatista",
+	"EspirituAmatista",
+	"TrolCaberna",
+	"Arana",
+	"GolemCarbon",
+	"Golem",
+	"Lobo",
+	"Bandido",
+	"Goblin",
+}
 -- Orden de la curva de dificultad (de menor a mayor).
-ConfigEnemigos.ORDEN_DIFICULTAD = { "Goblin", "Bandido", "Arana", "Lobo", "Golem", "GolemCarbon" }
+ConfigEnemigos.ORDEN_DIFICULTAD = {
+	"Goblin",
+	"Bandido",
+	"Arana",
+	"Lobo",
+	"Golem",
+	"GolemCarbon",
+	"EspirituAmatista",
+	"GuardianAmatista",
+	"TrolCaberna",
+}
 
 -- Otros nombres que identifican a un tipo (en minusculas).
 local ALIAS: { [string]: string } = {
@@ -244,6 +280,95 @@ local TIPOS: { [string]: ConfigTipo } = {
 			radioGolpe = 5.5,
 			enfriamiento = 7,
 		},
+	},
+	-- Nv 7: guardian de cristal que flota junto al Trol de las Cavernas. Sin piernas (planGuardian): se
+	-- desliza sobre su aura. Telegrafia el ataque alzando los brazos y descarga un pulso de amatista en area.
+	GuardianAmatista = {
+		nivel = 7,
+		nombreMostrar = "Guardián de Amatista",
+		vidaMaxima = 2400,
+		dano = 110,
+		resistencia = 0.25,
+		xp = 650,
+		oro = 320,
+		velocidad = 12,
+		alcance = 7,
+		cooldown = 2.2,
+		duracionAtaque = 1.3,
+		impacto = 0.8,
+		embestida = 0,
+		duracionEmbestida = 0,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 48,
+		knockbackVertical = 22,
+		sacudida = 1.0,
+		radianesPorStud = 0.35,
+		danoRespaldo = 110,
+		aggro = 30,
+		radioArea = 9,
+	},
+	-- Nv 7: espiritu fantasmal de amatista (modelo importado EspirituAmatista.glb). Mago: se queda a media
+	-- distancia, carga un orbe de amatista (ReaccionCombate "conjuro") y lo lanza; el orbe persigue un poco
+	-- al objetivo y se puede bloquear con el escudo o esquivar rodando. Si te acercas, retrocede.
+	EspirituAmatista = {
+		nivel = 7,
+		nombreMostrar = "Espíritu Amatista",
+		vidaMaxima = 1600,
+		dano = 75,
+		resistencia = 0.15,
+		xp = 600,
+		oro = 300,
+		velocidad = 13,
+		alcance = 22, -- distancia de lanzamiento
+		cooldown = 2.4,
+		duracionAtaque = 1.1,
+		impacto = 0.7, -- momento en que sale el orbe
+		embestida = 0,
+		duracionEmbestida = 0,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 36,
+		knockbackVertical = 16,
+		sacudida = 0.7,
+		radianesPorStud = 0.35,
+		danoRespaldo = 75,
+		aggro = 34,
+		distanciaMinima = 9,
+		proyectil = {
+			velocidad = 42,
+			radio = 2.6,
+			tamano = 1.4,
+			alcanceMax = 46,
+			guiado = 1.6,
+		},
+	},
+	-- Nv 7: trol de las cavernas (modelo importado TrolCaberna). Lento y pesado: alza la maza por encima de la
+	-- cabeza y la descarga de frente. Pega muy fuerte y lanza lejos; no se aturde con los tajos.
+	TrolCaberna = {
+		nivel = 7,
+		nombreMostrar = "Trol de las Cavernas",
+		vidaMaxima = 2600,
+		dano = 125,
+		resistencia = 0.2,
+		xp = 700,
+		oro = 340,
+		velocidad = 11,
+		alcance = 8,
+		cooldown = 2.5,
+		duracionAtaque = 1.5,
+		impacto = 0.95,
+		embestida = 10,
+		duracionEmbestida = 0.25,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 64,
+		knockbackVertical = 28,
+		sacudida = 1.35,
+		radianesPorStud = 0.5,
+		danoRespaldo = 125,
+		aggro = 32,
+		pesado = true,
 	},
 }
 ConfigEnemigos.TIPOS = TIPOS

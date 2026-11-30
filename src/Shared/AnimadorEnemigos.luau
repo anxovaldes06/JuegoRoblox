@@ -35,6 +35,7 @@ type Contexto = {
 	rodar: number, -- 0..1 Golem de Carbon enroscado en bola (atributo Rodando)
 	giro: number, -- angulo acumulado de la rodada (radianes)
 	temblor: number, -- 0..1 encogiendose antes de rodar (tiembla y echa brasas)
+	orbita: number, -- angulo acumulado de los cristales que orbitan (Espiritu Amatista)
 }
 
 export type Estado = {
@@ -296,6 +297,118 @@ POSES.GolemCarbon = {
 	end,
 }
 
+-- Guardian de Amatista (planFlotante): flota y se mece sin piernas. En reposo sube y baja despacio con los
+-- brazos abiertos y la cola de cristal ondeando; al moverse se inclina hacia delante y la cola queda atras.
+-- Ataque (pulso de amatista): se eleva echandose atras con los brazos en alto (prep) y los descarga hacia
+-- delante y abajo mientras se lanza contra el suelo (golpe). Los Orbe_N giran alrededor del cuerpo, mas
+-- rapido en combate y a toda velocidad durante el pulso.
+POSES.GuardianAmatista = {
+	Cuerpo = function(_j, c)
+		local w = c.peso
+		local y = sin(c.tiempo * 1.6) * 0.22 + 0.45 * c.prep - 0.55 * c.golpe
+		local rx = -0.16 * w + 0.28 * c.prep - 0.38 * c.golpe
+		local rz = sin(c.tiempo * 0.9) * 0.05 + sin(c.fase) * 0.04 * w
+		return pose(0, y, -0.45 * c.golpe, rx, 0, rz)
+	end,
+	Cabeza = function(_j, c)
+		local rx = sin(c.tiempo * 1.1) * 0.05 + 0.12 * c.prep - 0.22 * c.golpe
+		local ry = sin(c.tiempo * 0.6) * 0.22 * (1 - c.alerta)
+		return ANG(rx, ry, sin(c.tiempo * 0.8) * 0.04)
+	end,
+	Brazo = function(j, c)
+		local w = c.peso
+		local ondula = sin(c.tiempo * 1.4 + j.lado)
+		local rx = 0.18 + ondula * 0.08 - 0.35 * w
+		local rz = j.lado * (0.14 + ondula * 0.05)
+		rx += 2.6 * c.prep + 0.95 * c.golpe -- arriba y luego descarga al frente
+		rz += j.lado * (0.35 * c.prep + 0.5 * c.golpe) -- abiertos en el pulso
+		return ANG(rx, 0, rz)
+	end,
+	Cola = function(_j, c)
+		local w = c.peso
+		local rx = sin(c.tiempo * 0.9) * 0.08 - 0.4 * w - 0.2 * c.prep + 0.35 * c.golpe
+		local rz = sin(c.tiempo * 1.3) * 0.14 * (1 - 0.5 * w)
+		return ANG(rx, 0, rz)
+	end,
+	Orbe = function(j, c)
+		local y = sin(c.tiempo * 2 + j.indice * 2.1) * 0.3 + 0.8 * c.prep - 0.3 * c.golpe
+		return CFrame.new(0, y, 0) * ANG(0, c.orbita, 0)
+	end,
+}
+
+-- Espiritu Amatista (modelo importado, planFlotante): fantasma de amatista sin brazos. Flota ondulando,
+-- con el aura de fuego (Llama) titilando, los jirones (Cola) ondeando y las chispas (Orbe) girando.
+-- Conjuro: se echa atras y se eleva temblando mientras el aura se aviva y gira (prep: el orbe se carga en
+-- su boca, ver ReaccionesCombate "conjuro") y se lanza de frente al soltar el orbe (golpe).
+POSES.EspirituAmatista = {
+	Cuerpo = function(_j, c)
+		local w = c.peso
+		local temblor = sin(c.tiempo * 31) * 0.035 * c.prep
+		local y = sin(c.tiempo * 1.8) * 0.3 + 0.4 * c.prep - 0.25 * c.golpe
+		local rx = -0.14 * w + 0.32 * c.prep - 0.5 * c.golpe + temblor
+		local ry = sin(c.tiempo * 0.7) * 0.08 * (1 - c.alerta)
+		local rz = sin(c.tiempo * 1.1) * 0.06 + sin(c.tiempo * 27) * 0.03 * c.prep
+		return pose(0, y, -0.7 * c.golpe + 0.25 * c.prep, rx, ry, rz)
+	end,
+	Llama = function(_j, c)
+		local aviva = c.prep + c.golpe
+		local rx = sin(c.tiempo * 5.3) * (0.04 + 0.06 * aviva)
+		local ry = sin(c.tiempo * 2.3) * 0.18 + sin(c.tiempo * 9) * 0.35 * c.prep
+		local rz = sin(c.tiempo * 4.1) * (0.05 + 0.07 * aviva)
+		return ANG(rx, ry, rz)
+	end,
+	Cola = function(_j, c)
+		local w = c.peso
+		local rx = sin(c.tiempo * 1.5) * 0.12 - 0.45 * w - 0.25 * c.prep + 0.45 * c.golpe
+		local rz = sin(c.tiempo * 2.1) * 0.18 * (1 + c.prep)
+		return ANG(rx, 0, rz)
+	end,
+	Orbe = function(_j, c)
+		local y = sin(c.tiempo * 1.5) * 0.15 + 0.5 * c.prep - 0.2 * c.golpe
+		return CFrame.new(0, y, 0) * ANG(0, c.orbita, 0)
+	end,
+}
+
+-- Trol de las Cavernas (planTrol): andar pesado balanceandose, con la maza (brazo ConArma) colgando al
+-- frente y el otro brazo en contrapeso. Mazazo: ruge echando la cabeza y el torso atras mientras alza la
+-- maza por encima de la cabeza (prep) y la descarga de frente contra el suelo inclinandose (golpe).
+POSES.TrolCaberna = {
+	Cuerpo = function(_j, c)
+		local w = c.peso
+		local y = -abs(sin(c.fase)) * 0.25 * w + sin(c.tiempo * 1.2) * 0.04 * (1 - w)
+		y += 0.1 * c.prep - 0.45 * c.golpe
+		local rx = -0.08 * w + 0.24 * c.prep - 0.42 * c.golpe
+		local rz = sin(c.fase) * 0.08 * w
+		return pose(0, y, -0.5 * c.golpe, rx, 0, rz)
+	end,
+	Cabeza = function(_j, c)
+		local w = c.peso
+		local rx = sin(c.tiempo * 0.9) * 0.04 * (1 - w) + 0.3 * c.prep - 0.22 * c.golpe
+		local ry = sin(c.tiempo * 0.45) * 0.25 * (1 - w) * (1 - c.alerta)
+		return ANG(rx, ry, sin(c.fase) * 0.05 * w)
+	end,
+	Pierna = function(j, c)
+		local w = c.peso
+		local ph = c.fase + (if j.lado > 0 then PI else 0)
+		local rx = sin(ph) * 0.45 * w
+		rx += (if j.lado > 0 then 0.3 else -0.2) * c.golpe -- abre la zancada al descargar
+		return ANG(rx, 0, j.lado * 0.05 * c.golpe)
+	end,
+	Brazo = function(j, c)
+		local w = c.peso
+		if j.arma then
+			local rx = 0.15 - sin(c.fase) * 0.22 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w)
+			rx += 2.9 * c.prep + 0.9 * c.golpe -- maza por encima de la cabeza y descarga al frente
+			local rz = -j.lado * 0.18 * c.prep + j.lado * 0.05 * c.golpe
+			return ANG(rx, 0, rz)
+		end
+		local rx = 0.1 - sin(c.fase + PI) * 0.35 * w
+		rx += -0.45 * c.prep + 0.35 * c.golpe -- contrapeso
+		local rz = j.lado * (0.06 + 0.3 * c.prep)
+		return ANG(rx, 0, rz)
+	end,
+}
+
 local AnimadorEnemigos = {}
 
 -- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
@@ -353,7 +466,7 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		ataqueSeq = if type(seq) == "number" then seq else 0,
 		ataqueInicio = nil,
 		variante = 0,
-		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0, rodar = 0, giro = 0, temblor = 0 },
+		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0, rodar = 0, giro = 0, temblor = 0, orbita = math.random() * PI * 2 },
 		reaccion = 0,
 		velReaccion = 0,
 		dirReaccion = Vector3.zero,
@@ -482,6 +595,7 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	c.rodar = e.rodar
 	c.giro = e.giroRodada
 	c.temblor = if rodando == "prep" then 1 else 0
+	c.orbita = (c.orbita + dt * (0.7 + 1.6 * e.alerta + 2.5 * prep + 7 * golpe)) % (PI * 2)
 
 	-- Muelle de la reaccion a golpes (rapido, con un pequeno rebote)
 	local acel = -170 * e.reaccion - 15 * e.velReaccion
