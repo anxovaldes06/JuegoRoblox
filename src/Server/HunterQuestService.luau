@@ -1,16 +1,21 @@
 --!strict
 -- HunterQuestService (ServerScriptService.HunterQuestService)
 -- Sistema centralizado de Misiones del Cazador por tipo de enemigo:
---   Opciones separadas, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon"
+--   Contratos separados, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon",
+--   "TrolCaverna", "GuardianAmatista" y "EspirituAmatista" (el menu los agrupa por nivel de la presa).
 --   Flujo por enemigo: Aceptar (5) -> Completar y Entregar -> Matar 15 -> Entregar -> Matar 30 -> Entregar
---   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 6).
+--   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 7).
 --   "GolemCarbon" (Gólem de Carbón, zona sur) es un contrato aparte: sus bajas NO cuentan para "Golem".
+--   Se pueden tener VARIOS contratos en curso a la vez (uno por tipo de presa) y el progreso se guarda en
+--   DataStore (MisionesCazador_v1), asi que se conserva al salir y al volver a entrar.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local DataStoreService = game:GetService("DataStoreService")
 local RunService = game:GetService("RunService")
+
+local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 
 local storeCaza = DataStoreService:GetDataStore("MisionesCazador_v1")
 local MAX_REINTENTOS = 3
@@ -36,7 +41,7 @@ export type RecompensaFase = {
 	xp: number,
 }
 
-HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon" }
+HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon", "TrolCaverna", "GuardianAmatista", "EspirituAmatista" }
 HunterQuestService.METAS_FASE = { 5, 15, 30 }
 
 local PLURALES: { [string]: string } = {
@@ -46,16 +51,22 @@ local PLURALES: { [string]: string } = {
 	Lobo = "Lobos",
 	Golem = "Gólems de Cuarzo",
 	GolemCarbon = "Gólems de Carbón",
+	TrolCaverna = "Troles de las Cavernas",
+	GuardianAmatista = "Guardianes de Amatista",
+	EspirituAmatista = "Espíritus Amatista",
 }
 HunterQuestService.PLURALES = PLURALES
 
-local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string } } = {
-	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende" },
-	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido" },
-	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana" },
-	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo" },
-	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem" },
-	GolemCarbon = { texto = "CARBÓN", color = Color3.fromRGB(120, 56, 30), idMenu = "Caza_GolemCarbon" },
+local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string, tipoModelo: string } } = {
+	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende", tipoModelo = "Goblin" },
+	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido", tipoModelo = "Bandido" },
+	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana", tipoModelo = "Arana" },
+	Lobo = { texto = "LOBOS", color = Color3.fromRGB(92, 86, 78), idMenu = "Caza_Lobo", tipoModelo = "Lobo" },
+	Golem = { texto = "GÓLEMS", color = Color3.fromRGB(72, 108, 126), idMenu = "Caza_Golem", tipoModelo = "Golem" },
+	GolemCarbon = { texto = "CARBÓN", color = Color3.fromRGB(120, 56, 30), idMenu = "Caza_GolemCarbon", tipoModelo = "GolemCarbon" },
+	TrolCaverna = { texto = "TROL", color = Color3.fromRGB(96, 104, 88), idMenu = "Caza_TrolCaverna", tipoModelo = "TrolCaverna" },
+	GuardianAmatista = { texto = "GUARDIÁN", color = Color3.fromRGB(112, 70, 152), idMenu = "Caza_GuardianAmatista", tipoModelo = "GuardianAmatista" },
+	EspirituAmatista = { texto = "ESPÍRITU", color = Color3.fromRGB(78, 58, 122), idMenu = "Caza_EspirituAmatista", tipoModelo = "EspirituAmatista" },
 }
 
 -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
@@ -91,6 +102,23 @@ HunterQuestService.RECOMPENSAS = {
 		{ oro = 266, xp = 825 },
 		{ oro = 763, xp = 2400 },
 		{ oro = 1785, xp = 5700 },
+	},
+	-- Nv 7 (2026-12-01): las tres presas de elite. Mismo escalado que el Nv 6 ponderado por su XP/Oro
+	-- por baja (Trol 700 XP / 340 Oro, Guardian 650 / 320, Espiritu 600 / 300).
+	TrolCaverna = {
+		{ oro = 300, xp = 950 },
+		{ oro = 860, xp = 2760 },
+		{ oro = 2000, xp = 6560 },
+	},
+	GuardianAmatista = {
+		{ oro = 285, xp = 880 },
+		{ oro = 815, xp = 2560 },
+		{ oro = 1900, xp = 6080 },
+	},
+	EspirituAmatista = {
+		{ oro = 265, xp = 815 },
+		{ oro = 760, xp = 2370 },
+		{ oro = 1775, xp = 5630 },
 	},
 } :: { [string]: { RecompensaFase } }
 
@@ -198,23 +226,27 @@ local function obtenerDestinoPlaza(): CFrame
 	return CFrame.new(0, 6, 0)
 end
 
+local CLAVES_CONTRATO: { [string]: boolean } = {}
+for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
+	CLAVES_CONTRATO[enemigo] = true
+end
+
+-- Los nombres internos de ConfigEnemigos que no coinciden con la clave del contrato
+local CONTRATO_DE_TIPO: { [string]: string } = { Goblin = "Duende", Arana = "Araña" }
+
+-- Acepta la clave del contrato ("Duende", "TrolCaverna"...), el id del menu ("Caza_GolemCarbon") o el
+-- nombre del modelo ("Goblin", "Arana", "EspirituAmatista"...). ConfigEnemigos resuelve el tipo real;
+-- aqui solo se traduce su nombre interno (Goblin -> Duende, Arana -> Araña) a la clave del contrato.
 local function normalizarEnemigo(tipo: string): string?
-	local limpio = string.lower(tipo)
-	-- "carbon" antes que "golem": el modelo GolemCarbon (y el id Caza_GolemCarbon) contienen ambas
-	if string.find(limpio, "carbon", 1, true) or string.find(limpio, "carbón", 1, true) then
-		return "GolemCarbon"
-	elseif string.find(limpio, "golem", 1, true) then
-		return "Golem"
-	elseif string.find(limpio, "lobo", 1, true) then
-		return "Lobo"
-	elseif string.find(limpio, "arana", 1, true) or string.find(limpio, "araña", 1, true) then
-		return "Araña"
-	elseif string.find(limpio, "bandido", 1, true) then
-		return "Bandido"
-	elseif string.find(limpio, "duende", 1, true) or string.find(limpio, "goblin", 1, true) then
-		return "Duende" -- los modelos del campamento se llaman "Goblin"
+	if CLAVES_CONTRATO[tipo] then
+		return tipo
 	end
-	return nil
+	local modelo = ConfigEnemigos.tipoDeNombre(tipo)
+	if not modelo then
+		return nil
+	end
+	local clave = CONTRATO_DE_TIPO[modelo] or modelo
+	return if CLAVES_CONTRATO[clave] then clave else nil
 end
 
 local function crearEstadoInicial(): { [string]: DatosCadena }
@@ -489,6 +521,8 @@ function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: a
 		local metaInfo = ICONOS_NPC[enemigo]
 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
 		local rec = if tablaRec and tablaRec[cadena.fase] then tablaRec[cadena.fase] else { oro = 35, xp = 75 }
+		local cfg = metaInfo and ConfigEnemigos.TIPOS[metaInfo.tipoModelo]
+		local nivel = if cfg then cfg.nivel else 1
 
 		local estadoTexto = "DISPONIBLE"
 		local textoBoton = string.format("ACEPTAR (%d)", cadena.objetivo)
@@ -510,21 +544,56 @@ function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: a
 
 		local subtituloFase = if cadena.completada
 			then "Todas las cacerías de " .. string.lower(plural) .. " completadas."
-			else string.format("Misión %d/3: Mata %d %s (%d/%d)", cadena.fase, cadena.objetivo, string.lower(plural), cadena.progreso, cadena.objetivo)
+			else string.format("Misión %d/3: mata %d %s", cadena.fase, cadena.objetivo, string.lower(plural))
 
 		table.insert(opciones, {
 			id = metaInfo.idMenu,
-			nombre = "Caza de " .. plural,
+			enemigo = enemigo,
+			nivel = nivel,
+			estadoContrato = cadena.estado,
+			progreso = cadena.progreso,
+			objetivo = cadena.objetivo,
+			fase = cadena.fase,
+			nombre = string.format("Caza de %s · Nv.%d", plural, nivel),
 			descripcion = subtituloFase,
-			detalleTexto = string.format("Recompensa: +%d Oro, +%d XP  |  %s", rec.oro, rec.xp, estadoTexto),
+			detalleTexto = string.format("+%d Oro  ·  +%d XP", rec.oro, rec.xp),
+			estado = estadoTexto,
 			textoBoton = textoBoton,
 			habilitado = habilitado,
 			iconoTexto = metaInfo.texto,
 			colorPreview = metaInfo.color,
+			-- Retrato 3D del enemigo (lo publica RetratosEnemigos en ReplicatedStorage)
+			vista = { tipo = "enemigo", id = enemigo },
 		})
 	end
 
 	return opciones
+end
+
+-- El menu del Cazador agrupa los contratos por el nivel de la presa (una pestana por tramo).
+local GRUPOS_NIVEL = {
+	{ id = "Nv1_2", nombre = "NIVEL 1-2", minimo = 1, maximo = 2 },
+	{ id = "Nv3_4", nombre = "NIVEL 3-4", minimo = 3, maximo = 4 },
+	{ id = "Nv5_6", nombre = "NIVEL 5-6", minimo = 5, maximo = 6 },
+	{ id = "Nv7", nombre = "NIVEL 7", minimo = 7, maximo = 99 },
+}
+
+function HunterQuestService:ObtenerSeccionesMenu(player: Player): { { [string]: any } }
+	local todas = self:ObtenerOpcionesMenu(player)
+	local secciones: { { [string]: any } } = {}
+	for _, grupo in ipairs(GRUPOS_NIVEL) do
+		local opciones: { { [string]: any } } = {}
+		for _, opcion in ipairs(todas) do
+			local nivel = opcion.nivel or 1
+			if nivel >= grupo.minimo and nivel <= grupo.maximo then
+				table.insert(opciones, opcion)
+			end
+		end
+		if #opciones > 0 then
+			table.insert(secciones, { id = grupo.id, nombre = grupo.nombre, opciones = opciones })
+		end
+	end
+	return secciones
 end
 
 function HunterQuestService:ProcesarAccionCazador(player: Player, itemId: string): boolean

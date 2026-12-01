@@ -88,35 +88,64 @@ end
 -- ============================================================================
 -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
 -- ============================================================================
+-- (2026-12-02) Tres accesos de tamano fijo en una sola linea: Mapa [M], Mochila [B] y Menu [Tab].
 local barraHUD = Instance.new("Frame")
 barraHUD.Name = "BarraAccesosHUD"
 barraHUD.AnchorPoint = Vector2.new(1, 0)
-barraHUD.Position = UDim2.fromScale(0.985, 0.065)
-barraHUD.Size = UDim2.fromScale(0.22, 0.068)
+barraHUD.Position = UDim2.new(1, -14, 0.065, 0)
+-- 300 px de ancho en PC: el mismo que el panel de misiones, que cuelga justo debajo
+barraHUD.Size = UDim2.fromOffset(if esTactil then 252 else 300, if esTactil then 44 else 30)
 barraHUD.BackgroundTransparency = 1
 barraHUD.Parent = gui
-MedievalUI.limitarTamano(barraHUD, Vector2.new(140, 46), Vector2.new(280, 62))
 
 local hudLayout = Instance.new("UIListLayout")
 hudLayout.FillDirection = Enum.FillDirection.Horizontal
 hudLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 hudLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-hudLayout.Padding = UDim.new(0.04, 0)
+hudLayout.Padding = UDim.new(0, 6)
 hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
 hudLayout.Parent = barraHUD
 
 local function crearBotonHUD(orden: number, icono: string, teclaPC: string, callback: () -> ()): TextButton
-	local texto = if esTactil then icono else (icono .. " " .. teclaPC)
-	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, texto, UDim2.new(), UDim2.fromScale(0.46, 1))
+	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, "", UDim2.new(), UDim2.fromOffset(if esTactil then 78 else 96, if esTactil then 44 else 30))
 	btn.LayoutOrder = orden
+	btn.TextScaled = false
+	if not esTactil then
+		-- En PC no hace falta el minimo tactil de 44 px: botones compactos como el panel de misiones
+		local minimo = btn:FindFirstChildOfClass("UISizeConstraint")
+		if minimo then
+			minimo:Destroy()
+		end
+		local corner = btn:FindFirstChildOfClass("UICorner")
+		if corner then
+			corner.CornerRadius = UDim.new(0, 7)
+		end
+	end
+	MedievalUI.degradado(btn, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
+	local nombre = MedievalUI.etiqueta(btn, "Nombre", icono, UDim2.new(0, 9, 0, 0), UDim2.new(1, if esTactil then -18 else -40, 1, 0), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita, if esTactil then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left)
+	nombre.TextScaled = false
+	nombre.TextSize = if esTactil then 15 else 13
+	if not esTactil then
+		local tecla = MedievalUI.etiqueta(btn, "Tecla", teclaPC, UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(if #teclaPC > 1 then 28 else 18, 18), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+		tecla.AnchorPoint = Vector2.new(1, 0.5)
+		tecla.TextScaled = false
+		tecla.TextSize = 11
+		tecla.BackgroundTransparency = 0.3
+		tecla.BackgroundColor3 = Paleta.Sombra
+		MedievalUI.redondear(tecla, 0.3)
+	end
+	MedievalUI.efectoHover(btn)
 	btn.Activated:Connect(callback)
 	return btn
 end
 
-crearBotonHUD(1, "Mochila", "[B]", function()
+crearBotonHUD(1, "Mapa", "M", function()
+	ControladorInputs.alternarVentana("Mapa")
+end)
+crearBotonHUD(2, "Mochila", "B", function()
 	ControladorInputs.alternarVentana("Inventario")
 end)
-crearBotonHUD(2, "Menú", "[Tab]", function()
+crearBotonHUD(3, "Menú", "Tab", function()
 	ControladorInputs.alternarVentana("MenuJuego")
 end)
 
@@ -161,7 +190,9 @@ fondo.Parent = gui
 -- Ventana compacta: ~56% del ancho de pantalla (antes 68%) y como mucho 760 x 434 px (antes 900 x 562).
 -- La proporcion pasa de 1.6 a 1.75 para dejar sitio a la columna de armadura sin encoger la rejilla
 -- mas de lo necesario.
-local ventana = MedievalUI.panelMadera(fondo, "VentanaInventario", UDim2.fromScale(0.5, 0.45), UDim2.fromScale(0.56, 0.6), Vector2.new(0.5, 0.5))
+-- (2026-12-02) Centrada algo mas abajo (0.54 en vez de 0.45): encima queda a la vista el panel de misiones
+-- activas (PanelMisionesHUD, que se dibuja por encima de la Mochila) y debajo sigue libre la Hotbar.
+local ventana = MedievalUI.panelMadera(fondo, "VentanaInventario", UDim2.fromScale(0.5, 0.54), UDim2.fromScale(0.56, 0.6), Vector2.new(0.5, 0.5))
 ventana.ZIndex = 31
 MedievalUI.aspecto(ventana, 1.75)
 MedievalUI.limitarTamano(ventana, Vector2.new(364, 208), Vector2.new(760, 434))
@@ -169,11 +200,24 @@ MedievalUI.limitarTamano(ventana, Vector2.new(364, 208), Vector2.new(760, 434))
 local cabecera = Instance.new("Frame")
 cabecera.Name = "Cabecera"
 cabecera.Size = UDim2.fromScale(1, 0.12)
-cabecera.BackgroundColor3 = Paleta.MaderaMedia
 cabecera.BorderSizePixel = 0
 cabecera.ZIndex = 32
 cabecera.Parent = ventana
+MedievalUI.fondoMadera(cabecera, Color3.fromRGB(88, 64, 44), Color3.fromRGB(48, 35, 25))
 MedievalUI.redondear(cabecera, 0.12)
+
+-- Filete dorado bajo la cabecera
+local fileteCabecera = Instance.new("Frame")
+fileteCabecera.Name = "FileteOro"
+fileteCabecera.AnchorPoint = Vector2.new(0.5, 0)
+fileteCabecera.Position = UDim2.fromScale(0.5, 0.122)
+fileteCabecera.Size = UDim2.new(0.96, 0, 0, 2)
+fileteCabecera.BackgroundColor3 = Paleta.Oro
+fileteCabecera.BorderSizePixel = 0
+fileteCabecera.ZIndex = 33
+fileteCabecera.Parent = ventana
+MedievalUI.degradado(fileteCabecera, Paleta.OroApagado, Paleta.OroBrillante, 0).Transparency =
+	NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 0.85) })
 
 local titulo = MedievalUI.etiqueta(cabecera, "Titulo", "MOCHILA DEL AVENTURERO", UDim2.fromScale(0.03, 0.15), UDim2.fromScale(0.55, 0.7), Paleta.OroBrillante, MedievalUI.Fuentes.Titulo, Enum.TextXAlignment.Left)
 titulo.ZIndex = 33
@@ -184,7 +228,14 @@ lblContador.ZIndex = 33
 local btnCerrar = MedievalUI.botonMedieval(cabecera, "BtnCerrar", "X", UDim2.fromScale(0.985, 0.5), UDim2.fromScale(0.08, 0.78), Paleta.RojoCerrar)
 btnCerrar.AnchorPoint = Vector2.new(1, 0.5)
 btnCerrar.ZIndex = 33
-MedievalUI.aspecto(btnCerrar, 1)
+MedievalUI.aspecto(btnCerrar, 1).DominantAxis = Enum.DominantAxis.Height
+if not esTactil then
+	-- El minimo tactil de 44 px hacia que la X desbordara la cabecera en ventanas pequenas
+	local minimo = btnCerrar:FindFirstChildOfClass("UISizeConstraint")
+	if minimo then
+		minimo:Destroy()
+	end
+end
 btnCerrar.Activated:Connect(function()
 	ControladorInputs.cerrarTodasLasVentanas()
 end)
@@ -257,9 +308,12 @@ for i = 1, RANURAS do
 	boton.ZIndex = 33
 	boton.Parent = rejilla
 	MedievalUI.redondear(boton, 0.14)
+	-- Hueco "hundido": mas claro arriba y oscuro abajo (multiplica el color que pone pintarTodo)
+	MedievalUI.degradado(boton, Color3.fromRGB(255, 250, 244), Color3.fromRGB(150, 146, 142))
 	local borde = MedievalUI.borde(boton, Paleta.OroApagado, 1.4)
 
 	local numero = MedievalUI.etiqueta(boton, "Numero", tostring(i), UDim2.fromScale(0.07, 0.04), UDim2.fromScale(0.34, 0.2), Paleta.OroApagado, MedievalUI.Fuentes.Cuerpo, Enum.TextXAlignment.Left)
+	numero.TextTransparency = 0.45
 	numero.ZIndex = 35
 
 	local vista = Instance.new("ViewportFrame")
@@ -1232,7 +1286,4 @@ ControladorInputs.vincularAccion("AlternarInventario", { Enum.KeyCode.B }, funct
 	ControladorInputs.alternarVentana("Inventario")
 end)
 
--- Reserva de la tecla [M] para el futuro Mapa
-ControladorInputs.vincularAccion("AlternarMapa", { Enum.KeyCode.M }, function()
-	mostrarAviso("Mapa próximamente")
-end)
+-- La tecla [M] (ventana "Mapa") la vincula ahora StarterGui.MapaMundo.MapaMundo.

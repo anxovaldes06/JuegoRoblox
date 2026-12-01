@@ -49,6 +49,13 @@ local PERFIL_POR_DEFECTO = {
 	Defensa = 1,
 	Afilado = 1,
 	NivelEscudo = 1,
+	-- Herreria (secciones del menu del Herrero, 2026-12-01): nivel de la maza con pinchos y refuerzo de
+	-- cada ranura de armadura (Casco/Coraza/Perneras). Los refuerzos suman +1 Defensa por nivel SOLO
+	-- mientras haya una pieza puesta en esa ranura (SistemaInventario los incluye en DefensaArmadura).
+	NivelMaza = 1,
+	MejoraCasco = 0,
+	MejoraCoraza = 0,
+	MejoraPerneras = 0,
 	PuntosAtributo = 0,
 	Savia = 0,
 	Cuarzo = 0,

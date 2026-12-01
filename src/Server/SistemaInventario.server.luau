@@ -40,11 +40,14 @@ local HUECOS_BARRA = { 3, 4, 5 }
 local FIJOS: { [string]: boolean } = { Espada = true, Escudo = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
 -- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
+-- (2026-12-01) Tela y Savia: lo que se recoge con E en el bosque de aranas y el bosque de lobos.
 local MATERIALES: { [string]: string } = {
 	Carbon = "Carbón",
 	Cuarzo = "Cuarzo",
 	Hierro = "Mena de Hierro",
 	LingoteHierro = "Lingote de Hierro",
+	Tela = "Telaraña",
+	Savia = "Savia",
 }
 local CARPETA_DATOS = "InventarioDatos"
 local ESPERA_AUSENCIA = 3 -- s sin la Tool (con el personaje vivo) antes de liberar su ranura
@@ -211,6 +214,17 @@ end
 
 -- Defensa que suman las piezas puestas en las ranuras de armadura. Solo cuenta una pieza en la ranura de
 -- su tipo (MoverObjetoInventario ya lo impone; aqui se vuelve a comprobar por si llega un guardado viejo).
+-- Ademas suma el refuerzo comprado en la Herrería para esa ranura (Perfil.MejoraCasco/Coraza/Perneras,
+-- +1 Defensa por nivel) mientras haya una pieza puesta.
+local MEJORA_RANURA: { [string]: string } = { Casco = "MejoraCasco", Coraza = "MejoraCoraza", Pernera = "MejoraPerneras" }
+
+local function mejoraRanura(player: Player, tipo: string): number
+	local campo = MEJORA_RANURA[tipo]
+	local perfil = player:FindFirstChild("Perfil")
+	local v = campo and perfil and perfil:FindFirstChild(campo)
+	return if v and v:IsA("IntValue") then math.max(0, v.Value) else 0
+end
+
 local function defensaArmadura(e: Estado): number
 	local total = 0
 	for id, requerido in pairs(RANURAS_ARMADURA) do
@@ -229,6 +243,7 @@ local function defensaArmadura(e: Estado): number
 					total += math.max(0, d)
 				end
 			end
+			total += mejoraRanura(e.player, requerido)
 		end
 	end
 	return total
@@ -654,6 +669,23 @@ local function alEntrar(player: Player)
 			vigilarMaterial(hijo)
 		end
 		perfil.ChildAdded:Connect(vigilarMaterial)
+
+		-- Refuerzo de armadura comprado en la Herrería: cambia la DefensaArmadura aunque las piezas no se muevan
+		local CAMPOS_MEJORA: { [string]: boolean } = {}
+		for _, campo in pairs(MEJORA_RANURA) do
+			CAMPOS_MEJORA[campo] = true
+		end
+		local function vigilarMejora(hijo: Instance)
+			if hijo:IsA("IntValue") and CAMPOS_MEJORA[hijo.Name] then
+				hijo.Changed:Connect(function()
+					publicar(e)
+				end)
+			end
+		end
+		for _, hijo in ipairs(perfil:GetChildren()) do
+			vigilarMejora(hijo)
+		end
+		perfil.ChildAdded:Connect(vigilarMejora)
 	end)
 
 	local ranurasCargadas, okCarga = cargar(player)

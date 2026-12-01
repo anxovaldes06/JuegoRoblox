@@ -55,6 +55,44 @@ function MedievalUI.borde(inst: Instance, color: Color3?, grosor: number?): UISt
 	return stroke
 end
 
+-- Degradado vertical (arriba -> abajo) sobre el color de fondo de `inst` (que debe ser blanco o claro para que
+-- el degradado mande; si no, se multiplica con BackgroundColor3).
+function MedievalUI.degradado(inst: Instance, arriba: Color3, abajo: Color3, rotacion: number?): UIGradient
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(arriba, abajo)
+	g.Rotation = rotacion or 90
+	g.Parent = inst
+	return g
+end
+
+-- Fondo de madera con veta: color base blanco + degradado de MaderaClara a MaderaOscura.
+function MedievalUI.fondoMadera(frame: GuiObject, claro: Color3?, oscuro: Color3?)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	MedievalUI.degradado(frame, claro or MedievalUI.Paleta.MaderaMedia, oscuro or MedievalUI.Paleta.MaderaOscura)
+end
+
+-- Realce al pasar el raton: el boton se aclara y su borde brilla. No hace nada en tactil.
+function MedievalUI.efectoHover(boton: GuiButton, borde: UIStroke?)
+	local original = boton.BackgroundColor3
+	local bordeOriginal = if borde then borde.Color else nil
+	boton.MouseEnter:Connect(function()
+		if not boton.Active then
+			return
+		end
+		original = boton.BackgroundColor3
+		boton.BackgroundColor3 = original:Lerp(Color3.new(1, 1, 1), 0.14)
+		if borde then
+			borde.Color = MedievalUI.Paleta.OroBrillante
+		end
+	end)
+	boton.MouseLeave:Connect(function()
+		boton.BackgroundColor3 = original
+		if borde and bordeOriginal then
+			borde.Color = bordeOriginal
+		end
+	end)
+end
+
 function MedievalUI.limitarTamano(inst: Instance, minPx: Vector2?, maxPx: Vector2?): UISizeConstraint
 	local constraint = Instance.new("UISizeConstraint")
 	if minPx then
@@ -80,10 +118,10 @@ function MedievalUI.panelMadera(padre: Instance, nombre: string, pos: UDim2, tam
 	frame.Position = pos
 	frame.Size = tam
 	frame.AnchorPoint = ancla or Vector2.new(0, 0)
-	frame.BackgroundColor3 = MedievalUI.Paleta.MaderaOscura
-	frame.BackgroundTransparency = 0.06
+	frame.BackgroundTransparency = 0.04
 	frame.BorderSizePixel = 0
 	frame.Parent = padre
+	MedievalUI.fondoMadera(frame, Color3.fromRGB(52, 38, 28), MedievalUI.Paleta.MaderaOscura)
 
 	MedievalUI.redondear(frame, 0.04)
 	MedievalUI.borde(frame, MedievalUI.Paleta.Oro, 2.2)
@@ -154,6 +192,9 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	Escudo = "Escudo",
 	Carbon = "Carbón",
 	Cuarzo = "Cuarzo",
+	Tela = "Telaraña",
+	Savia = "Savia",
+	PocionCuracion = "Poción de Curación",
 	CascoCuarzo = "Casco de Cuarzo",
 	CorazaCuarzo = "Coraza de Cuarzo",
 	PernerasCuarzo = "Perneras de Cuarzo",
@@ -167,6 +208,10 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 
 -- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
 local DESCRIPCIONES: { [string]: string } = {
+	Carbon = "Carbón de las vetas de la Mina. Combustible del horno de la Herrería [E].",
+	Cuarzo = "Cristal de cuarzo picado en las vetas. Material de la armadura de cuarzo.",
+	Tela = "Telaraña recogida con E en el bosque de arañas. Se vende al Mercader.",
+	Savia = "Savia dorada recogida con E en los árboles del bosque de lobos. Se vende al Mercader.",
 	Hierro = "Mena de hierro de las Minas de Hierro. Fúndela con Carbón en el horno de la Herrería [E].",
 	LingoteHierro = "Lingote de hierro fundido. Con él se forja la armadura de hierro en el yunque de la Herrería [E].",
 	MazaConPinchos = "Botín del Trol de las Cavernas. Golpe seco y pesado: más daño que la espada, pero más lenta.",
@@ -177,7 +222,7 @@ function MedievalUI.descripcionObjeto(id: string): string?
 end
 
 -- Materiales apilables del inventario (no son Tools): la cantidad es el IntValue Perfil.<nombre>.
-MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true, Hierro = true, LingoteHierro = true } :: { [string]: boolean }
+MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true, Hierro = true, LingoteHierro = true, Tela = true, Savia = true } :: { [string]: boolean }
 
 function MedievalUI.esMaterial(nombre: string?): boolean
 	return nombre ~= nil and MedievalUI.MATERIALES[nombre] == true
@@ -192,7 +237,7 @@ end
 -- Modelo pequeno (solo piezas) para la vista 3D de un material.
 function MedievalUI.modeloMaterial(nombre: string): Model
 	local modelo = Instance.new("Model")
-	local function pieza(tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, forma: Enum.PartType?)
+	local function pieza(tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, forma: Enum.PartType?): Part
 		local p = Instance.new("Part")
 		p.Anchored = true
 		p.CanCollide = false
@@ -204,6 +249,7 @@ function MedievalUI.modeloMaterial(nombre: string): Model
 			p.Shape = forma
 		end
 		p.Parent = modelo
+		return p
 	end
 	if nombre == "Carbon" then
 		local negro = Color3.fromRGB(30, 28, 30)
@@ -211,6 +257,62 @@ function MedievalUI.modeloMaterial(nombre: string): Model
 		pieza(Vector3.new(0.9, 0.7, 0.8), CFrame.new(0.9, -0.2, 0.3) * CFrame.Angles(0.6, 1.1, 0.4), Enum.Material.Slate, Color3.fromRGB(40, 38, 42))
 		pieza(Vector3.new(0.8, 0.6, 0.7), CFrame.new(-0.8, -0.25, -0.2) * CFrame.Angles(1.0, 0.2, 0.7), Enum.Material.Slate, negro)
 		pieza(Vector3.new(0.5, 0.12, 0.08), CFrame.new(0.1, 0.2, -0.56) * CFrame.Angles(0, 0, 0.5), Enum.Material.Neon, Color3.fromRGB(255, 110, 30))
+	elseif nombre == "Tela" then
+		-- Ovillo de telaraña: bola de hilo con hebras sueltas (icono del Mercader al venderla)
+		local hilo = Color3.fromRGB(236, 234, 228)
+		pieza(Vector3.new(1.5, 1.5, 1.5), CFrame.Angles(0.2, 0.5, 0.1), Enum.Material.Fabric, hilo, Enum.PartType.Ball)
+		pieza(Vector3.new(2.6, 0.08, 0.08), CFrame.new(0.1, 0.15, -0.3) * CFrame.Angles(0, 0.2, 0.35), Enum.Material.Fabric, Color3.fromRGB(214, 212, 206))
+		pieza(Vector3.new(2.2, 0.07, 0.07), CFrame.new(-0.2, -0.35, 0.2) * CFrame.Angles(0.5, 0, -0.4), Enum.Material.Fabric, hilo)
+		pieza(Vector3.new(1.4, 0.07, 0.07), CFrame.new(0.45, 0.55, 0.1) * CFrame.Angles(0.2, 1.1, 0.8), Enum.Material.Fabric, Color3.fromRGB(206, 204, 198))
+	elseif nombre == "Savia" then
+		-- Gotas de resina ambar sobre un nudo de rama
+		local ambar = Color3.fromRGB(222, 152, 38)
+		pieza(Vector3.new(2.2, 0.45, 0.45), CFrame.Angles(0, 0, 0.25), Enum.Material.Wood, Color3.fromRGB(96, 68, 44))
+		pieza(Vector3.new(0.9, 0.9, 0.9), CFrame.new(-0.35, 0.45, 0), Enum.Material.Glass, ambar, Enum.PartType.Ball)
+		pieza(Vector3.new(0.6, 0.6, 0.6), CFrame.new(0.35, 0.9, 0.15), Enum.Material.Glass, Color3.fromRGB(236, 178, 60), Enum.PartType.Ball)
+		pieza(Vector3.new(0.35, 0.8, 0.35), CFrame.new(0.35, 0.35, 0.15), Enum.Material.Glass, ambar)
+		pieza(Vector3.new(0.22, 0.22, 0.22), CFrame.new(0.05, 1.25, 0.05), Enum.Material.Neon, Color3.fromRGB(255, 214, 120), Enum.PartType.Ball)
+	elseif nombre == "PocionCuracion" then
+		-- Matraz redondo de cristal con el liquido rojo a la vista (el ViewportFrame no refracta el Glass: el
+		-- vidrio es SmoothPlastic semitransparente y el liquido va dentro, mas pequeno), cuello con anilla de
+		-- laton, corcho con lacre y una cruz blanca de sanacion en la etiqueta.
+		local vidrio = Color3.fromRGB(214, 236, 246)
+		local rojo = Color3.fromRGB(222, 40, 58)
+		local laton = Color3.fromRGB(214, 168, 72)
+		pieza(Vector3.new(1.7, 1.7, 1.7), CFrame.new(0, -0.35, 0), Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Ball).Transparency = 0.62
+		pieza(Vector3.new(1.45, 1.45, 1.45), CFrame.new(0, -0.42, 0), Enum.Material.SmoothPlastic, rojo, Enum.PartType.Ball)
+		pieza(Vector3.new(0.5, 0.5, 0.5), CFrame.new(-0.32, -0.05, 0.55), Enum.Material.Neon, Color3.fromRGB(255, 130, 140), Enum.PartType.Ball)
+		pieza(Vector3.new(0.16, 0.16, 0.16), CFrame.new(-0.45, 0.2, 0.78), Enum.Material.Neon, Color3.fromRGB(255, 255, 255), Enum.PartType.Ball)
+		pieza(Vector3.new(0.5, 0.75, 0.5), CFrame.new(0, 0.75, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.45
+		pieza(Vector3.new(0.38, 0.5, 0.38), CFrame.new(0, 0.62, 0), Enum.Material.SmoothPlastic, rojo)
+		pieza(Vector3.new(0.62, 0.14, 0.62), CFrame.new(0, 0.48, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(0.56, 0.42, 0.56), CFrame.new(0, 1.28, 0), Enum.Material.Wood, Color3.fromRGB(156, 110, 66))
+		pieza(Vector3.new(0.64, 0.14, 0.64), CFrame.new(0, 1.5, 0), Enum.Material.SmoothPlastic, Color3.fromRGB(150, 24, 34))
+		-- Etiqueta de pergamino con la cruz
+		pieza(Vector3.new(0.82, 0.62, 0.08), CFrame.new(0, -0.35, 0.84), Enum.Material.SmoothPlastic, Color3.fromRGB(236, 220, 180))
+		pieza(Vector3.new(0.14, 0.44, 0.06), CFrame.new(0, -0.35, 0.9), Enum.Material.SmoothPlastic, Color3.fromRGB(196, 30, 44))
+		pieza(Vector3.new(0.44, 0.14, 0.06), CFrame.new(0, -0.35, 0.9), Enum.Material.SmoothPlastic, Color3.fromRGB(196, 30, 44))
+	elseif nombre == "ElixirEstamina" then
+		-- Botella alta y facetada de elixir verde: hombros, cuello largo, tapon de laton y un rayo dorado
+		-- (energia) en la etiqueta. Silueta distinta de la pocion para reconocerla de un vistazo.
+		local vidrio = Color3.fromRGB(206, 240, 222)
+		local verde = Color3.fromRGB(46, 206, 96)
+		local laton = Color3.fromRGB(222, 176, 70)
+		local vertical = CFrame.Angles(0, 0, math.rad(90)) -- el eje de un Cylinder es X
+		pieza(Vector3.new(1.9, 1.3, 1.3), CFrame.new(0, -0.45, 0) * vertical, Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Cylinder).Transparency = 0.6
+		pieza(Vector3.new(1.6, 1.1, 1.1), CFrame.new(0, -0.55, 0) * vertical, Enum.Material.SmoothPlastic, verde, Enum.PartType.Cylinder)
+		pieza(Vector3.new(0.9, 0.9, 0.9), CFrame.new(0, 0.5, 0), Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Ball).Transparency = 0.55
+		pieza(Vector3.new(0.7, 0.7, 0.7), CFrame.new(0, 0.42, 0), Enum.Material.SmoothPlastic, verde, Enum.PartType.Ball)
+		pieza(Vector3.new(0.34, 0.7, 0.34), CFrame.new(0, 1.15, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.4
+		pieza(Vector3.new(0.5, 0.16, 0.5), CFrame.new(0, 0.86, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(0.46, 0.34, 0.46), CFrame.new(0, 1.62, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(0.26, 0.26, 0.26), CFrame.new(0, 1.86, 0), Enum.Material.Metal, laton, Enum.PartType.Ball)
+		pieza(Vector3.new(0.3, 0.9, 0.3), CFrame.new(-0.3, -0.4, 0.5), Enum.Material.Neon, Color3.fromRGB(150, 255, 180)).Transparency = 0.35
+		-- Etiqueta con rayo
+		pieza(Vector3.new(0.84, 0.78, 0.08), CFrame.new(0, -0.5, 0.66), Enum.Material.SmoothPlastic, Color3.fromRGB(236, 220, 180))
+		pieza(Vector3.new(0.14, 0.4, 0.06), CFrame.new(0.06, -0.36, 0.72) * CFrame.Angles(0, 0, math.rad(-25)), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
+		pieza(Vector3.new(0.3, 0.1, 0.06), CFrame.new(0, -0.52, 0.72), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
+		pieza(Vector3.new(0.14, 0.4, 0.06), CFrame.new(-0.06, -0.68, 0.72) * CFrame.Angles(0, 0, math.rad(-25)), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
 	elseif nombre == "Hierro" then
 		-- Mena: roca parda con nodulos de hematites rojiza y destellos metalicos
 		local roca = Color3.fromRGB(96, 86, 80)
@@ -234,6 +336,87 @@ function MedievalUI.modeloMaterial(nombre: string): Model
 		pieza(Vector3.new(0.4, 1.2, 0.4), CFrame.new(-0.5, -0.35, -0.1) * CFrame.Angles(-0.1, 0, 0.5), Enum.Material.Glass, lila)
 		pieza(Vector3.new(1.6, 0.4, 1.2), CFrame.new(0, -1.0, 0), Enum.Material.Rock, Color3.fromRGB(120, 120, 124))
 	end
+	-- Pivote recto en el origen (si no, el Model puede heredar el giro de una pieza y el objeto sale tumbado)
+	modelo.WorldPivot = CFrame.identity
+	return modelo
+end
+
+-- Pieza de armadura GENERICA (acero pulido con ribetes de laton) para las tarjetas de refuerzo de la Herreria:
+-- representa la ranura (Casco, Coraza o Pernera) sin depender de que pieza lleve puesta el jugador.
+-- El frente mira a +Z (hacia la camara de encuadrarVista).
+function MedievalUI.modeloArmaduraGenerica(tipo: string): Model
+	local modelo = Instance.new("Model")
+	modelo.Name = "Armadura" .. tipo
+	local acero = Color3.fromRGB(176, 184, 196)
+	local aceroOscuro = Color3.fromRGB(110, 118, 132)
+	local laton = Color3.fromRGB(218, 170, 70)
+	local cuero = Color3.fromRGB(104, 64, 38)
+	local ranura = Color3.fromRGB(26, 24, 30)
+	local function pieza(tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, forma: Enum.PartType?): Part
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.Size = tam
+		p.CFrame = cf
+		p.Material = mat
+		p.Color = color
+		p.Reflectance = if mat == Enum.Material.Metal then 0.08 else 0
+		if forma then
+			p.Shape = forma
+		end
+		p.Parent = modelo
+		return p
+	end
+	-- Cilindro vertical (el eje de un Cylinder es X)
+	local function columna(alto: number, diametro: number, pos: Vector3, mat: Enum.Material, color: Color3): Part
+		return pieza(Vector3.new(alto, diametro, diametro), CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), mat, color, Enum.PartType.Cylinder)
+	end
+
+	if tipo == "Casco" then
+		-- Yelmo cerrado: cupula, cuerpo cilindrico, visera con rendija, nasal, aro de laton y penacho rojo
+		pieza(Vector3.new(1.62, 1.62, 1.62), CFrame.new(0, 0.32, 0), Enum.Material.Metal, acero, Enum.PartType.Ball)
+		columna(1.15, 1.62, Vector3.new(0, -0.3, 0), Enum.Material.Metal, acero)
+		columna(0.16, 1.7, Vector3.new(0, -0.86, 0), Enum.Material.Metal, laton)
+		columna(0.12, 1.66, Vector3.new(0, 0.32, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(1.3, 0.14, 0.2), CFrame.new(0, -0.05, 0.76), Enum.Material.SmoothPlastic, ranura)
+		pieza(Vector3.new(0.18, 1.0, 0.16), CFrame.new(0, -0.25, 0.84), Enum.Material.Metal, aceroOscuro)
+		for _, x in ipairs({ -0.38, -0.22, 0.22, 0.38 }) do
+			pieza(Vector3.new(0.07, 0.24, 0.1), CFrame.new(x, -0.45, 0.79), Enum.Material.SmoothPlastic, ranura)
+		end
+		pieza(Vector3.new(0.2, 0.55, 1.5), CFrame.new(0, 1.25, -0.05), Enum.Material.Fabric, Color3.fromRGB(184, 36, 42))
+		pieza(Vector3.new(0.26, 0.22, 0.4), CFrame.new(0, 1.08, 0.2), Enum.Material.Metal, laton)
+	elseif tipo == "Coraza" then
+		-- Peto con arista central, placa frontal, hombreras redondas, gola, cinturon con hebilla y faldar
+		pieza(Vector3.new(1.9, 2.0, 1.0), CFrame.new(0, 0, 0), Enum.Material.Metal, acero)
+		pieza(Vector3.new(1.55, 1.55, 0.18), CFrame.new(0, 0.12, 0.54), Enum.Material.Metal, Color3.fromRGB(196, 204, 214))
+		pieza(Vector3.new(0.14, 1.5, 0.12), CFrame.new(0, 0.12, 0.66), Enum.Material.Metal, laton)
+		pieza(Vector3.new(1.0, 0.26, 1.05), CFrame.new(0, 1.02, 0), Enum.Material.Metal, aceroOscuro)
+		for _, lado in ipairs({ -1, 1 }) do
+			pieza(Vector3.new(1.0, 1.0, 1.0), CFrame.new(lado * 1.0, 0.78, 0), Enum.Material.Metal, acero, Enum.PartType.Ball)
+			pieza(Vector3.new(0.5, 0.12, 1.08), CFrame.new(lado * 1.05, 0.5, 0) * CFrame.Angles(0, 0, math.rad(-lado * 20)), Enum.Material.Metal, laton)
+		end
+		pieza(Vector3.new(1.95, 0.26, 1.06), CFrame.new(0, -0.82, 0), Enum.Material.Leather, cuero)
+		pieza(Vector3.new(0.34, 0.3, 0.1), CFrame.new(0, -0.82, 0.56), Enum.Material.Metal, laton)
+		for i, x in ipairs({ -0.62, 0, 0.62 }) do
+			pieza(Vector3.new(0.56, 0.5, 0.12), CFrame.new(x, -1.2, 0.46) * CFrame.Angles(math.rad(-8), 0, 0), Enum.Material.Metal, if i == 2 then acero else aceroOscuro)
+		end
+	else
+		-- Perneras: cinturon, quijotes, rodilleras con aleta, grebas y escarpes
+		pieza(Vector3.new(1.7, 0.3, 0.9), CFrame.new(0, 1.15, 0), Enum.Material.Leather, cuero)
+		pieza(Vector3.new(0.3, 0.26, 0.1), CFrame.new(0, 1.15, 0.47), Enum.Material.Metal, laton)
+		for _, lado in ipairs({ -1, 1 }) do
+			local x = lado * 0.43
+			columna(0.95, 0.74, Vector3.new(x, 0.55, 0), Enum.Material.Metal, acero)
+			pieza(Vector3.new(0.56, 0.56, 0.56), CFrame.new(x, 0.0, 0.08), Enum.Material.Metal, laton, Enum.PartType.Ball)
+			pieza(Vector3.new(0.62, 0.12, 0.2), CFrame.new(x, 0.0, 0.3), Enum.Material.Metal, aceroOscuro)
+			columna(0.95, 0.66, Vector3.new(x, -0.55, 0), Enum.Material.Metal, acero)
+			pieza(Vector3.new(0.12, 0.8, 0.1), CFrame.new(x, -0.55, 0.33), Enum.Material.Metal, aceroOscuro)
+			pieza(Vector3.new(0.7, 0.3, 1.0), CFrame.new(x, -1.12, 0.16), Enum.Material.Metal, aceroOscuro)
+			pieza(Vector3.new(0.6, 0.12, 0.5), CFrame.new(x, -0.96, 0.4), Enum.Material.Metal, laton)
+		end
+	end
+	-- Pivote recto en el origen: si no, el Model puede heredar el giro de una pieza (el casco salia tumbado)
+	modelo.WorldPivot = CFrame.identity
 	return modelo
 end
 

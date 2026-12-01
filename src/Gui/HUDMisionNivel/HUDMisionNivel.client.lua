@@ -36,9 +36,11 @@ local UsarPocion = Remotes:WaitForChild("UsarPocion") :: RemoteEvent
 local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
 local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
 
-local C_FONDO = Color3.fromRGB(16, 18, 26)
-local C_TARJETA = Color3.fromRGB(24, 28, 40)
-local C_BORDE = Color3.fromRGB(64, 74, 102)
+-- Paleta medieval (2026-12-02): madera oscura con filete dorado, igual que la Mochila y los menus de NPC.
+local C_FONDO_ALTO = Color3.fromRGB(56, 41, 30)
+local C_FONDO_BAJO = Color3.fromRGB(22, 16, 12)
+local C_TARJETA = Color3.fromRGB(16, 11, 8)
+local C_BORDE = Color3.fromRGB(150, 116, 56)
 local C_ORO = Color3.fromRGB(255, 208, 86)
 local C_VIDA_1 = Color3.fromRGB(236, 86, 92)
 local C_VIDA_2 = Color3.fromRGB(178, 44, 54)
@@ -46,13 +48,19 @@ local C_XP_1 = Color3.fromRGB(86, 204, 255)
 local C_XP_2 = Color3.fromRGB(56, 118, 255)
 local C_EST_1 = Color3.fromRGB(92, 236, 152)
 local C_EST_2 = Color3.fromRGB(40, 176, 108)
-local C_TEXTO = Color3.fromRGB(240, 244, 255)
-local C_SUB = Color3.fromRGB(164, 176, 204)
+local C_TEXTO = Color3.fromRGB(246, 239, 224)
+local C_SUB = Color3.fromRGB(198, 184, 158)
 
 local function estiloPanel(frame: GuiObject, radio: number, colorBorde: Color3?)
-	frame.BackgroundColor3 = C_FONDO
-	frame.BackgroundTransparency = 0.12
+	-- Fondo blanco + degradado: la madera se aclara arriba y se oscurece abajo
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = 0.08
 	frame.BorderSizePixel = 0
+
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(C_FONDO_ALTO, C_FONDO_BAJO)
+	g.Rotation = 90
+	g.Parent = frame
 
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radio)
@@ -60,8 +68,8 @@ local function estiloPanel(frame: GuiObject, radio: number, colorBorde: Color3?)
 
 	local s = Instance.new("UIStroke")
 	s.Color = colorBorde or C_BORDE
-	s.Thickness = 1.5
-	s.Transparency = 0.25
+	s.Thickness = 1.6
+	s.Transparency = 0.1
 	s.Parent = frame
 end
 
@@ -293,20 +301,273 @@ velo.ZIndex = 5
 velo.Parent = botonPocion
 
 --------------------------------------------------------------------------------
--- Panel Superior Central de Mision (compacto: 256x52)
+-- Panel de Misiones arriba a la derecha (contratos de caza activos, 300 px de ancho)
+-- (2026-12-02) Vive en su propia ScreenGui "PanelMisionesHUD" con DisplayOrder 25: se ve por ENCIMA de la
+-- Mochila (DisplayOrder 20, que oscurece el resto del HUD) y del Mapa. Se oculta mientras hay abierta una
+-- tienda o el menu de un NPC (su cabecera quedaria tapada). El boton [-]/[+] lo pliega a una sola linea
+-- con el recuento; la preferencia se recuerda en el atributo PanelMisionesPlegado del jugador.
 --------------------------------------------------------------------------------
+
+local capaMisiones = Instance.new("ScreenGui")
+capaMisiones.Name = "PanelMisionesHUD"
+capaMisiones.DisplayOrder = 25
+capaMisiones.ResetOnSpawn = false
+-- Mismo sistema de coordenadas que la barra de accesos (Inventario: IgnoreGuiInset y 6.5% + 44 px de alto):
+-- el panel cuelga a la derecha, justo debajo de los botones Mapa / Mochila / Menu, y no pisa el panel de stats.
+capaMisiones.IgnoreGuiInset = true
+capaMisiones.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+capaMisiones.Parent = playerGui
 
 local panelMision = Instance.new("Frame")
 panelMision.Name = "PanelMision"
-panelMision.AnchorPoint = Vector2.new(0.5, 0)
-panelMision.Position = UDim2.new(0.5, 0, 0, 12)
-panelMision.Size = UDim2.fromOffset(256, 52)
-panelMision.Parent = gui
-estiloPanel(panelMision, 11, Color3.fromRGB(92, 108, 150))
+panelMision.AnchorPoint = Vector2.new(1, 0)
+panelMision.Position = UDim2.new(1, -14, 0.065, if UserInputService.TouchEnabled then 52 else 38)
+panelMision.Size = UDim2.fromOffset(300, 0)
+panelMision.AutomaticSize = Enum.AutomaticSize.Y
+panelMision.Parent = capaMisiones
+estiloPanel(panelMision, 11)
 
-local lblMisionTag = crearTexto(panelMision, "MISION ACTUAL", FUENTE_MED, C_ORO, UDim2.new(1, -16, 0, 11), UDim2.fromOffset(8, 5), Enum.TextXAlignment.Center)
-local lblMisionNombre = crearTexto(panelMision, "Sin mision activa", FUENTE_BOLD, C_TEXTO, UDim2.new(1, -16, 0, 16), UDim2.fromOffset(8, 17), Enum.TextXAlignment.Center)
-local lblMisionProg = crearTexto(panelMision, "Habla con el Mercader o Cazador", FUENTE_MED, C_SUB, UDim2.new(1, -16, 0, 13), UDim2.fromOffset(8, 34), Enum.TextXAlignment.Center)
+local padMision = Instance.new("UIPadding")
+padMision.PaddingLeft = UDim.new(0, 10)
+padMision.PaddingRight = UDim.new(0, 8)
+padMision.PaddingTop = UDim.new(0, 5)
+padMision.PaddingBottom = UDim.new(0, 7)
+padMision.Parent = panelMision
+
+local layoutMision = Instance.new("UIListLayout")
+layoutMision.Padding = UDim.new(0, 5)
+layoutMision.SortOrder = Enum.SortOrder.LayoutOrder
+layoutMision.Parent = panelMision
+
+-- Cabecera: icono de pergamino, titulo con el recuento y boton de plegar
+local cabeceraMision = Instance.new("Frame")
+cabeceraMision.Name = "Cabecera"
+cabeceraMision.Size = UDim2.new(1, 0, 0, 20)
+cabeceraMision.BackgroundTransparency = 1
+cabeceraMision.LayoutOrder = 1
+cabeceraMision.Parent = panelMision
+
+local pergamino = Instance.new("Frame")
+pergamino.Name = "Pergamino"
+pergamino.Size = UDim2.fromOffset(12, 15)
+pergamino.Position = UDim2.new(0, 0, 0.5, -7)
+pergamino.BackgroundColor3 = Color3.fromRGB(232, 216, 184)
+pergamino.BorderSizePixel = 0
+pergamino.Parent = cabeceraMision
+local cpe = Instance.new("UICorner")
+cpe.CornerRadius = UDim.new(0, 2)
+cpe.Parent = pergamino
+for k = 0, 2 do
+	local raya = Instance.new("Frame")
+	raya.Size = UDim2.fromOffset(8, 1)
+	raya.Position = UDim2.fromOffset(2, 4 + k * 3)
+	raya.BackgroundColor3 = Color3.fromRGB(120, 92, 60)
+	raya.BorderSizePixel = 0
+	raya.Parent = pergamino
+end
+
+local lblMisionTag = crearTexto(cabeceraMision, "MISIONES ACTIVAS", FUENTE_BOLD, C_ORO, UDim2.new(1, -54, 0, 13), UDim2.new(0, 18, 0.5, -6))
+lblMisionTag.Name = "Titulo"
+
+local btnPlegar = Instance.new("TextButton")
+btnPlegar.Name = "Plegar"
+btnPlegar.AnchorPoint = Vector2.new(1, 0.5)
+btnPlegar.Position = UDim2.new(1, 0, 0.5, 0)
+btnPlegar.Size = UDim2.fromOffset(26, 18)
+btnPlegar.BackgroundColor3 = C_TARJETA
+btnPlegar.BackgroundTransparency = 0.2
+btnPlegar.FontFace = FUENTE_BOLD
+btnPlegar.Text = "–"
+btnPlegar.TextColor3 = C_ORO
+btnPlegar.TextSize = 14
+btnPlegar.Parent = cabeceraMision
+local cpl = Instance.new("UICorner")
+cpl.CornerRadius = UDim.new(0, 5)
+cpl.Parent = btnPlegar
+local spl = Instance.new("UIStroke")
+spl.Color = C_BORDE
+spl.Thickness = 1.2
+spl.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+spl.Parent = btnPlegar
+
+local contenedorMisiones = Instance.new("Frame")
+contenedorMisiones.Name = "Misiones"
+contenedorMisiones.Size = UDim2.new(1, 0, 0, 0)
+contenedorMisiones.AutomaticSize = Enum.AutomaticSize.Y
+contenedorMisiones.BackgroundTransparency = 1
+contenedorMisiones.LayoutOrder = 2
+contenedorMisiones.Parent = panelMision
+
+local layoutContenedor = Instance.new("UIListLayout")
+layoutContenedor.Padding = UDim.new(0, 5)
+layoutContenedor.SortOrder = Enum.SortOrder.LayoutOrder
+layoutContenedor.Parent = contenedorMisiones
+
+-- Una mision = titulo a la izquierda, progreso a la derecha y una barra fina debajo.
+local function crearFilaMision(orden: number, titulo: string, texto: string, fraccion: number, color: Color3)
+	local fila = Instance.new("Frame")
+	fila.Name = "Mision"
+	fila.LayoutOrder = orden
+	fila.Size = UDim2.new(1, 0, 0, 34)
+	fila.BackgroundColor3 = C_TARJETA
+	fila.BackgroundTransparency = 0.45
+	fila.BorderSizePixel = 0
+	fila.Parent = contenedorMisiones
+	local cfila = Instance.new("UICorner")
+	cfila.CornerRadius = UDim.new(0, 6)
+	cfila.Parent = fila
+	local padFila = Instance.new("UIPadding")
+	padFila.PaddingLeft = UDim.new(0, 7)
+	padFila.PaddingRight = UDim.new(0, 7)
+	padFila.PaddingTop = UDim.new(0, 5)
+	padFila.Parent = fila
+
+	local nombre = Instance.new("TextLabel")
+	nombre.Size = UDim2.new(1, -74, 0, 15)
+	nombre.BackgroundTransparency = 1
+	nombre.FontFace = FUENTE_BOLD
+	nombre.Text = titulo
+	nombre.TextColor3 = color
+	nombre.TextSize = 12
+	nombre.TextXAlignment = Enum.TextXAlignment.Left
+	nombre.TextTruncate = Enum.TextTruncate.AtEnd
+	nombre.Parent = fila
+
+	local cuenta = Instance.new("TextLabel")
+	cuenta.Size = UDim2.fromOffset(70, 15)
+	cuenta.Position = UDim2.new(1, -70, 0, 0)
+	cuenta.BackgroundTransparency = 1
+	cuenta.FontFace = FUENTE_MED
+	cuenta.Text = texto
+	cuenta.TextColor3 = color
+	cuenta.TextSize = 11
+	cuenta.TextXAlignment = Enum.TextXAlignment.Right
+	cuenta.Parent = fila
+
+	local bg = Instance.new("Frame")
+	bg.Position = UDim2.fromOffset(0, 19)
+	bg.Size = UDim2.new(1, 0, 0, 5)
+	bg.BackgroundColor3 = Color3.fromRGB(6, 4, 3)
+	bg.BorderSizePixel = 0
+	bg.Parent = fila
+	local cbg = Instance.new("UICorner")
+	cbg.CornerRadius = UDim.new(1, 0)
+	cbg.Parent = bg
+
+	local relleno = Instance.new("Frame")
+	relleno.Size = UDim2.fromScale(math.clamp(fraccion, 0, 1), 1)
+	relleno.BackgroundColor3 = color
+	relleno.BorderSizePixel = 0
+	relleno.Parent = bg
+	local crel = Instance.new("UICorner")
+	crel.CornerRadius = UDim.new(1, 0)
+	crel.Parent = relleno
+end
+
+local function limpiarMisiones()
+	for _, child in ipairs(contenedorMisiones:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+end
+
+local MAX_MISIONES_VISIBLES = 6
+
+local plegado = player:GetAttribute("PanelMisionesPlegado") == true
+local ultimaLista: { { [string]: any } } = {}
+
+local function tituloMisiones(lista: { { [string]: any } }): string
+	if #lista == 0 then
+		return "SIN MISIONES"
+	end
+	local listas = 0
+	for _, m in ipairs(lista) do
+		if m.lista == true then
+			listas += 1
+		end
+	end
+	local base = if #lista == 1 then "MISION ACTIVA" else string.format("MISIONES ACTIVAS (%d)", #lista)
+	if plegado and listas > 0 then
+		return string.format("%s · %d PARA ENTREGAR", base, listas)
+	end
+	return base
+end
+
+local function mostrarMisiones(lista: { { [string]: any } })
+	ultimaLista = lista
+	limpiarMisiones()
+	lblMisionTag.Text = tituloMisiones(lista)
+	btnPlegar.Text = if plegado then "+" else "–"
+	contenedorMisiones.Visible = not plegado
+	if plegado then
+		return
+	end
+	if #lista == 0 then
+		crearFilaMision(1, "Sin contratos de caza", "Ve al Cazador", 0, C_SUB)
+		return
+	end
+
+	local visibles = math.min(#lista, MAX_MISIONES_VISIBLES)
+	for i = 1, visibles do
+		local m = lista[i]
+		local progreso = tonumber(m.progreso) or 0
+		local meta = math.max(1, tonumber(m.meta) or 1)
+		local listaParaEntregar = m.lista == true
+		local color = if listaParaEntregar then C_ORO else C_TEXTO
+		local cuenta = if listaParaEntregar then "¡ENTREGAR!" else string.format("%d / %d", progreso, meta)
+		crearFilaMision(i, tostring(m.titulo or ""), cuenta, progreso / meta, color)
+	end
+	if #lista > visibles then
+		local resto = #lista - visibles
+		local extra = Instance.new("TextLabel")
+		extra.Name = "Mision"
+		extra.LayoutOrder = visibles + 1
+		extra.Size = UDim2.new(1, 0, 0, 12)
+		extra.BackgroundTransparency = 1
+		extra.FontFace = FUENTE_MED
+		extra.Text = string.format("y %d mision%s mas (habla con el Cazador)", resto, if resto == 1 then "" else "es")
+		extra.TextColor3 = C_SUB
+		extra.TextSize = 11
+		extra.TextXAlignment = Enum.TextXAlignment.Center
+		extra.Parent = contenedorMisiones
+	end
+end
+
+btnPlegar.Activated:Connect(function()
+	plegado = not plegado
+	player:SetAttribute("PanelMisionesPlegado", plegado)
+	mostrarMisiones(ultimaLista)
+end)
+
+-- Ventanas que ocupan el centro-arriba de la pantalla: mientras alguna esta abierta el panel se esconde.
+local VENTANAS_QUE_TAPAN: { [string]: boolean } = {
+	MenuNPCs = true,
+	TiendaAlquimista = true,
+	TiendaPicapedrero = true,
+	ForjaHierro = true,
+}
+local function refrescarVisibilidadMisiones()
+	local tapado = false
+	for nombre in pairs(VENTANAS_QUE_TAPAN) do
+		local g = playerGui:FindFirstChild(nombre)
+		if g and g:IsA("ScreenGui") and g.Enabled then
+			tapado = true
+			break
+		end
+	end
+	panelMision.Visible = not tapado
+end
+local function vigilarVentana(hijo: Instance)
+	if VENTANAS_QUE_TAPAN[hijo.Name] and hijo:IsA("ScreenGui") then
+		hijo:GetPropertyChangedSignal("Enabled"):Connect(refrescarVisibilidadMisiones)
+		refrescarVisibilidadMisiones()
+	end
+end
+for _, hijo in ipairs(playerGui:GetChildren()) do
+	vigilarVentana(hijo)
+end
+playerGui.ChildAdded:Connect(vigilarVentana)
 
 --------------------------------------------------------------------------------
 -- Avisos y Banner de Subida de Nivel
@@ -315,7 +576,7 @@ local lblMisionProg = crearTexto(panelMision, "Habla con el Mercader o Cazador",
 local lblAviso = Instance.new("TextLabel")
 lblAviso.Name = "AvisoFlotante"
 lblAviso.AnchorPoint = Vector2.new(0.5, 0)
-lblAviso.Position = UDim2.new(0.5, 0, 0, 70)
+lblAviso.Position = UDim2.new(0.5, 0, 0.27, 0) -- bajo el panel de misiones, que puede crecer
 lblAviso.Size = UDim2.fromOffset(400, 22)
 lblAviso.BackgroundTransparency = 1
 lblAviso.FontFace = FUENTE_BOLD
@@ -447,6 +708,7 @@ actualizarStats()
 actualizarEstamina()
 actualizarEstadoEscudo()
 actualizarPociones()
+mostrarMisiones({})
 vPociones.Changed:Connect(actualizarPociones)
 
 vNivel.Changed:Connect(actualizarStats)
@@ -472,17 +734,25 @@ ProgresoActualizado.OnClientEvent:Connect(function(datos)
 	if type(datos) ~= "table" then
 		return
 	end
-	if datos.mision then
-		lblMisionTag.Text = "MISION: " .. string.upper(tostring(datos.mision))
-		lblMisionNombre.Text = tostring(datos.titulo or "")
-		lblMisionProg.Text = string.format("Progreso: %d / %d", datos.progreso or 0, datos.meta or 0)
-		lblMisionProg.TextColor3 = C_ORO
-	else
-		lblMisionTag.Text = "MISION ACTUAL"
-		lblMisionNombre.Text = "Sin mision activa"
-		lblMisionProg.Text = "Habla con el Mercader o Cazador"
-		lblMisionProg.TextColor3 = C_SUB
+	-- El servidor manda la lista completa de misiones en curso (varios contratos de caza a la vez).
+	local lista: { { [string]: any } } = {}
+	if type(datos.misiones) == "table" then
+		for _, m in ipairs(datos.misiones) do
+			if type(m) == "table" then
+				table.insert(lista, m)
+			end
+		end
+	elseif datos.mision then
+		--- Compatibilidad con un payload antiguo de una sola mision
+		table.insert(lista, {
+			mision = datos.mision,
+			titulo = datos.titulo,
+			progreso = datos.progreso,
+			meta = datos.meta,
+		})
 	end
+	mostrarMisiones(lista)
+
 	if type(datos.mensaje) == "string" and datos.mensaje ~= "" then
 		mostrarAviso(datos.mensaje)
 	end

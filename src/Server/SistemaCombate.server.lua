@@ -313,7 +313,9 @@ local function danoDe(player: Player, arma: string?): number
 	local fuerza = math.max(10, valorStat(player, "Fuerza"))
 	local espada = fuerza + valorPerfil(player, "Afilado") * BONO_AFILADO
 	if arma == "maza" then
-		return math.floor(espada * MULTIPLICADOR_MAZA + 0.5)
+		-- Mejora de la Maza en la Herrería (Perfil.NivelMaza): +BONO_AFILADO por nivel, antes del x2.2
+		local maza = espada + (math.max(1, valorPerfil(player, "NivelMaza")) - 1) * BONO_AFILADO
+		return math.floor(maza * MULTIPLICADOR_MAZA + 0.5)
 	elseif arma == "espada" then
 		return espada
 	end

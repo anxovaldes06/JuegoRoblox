@@ -1,5 +1,5 @@
 --!strict
--- Recoleccion condicionada a mision (Tela y Savia con E), Tienda, Herreria y Pase de Batalla.
+-- Recoleccion libre de Tela y Savia (con E), Tienda, Herreria y Pase de Batalla.
 -- (Cuarzo, Carbon y Hierro solo se pican con el Pico: Mineria. La fundicion de Hierro + Carbon en el horno y
 -- la forja de armadura de hierro en el yunque de la Herreria estan en SistemaForjaHierro.)
 
@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Comercio = require(ReplicatedStorage:WaitForChild("Comercio"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -93,6 +94,29 @@ local function precioEscudo(player: Player): number
 	return 85 + (valor(player, "NivelEscudo") - 1) * 65
 end
 
+-- Mejora de la Maza con pinchos (solo si se tiene el botin del Trol) y refuerzo de cada ranura de armadura.
+-- Los tres refuerzos de armadura suman +1 Defensa por nivel mientras haya una pieza puesta en su ranura
+-- (SistemaInventario los incluye en DefensaArmadura).
+local BONO_DANO_MEJORA = 4
+local MEJORA_ARMADURA: { [string]: { campo: string, pieza: string } } = {
+	Casco = { campo = "MejoraCasco", pieza = "Casco" },
+	Coraza = { campo = "MejoraCoraza", pieza = "Coraza" },
+	Pernera = { campo = "MejoraPerneras", pieza = "Perneras" },
+}
+
+local function precioMaza(player: Player): number
+	return 120 + (math.max(1, valor(player, "NivelMaza")) - 1) * 90
+end
+
+local function nivelMejoraArmadura(player: Player, tipo: string): number
+	local def = MEJORA_ARMADURA[tipo]
+	return if def then math.max(0, valor(player, def.campo)) else 0
+end
+
+local function precioMejoraArmadura(player: Player, tipo: string): number
+	return 113 + nivelMejoraArmadura(player, tipo) * 75
+end
+
 local function generarHerreria(player: Player)
 	local oroActual = valorStat(player, "Oro")
 	local nvEspada = math.max(1, valor(player, "Afilado"))
@@ -160,8 +184,48 @@ local function forjarEquipo(player: Player, equipoId: any)
 		sumarPerfil(player, "NivelEscudo", 1)
 		sumarPerfil(player, "Defensa", 1)
 		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
+	elseif equipoId == "Maza" then
+		if valor(player, "TieneMazaPinchos") < 1 then
+			Aviso:FireClient(player, "Necesitas la Maza con pinchos (botín del Trol de las Cavernas)")
+			return
+		end
+		local costo = precioMaza(player)
+		if oroActual < costo then
+			Aviso:FireClient(player, "Oro insuficiente para mejorar la Maza")
+			return
+		end
+		sumarStat(player, "Oro", -costo)
+		sumarPerfil(player, "NivelMaza", 1)
+		Aviso:FireClient(
+			player,
+			string.format(
+				"Maza mejorada a Nivel %d (+%d daño base, x2.2 en el mazazo) (-%d Oro)",
+				valor(player, "NivelMaza"),
+				BONO_DANO_MEJORA,
+				costo
+			)
+		)
 	else
-		return
+		local def = MEJORA_ARMADURA[equipoId]
+		if not def then
+			return
+		end
+		local costo = precioMejoraArmadura(player, equipoId)
+		if oroActual < costo then
+			Aviso:FireClient(player, "Oro insuficiente para reforzar la armadura")
+			return
+		end
+		sumarStat(player, "Oro", -costo)
+		sumarPerfil(player, def.campo, 1)
+		Aviso:FireClient(
+			player,
+			string.format(
+				"%s reforzada a Nivel %d (+1 Defensa con la pieza puesta) (-%d Oro)",
+				def.pieza,
+				nivelMejoraArmadura(player, equipoId),
+				costo
+			)
+		)
 	end
 
 	enviarHerreria(player)
@@ -447,23 +511,21 @@ end)
 
 --------------------------------------------------------------------------------
 -- Recoleccion en MapaMedieval (Tela y Savia con tecla E)
--- SOLO disponible si el jugador tiene aceptada la mision activa de recursos.
+-- (2026-12-02) Libre: ya no hace falta ninguna mision (el Mercader no da misiones). Lo recogido son
+-- materiales de la mochila (Perfil.Tela / Perfil.Savia) que se venden al Mercader.
 -- El Cuarzo NO se recoge con E: igual que el Carbon, solo se obtiene picando su veta con el Pico
 -- (Mineria). Aqui solo se limpian los prompts antiguos que pudieran quedar en esas vetas.
 --------------------------------------------------------------------------------
 
 local nodosRegistrados: { [Model]: { tipo: string, partes: { [BasePart]: number }, prompt: ProximityPrompt } } = {}
 
-local function notificarMisionRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
+-- Aviso al HUD (SistemaMisiones muestra "+1 Tela (+XP, +Oro)")
+local function notificarRecurso(player: Player, tipoRecurso: string, xp: number, oro: number)
 	local internos = ReplicatedStorage:FindFirstChild("EventosInternos")
 	local bindable = internos and internos:FindFirstChild("OnRecursoRecolectado")
 	if bindable and bindable:IsA("BindableEvent") then
 		bindable:Fire(player, tipoRecurso, xp, oro)
 	end
-end
-
-local function tieneMisionRecursosActiva(player: Player): boolean
-	return player:GetAttribute("MisionRecursosActiva") == true
 end
 
 local function esParteRecolectable(parte: BasePart, tipo: string): boolean
@@ -530,12 +592,6 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 		return
 	end
 
-	-- Validacion estricta en servidor: requiere mision activa de recursos
-	if not tieneMisionRecursosActiva(player) then
-		Aviso:FireClient(player, "Acepta primero la mision de recursos del Mercader")
-		return
-	end
-
 	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not raiz then
 		return
@@ -554,7 +610,7 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 	sumarPerfil(player, tipo, 1)
 	sumarStat(player, "XP", recompensa.xp)
 	sumarStat(player, "Oro", recompensa.oro)
-	notificarMisionRecurso(player, tipo, recompensa.xp, recompensa.oro)
+	notificarRecurso(player, tipo, recompensa.xp, recompensa.oro)
 
 	task.delay(COOLDOWN_RECURSO, function()
 		if modelo.Parent then
@@ -592,7 +648,7 @@ local function registrarNodoRecurso(modelo: Model, tipo: string)
 		prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PromptRecolectar"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.ActionText = "Recolectar (Mision)"
+		prompt.ActionText = "Recolectar"
 		prompt.ObjectText = tipo
 		prompt.HoldDuration = 0.25
 		prompt.MaxActivationDistance = 11
@@ -673,151 +729,192 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
-
 -- ============================================================================
--- MENU VISUAL UNIFICADO PARA NPC_Mercader, NPC_Herrero Y NPC_Cazador
+-- MENU VISUAL UNIFICADO PARA NPC_Mercader Y NPC_Herrero (con secciones)
 -- ============================================================================
+-- El servidor envia TODAS las secciones de golpe y el cliente dibuja la pestana que el jugador elija:
+--   * Mercader: COMPRAR (pociones y elixir de estamina) y VENDER (materiales de recoleccion, de uno en uno
+--     o todo de golpe). Precios en ReplicatedStorage.Comercio.
+--   * Herrero: ARMAS (espada, escudo y maza) y ARMADURAS (refuerzo de Casco, Coraza y Perneras).
+-- Tras cada accion se vuelve a enviar el menu completo con los datos al dia. El menu del Cazador (contratos
+-- de caza agrupados por nivel) lo envia SistemaMisiones.
 local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
 local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
 
+local function iconoMaterial(id: string): { [string]: any }
+	return { tipo = "material", id = id }
+end
+
+-- Icono 3D del refuerzo de una ranura de armadura: pieza GENERICA de acero (MedievalUI.modeloArmaduraGenerica),
+-- porque el refuerzo es de la ranura y vale para cualquier pieza que se ponga en ella.
+local function iconoArmadura(_player: Player, tipo: string): { [string]: any }
+	return { tipo = "armaduraGenerica", id = tipo }
+end
+
+local function seccionComprar(player: Player): { [string]: any }
+	local oro = valorStat(player, "Oro")
+	local pociones = valor(player, "Pociones")
+	local cPocion = precioPocion()
+	local lleno = pociones >= MAX_POCIONES
+	local cEst = precioEstamina(player)
+	local nvEst = math.max(1, valor(player, "Estamina"))
+	return {
+		id = "Comprar",
+		nombre = "COMPRAR",
+		opciones = {
+			{
+				id = "Pocion",
+				nombre = "Poción de Curación",
+				descripcion = string.format("Cura el 50%% de tu vida (mín. %d HP). Se usa con la tecla R.", CURACION_MINIMA),
+				detalleTexto = string.format("Llevas %d de %d", pociones, MAX_POCIONES),
+				vista = iconoMaterial("PocionCuracion"),
+				costeTexto = string.format("%d Oro", cPocion),
+				estado = if lleno then "AL MÁXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
+				textoBoton = if lleno then "LLENO" else "COMPRAR",
+				habilitado = oro >= cPocion and not lleno,
+			},
+			{
+				id = "Estamina",
+				nombre = string.format("Elixir de Estamina · Nv.%d", nvEst),
+				descripcion = "Sube la estamina máxima: aguantas más con el escudo y en combate.",
+				detalleTexto = string.format("Nv.%d → Nv.%d · +10 estamina", nvEst, nvEst + 1),
+				vista = iconoMaterial("ElixirEstamina"),
+				costeTexto = string.format("%d Oro", cEst),
+				estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
+				textoBoton = "COMPRAR",
+				habilitado = oro >= cEst,
+			},
+		},
+	}
+end
+
+local function seccionVender(player: Player): { [string]: any }
+	local opciones: { { [string]: any } } = {}
+	for _, m in ipairs(Comercio.VENTA) do
+		local cantidad = valor(player, m.id)
+		local hay = cantidad > 0
+		table.insert(opciones, {
+			id = "Vender:" .. m.id,
+			nombre = m.nombre,
+			descripcion = m.descripcion,
+			detalleTexto = string.format("Tienes %d  ·  %d Oro por unidad", cantidad, m.precio),
+			vista = iconoMaterial(m.id),
+			costeTexto = string.format("%d Oro c/u", m.precio),
+			estado = if hay then "EN VENTA" else "NO TIENES",
+			textoBoton = if hay then "VENDER 1" else "SIN MATERIAL",
+			habilitado = hay,
+			botonSecundario = if cantidad > 1
+				then { id = "VenderTodo:" .. m.id, texto = string.format("VENDER TODO (%d)", cantidad) }
+				else nil,
+		})
+	end
+	return { id = "Vender", nombre = "VENDER", opciones = opciones }
+end
+
+local function seccionArmas(player: Player): { [string]: any }
+	local oro = valorStat(player, "Oro")
+	local nvEspada = math.max(1, valor(player, "Afilado"))
+	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
+	local nvMaza = math.max(1, valor(player, "NivelMaza"))
+	local cEsp = precioEspada(player)
+	local cEsc = precioEscudo(player)
+	local cMaza = precioMaza(player)
+	local tieneMaza = valor(player, "TieneMazaPinchos") >= 1
+	return {
+		id = "Armas",
+		nombre = "ARMAS",
+		opciones = {
+			{
+				id = "Espada",
+				nombre = string.format("Espada · Nv.%d", nvEspada),
+				descripcion = "Aumenta el daño de todos tus golpes.",
+				detalleTexto = string.format("Nv.%d → Nv.%d  ·  +4 daño", nvEspada, nvEspada + 1),
+				vista = { tipo = "arma", id = "Espada", nivel = nvEspada + 1 },
+				costeTexto = string.format("%d Oro", cEsp),
+				estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
+				textoBoton = "MEJORAR",
+				habilitado = oro >= cEsp,
+			},
+			{
+				id = "Escudo",
+				nombre = string.format("Escudo · Nv.%d", nvEscudo),
+				descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
+				detalleTexto = string.format("Nv.%d → Nv.%d  ·  +1 Defensa", nvEscudo, nvEscudo + 1),
+				vista = { tipo = "escudo", id = "Escudo", nivel = nvEscudo + 1 },
+				costeTexto = string.format("%d Oro", cEsc),
+				estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
+				textoBoton = "MEJORAR",
+				habilitado = oro >= cEsc,
+			},
+			{
+				id = "Maza",
+				nombre = string.format("Maza con pinchos · Nv.%d", nvMaza),
+				descripcion = if tieneMaza
+					then "Golpe seco y pesado (x2.2 el daño de la espada, más lento)."
+					else "Botín del Trol de las Cavernas: cae un 10% de las veces.",
+				detalleTexto = if tieneMaza
+					then string.format("Nv.%d → Nv.%d  ·  +%d daño base", nvMaza, nvMaza + 1, BONO_DANO_MEJORA)
+					else "Consigue la Maza para poder mejorarla",
+				vista = { tipo = "arma", id = "MazaConPinchos", nivel = nvMaza },
+				costeTexto = if tieneMaza then string.format("%d Oro", cMaza) else "Sin maza",
+				estado = if not tieneMaza then "BLOQUEADA" elseif oro >= cMaza then "DISPONIBLE" else "ORO INSUFICIENTE",
+				textoBoton = if tieneMaza then "MEJORAR" else "SIN MAZA",
+				habilitado = tieneMaza and oro >= cMaza,
+			},
+		},
+	}
+end
+
+local function seccionArmaduras(player: Player): { [string]: any }
+	local oro = valorStat(player, "Oro")
+	local opciones: { { [string]: any } } = {}
+	for _, tipo in ipairs({ "Casco", "Coraza", "Pernera" }) do
+		local def = MEJORA_ARMADURA[tipo]
+		local nivel = nivelMejoraArmadura(player, tipo)
+		local costo = precioMejoraArmadura(player, tipo)
+		table.insert(opciones, {
+			id = tipo,
+			nombre = string.format("Refuerzo de %s · Nv.%d", def.pieza, nivel),
+			descripcion = "+1 Defensa a la pieza puesta en la ranura de " .. string.lower(def.pieza) .. ".",
+			detalleTexto = string.format("Nv.%d → Nv.%d  ·  Defensa +%d", nivel, nivel + 1, nivel + 1),
+			vista = iconoArmadura(player, tipo),
+			costeTexto = string.format("%d Oro", costo),
+			estado = if oro >= costo then "DISPONIBLE" else "ORO INSUFICIENTE",
+			textoBoton = "REFORZAR",
+			habilitado = oro >= costo,
+		})
+	end
+	return { id = "Armaduras", nombre = "ARMADURAS", opciones = opciones }
+end
+
 local function enviarMenuNPC(player: Player, tipo: string)
 	local oro = valorStat(player, "Oro")
-	local nvEspada = math.max(1, valor(player, "Afilado"))	
-	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
-	local nvEstamina = math.max(1, valor(player, "Estamina"))
-	local cuarzo = valor(player, "Cuarzo")
-	local carbon = valor(player, "Carbon")
-	local tela   = valor(player, "Tela")
-	local savia  = valor(player, "Savia")
 
 	if tipo == "Herrero" then
-		local cEsp = precioEspada(player)
-		local cEsc = precioEscudo(player)
 		-- La fundicion (horno [E]: 1 Hierro + 1 Carbon -> 1 Lingote) y la forja de armadura de hierro (yunque [E])
-		-- las gestiona SistemaForjaHierro con sus propios prompts; aqui solo se recuerdan los materiales.
+		-- las gestiona SistemaForjaHierro con sus propios prompts; aqui se recuerdan los materiales.
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Herrero",
-			titulo = "HERRERO - FORJA DE EQUIPO",
+			titulo = "HERRERO · FORJA DE EQUIPO",
 			resumen = string.format(
-				"Oro: %d | Espada Nv.%d | Escudo Nv.%d | Hierro: %d | Carbón: %d | Lingotes: %d (horno [E] y yunque [E])",
+				"Oro: %d   ·   Espada Nv.%d   ·   Escudo Nv.%d   ·   Maza Nv.%d   ·   Hierro %d / Carbón %d / Lingotes %d",
 				oro,
-				nvEspada,
-				nvEscudo,
+				math.max(1, valor(player, "Afilado")),
+				math.max(1, valor(player, "NivelEscudo")),
+				math.max(1, valor(player, "NivelMaza")),
 				valor(player, "Hierro"),
-				carbon,
+				valor(player, "Carbon"),
 				valor(player, "LingoteHierro")
 			),
-			opciones = {
-				{
-					id = "Espada",
-					nombre = string.format("Forjar Espada (Nv.%d -> Nv.%d)", nvEspada, nvEspada + 1),
-					descripcion = "Aumenta el dano de todos tus golpes.",
-					iconoTexto = "ESPADA",
-					colorPreview = Color3.fromRGB(168, 72, 54),
-					costeTexto = tostring(cEsp) .. " Oro",
-					estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
-					textoBoton = "MEJORAR",
-					habilitado = oro >= cEsp,
-				},
-				{
-					id = "Escudo",
-					nombre = string.format("Reforzar Escudo (Nv.%d -> Nv.%d)", nvEscudo, nvEscudo + 1),
-					descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
-					iconoTexto = "ESCUDO",
-					colorPreview = Color3.fromRGB(58, 102, 168),
-					costeTexto = tostring(cEsc) .. " Oro",
-					estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
-					textoBoton = "MEJORAR",
-					habilitado = oro >= cEsc,
-				},
-			},
+			secciones = { seccionArmas(player), seccionArmaduras(player) },
 		})
 	elseif tipo == "Mercader" then
-		local cEst = precioEstamina(player)
-		local pociones = valor(player, "Pociones")
-		local cPocion = precioPocion()
-		local pocionesLlenas = pociones >= MAX_POCIONES
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Mercader",
-			titulo = "COMERCIANTE - VENTAS Y ELIXIRES",
-			resumen = string.format(
-				"Oro: %d | Pociones: %d | Cuarzo: %d | Carbón: %d | Tela: %d | Savia: %d | Est.Nv.%d",
-				oro,
-				pociones,
-				cuarzo,
-				carbon,
-				tela,
-				savia,
-				nvEstamina
-			),
-			opciones = {
-				{
-					id = "Pocion",
-					nombre = string.format("Pocion de Curacion (tienes %d)", pociones),
-					descripcion = string.format("Cura el 50%% de tu vida (min. %d HP). Usala con la tecla R.", CURACION_MINIMA),
-					iconoTexto = "POCION",
-					colorPreview = Color3.fromRGB(176, 52, 62),
-					costeTexto = tostring(cPocion) .. " Oro",
-					estado = if pocionesLlenas then "MAXIMO" elseif oro >= cPocion then "DISPONIBLE" else "ORO INSUFICIENTE",
-					textoBoton = "COMPRAR",
-					habilitado = oro >= cPocion and not pocionesLlenas,
-				},
-				{
-					id = "VenderCuarzo",
-					nombre = "Vender Cuarzo (x1)",
-					descripcion = "Entrega 1 Cuarzo por 45 Oro.",
-					iconoTexto = "CUARZO",
-					colorPreview = Color3.fromRGB(164, 114, 186),
-					costeTexto = "1 Cuarzo",
-					estado = if cuarzo >= 1 then "DISPONIBLE" else "SIN CUARZO",
-					textoBoton = "VENDER",
-					habilitado = cuarzo >= 1,
-				},
-				{
-					id = "VenderCarbon",
-					nombre = "Vender Carbón (x1)",
-					descripcion = "Entrega 1 Carbón (picado en la zona sur) por 25 Oro.",
-					iconoTexto = "CARBÓN",
-					colorPreview = Color3.fromRGB(52, 48, 50),
-					costeTexto = "1 Carbón",
-					estado = if carbon >= 1 then "DISPONIBLE" else "SIN CARBÓN",
-					textoBoton = "VENDER",
-					habilitado = carbon >= 1,
-				},
-				{
-					id = "VenderTela",
-					nombre = "Vender Telarana (x1)",
-					descripcion = "Entrega 1 Tela por 35 Oro.",
-					iconoTexto = "TELA",
-					colorPreview = Color3.fromRGB(130, 140, 160),
-					costeTexto = "1 Tela",
-					estado = if tela >= 1 then "DISPONIBLE" else "SIN TELA",
-					textoBoton = "VENDER",
-					habilitado = tela >= 1,
-				},
-				{
-					id = "VenderSavia",
-					nombre = "Vender Savia (x1)",
-					descripcion = "Entrega 1 Savia por 30 Oro.",
-					iconoTexto = "SAVIA",
-					colorPreview = Color3.fromRGB(90, 186, 120),
-					costeTexto = "1 Savia",
-					estado = if savia >= 1 then "DISPONIBLE" else "SIN SAVIA",
-					textoBoton = "VENDER",
-					habilitado = savia >= 1,
-				},
-				{
-					id = "Estamina",
-					nombre = string.format("Elixir de Estamina (Nv.%d -> Nv.%d)", nvEstamina, nvEstamina + 1),
-					descripcion = "+10 Estamina maxima para Escudo y combate.",
-					iconoTexto = "ELIXIR",
-					colorPreview = Color3.fromRGB(56, 146, 86),
-					costeTexto = tostring(cEst) .. " Oro",
-					estado = if oro >= cEst then "DISPONIBLE" else "ORO INSUFICIENTE",
-					textoBoton = "COMPRAR",
-					habilitado = oro >= cEst,
-				},
-			},
+			titulo = "MERCADER",
+			resumen = string.format("Oro: %d   ·   Pociones: %d/%d", oro, valor(player, "Pociones"), MAX_POCIONES),
+			-- (2026-12-02) El Mercader solo comercia: no da misiones (las misiones son del Cazador)
+			secciones = { seccionComprar(player), seccionVender(player) },
 		})
 	end
 	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
@@ -828,6 +925,25 @@ local NPCS_MENU: { [string]: string } = {
 	Mercader = "NPC_Mercader",
 	Cazador = "NPC_Cazador",
 }
+
+-- Venta de un material de recoleccion (Cuarzo, Carbon, Tela, Savia, Hierro o Lingote). Acepta la cantidad
+-- pedida por el cliente pero la valida contra el Perfil: nunca se vende lo que no se tiene.
+local function venderMaterial(player: Player, materialId: string, todo: boolean)
+	local m = Comercio.materialVenta(materialId)
+	if not m then
+		return
+	end
+	local cantidad = valor(player, materialId)
+	if cantidad <= 0 then
+		Aviso:FireClient(player, "No tienes " .. m.nombre .. " para vender")
+		return
+	end
+	local n = if todo then cantidad else 1
+	sumarPerfil(player, materialId, -n)
+	local ganancia = m.precio * n
+	sumarStat(player, "Oro", ganancia)
+	Aviso:FireClient(player, string.format("%s x%d vendido: +%d Oro", m.nombre, n, ganancia))
+end
 
 AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion: any)
 	if type(tipo) ~= "string" or type(idAccion) ~= "string" then
@@ -856,22 +972,6 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 	elseif tipo == "Mercader" then
 		if idAccion == "Pocion" then
 			comprarPocion(player) -- misma compra que el catalogo de la Tienda
-		elseif idAccion == "VenderCuarzo" and valor(player, "Cuarzo") >= 1 then
-			sumarPerfil(player, "Cuarzo", -1)
-			sumarStat(player, "Oro", 45)
-			Aviso:FireClient(player, "Cuarzo vendido: +45 Oro")
-		elseif idAccion == "VenderCarbon" and valor(player, "Carbon") >= 1 then
-			sumarPerfil(player, "Carbon", -1)
-			sumarStat(player, "Oro", 25)
-			Aviso:FireClient(player, "Carbón vendido: +25 Oro")
-		elseif idAccion == "VenderTela" and valor(player, "Tela") >= 1 then
-			sumarPerfil(player, "Tela", -1)
-			sumarStat(player, "Oro", 35)
-			Aviso:FireClient(player, "Tela vendida: +35 Oro")
-		elseif idAccion == "VenderSavia" and valor(player, "Savia") >= 1 then
-			sumarPerfil(player, "Savia", -1)
-			sumarStat(player, "Oro", 30)
-			Aviso:FireClient(player, "Savia vendida: +30 Oro")
 		elseif idAccion == "Estamina" then
 			local c = precioEstamina(player)
 			if valorStat(player, "Oro") >= c then
@@ -880,6 +980,16 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 				Aviso:FireClient(player, string.format("Elixir comprado: Estamina Nv.%d (-%d Oro)", valor(player, "Estamina"), c))
 			else
 				Aviso:FireClient(player, "Oro insuficiente para el Elixir de Estamina")
+			end
+		else
+			-- "Vender:<material>" / "VenderTodo:<material>"
+			local accion, material = string.match(idAccion, "^(%a+):(.+)$")
+			if type(accion) == "string" and type(material) == "string" then
+				if accion == "Vender" then
+					venderMaterial(player, material, false)
+				elseif accion == "VenderTodo" then
+					venderMaterial(player, material, true)
+				end
 			end
 		end
 	end

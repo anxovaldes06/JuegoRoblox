@@ -20,13 +20,14 @@ local EstadoAtributos = Remotes:WaitForChild("EstadoAtributos") :: RemoteEvent
 local FUENTE_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
 local FUENTE_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold)
 
-local C_FONDO = Color3.fromRGB(16, 18, 26)
-local C_TARJETA = Color3.fromRGB(26, 30, 44)
-local C_BORDE = Color3.fromRGB(70, 82, 114)
+-- Paleta medieval (2026-12-02), la misma que el HUD
+local C_FONDO = Color3.fromRGB(32, 23, 17)
+local C_TARJETA = Color3.fromRGB(52, 38, 28)
+local C_BORDE = Color3.fromRGB(150, 116, 56)
 local C_ORO = Color3.fromRGB(255, 208, 86)
-local C_VERDE = Color3.fromRGB(84, 214, 132)
-local C_TEXTO = Color3.fromRGB(240, 244, 255)
-local C_SUB = Color3.fromRGB(164, 176, 204)
+local C_VERDE = Color3.fromRGB(96, 196, 112)
+local C_TEXTO = Color3.fromRGB(246, 239, 224)
+local C_SUB = Color3.fromRGB(198, 184, 158)
 
 local function redondear(inst: Instance, r: number)
 	local c = Instance.new("UICorner")
@@ -70,7 +71,7 @@ btnAbrir.BorderSizePixel = 0
 btnAbrir.FontFace = FUENTE_BOLD
 btnAbrir.Text = "ATRIBUTOS (0 PUNTOS)"
 btnAbrir.TextColor3 = C_TEXTO
-btnAbrir.TextScaled = true
+btnAbrir.TextSize = 13 -- tamano fijo: con TextScaled el texto llenaba el boton y parecia desbordarse
 btnAbrir.Parent = gui
 redondear(btnAbrir, 9)
 borde(btnAbrir, C_BORDE, 1.5)

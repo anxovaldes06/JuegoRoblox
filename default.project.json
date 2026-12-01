@@ -39,6 +39,9 @@
       "MedievalUI": {
         "$path": "src/Shared/MedievalUI.luau"
       },
+      "Comercio": {
+        "$path": "src/Shared/Comercio.luau"
+      },
       "ArmaduraCuarzo": {
         "$path": "src/Shared/ArmaduraCuarzo.luau"
       },
@@ -133,6 +136,9 @@
       },
       "HunterQuestService": {
         "$path": "src/Server/HunterQuestService.luau"
+      },
+      "RetratosEnemigos": {
+        "$path": "src/Server/RetratosEnemigos.server.luau"
       },
       "ProteccionEstructuras": {
         "$path": "src/Server/ProteccionEstructuras.server.luau"
@@ -329,7 +335,7 @@
       "MenuNPCs": {
         "$className": "ScreenGui",
         "$properties": {
-          "DisplayOrder": 12,
+          "DisplayOrder": 22,
           "ResetOnSpawn": false
         },
         "MenuNPCs": {
@@ -399,6 +405,16 @@
         },
         "Inventario": {
           "$path": "src/Gui/Inventario/Inventario.client.luau"
+        }
+      },
+      "MapaMundo": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 19,
+          "ResetOnSpawn": false
+        },
+        "MapaMundo": {
+          "$path": "src/Gui/MapaMundo/MapaMundo.client.luau"
         }
       },
       "RastreadorCaza": {
