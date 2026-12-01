@@ -157,10 +157,27 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	CascoCuarzo = "Casco de Cuarzo",
 	CorazaCuarzo = "Coraza de Cuarzo",
 	PernerasCuarzo = "Perneras de Cuarzo",
+	Hierro = "Mena de Hierro",
+	LingoteHierro = "Lingote de Hierro",
+	CascoHierro = "Casco de Hierro",
+	CorazaHierro = "Coraza de Hierro",
+	PernerasHierro = "Perneras de Hierro",
+	MazaConPinchos = "Maza con pinchos",
 }
 
+-- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
+local DESCRIPCIONES: { [string]: string } = {
+	Hierro = "Mena de hierro de las Minas de Hierro. Fúndela con Carbón en el horno de la Herrería [E].",
+	LingoteHierro = "Lingote de hierro fundido. Con él se forja la armadura de hierro en el yunque de la Herrería [E].",
+	MazaConPinchos = "Botín del Trol de las Cavernas. Golpe seco y pesado: más daño que la espada, pero más lenta.",
+}
+
+function MedievalUI.descripcionObjeto(id: string): string?
+	return DESCRIPCIONES[id]
+end
+
 -- Materiales apilables del inventario (no son Tools): la cantidad es el IntValue Perfil.<nombre>.
-MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true } :: { [string]: boolean }
+MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true, Hierro = true, LingoteHierro = true } :: { [string]: boolean }
 
 function MedievalUI.esMaterial(nombre: string?): boolean
 	return nombre ~= nil and MedievalUI.MATERIALES[nombre] == true
@@ -194,6 +211,22 @@ function MedievalUI.modeloMaterial(nombre: string): Model
 		pieza(Vector3.new(0.9, 0.7, 0.8), CFrame.new(0.9, -0.2, 0.3) * CFrame.Angles(0.6, 1.1, 0.4), Enum.Material.Slate, Color3.fromRGB(40, 38, 42))
 		pieza(Vector3.new(0.8, 0.6, 0.7), CFrame.new(-0.8, -0.25, -0.2) * CFrame.Angles(1.0, 0.2, 0.7), Enum.Material.Slate, negro)
 		pieza(Vector3.new(0.5, 0.12, 0.08), CFrame.new(0.1, 0.2, -0.56) * CFrame.Angles(0, 0, 0.5), Enum.Material.Neon, Color3.fromRGB(255, 110, 30))
+	elseif nombre == "Hierro" then
+		-- Mena: roca parda con nodulos de hematites rojiza y destellos metalicos
+		local roca = Color3.fromRGB(96, 86, 80)
+		local oxido = Color3.fromRGB(132, 72, 50)
+		pieza(Vector3.new(1.4, 1.0, 1.2), CFrame.Angles(0.25, 0.5, 0.15), Enum.Material.Slate, roca)
+		pieza(Vector3.new(0.8, 0.65, 0.7), CFrame.new(0.55, 0.35, -0.3) * CFrame.Angles(0.7, 0.3, 0.4), Enum.Material.Rock, oxido)
+		pieza(Vector3.new(0.6, 0.5, 0.55), CFrame.new(-0.6, 0.25, -0.35) * CFrame.Angles(0.2, 1.0, 0.6), Enum.Material.Rock, oxido)
+		pieza(Vector3.new(0.3, 0.3, 0.3), CFrame.new(0.1, 0.55, -0.45) * CFrame.Angles(0.8, 0.8, 0), Enum.Material.Metal, Color3.fromRGB(176, 178, 186))
+		pieza(Vector3.new(0.22, 0.22, 0.22), CFrame.new(-0.25, 0.1, -0.62) * CFrame.Angles(0.3, 0.6, 0.9), Enum.Material.Metal, Color3.fromRGB(150, 152, 160))
+	elseif nombre == "LingoteHierro" then
+		-- Dos lingotes trapezoidales apilados en cruz
+		local acero = Color3.fromRGB(150, 154, 162)
+		for i, cf in ipairs({ CFrame.new(0, -0.25, 0), CFrame.new(0, 0.3, 0) * CFrame.Angles(0, math.rad(80), 0) }) do
+			pieza(Vector3.new(2.0, 0.45, 0.8), cf, Enum.Material.Metal, if i == 1 then acero else Color3.fromRGB(128, 132, 140))
+			pieza(Vector3.new(1.7, 0.12, 0.6), cf * CFrame.new(0, 0.27, 0), Enum.Material.Metal, Color3.fromRGB(176, 180, 188))
+		end
 	else
 		local lila = Color3.fromRGB(238, 206, 248)
 		pieza(Vector3.new(0.55, 2.0, 0.55), CFrame.Angles(0, 0, 0.15), Enum.Material.Glass, lila)
@@ -229,11 +262,14 @@ function MedievalUI.giroVista(nombre: string): CFrame
 		return CFrame.Angles(0, math.rad(28), 0)
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
-	elseif nombre == "CascoCuarzo" or nombre == "CorazaCuarzo" or nombre == "PernerasCuarzo" then
-		-- Armadura de cuarzo: su frente es -Z (como el personaje) y la camara mira desde +Z, asi que se gira
-		-- media vuelta mas un poco (vista 3/4) y se inclina hacia la camara para ver tambien la parte de arriba.
-		local giro = if nombre == "PernerasCuarzo" then 20 else 28
+	elseif nombre == "CascoCuarzo" or nombre == "CorazaCuarzo" or nombre == "PernerasCuarzo"
+		or nombre == "CascoHierro" or nombre == "CorazaHierro" or nombre == "PernerasHierro" then
+		-- Armadura (cuarzo o hierro): su frente es -Z (como el personaje) y la camara mira desde +Z, asi que se
+		-- gira media vuelta mas un poco (vista 3/4) y se inclina hacia la camara para ver tambien la parte de arriba.
+		local giro = if nombre == "PernerasCuarzo" or nombre == "PernerasHierro" then 20 else 28
 		return CFrame.Angles(math.rad(12), math.pi + math.rad(giro), 0)
+	elseif nombre == "MazaConPinchos" then
+		return CFrame.Angles(math.rad(-10), math.rad(25), math.rad(-38))
 	end
 	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
 end
@@ -246,6 +282,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualLinterna")
 		or tool:FindFirstChild("VisualFlautaPan")
 		or tool:FindFirstChild("VisualArmadura")
+		or tool:FindFirstChild("VisualMaza")
 		or tool:FindFirstChild("Handle")
 	if not visual then
 		return nil

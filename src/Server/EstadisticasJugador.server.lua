@@ -53,6 +53,8 @@ local PERFIL_POR_DEFECTO = {
 	Savia = 0,
 	Cuarzo = 0,
 	Carbon = 0, -- Carbon picado en la ZonaCarbon con el Pico (Mineria); material apilable del inventario
+	Hierro = 0, -- Mena de hierro picada en las Minas de Hierro (Mineria); material apilable del inventario
+	LingoteHierro = 0, -- 1 Hierro + 1 Carbon en el horno de la Herreria (SistemaForjaHierro); material apilable
 	Tela = 0,
 	MisionMercader = 5,
 	MisionCazador = 5,
@@ -66,6 +68,12 @@ local PERFIL_POR_DEFECTO = {
 	TieneCascoCuarzo = 0,
 	TieneCorazaCuarzo = 0,
 	TienePernerasCuarzo = 0,
+	-- Armadura de hierro del yunque de la Herreria (SistemaForjaHierro; mismo patron que la de cuarzo)
+	TieneCascoHierro = 0,
+	TieneCorazaHierro = 0,
+	TienePernerasHierro = 0,
+	-- Maza con pinchos: botin (10%) del Trol de las Cavernas (SistemaCombate la reentrega al aparecer)
+	TieneMazaPinchos = 0,
 }
 
 -- Defensa extra de la armadura equipada (A1..A3): la publica SistemaInventario en este atributo del Player.
@@ -128,7 +136,7 @@ local function enviarEstadoAtributos(player: Player)
 		estamina = if estamina then estamina.Value else 1,
 		vida = if vida then vida.Value else 1,
 		defensa = defensaBase,
-		defensaArmadura = extraArmadura, -- piezas de cuarzo equipadas (Coraza 5 > Casco 3 > Perneras 2)
+		defensaArmadura = extraArmadura, -- piezas equipadas (cuarzo 5/3/2, hierro 8/5/3: Coraza > Casco > Perneras)
 		defensaTotal = math.max(1, defensaBase) + extraArmadura, -- la que usa SistemaCombate
 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
 		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,

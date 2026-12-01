@@ -19,7 +19,8 @@
 --     ranura si esta libre (si no, a la mochila); el resto de objetos nunca cae en estas ranuras.
 --   * Defensa de la armadura (2026-11-29): cada vez que cambian A1..A3 se recalcula el atributo del Player
 --     DefensaArmadura (suma de la Defensa de las piezas puestas en SU ranura: Coraza de Cuarzo 5 > Casco 3 >
---     Perneras 2, ver ArmaduraCuarzo; otra Tool de armadura puede declarar su atributo Defensa). Lo usan
+--     Perneras 2, ver ArmaduraCuarzo; Coraza de Hierro 8 > Casco 5 > Perneras 3, ver ArmaduraHierro; otra
+--     Tool de armadura puede declarar su atributo Defensa). Lo usan
 --     SistemaCombate (mitigacion) y EstadisticasJugador (panel). Una pieza en la mochila no protege.
 -- Remotes (cliente -> servidor):
 --   MoverObjetoInventario(origen: string, destino: string)  mueve o intercambia dos ranuras.
@@ -32,12 +33,19 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
+local ArmaduraHierro = require(ReplicatedStorage:WaitForChild("ArmaduraHierro"))
 
 local RANURAS_MOCHILA = 30
 local HUECOS_BARRA = { 3, 4, 5 }
 local FIJOS: { [string]: boolean } = { Espada = true, Escudo = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
-local MATERIALES: { [string]: string } = { Carbon = "Carbón", Cuarzo = "Cuarzo" }
+-- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
+local MATERIALES: { [string]: string } = {
+	Carbon = "Carbón",
+	Cuarzo = "Cuarzo",
+	Hierro = "Mena de Hierro",
+	LingoteHierro = "Lingote de Hierro",
+}
 local CARPETA_DATOS = "InventarioDatos"
 local ESPERA_AUSENCIA = 3 -- s sin la Tool (con el personaje vivo) antes de liberar su ranura
 local EDAD_MINIMA_PERSONAJE = 6 -- s desde que aparece: durante la reaparicion las Tools se recrean
@@ -211,6 +219,8 @@ local function defensaArmadura(e: Estado): number
 			local def = ArmaduraCuarzo.definicion(nombre)
 			if def then
 				total += ArmaduraCuarzo.defensaEn(nombre, requerido)
+			elseif ArmaduraHierro.es(nombre) then
+				total += ArmaduraHierro.defensaEn(nombre, requerido)
 			else
 				-- Otra pieza de armadura: su Tool declara TipoArmadura y Defensa
 				local tool = ObjetosUnicos.buscarTool(e.player, nombre)

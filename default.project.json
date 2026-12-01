@@ -42,6 +42,9 @@
       "ArmaduraCuarzo": {
         "$path": "src/Shared/ArmaduraCuarzo.luau"
       },
+      "ArmaduraHierro": {
+        "$path": "src/Shared/ArmaduraHierro.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -85,6 +88,12 @@
           "$className": "RemoteEvent"
         },
         "ComprarPicapedrero": {
+          "$className": "RemoteEvent"
+        },
+        "AbrirForjaHierro": {
+          "$className": "RemoteEvent"
+        },
+        "ForjarHierro": {
           "$className": "RemoteEvent"
         }
       }
@@ -139,6 +148,9 @@
       },
       "SistemaPicapedrero": {
         "$path": "src/Server/SistemaPicapedrero.server.luau"
+      },
+      "SistemaForjaHierro": {
+        "$path": "src/Server/SistemaForjaHierro.server.luau"
       }
     },
     "ServerStorage": {
@@ -271,6 +283,12 @@
         },
         "ColocarEnemigosPueblo": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarEnemigosPueblo.lua"
+        },
+        "ZonaMinasHierro": {
+          "$path": "src/ServerStorage/HerramientasMapa/ZonaMinasHierro.luau"
+        },
+        "CrearZonaMinasHierro": {
+          "$path": "src/ServerStorage/HerramientasMapa/CrearZonaMinasHierro.lua"
         }
       }
     },
@@ -360,6 +378,17 @@
         },
         "TiendaPicapedrero": {
           "$path": "src/Gui/TiendaPicapedrero/TiendaPicapedrero.client.luau"
+        }
+      },
+      "ForjaHierro": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 25,
+          "ResetOnSpawn": false,
+          "Enabled": false
+        },
+        "ForjaHierro": {
+          "$path": "src/Gui/ForjaHierro/ForjaHierro.client.luau"
         }
       },
       "Inventario": {

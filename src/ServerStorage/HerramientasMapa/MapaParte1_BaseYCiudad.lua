@@ -175,6 +175,11 @@ local ZONAS = {
 	Tela = { x = 562, z = 30, radio = 52 }, -- bosque de aranas (E)
 	-- Minas de carbon y Golems de Carbon (S). La construye HerramientasMapa.ZonaCarbon (mismo centro).
 	Carbon = { x = -100, z = 520, radio = 52 },
+	-- Minas de Hierro (O): pie de la rampa que sube a la boca, en la cordillera oeste al final de la Calle Oeste.
+	-- La cordillera ensanchada (pie en x = -548), las lomas del camino, la rampa, el rellano, el tunel y la
+	-- caverna (Trols de las Cavernas y vetas de hierro) los esculpe HerramientasMapa.ZonaMinasHierro (despues
+	-- de la vegetacion, que retira lo que quede enterrado). Aqui solo aparta arboledas y flores.
+	MinasHierro = { x = -540, z = 24, radio = 22 },
 }
 
 -- Rio: polilinea de norte (cascada) a sur (desfiladero). Tramo recto en z -40..40 para el puente.
@@ -212,6 +217,9 @@ local CAMINOS = {
 	{ ax = 250, az = 0, bx = 514, bz = 22 }, -- aranas
 	{ ax = -160, az = -220, bx = -60, bz = -420 }, { ax = -60, az = -420, bx = 2, bz = -598 }, -- mirador cascada
 	{ ax = -160, az = 220, bx = -130, bz = 400 }, { ax = -130, az = 400, bx = -108, bz = 466 }, -- minas de carbon (= ZonaCarbon.CAMINO)
+	-- (Minas de Hierro: su camino NO va aqui. Sube y baja por lomas y por una rampa en la ladera, asi que lo
+	-- pinta HerramientasMapa.ZonaMinasHierro sobre su propio relieve; un camino plano de piezas quedaria
+	-- enterrado o flotando.)
 }
 for _, c in ipairs(CAMINOS) do
 	c.ancho = 8

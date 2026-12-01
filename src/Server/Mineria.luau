@@ -1,8 +1,10 @@
 --!strict
--- Mineria (ModuleScript en ServerScriptService): picar vetas de Cuarzo y Carbon con el Pico.
+-- Mineria (ModuleScript en ServerScriptService): picar vetas de Cuarzo, Carbon y Hierro con el Pico.
 --
---   * Vetas: Models de Workspace.MapaMedieval con el atributo TipoRecurso = "Cuarzo" | "Carbon"
---     (VetaCuarzo_N de ZonaGolems y VetaCarbon_N de ZonaCarbon).
+--   * Vetas: Models de Workspace.MapaMedieval con el atributo TipoRecurso = "Cuarzo" | "Carbon" | "Hierro"
+--     (VetaCuarzo_N de ZonaGolems, VetaCarbon_N de ZonaCarbon y VetaHierro_N de ZonaMinasHierro).
+--   * Hierro (2026-12-01): mismo sistema; +1 a Perfil.Hierro, que se funde con Carbon en el horno de la
+--     Herreria (SistemaForjaHierro). Las piezas de mena llevan el atributo Mineral = true.
 --   * SistemaNPCsChozas llama a Mineria.golpear(player, character) en el instante del impacto de la
 --     animacion del Pico. El servidor elige la veta: la mas cercana delante del jugador (sin confiar en
 --     el cliente). Cada golpe suma +1 al IntValue Perfil.<Tipo>, que SistemaInventario muestra en la
@@ -26,6 +28,7 @@ export type InfoMaterial = {
 Mineria.MATERIALES = {
 	Cuarzo = { visible = "Cuarzo", colores = { Color3.fromRGB(250, 230, 255), Color3.fromRGB(196, 150, 224) } },
 	Carbon = { visible = "Carbón", colores = { Color3.fromRGB(34, 32, 34), Color3.fromRGB(255, 120, 40) } },
+	Hierro = { visible = "Hierro", colores = { Color3.fromRGB(140, 76, 52), Color3.fromRGB(186, 188, 196) } },
 } :: { [string]: InfoMaterial }
 
 local ALCANCE = 7 -- studs entre el HumanoidRootPart y la superficie de la veta
@@ -70,6 +73,8 @@ local function esPiezaMineral(p: BasePart, tipo: string): boolean
 	local n = string.lower(p.Name)
 	if tipo == "Cuarzo" then
 		return string.find(n, "cristal", 1, true) ~= nil or string.find(n, "vetacuarzo", 1, true) ~= nil
+	elseif tipo == "Hierro" then
+		return string.find(n, "mena", 1, true) ~= nil or string.find(n, "hierro", 1, true) ~= nil
 	end
 	return string.find(n, "carbon", 1, true) ~= nil or string.find(n, "brasa", 1, true) ~= nil
 end
@@ -84,6 +89,9 @@ local function tipoDeVeta(m: Model): string?
 	end
 	if string.find(m.Name, "VetaCuarzo", 1, true) then
 		return "Cuarzo"
+	end
+	if string.find(m.Name, "VetaHierro", 1, true) then
+		return "Hierro"
 	end
 	return nil
 end
@@ -197,7 +205,7 @@ local function esquirlas(v: Veta, punto: Vector3)
 	e.Rotation = NumberRange.new(0, 360)
 	e.RotSpeed = NumberRange.new(-260, 260)
 	e.Color = ColorSequence.new(info.colores[1], info.colores[2])
-	e.LightEmission = if v.tipo == "Carbon" then 0.3 else 0.6
+	e.LightEmission = if v.tipo == "Carbon" then 0.3 elseif v.tipo == "Hierro" then 0.15 else 0.6
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.08) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0.2), NumberSequenceKeypoint.new(1, 1) })
 	e.Parent = soporte

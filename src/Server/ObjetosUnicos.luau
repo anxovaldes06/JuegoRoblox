@@ -1,7 +1,8 @@
 --!strict
 -- ObjetosUnicos (ModuleScript en ServerScriptService): unica fuente de verdad sobre la POSESION de las
--- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna) y de las piezas de la
--- armadura de cuarzo (Casco, Coraza y Perneras de Cuarzo, ver ReplicatedStorage.ArmaduraCuarzo).
+-- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna, Maza con pinchos) y de
+-- las piezas de armadura (Casco, Coraza y Perneras de Cuarzo y de Hierro, ver ReplicatedStorage.ArmaduraCuarzo
+-- y ReplicatedStorage.ArmaduraHierro).
 --
 -- Un jugador "posee" un objeto unico si se cumple cualquiera de estas condiciones:
 --   1. la Tool esta en su Backpack o en su personaje;
@@ -34,6 +35,13 @@ local DEFINICIONES: { [string]: Definicion } = {
 	CascoCuarzo = { nombre = "CascoCuarzo", marca = "TieneCascoCuarzo", visible = "Casco de Cuarzo", ranura = 0 },
 	CorazaCuarzo = { nombre = "CorazaCuarzo", marca = "TieneCorazaCuarzo", visible = "Coraza de Cuarzo", ranura = 0 },
 	PernerasCuarzo = { nombre = "PernerasCuarzo", marca = "TienePernerasCuarzo", visible = "Perneras de Cuarzo", ranura = 0 },
+	-- Armadura de hierro del yunque de la Herreria (ArmaduraHierro, SistemaForjaHierro): mismo trato.
+	CascoHierro = { nombre = "CascoHierro", marca = "TieneCascoHierro", visible = "Casco de Hierro", ranura = 0 },
+	CorazaHierro = { nombre = "CorazaHierro", marca = "TieneCorazaHierro", visible = "Coraza de Hierro", ranura = 0 },
+	PernerasHierro = { nombre = "PernerasHierro", marca = "TienePernerasHierro", visible = "Perneras de Hierro", ranura = 0 },
+	-- Maza con pinchos: botin (10%) del Trol de las Cavernas (SistemaCombate). Arma de la barra (hueco 3 si
+	-- esta libre). Si se elimina o se pierde, el Trol puede volver a soltarla.
+	MazaConPinchos = { nombre = "MazaConPinchos", marca = "TieneMazaPinchos", visible = "Maza con pinchos", ranura = 3 },
 }
 ObjetosUnicos.DEFINICIONES = DEFINICIONES
 

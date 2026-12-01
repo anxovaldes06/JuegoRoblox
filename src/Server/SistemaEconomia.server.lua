@@ -1,6 +1,7 @@
 --!strict
 -- Recoleccion condicionada a mision (Tela y Savia con E), Tienda, Herreria y Pase de Batalla.
--- (Cuarzo y Carbon solo se pican con el Pico: Mineria.)
+-- (Cuarzo, Carbon y Hierro solo se pican con el Pico: Mineria. La fundicion de Hierro + Carbon en el horno y
+-- la forja de armadura de hierro en el yunque de la Herreria estan en SistemaForjaHierro.)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -632,7 +633,7 @@ local function configurarZonasRecoleccion(mapa: Instance)
 		if desc:IsA("ProximityPrompt") and desc.Name == "PromptRecolectar" then
 			local veta = desc:FindFirstAncestorWhichIsA("Model")
 			local tipo = veta and veta:GetAttribute("TipoRecurso")
-			if tipo == "Cuarzo" or tipo == "Carbon" then
+			if tipo == "Cuarzo" or tipo == "Carbon" or tipo == "Hierro" then
 				desc:Destroy()
 			end
 		end
@@ -692,10 +693,20 @@ local function enviarMenuNPC(player: Player, tipo: string)
 	if tipo == "Herrero" then
 		local cEsp = precioEspada(player)
 		local cEsc = precioEscudo(player)
+		-- La fundicion (horno [E]: 1 Hierro + 1 Carbon -> 1 Lingote) y la forja de armadura de hierro (yunque [E])
+		-- las gestiona SistemaForjaHierro con sus propios prompts; aqui solo se recuerdan los materiales.
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Herrero",
 			titulo = "HERRERO - FORJA DE EQUIPO",
-			resumen = string.format("Oro: %d | Espada Nv.%d | Escudo Nv.%d", oro, nvEspada, nvEscudo),
+			resumen = string.format(
+				"Oro: %d | Espada Nv.%d | Escudo Nv.%d | Hierro: %d | Carbón: %d | Lingotes: %d (horno [E] y yunque [E])",
+				oro,
+				nvEspada,
+				nvEscudo,
+				valor(player, "Hierro"),
+				carbon,
+				valor(player, "LingoteHierro")
+			),
 			opciones = {
 				{
 					id = "Espada",

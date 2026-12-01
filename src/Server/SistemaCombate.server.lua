@@ -3,7 +3,15 @@
 -- El cliente solo envia intenciones (AtacarEnemigo/EscudoEstado/AnimacionCombate); el servidor resuelve todo.
 -- Atributos publicados en el Player (se replican a todos los clientes):
 --   Bloqueando (bool), EstaminaActual/EstaminaMaxima, CosteVoltereta, AnimTajo (Vector2 seq, variante),
---   AnimBloqueo (seq), AnimVoltereta (Vector2 seq, tipo).
+--   AnimMazazo (Vector2 seq, variante), AnimBloqueo (seq), AnimVoltereta (Vector2 seq, tipo).
+--
+-- Maza con pinchos (2026-12-01): botin del Trol de las Cavernas (PROBABILIDAD_MAZA_TROL = 10% al morir, para
+-- quien le dio el ultimo golpe y solo si no la tiene ya; objeto unico con marca Perfil.TieneMazaPinchos, se
+-- reentrega al reaparecer). Arma de la barra (Tool "MazaConPinchos", hueco 3 si esta libre) con su propio
+-- golpe: dano = (Fuerza + Afilado * 4) * MULTIPLICADOR_MAZA (x2.2, la espada x1), enfriamiento 1.05 s (espada
+-- 0.45), 14 de estamina (espada 6), golpe contundente que ignora la mitad de la resistencia del enemigo,
+-- empuja mas, aturde 0.55 s y hace tambalear 0.3 s incluso a los pesados (Golems, Trol). Animacion propia
+-- (AnimacionCombate.mazazo) y golpe seco: ReaccionCombate lleva arma = "maza".
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -11,9 +19,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local ServerScriptService = game:GetService("ServerScriptService")
+
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -53,6 +64,20 @@ local BONO_AFILADO = 4
 local ESPERA_REAPARICION = 12
 local VARIANTES_TAJO = 4
 
+-- Maza con pinchos: mas dano y mas lenta que la espada, golpe seco y contundente
+local NOMBRE_MAZA = "MazaConPinchos"
+local MULTIPLICADOR_MAZA = 2.2 -- sobre el dano de la espada (Fuerza + Afilado * BONO_AFILADO)
+local ENFRIAMIENTO_MAZA = 1.05 -- espada 0.45
+local COSTE_ESTAMINA_MAZA = 14
+local PENETRACION_MAZA = 0.5 -- ignora la mitad de la resistencia del enemigo (golpe contundente)
+local EMPUJE_MAZA = 26
+local ATURDIDO_MAZA = 0.55
+local TAMBALEO_PESADO_MAZA = 0.3 -- los pesados (Golems, Trol) no se empujan, pero el mazazo los hace tambalear
+local VARIANTES_MAZAZO = 2
+local RANURA_MAZA = 3
+local PROBABILIDAD_MAZA_TROL = 0.10 -- se puede forzar en pruebas con el atributo ProbabilidadMazaTrol del script
+local TIPO_TROL = "TrolCaverna"
+
 -- Escudo: bloquea el 100% del dano de UN golpe por uso.
 -- Estamina (2026-11-28): alzar el escudo tiene un coste inicial y, mientras sigue alzado, drena estamina
 -- de forma progresiva (el drenaje crece con el tiempo que lleva en guardia). Si la estamina llega a 0 la
@@ -78,6 +103,21 @@ local RECOMPENSA_DESCONOCIDO = { xp = 40, oro = 21, danoBase = 23 }
 local plantillaEspada = ServerStorage:FindFirstChild("Espada")
 local golpeReciente: { [Player]: number } = {}
 
+-- Plantilla de la Maza con pinchos (en memoria, no se crea nada en ServerStorage). Lleva una copia del
+-- LocalScript ControlArma de la Espada, que detecta TipoArma = "Maza" y usa los mazazos.
+local plantillaMaza: Tool = Instance.new("Tool")
+plantillaMaza.Name = NOMBRE_MAZA
+ModelosEquipo.aplicarMaza(plantillaMaza) -- Handle, VisualMaza, ToolTip, TipoArma = "Maza", CanBeDropped = false
+plantillaMaza:SetAttribute("Ranura", RANURA_MAZA)
+do
+	local control = plantillaEspada and plantillaEspada:FindFirstChild("ControlArma")
+	if control then
+		control:Clone().Parent = plantillaMaza
+	else
+		warn("[SistemaCombate] ServerStorage.Espada no tiene ControlArma: la Maza con pinchos no podra atacar")
+	end
+end
+
 type DatosEscudo = {
 	bloqueando: boolean,
 	estamina: number,
@@ -88,6 +128,7 @@ type DatosEscudo = {
 	regenDesde: number, -- os.clock() a partir del cual la estamina vuelve a regenerarse
 	ultimoTajo: number,
 	seqTajo: number,
+	seqMazazo: number,
 	seqBloqueo: number,
 }
 local estadosEscudo: { [Player]: DatosEscudo } = {}
@@ -155,6 +196,7 @@ local function obtenerEstado(player: Player): DatosEscudo
 		regenDesde = 0,
 		ultimoTajo = 0,
 		seqTajo = 0,
+		seqMazazo = 0,
 		seqBloqueo = 0,
 	}
 	estadosEscudo[player] = e
@@ -251,10 +293,29 @@ local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number,
 	return 0, true, false
 end
 
-local function danoDe(player: Player, conEspada: boolean): number
+-- Arma cuerpo a cuerpo en la mano: "espada", "maza" o nil (enfundada / otra herramienta).
+local function armaEnMano(player: Player): string?
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	if plantillaEspada and character:FindFirstChild(plantillaEspada.Name) then
+		return "espada"
+	end
+	local maza = character:FindFirstChild(NOMBRE_MAZA)
+	if maza and maza:IsA("Tool") then
+		return "maza"
+	end
+	return nil
+end
+
+local function danoDe(player: Player, arma: string?): number
 	local fuerza = math.max(10, valorStat(player, "Fuerza"))
-	if conEspada then
-		return fuerza + valorPerfil(player, "Afilado") * BONO_AFILADO
+	local espada = fuerza + valorPerfil(player, "Afilado") * BONO_AFILADO
+	if arma == "maza" then
+		return math.floor(espada * MULTIPLICADOR_MAZA + 0.5)
+	elseif arma == "espada" then
+		return espada
 	end
 	return fuerza
 end
@@ -708,11 +769,12 @@ end
 
 -- Reaccion generica de cualquier enemigo a un espadazo: aviso visual a todos los clientes
 -- (destello, particulas, numero de dano, sacudida del cuerpo), empujon y micro-aturdimiento.
-local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number, letal: boolean)
+local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number, letal: boolean, arma: string?)
 	local delta = raizEnemigo.Position - raizJugador.Position
 	local plano = Vector3.new(delta.X, 0, delta.Z)
 	local dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
 	local alto = math.max(1, raizEnemigo.Size.Y)
+	local maza = arma == "maza"
 	ReaccionCombate:FireAllClients({
 		tipo = "golpe",
 		modelo = modelo,
@@ -721,18 +783,27 @@ local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: Bas
 		dano = dano,
 		letal = letal,
 		atacante = player.UserId,
+		arma = arma, -- "maza": golpe seco (sonido grave, polvo, onda y sacudida mayores) en ReaccionesCombate
 	})
-	if letal or esPesado(modelo) then
+	if letal then
 		return
 	end
-	modelo:SetAttribute("AturdidoHasta", os.clock() + ATURDIDO_GOLPE)
+	if esPesado(modelo) then
+		-- Un espadazo no mueve a un pesado; el mazazo lo hace tambalear un instante (sin empujarlo)
+		if maza then
+			modelo:SetAttribute("AturdidoHasta", os.clock() + TAMBALEO_PESADO_MAZA)
+		end
+		return
+	end
+	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then ATURDIDO_MAZA else ATURDIDO_GOLPE))
 	if not raizEnemigo.Anchored then
+		local empuje = if maza then EMPUJE_MAZA else EMPUJE_GOLPE
 		local v = raizEnemigo.AssemblyLinearVelocity
-		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * EMPUJE_GOLPE, math.max(v.Y, 4), dir.Z * EMPUJE_GOLPE)
+		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * empuje, math.max(v.Y, if maza then 9 else 4), dir.Z * empuje)
 	end
 end
 
-local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boolean)
+local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
 		return
 	end
@@ -753,8 +824,10 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 		return
 	end
 
+	local maza = arma == "maza"
 	local ahora = os.clock()
-	if ahora - (golpeReciente[player] or 0) < ENFRIAMIENTO_ATAQUE then
+	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza)
+	if ahora - (golpeReciente[player] or 0) < (if maza then ENFRIAMIENTO_MAZA - 0.05 else ENFRIAMIENTO_ATAQUE) then
 		return
 	end
 
@@ -763,28 +836,123 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, conEspada: boo
 		return -- con el escudo alzado no se ataca
 	end
 
-	if conEspada then
-		local e = estado
-		if e.estamina < COSTE_ESTAMINA_ESPADA then
-			Aviso:FireClient(player, "Estamina insuficiente")
-			return
-		end
-		gastarEstamina(e, COSTE_ESTAMINA_ESPADA)
-		sincronizar(player, nil)
+	local coste = if maza then COSTE_ESTAMINA_MAZA else COSTE_ESTAMINA_ESPADA
+	if estado.estamina < coste then
+		Aviso:FireClient(player, "Estamina insuficiente")
+		return
 	end
+	gastarEstamina(estado, coste)
+	sincronizar(player, nil)
 
 	golpeReciente[player] = ahora
 
-	local dano = danoDe(player, conEspada)
-	-- Resistencia del enemigo (Lobo 10%, Golem de Cuarzo 30%): reduce el dano de cada tajo.
+	local dano = danoDe(player, arma)
+	-- Resistencia del enemigo (Lobo 10%, Golem de Cuarzo 30%...): reduce el dano de cada golpe. La maza es
+	-- contundente y solo sufre la mitad de esa resistencia.
 	local cfg = configDe(modelo)
 	if cfg and cfg.resistencia > 0 then
-		dano = math.max(1, math.floor(dano * (1 - cfg.resistencia) + 0.5))
+		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA) else cfg.resistencia
+		dano = math.max(1, math.floor(dano * (1 - resistencia) + 0.5))
 	end
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
-	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0)
+	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, arma)
+end
+
+--------------------------------------------------------------------------------
+-- Maza con pinchos: botin del Trol de las Cavernas y reentrega
+--------------------------------------------------------------------------------
+
+local function probabilidadMaza(): number
+	local forzada = script:GetAttribute("ProbabilidadMazaTrol")
+	if type(forzada) == "number" then
+		return math.clamp(forzada, 0, 1)
+	end
+	return PROBABILIDAD_MAZA_TROL
+end
+
+-- Maza que cae girando sobre el sitio del Trol y se desvanece (solo decoracion, sin colision ni prompt).
+local function mazaCayendo(punto: Vector3)
+	local visual = plantillaMaza:FindFirstChild("VisualMaza")
+	if not visual or not visual:IsA("Model") then
+		return
+	end
+	local copia = visual:Clone() :: Model
+	copia.Name = "MazaSoltada"
+	for _, d in ipairs(copia:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		elseif d:IsA("WeldConstraint") then
+			d:Destroy()
+		end
+	end
+	local brillo = Instance.new("Highlight")
+	brillo.FillColor = Color3.fromRGB(255, 214, 120)
+	brillo.FillTransparency = 0.6
+	brillo.OutlineColor = Color3.fromRGB(255, 226, 150)
+	brillo.Parent = copia
+	copia.Parent = Workspace
+	local inicio = os.clock()
+	local origen = CFrame.new(punto + Vector3.new(0, 6, 0))
+	local suelo = CFrame.new(punto + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, 0, math.rad(80))
+	task.spawn(function()
+		while copia.Parent and os.clock() - inicio < 0.6 do
+			local t = (os.clock() - inicio) / 0.6
+			copia:PivotTo(origen:Lerp(suelo, t * t) * CFrame.Angles(t * 6, 0, 0))
+			RunService.Heartbeat:Wait()
+		end
+		if copia.Parent then
+			copia:PivotTo(suelo)
+		end
+	end)
+	task.delay(3.5, function()
+		copia:Destroy()
+	end)
+end
+
+-- 10% al derrotar a un Trol de las Cavernas: entrega la Maza a quien le dio el ultimo golpe (si no la tiene).
+local function intentarSoltarMaza(player: Player, modelo: Model)
+	if ConfigEnemigos.tipoDeModelo(modelo) ~= TIPO_TROL then
+		return
+	end
+	if player:GetAttribute("DatosCargados") ~= true or math.random() >= probabilidadMaza() then
+		return
+	end
+	if ObjetosUnicos.sincronizar(player, NOMBRE_MAZA) then
+		Aviso:FireClient(player, "El Trol ha soltado otra Maza con pinchos, pero ya tienes la tuya")
+		return
+	end
+	local marca = ObjetosUnicos.marcaDe(player, NOMBRE_MAZA)
+	if not marca then
+		return
+	end
+	marca.Value = 1
+	local entregada = ObjetosUnicos.entregar(player, plantillaMaza)
+	if not entregada then
+		marca.Value = 0
+		return
+	end
+	local raiz = obtenerParteRaizEnemigo(modelo)
+	if raiz then
+		local base = raiz.Position - Vector3.new(0, raiz.Size.Y / 2, 0)
+		mazaCayendo(base)
+	end
+	Aviso:FireClient(player, "¡El Trol de las Cavernas ha soltado su Maza con pinchos! Está en tu barra/mochila [B]")
+end
+
+local function reponerMaza(player: Player)
+	if player:GetAttribute("DatosCargados") ~= true then
+		return
+	end
+	local marca = ObjetosUnicos.marcaDe(player, NOMBRE_MAZA)
+	if marca and marca.Value >= 1 then
+		ObjetosUnicos.entregar(player, plantillaMaza)
+	end
+	ObjetosUnicos.quitarDuplicados(player, NOMBRE_MAZA)
 end
 
 (DanarJugadorPorEnemigo :: BindableFunction).OnInvoke = function(player: any, modelo: any): (number?, boolean, boolean)
@@ -895,6 +1063,11 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 			sumarStat(atacante, "XP", xp)
 			sumarStat(atacante, "Oro", oro)
 			notificarMisionDerrota(atacante, modelo.Name, xp, oro)
+			-- Trol de las Cavernas: 10% de soltar su Maza con pinchos
+			local okMaza, errMaza = pcall(intentarSoltarMaza, atacante, modelo)
+			if not okMaza then
+				warn("[SistemaCombate] botin de la maza: " .. tostring(errMaza))
+			end
 		end
 
 		ocultarEnemigo(modelo)
@@ -955,24 +1128,24 @@ AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 		return
 	end
 
-	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
-	-- Con la espada enfundada (en la Backpack) o con otra herramienta en la mano no se hace dano:
+	-- Con el arma enfundada (en la Backpack) o con otra herramienta en la mano no se hace dano:
 	-- antes Main.client enviaba este remote en cada clic sin arma y el golpe "a punetazos" restaba vida.
-	if not conEspada then
+	local arma = armaEnMano(player)
+	if not arma then
 		return
 	end
 
 	if typeof(objetivoClick) == "Instance" then
 		local modelo = if objetivoClick:IsA("Model") then objetivoClick else objetivoClick:FindFirstAncestorOfClass("Model")
 		if modelo and enemigosActivos[modelo] then
-			aplicarGolpeEnemigo(player, modelo, conEspada)
+			aplicarGolpeEnemigo(player, modelo, arma)
 			return
 		end
 	end
 
 	local cercano = buscarEnemigoCercano(raizJugador)
 	if cercano then
-		aplicarGolpeEnemigo(player, cercano, conEspada)
+		aplicarGolpeEnemigo(player, cercano, arma)
 	end
 end)
 
@@ -982,13 +1155,13 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 	if not raizJugador then
 		return
 	end
-	local conEspada = plantillaEspada ~= nil and character ~= nil and character:FindFirstChild(plantillaEspada.Name) ~= nil
-	if not conEspada then
-		return -- espada enfundada: sin dano
+	local arma = armaEnMano(player)
+	if not arma then
+		return -- arma enfundada: sin dano
 	end
 	local cercano = buscarEnemigoCercano(raizJugador)
 	if cercano then
-		aplicarGolpeEnemigo(player, cercano, conEspada)
+		aplicarGolpeEnemigo(player, cercano, arma)
 	end
 end)
 
@@ -1092,7 +1265,7 @@ end
 -- "Voltereta" admite un tercer argumento: false si el cliente usa una AnimationTrack propia (el Animator
 -- ya la replica y solo hay que cobrar la estamina).
 AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any, procedural: any)
-	if (accion ~= "Tajo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
+	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
 	local character = player.Character
@@ -1104,17 +1277,26 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 		registrarVoltereta(player, variante, procedural ~= false)
 		return
 	end
-	if not plantillaEspada or not character:FindFirstChild(plantillaEspada.Name) then
+	-- El arma de la mano tiene que ser la de la animacion
+	local arma = armaEnMano(player)
+	local armaDeLaAnimacion = if accion == "Mazazo" then "maza" else "espada"
+	if arma ~= armaDeLaAnimacion then
 		return
 	end
 	local e = obtenerEstado(player)
 	local ahora = os.clock()
-	if e.bloqueando or ahora - e.ultimoTajo < ENFRIAMIENTO_ATAQUE - 0.08 then
+	local enfriamiento = if accion == "Mazazo" then ENFRIAMIENTO_MAZA else ENFRIAMIENTO_ATAQUE
+	if e.bloqueando or ahora - e.ultimoTajo < enfriamiento - 0.08 then
 		return
 	end
 	e.ultimoTajo = ahora
-	e.seqTajo += 1
-	player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
+	if accion == "Mazazo" then
+		e.seqMazazo += 1
+		player:SetAttribute("AnimMazazo", Vector2.new(e.seqMazazo, math.clamp(math.floor(variante), 1, VARIANTES_MAZAZO)))
+	else
+		e.seqTajo += 1
+		player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
+	end
 end)
 
 -- Escaneo de enemigos (Arana, Golem, Lobo y Bandidos)
@@ -1273,6 +1455,23 @@ local function alEntrar(player: Player)
 		darArma(player, character)
 		asegurarEspada(player, character)
 		equiparEscudoVisual(player, character)
+		-- Maza con pinchos: durante la gracia de reaparicion la Backpack puede sustituirse; se repone cada 0.5 s
+		task.spawn(function()
+			for _ = 1, 100 do
+				if player:GetAttribute("DatosCargados") == true or not player.Parent then
+					break
+				end
+				task.wait(0.1)
+			end
+			local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
+			while os.clock() < fin do
+				if player.Character ~= character or not character.Parent or not player.Parent then
+					return
+				end
+				pcall(reponerMaza, player)
+				task.wait(0.5)
+			end
+		end)
 	end
 
 	if player:GetAttribute("EscudoEnMano") == nil then
@@ -1293,6 +1492,12 @@ local function alEntrar(player: Player)
 	player.CharacterAppearanceLoaded:Connect(function(character)
 		if player.Character == character then
 			task.defer(darArma, player, character)
+			task.defer(reponerMaza, player)
+		end
+	end)
+	player.ChildAdded:Connect(function(hijo)
+		if hijo:IsA("Backpack") then
+			task.defer(reponerMaza, player)
 		end
 	end)
 	if player.Character then

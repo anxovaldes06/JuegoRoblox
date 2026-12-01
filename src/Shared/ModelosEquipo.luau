@@ -1570,7 +1570,8 @@ end
 -- los brazos ni con la otra pierna (sin placas laterales en el torso ni en el interior de los muslos).
 
 type SegmentoArmadura = { cf: CFrame, tam: Vector3, parte: BasePart? }
-type CtxArmadura = { modelo: Model, anclado: boolean }
+-- estilo: "Cuarzo" (por defecto) o "Hierro". El mismo diseno se reviste con otra paleta (ver estiloPlaca).
+type CtxArmadura = { modelo: Model, anclado: boolean, estilo: string? }
 
 local ARM_CUARZO = rgb(222, 190, 240)
 local ARM_CUARZO_CLARO = rgb(242, 226, 252)
@@ -1580,6 +1581,46 @@ local ARM_NUCLEO = rgb(250, 228, 255)
 local ARM_ACERO = rgb(170, 174, 184)
 local ARM_HIERRO = rgb(64, 66, 74)
 local ARM_CUERO = rgb(94, 62, 40)
+
+-- Paleta del set de HIERRO (Herreria, ArmaduraHierro): placas de hierro batido en tres tonos, ribetes de hierro
+-- ennegrecido, remaches de laton, puas en lugar de cristales y umbos en lugar de gemas.
+local HIE_PLACA = rgb(112, 115, 122)
+local HIE_PLACA_CLARA = rgb(150, 153, 161)
+local HIE_PLACA_OSC = rgb(80, 82, 90)
+local HIE_RIBETE = rgb(42, 42, 46)
+local HIE_LATON = rgb(178, 140, 70)
+local HIE_PUA = rgb(62, 63, 68)
+local HIE_PUA_PUNTA = rgb(176, 180, 188)
+
+local function esHierro(ctx: CtxArmadura): boolean
+	return ctx.estilo == "Hierro"
+end
+
+-- Traduce material/color/extra del diseno base (cuarzo) al estilo del contexto.
+local function estiloPlaca(ctx: CtxArmadura, mat: Enum.Material, color: Color3, extra: Extra?): (Enum.Material, Color3, Extra?)
+	if not esHierro(ctx) then
+		return mat, color, extra
+	end
+	local forma = extra and extra.forma
+	local nuevoExtra: Extra = { forma = forma, cuna = extra and extra.cuna }
+	if color == ARM_CUARZO then
+		return MAT.Metal, HIE_PLACA, nuevoExtra
+	elseif color == ARM_CUARZO_CLARO then
+		nuevoExtra.reflejo = 0.06
+		return MAT.Metal, HIE_PLACA_CLARA, nuevoExtra
+	elseif color == ARM_CUARZO_OSC then
+		return MAT.Metal, HIE_PLACA_OSC, nuevoExtra
+	elseif color == ARM_ACERO then
+		return MAT.Metal, HIE_RIBETE, nuevoExtra
+	elseif color == ARM_HIERRO then
+		nuevoExtra.reflejo = 0.12
+		return MAT.Metal, HIE_LATON, nuevoExtra
+	elseif color == ARM_CUERO then
+		return mat, color, extra
+	end
+	-- cristales y nucleos sueltos (no deberian llegar aqui: se dibujan como puas/umbos)
+	return MAT.Metal, HIE_PUA, nuevoExtra
+end
 
 -- Cuerpo R15 nominal (escala 1) para la vista 3D de las Tools.
 local CUERPO_NOMINAL: { [string]: SegmentoArmadura } = {
@@ -1605,7 +1646,8 @@ local function placaArmadura(
 	color: Color3,
 	extra: Extra?
 ): BasePart
-	local p = crear(ctx.modelo, nombre, tam, seg.cf * offset, mat, color, extra)
+	local m2, c2, e2 = estiloPlaca(ctx, mat, color, extra)
+	local p = crear(ctx.modelo, nombre, tam, seg.cf * offset, m2, c2, e2)
 	if ctx.anclado then
 		p.Anchored = true
 	else
@@ -1631,7 +1673,46 @@ end
 
 -- Cristal de cuarzo: prisma de cristal con punta y nucleo luminoso. `offset` es la base del cristal y su +Y
 -- apunta hacia fuera.
+-- Pua de hierro forjado (estilo Hierro): tres tramos escalonados girados 45 grados y punta de acero.
+-- `offset` es la base y su +Y apunta hacia fuera (mismo contrato que cristalArmadura).
+local function puaArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, nombre: string, offset: CFrame, alto: number, ancho: number)
+	local base = offset * ANG(0, PI / 4, 0)
+	local tramos = { { 1.0, 0.34 }, { 0.68, 0.33 }, { 0.4, 0.22 } } -- { ancho relativo, alto relativo }
+	local y = 0
+	for i, t in ipairs(tramos) do
+		local a, h = ancho * t[1], alto * t[2]
+		local p = crear(ctx.modelo, nombre .. "Tramo" .. i, V3(a, h, a), seg.cf * base * CF(0, y + h / 2, 0), MAT.Metal, HIE_PUA)
+		if ctx.anclado then
+			p.Anchored = true
+		elseif seg.parte then
+			local w = Instance.new("Weld")
+			w.Name = "UnionArmadura"
+			w.Part0 = seg.parte
+			w.Part1 = p
+			w.C0 = seg.cf * base * CF(0, y + h / 2, 0)
+			w.Parent = p
+		end
+		y += h
+	end
+	local punta = ancho * 0.22
+	local p = crear(ctx.modelo, nombre .. "Punta", V3(punta, alto * 0.16, punta), seg.cf * base * CF(0, y + alto * 0.06, 0), MAT.Metal, HIE_PUA_PUNTA, { reflejo = 0.2 })
+	if ctx.anclado then
+		p.Anchored = true
+	elseif seg.parte then
+		local w = Instance.new("Weld")
+		w.Name = "UnionArmadura"
+		w.Part0 = seg.parte
+		w.Part1 = p
+		w.C0 = seg.cf * base * CF(0, y + alto * 0.06, 0)
+		w.Parent = p
+	end
+end
+
 local function cristalArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, nombre: string, offset: CFrame, alto: number, ancho: number)
+	if esHierro(ctx) then
+		puaArmadura(ctx, seg, nombre, offset, alto, ancho)
+		return
+	end
 	local base = offset * ANG(0, PI / 4, 0)
 	placaArmadura(ctx, seg, nombre, V3(ancho, alto, ancho), base * CF(0, alto / 2, 0), MAT.Glass, ARM_CRISTAL, { transparencia = 0.22, reflejo = 0.12 })
 	placaArmadura(
@@ -1649,6 +1730,14 @@ end
 
 -- Gema en rombo con engaste de acero (frente del casco y pecho de la coraza). -Z del offset = hacia fuera.
 local function gemaArmadura(ctx: CtxArmadura, seg: SegmentoArmadura, nombre: string, offset: CFrame, lado: number)
+	if esHierro(ctx) then
+		-- Umbo: disco de hierro con aro ennegrecido y boton de laton (eje del cilindro hacia fuera, -Z)
+		local eje = offset * ANG(0, PI / 2, 0)
+		placaArmadura(ctx, seg, nombre .. "Aro", V3(0.06, lado * 1.35, lado * 1.35), eje, MAT.Metal, ARM_ACERO, { forma = Enum.PartType.Cylinder })
+		placaArmadura(ctx, seg, nombre, V3(0.1, lado * 1.05, lado * 1.05), eje * CF(0.04, 0, 0), MAT.Metal, ARM_CUARZO_CLARO, { forma = Enum.PartType.Cylinder })
+		placaArmadura(ctx, seg, nombre .. "Boton", V3(lado * 0.42, lado * 0.42, lado * 0.42), offset * CF(0, 0, -0.08), MAT.Metal, ARM_HIERRO, { forma = Enum.PartType.Ball })
+		return
+	end
 	local rombo = offset * ANG(0, 0, PI / 4)
 	placaArmadura(ctx, seg, nombre .. "Engaste", V3(lado * 1.3, lado * 1.3, 0.06), rombo, MAT.Metal, ARM_ACERO)
 	placaArmadura(ctx, seg, nombre, V3(lado, lado, 0.1), rombo * CF(0, 0, -0.04), MAT.Glass, ARM_CRISTAL, { transparencia = 0.15, reflejo = 0.2 })
@@ -1704,6 +1793,20 @@ local function construirCasco(ctx: CtxArmadura, cabeza: SegmentoArmadura)
 	cristalArmadura(ctx, cabeza, "CrestaCristalA", CF(0, ay + 0.36, -az * 0.5) * ANG(rad(-14), 0, 0), 0.34, 0.15)
 	cristalArmadura(ctx, cabeza, "CrestaCristalB", CF(0, ay + 0.36, 0), 0.5, 0.18)
 	cristalArmadura(ctx, cabeza, "CrestaCristalC", CF(0, ay + 0.36, az * 0.5) * ANG(rad(14), 0, 0), 0.3, 0.14)
+
+	if esHierro(ctx) then
+		-- Visera de hierro abatida sobre la cara, con dos ranuras de vision y respiraderos, y bisagras de laton
+		local zV = -(az + g * 1.9)
+		placaArmadura(ctx, cabeza, "Visera", V3(ax * 2 + g * 0.6, ay * 0.95, g * 0.8), CF(0, -ay * 0.2, zV) * ANG(rad(-6), 0, 0), MAT.Ice, ARM_CUARZO_OSC)
+		placaArmadura(ctx, cabeza, "AristaVisera", V3(0.1, ay * 0.9, g * 0.6), CF(0, -ay * 0.2, zV - g * 0.55) * ANG(rad(-6), 0, 0), MAT.Metal, ARM_ACERO)
+		for _, sx in ipairs({ -1, 1 }) do
+			placaArmadura(ctx, cabeza, "RanuraVision", V3(ax * 0.62, 0.07, g * 0.4), CF(sx * ax * 0.42, ay * 0.1, zV - g * 0.42), MAT.SmoothPlastic, rgb(12, 12, 14))
+			for k = 0, 2 do
+				placaArmadura(ctx, cabeza, "Respiradero", V3(0.05, 0.05, g * 0.4), CF(sx * ax * (0.22 + k * 0.16), -ay * 0.5, zV - g * 0.42 + 0.03), MAT.SmoothPlastic, rgb(12, 12, 14))
+			end
+			remacheArmadura(ctx, cabeza, CF(sx * (ax + g * 0.9), ay * 0.18, -az * 0.55), 0.13)
+		end
+	end
 end
 
 local function construirCoraza(ctx: CtxArmadura, torso: SegmentoArmadura, cadera: SegmentoArmadura?)
@@ -1927,9 +2030,9 @@ local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [st
 	return true
 end
 
--- (Re)construye el aspecto de una Tool de armadura de cuarzo: Model "VisualArmadura" con piezas ancladas
--- (la Tool nunca se lleva en la mano: no tiene Handle) y atributo TipoArmadura.
-function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
+-- (Re)construye el aspecto de una Tool de armadura: Model "VisualArmadura" con piezas ancladas (la Tool nunca
+-- se lleva en la mano: no tiene Handle) y atributo TipoArmadura. estilo = "Cuarzo" | "Hierro".
+local function aplicarArmadura(herramienta: Tool, tipo: string, estilo: string)
 	local previo = herramienta:FindFirstChild("VisualArmadura")
 	if previo then
 		previo:Destroy()
@@ -1940,12 +2043,23 @@ function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
 
 	local visual = Instance.new("Model")
 	visual.Name = "VisualArmadura"
-	local ctx: CtxArmadura = { modelo = visual, anclado = true }
+	visual:SetAttribute("Estilo", estilo)
+	local ctx: CtxArmadura = { modelo = visual, anclado = true, estilo = estilo }
 	construirPiezaArmadura(ctx, tipo, CUERPO_NOMINAL)
 	-- Pivote en el centro de la pieza y sin giro: MedievalUI.giroVista la presenta de frente (3/4)
 	local centro = visual:GetBoundingBox()
 	visual.WorldPivot = CFrame.new(centro.Position)
 	visual.Parent = herramienta
+end
+
+function ModelosEquipo.aplicarArmaduraCuarzo(herramienta: Tool, tipo: string)
+	aplicarArmadura(herramienta, tipo, "Cuarzo")
+end
+
+-- Set de hierro (Herreria): mismo diseno medido que el de cuarzo, revestido de hierro batido (estiloPlaca),
+-- con puas en vez de cristales, umbos en vez de gemas y visera ranurada en el casco.
+function ModelosEquipo.aplicarArmaduraHierro(herramienta: Tool, tipo: string)
+	aplicarArmadura(herramienta, tipo, "Hierro")
 end
 
 -- Segmentos reales del personaje (R15; en R6 cada pierna y el torso se dividen en dos segmentos).
@@ -2017,10 +2131,11 @@ local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadur
 	return seg
 end
 
--- Viste la pieza `tipo` en el personaje: Model "ArmaduraCuarzo_<tipo>" con placas sin anclar, sin masa ni
--- colision, unidas a sus partes del cuerpo. Devuelve nil si al personaje le faltan las partes.
-function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
-	local nombreModelo = "ArmaduraCuarzo_" .. tipo
+-- Viste la pieza `tipo` en el personaje: Model "Armadura<estilo>_<tipo>" (ArmaduraCuarzo_Casco,
+-- ArmaduraHierro_Coraza...) con placas sin anclar, sin masa ni colision, unidas a sus partes del cuerpo.
+-- Devuelve nil si al personaje le faltan las partes.
+local function vestirArmadura(personaje: Model, tipo: string, estilo: string): Model?
+	local nombreModelo = "Armadura" .. estilo .. "_" .. tipo
 	local previo = personaje:FindFirstChild(nombreModelo)
 	if previo then
 		previo:Destroy()
@@ -2030,7 +2145,7 @@ function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Mod
 	modelo.Name = nombreModelo
 	-- Cada segmento se construye en el espacio de su parte (cf = offset del segmento) y despues se lleva a la
 	-- posicion real: placaArmadura usa seg.cf * offset como C0 del Weld y como CFrame inicial.
-	local ctx: CtxArmadura = { modelo = modelo, anclado = false }
+	local ctx: CtxArmadura = { modelo = modelo, anclado = false, estilo = estilo }
 	if not construirPiezaArmadura(ctx, tipo, seg) then
 		modelo:Destroy()
 		return nil
@@ -2044,8 +2159,164 @@ function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Mod
 		end
 	end
 	modelo:SetAttribute("TipoArmadura", tipo)
+	modelo:SetAttribute("Estilo", estilo)
 	modelo.Parent = personaje
 	return modelo
+end
+
+function ModelosEquipo.vestirArmaduraCuarzo(personaje: Model, tipo: string): Model?
+	return vestirArmadura(personaje, tipo, "Cuarzo")
+end
+
+function ModelosEquipo.vestirArmaduraHierro(personaje: Model, tipo: string): Model?
+	return vestirArmadura(personaje, tipo, "Hierro")
+end
+
+--------------------------------------------------------------------------------
+-- MAZA CON PINCHOS (botin del Trol de las Cavernas, 10%)
+--------------------------------------------------------------------------------
+-- Mismo contrato que la Espada: el Handle (invisible, a lo largo de +Y) es el puno y el arma apunta a +Y,
+-- asi la sujeta el mismo agarre (Tool.Grip por defecto) y la mueven las poses de AnimacionCombate.
+-- Mango de fresno con virolas, empunadura de cuero y pomo; cabeza de hierro esferica con dos aros, 17 puas
+-- de hierro forjado (tres tramos y punta de acero) y estela oscura "EstelaMaza" que se enciende en el golpe.
+-- Attachment "ImpactoMaza" en el centro de la cabeza (polvo y chispas del golpe seco).
+
+ModelosEquipo.LARGO_MAZA = 3.5
+
+function ModelosEquipo.aplicarMaza(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 0.9, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Maza con pinchos"
+	herramienta:SetAttribute("TipoArma", "Maza")
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualMaza" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") or hijo:IsA("Trail") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualMaza"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local fresno = rgb(104, 70, 42)
+	local fresnoOscuro = rgb(72, 46, 28)
+	local cuero = rgb(60, 38, 24)
+	local hierro = rgb(86, 88, 96)
+	local hierroOscuro = rgb(52, 52, 58)
+	local acero = rgb(184, 188, 196)
+	local laton = rgb(178, 140, 70)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), CF(0, y, 0) * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = reflejo,
+		})
+	end
+
+	-- Mango: de y = -0.95 (pomo) a y = 1.55 (cabeza)
+	cil("Mango", 2.5, 0.085, 0.3, MAT.Wood, fresno)
+	for i, y in ipairs({ -0.62, -0.46, -0.3, -0.14, 0.02, 0.18 }) do
+		cil("Empunadura" .. i, 0.15, 0.1, y, MAT.Leather, if i % 2 == 0 then cuero else fresnoOscuro)
+	end
+	cil("VirolaInferior", 0.12, 0.11, -0.8, MAT.Metal, hierroOscuro, 0.1)
+	pieza("Pomo", V3(0.28, 0.28, 0.28), CF(0, -0.96, 0), MAT.Metal, laton, { forma = Enum.PartType.Ball, reflejo = 0.2 })
+	cil("VirolaGuarda", 0.12, 0.12, 0.34, MAT.Metal, hierroOscuro, 0.1)
+	for _, lado in ipairs({ -1, 1 }) do
+		pieza("Langet" .. (if lado < 0 then "A" else "B"), V3(0.05, 0.7, 0.13), CF(lado * 0.1, 1.15, 0), MAT.Metal, hierroOscuro)
+	end
+	cil("Cuello", 0.36, 0.13, 1.42, MAT.Metal, hierro, 0.08)
+
+	-- Cabeza: bola de hierro con dos aros
+	local yCab = 1.95
+	local radioCab = 0.46
+	pieza("CabezaMaza", V3(radioCab * 2, radioCab * 2, radioCab * 2), CF(0, yCab, 0), MAT.Metal, hierro, { forma = Enum.PartType.Ball, reflejo = 0.06 })
+	cil("AroCabezaInf", 0.1, radioCab * 0.86, yCab - radioCab * 0.45, MAT.Metal, hierroOscuro, 0.1)
+	cil("AroCabezaSup", 0.1, radioCab * 0.86, yCab + radioCab * 0.45, MAT.Metal, hierroOscuro, 0.1)
+
+	-- Puas: arriba, anillo a +40 grados, ecuador y anillo a -40 grados (desfasados)
+	local direcciones: { Vector3 } = { V3(0, 1, 0) }
+	local function anillo(n: number, elevacion: number, fase: number)
+		for k = 0, n - 1 do
+			local a = fase + k * 2 * PI / n
+			local e = rad(elevacion)
+			table.insert(direcciones, V3(math.cos(a) * math.cos(e), math.sin(e), math.sin(a) * math.cos(e)))
+		end
+	end
+	anillo(5, 42, 0)
+	anillo(6, 0, PI / 6)
+	anillo(5, -40, PI / 5)
+	local centro = V3(0, yCab, 0)
+	for i, dir in ipairs(direcciones) do
+		local arriba = if math.abs(dir.Y) > 0.9 then V3(1, 0, 0) else V3(0, 1, 0)
+		local orient = CFrame.lookAt(centro, centro + dir, arriba) -- -Z hacia fuera
+		local function tramo(nombre: string, ancho: number, largo: number, desde: number, color: Color3, reflejo: number?)
+			pieza(nombre, V3(ancho, ancho, largo), orient * CF(0, 0, -(desde + largo / 2)) * ANG(0, 0, PI / 4), MAT.Metal, color, { reflejo = reflejo })
+		end
+		tramo("Pua" .. i .. "Base", 0.17, 0.14, radioCab - 0.06, hierroOscuro)
+		tramo("Pua" .. i, 0.11, 0.18, radioCab + 0.08, hierroOscuro)
+		tramo("Pua" .. i .. "Punta", 0.055, 0.16, radioCab + 0.26, acero, 0.25)
+	end
+
+	-- Puntos de efectos y estela del golpe (AnimacionCombate la enciende solo durante el mazazo)
+	local impacto = Instance.new("Attachment")
+	impacto.Name = "ImpactoMaza"
+	impacto.Position = V3(0, yCab, 0)
+	impacto.Parent = handle
+	local a0 = Instance.new("Attachment")
+	a0.Name = "EstelaInicio"
+	a0.Position = V3(0, yCab - radioCab, 0)
+	a0.Parent = handle
+	local a1 = Instance.new("Attachment")
+	a1.Name = "EstelaFin"
+	a1.Position = V3(0, yCab + radioCab + 0.4, 0)
+	a1.Parent = handle
+	local estela = Instance.new("Trail")
+	estela.Name = "EstelaMaza"
+	estela.Attachment0 = a0
+	estela.Attachment1 = a1
+	estela.Enabled = false
+	estela.FaceCamera = false
+	estela.Lifetime = 0.2
+	estela.MinLength = 0.05
+	estela.LightEmission = 0.1
+	estela.LightInfluence = 0.8
+	estela.Color = ColorSequence.new(rgb(150, 150, 156), rgb(70, 70, 76))
+	estela.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0.6, 0.8),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	estela.WidthScale = NumberSequence.new(1, 0.4)
+	estela.Parent = handle
 end
 
 

@@ -4,6 +4,7 @@
 -- Los Motor6D.C0 / AnimationConstraint.Transform que cada cliente modifica no se replican, asi que los
 -- servidores publican el estado en atributos del Player (se replican a todos):
 --   * AnimTajo      : Vector2(seq, variante)   -> nuevo tajo de espada (SistemaCombate)
+--   * AnimMazazo    : Vector2(seq, variante)   -> mazazo con la Maza con pinchos (SistemaCombate)
 --   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
 --   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
 --   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
@@ -73,6 +74,16 @@ local function alCambiarTajo(jugador: Player)
 		return
 	end
 	AnimacionCombate.tajo(char, valor.Y, true)
+end
+
+-- Mazazo con la Maza con pinchos (animacion propia, mas lenta, y golpe seco al final)
+local function alMazazo(jugador: Player)
+	local char = personajeValido(jugador)
+	local valor = jugador:GetAttribute("AnimMazazo")
+	if not char or typeof(valor) ~= "Vector2" or not cercano(char) then
+		return
+	end
+	AnimacionCombate.mazazo(char, valor.Y, true, false)
 end
 
 local function alCambiarGuardia(jugador: Player)
@@ -163,6 +174,7 @@ local function vigilar(jugador: Player)
 	end
 	conexionesPorJugador[jugador] = {
 		al("AnimTajo", alCambiarTajo),
+		al("AnimMazazo", alMazazo),
 		al("Bloqueando", alCambiarGuardia),
 		al("AnimBloqueo", alBloquear),
 		al("AnimVoltereta", alVoltereta),

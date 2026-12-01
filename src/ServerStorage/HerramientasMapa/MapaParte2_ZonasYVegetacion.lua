@@ -1531,6 +1531,18 @@ enZona("ZonaTela", ZONAS.Tela, { x = -215, z = 55 }, construirZonaTela)
 enZona("ZonaBosque", ZONAS.Bosque, { x = 75, z = 56 }, construirZonaBosque)
 seccion("Calaveras", construirCalaveras)
 seccion("Vegetacion", construirVegetacion)
+-- Minas de Hierro (cordillera oeste): modulo aparte, compartido con CrearZonaMinasHierro. Va DESPUES de la
+-- vegetacion porque reescribe el Terrain de su franja (cordillera ensanchada, lomas, rampa, tunel y caverna) y
+-- retira lo que haya quedado enterrado; tambien pinta su camino de tierra sobre ese relieve.
+seccion("ZonaMinasHierro", function(r)
+	local modulo = ServerStorage:WaitForChild("HerramientasMapa"):WaitForChild("ZonaMinasHierro")
+	local cargar = assert(loadstring(modulo.Source, "=ZonaMinasHierro"))
+	local ZonaMinasHierro = cargar()
+	local informe = ZonaMinasHierro.construir(r, { camino = true, limpiarVegetacion = true, terreno = true, enemigos = true })
+	for _, a in ipairs(informe.avisos) do
+		warn("[Mapa] ZonaMinasHierro: " .. a)
+	end
+end)
 seccion("SueloPavimento", pintarSueloBajoPavimento)
 
 local piezas = 0

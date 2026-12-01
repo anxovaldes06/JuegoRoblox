@@ -14,7 +14,9 @@
 --     ObjetosUnicos ponen su marca a 0 y la tienda la vuelve a ofrecer.
 --   * Reentrega al reaparecer (solo cuando Roblox recrea la Backpack), igual que SistemaNPCsChozas.
 --   * Armadura visible: las piezas puestas en su ranura se visten en el personaje
---     (ModelosEquipo.vestirArmaduraCuarzo, Weld a cada parte del cuerpo) y se ven en todos los clientes;
+--     (ModelosEquipo.vestirArmaduraCuarzo / vestirArmaduraHierro, Weld a cada parte del cuerpo) y se ven en
+--     todos los clientes. Este script viste TAMBIEN el set de hierro de la Herreria (SistemaForjaHierro solo lo
+--     forja y lo reentrega), para que un unico sistema gestione el personaje y la ropa por capas;
 --     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen;
 --     con la Coraza y las Perneras se RETIRA (y se devuelve al quitarlas) la ropa por capas que las tapaba
 --     (ver TAPADOS: hacerla transparente borraba tambien los brazos/piernas que cubria).
@@ -29,6 +31,7 @@ local Workspace = game:GetService("Workspace")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
+local ArmaduraHierro = require(ReplicatedStorage:WaitForChild("ArmaduraHierro"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
@@ -406,7 +409,32 @@ end
 
 local vistiendo: { [Player]: boolean } = {}
 
--- Deja en el personaje exactamente las piezas de cuarzo que estan en su ranura de armadura.
+-- Estilos de armadura que se visten aqui (2026-12-01: tambien el set de hierro de la Herreria, que forja
+-- SistemaForjaHierro). Un unico sitio viste el personaje y gestiona la ropa por capas, asi dos sistemas no se
+-- pelean por ocultar/devolver la misma tunica.
+local ESTILOS = { "Cuarzo", "Hierro" }
+
+-- Estilo ("Cuarzo" | "Hierro") y TipoArmadura de una pieza, o nil si no es armadura conocida.
+local function piezaArmadura(nombre: string): (string?, string?)
+	local c = ArmaduraCuarzo.definicion(nombre)
+	if c then
+		return "Cuarzo", c.tipo
+	end
+	local h = ArmaduraHierro.definicion(nombre)
+	if h then
+		return "Hierro", h.tipo
+	end
+	return nil, nil
+end
+
+local function vestirEstilo(character: Model, estilo: string, tipo: string): Model?
+	if estilo == "Hierro" then
+		return ModelosEquipo.vestirArmaduraHierro(character, tipo)
+	end
+	return ModelosEquipo.vestirArmaduraCuarzo(character, tipo)
+end
+
+-- Deja en el personaje exactamente las piezas (de cuarzo o de hierro) que estan en su ranura de armadura.
 local function actualizarArmadura(player: Player)
 	local character = player.Character
 	local carpeta = player:FindFirstChild(CARPETA_INVENTARIO)
@@ -421,19 +449,23 @@ local function actualizarArmadura(player: Player)
 	for id, tipo in pairs(TIPOS_RANURA) do
 		local valor = carpeta:GetAttribute(id)
 		local nombre = if type(valor) == "string" then valor else ""
-		local def = ArmaduraCuarzo.definicion(nombre)
-		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
-		local quiere = def ~= nil and def.tipo == tipo
+		local estilo, tipoPieza = piezaArmadura(nombre)
+		local quiere = estilo ~= nil and tipoPieza == tipo
+		for _, e in ipairs(ESTILOS) do
+			local puesta = character:FindFirstChild("Armadura" .. e .. "_" .. tipo)
+			if quiere and e == estilo then
+				if not puesta or puesta:GetAttribute("Pieza") ~= nombre then
+					local modelo = vestirEstilo(character, e, tipo)
+					if modelo then
+						modelo:SetAttribute("Pieza", nombre)
+					end
+				end
+			elseif puesta then
+				puesta:Destroy()
+			end
+		end
 		if quiere then
 			puestas[tipo] = true
-			if not puesta or puesta:GetAttribute("Pieza") ~= nombre then
-				local modelo = ModelosEquipo.vestirArmaduraCuarzo(character, tipo)
-				if modelo then
-					modelo:SetAttribute("Pieza", nombre)
-				end
-			end
-		elseif puesta then
-			puesta:Destroy()
 		end
 	end
 	ajustarRopa(player, character, hum, puestas)
@@ -459,9 +491,11 @@ local function revestir(player: Player)
 		return
 	end
 	for _, tipo in pairs(TIPOS_RANURA) do
-		local puesta = character:FindFirstChild("ArmaduraCuarzo_" .. tipo)
-		if puesta then
-			puesta:Destroy()
+		for _, e in ipairs(ESTILOS) do
+			local puesta = character:FindFirstChild("Armadura" .. e .. "_" .. tipo)
+			if puesta then
+				puesta:Destroy()
+			end
 		end
 	end
 	programarArmadura(player)

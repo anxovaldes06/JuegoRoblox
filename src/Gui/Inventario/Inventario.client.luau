@@ -436,8 +436,9 @@ local function tipoArmaduraDe(item: string?): string?
 	return if type(tipo) == "string" then tipo else nil
 end
 
--- Defensa que aporta una pieza de armadura puesta en su ranura (atributo Defensa de la Tool, que pone
--- SistemaPicapedrero: Coraza de Cuarzo 5 > Casco 3 > Perneras 2)
+-- Defensa que aporta una pieza de armadura puesta en su ranura (atributo Defensa de la Tool, que ponen
+-- SistemaPicapedrero: Coraza de Cuarzo 5 > Casco 3 > Perneras 2, y SistemaForjaHierro: Coraza de Hierro 8 >
+-- Casco 5 > Perneras 3)
 local function defensaDe(item: string?): number
 	if not item then
 		return 0
@@ -795,16 +796,19 @@ local function pintarDetalle(id: string?)
 	end
 	if id and item and MedievalUI.esMaterial(item) then
 		lblDetalleNombre.Text = nombreDe(id)
-		lblDetalleAyuda.Text = "Material apilable: +1 por cada golpe de Pico en su veta.\nVéndelo al Mercader. No se puede equipar."
+		-- Hierro y Lingote de Hierro tienen su propia ayuda (horno / yunque de la Herreria)
+		lblDetalleAyuda.Text = MedievalUI.descripcionObjeto(item)
+			or "Material apilable: +1 por cada golpe de Pico en su veta.\nVéndelo al Mercader. No se puede equipar."
 	elseif id and item then
 		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
 		local tipoArmadura = tipoArmaduraDe(item)
 		local defensa = defensaDe(item)
+		local extra = MedievalUI.descripcionObjeto(item)
 		lblDetalleAyuda.Text = if ARMADURA_POR_ID[id]
 			then string.format("Armadura equipada (%s): +%d Defensa.\nArrástrala a la mochila para quitártela.", ARMADURA_POR_ID[id].tipo, defensa)
 			elseif tipoArmadura then string.format("Pieza de armadura (%s, +%d Defensa).\nArrástrala a su ranura de la izquierda.", tipoArmadura, defensa)
-			elseif string.sub(id, 1, 1) == "H" then "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
-			else "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
+			elseif string.sub(id, 1, 1) == "H" then (if extra then extra .. "\n" else "") .. "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
+			else (if extra then extra .. "\n" else "") .. "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
 	else
 		lblDetalleNombre.Text = ""
 		lblDetalleAyuda.Text = TEXTO_AYUDA

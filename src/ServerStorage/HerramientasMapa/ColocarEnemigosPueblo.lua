@@ -1,8 +1,9 @@
 --!strict
 --[[
-ColocarEnemigosPueblo (2026-11-30): (re)construye los tres enemigos Nv 7 que estan junto al pueblo, sueltos
-en Workspace: TrolCaverna (Trol de las Cavernas), GuardianAmatista y EspirituAmatista. Provisional: mas
-adelante cada uno tendra su propia zona. Ejecutar en modo Edit.
+ColocarEnemigosPueblo (2026-11-30): (re)construye los enemigos Nv 7 que estan junto al pueblo, sueltos en
+Workspace: GuardianAmatista y EspirituAmatista. Provisional: mas adelante cada uno tendra su propia zona.
+Desde el 2026-12-01 el TrolCaverna (Trol de las Cavernas) vive en las Minas de Hierro (CrearZonaMinasHierro);
+aqui solo se guarda su plantilla y se borra el suelto del pueblo. Ejecutar en modo Edit.
 
 USO: pega este archivo en la Command Bar y pulsa Enter, o ejecuta:
   loadstring(game.ServerStorage.HerramientasMapa.ColocarEnemigosPueblo.Source)()
@@ -16,11 +17,13 @@ Se puede deshacer con Ctrl+Z. Es idempotente.
      Si se vuelve a importar uno, la plantilla nueva sustituye a la anterior.
   2) Enemigos, directamente en Workspace (IAEnemigos y SistemaCombate detectan los Models de Workspace con
      el atributo TipoEnemigo). Si ya existe uno con ese nombre se sustituye EN SU SITIO (misma posicion en el
-     suelo y mismo giro); si no, va a su sitio por defecto junto al Trol (mirando a +Z, hacia las parcelas):
-       TrolCaverna       donde estaba el Trol importado
-       GuardianAmatista  10 studs a la derecha del Trol
-       EspirituAmatista  20 studs a la derecha del Trol
+     suelo y mismo giro); si no, va a su sitio por defecto junto al antiguo sitio del Trol (mirando a +Z):
+       GuardianAmatista  10 studs a la derecha del antiguo sitio del Trol
+       EspirituAmatista  20 studs a la derecha del antiguo sitio del Trol
      Si falta una plantilla, ese enemigo se salta (y se avisa).
+     TROL (2026-12-01): el Trol de las Cavernas ya NO se coloca en el pueblo: vive en las Minas de Hierro
+     (HerramientasMapa.CrearZonaMinasHierro / ZonaMinasHierro, 3 Trols en la caverna). Esta herramienta solo
+     guarda su plantilla y BORRA cualquier TrolCaverna suelto en Workspace para que no quede duplicado.
   3) Borra las carpetas provisionales anteriores (MapaMedieval.ZonaAmatista y MapaMedieval.EnemigosPueblo).
 Los modulos se cargan con loadstring (y no con require) para usar siempre su version actual.
 ]]
@@ -139,10 +142,10 @@ local ok, resultado = pcall(function()
 			or cfEnSuelo(punto + derecha * SEPARACION * 2, FRENTE_TROL),
 	}
 
-	-- Sin Trol articulado no se toca el Trol que haya en Workspace (ni se borra)
+	-- El Trol ya no va al pueblo (Minas de Hierro): su entrada solo sirve para borrar el suelto de Workspace
 	local hayTrol = plantillaTrol ~= nil and ModeloTrol.esPlantilla(plantillaTrol)
 	if not hayTrol then
-		sitios.TrolCaverna = nil :: any
+		table.insert(avisos, "FALTA el Trol articulado: importa TrolCaverna_Articulado_Roblox.glb y dejalo en Workspace")
 	end
 
 	-- 3) Quitar lo anterior (enemigos de Workspace con estos nombres y carpetas provisionales)
@@ -161,12 +164,7 @@ local ok, resultado = pcall(function()
 	end
 
 	local creados: { string } = {}
-	if hayTrol then
-		local _, inf = ModeloTrol.crear(workspace, plantillaTrol :: Model, sitios.TrolCaverna)
-		table.insert(creados, string.format("TrolCaverna (%d piezas, %d pivotes, %d soldadas)", inf.piezas, inf.pivotes, inf.soldadas))
-	else
-		table.insert(avisos, "FALTA el Trol articulado: importa TrolCaverna_Articulado_Roblox.glb y dejalo en Workspace (el Trol actual se mantiene)")
-	end
+	table.insert(avisos, "TrolCaverna: ya no se coloca en el pueblo; ejecuta CrearZonaMinasHierro para los Trols de las Minas de Hierro")
 	ModeloGuardian.crear(workspace, sitios.GuardianAmatista)
 	table.insert(creados, "GuardianAmatista")
 	if plantillaEspiritu then

@@ -232,10 +232,75 @@ local function tipoDe(modelo: Model): string
 	return ConfigEnemigos.tipoDeModelo(modelo) or ""
 end
 
-local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, letal: boolean, propio: boolean)
-	AnimadorEnemigos.reaccionar(modelo, direccion, if letal then 1.5 else 1)
-	destellar(modelo, Color3.fromRGB(255, 255, 255), 0.22)
-	tajoLuminoso(punto, direccion, letal)
+-- Golpe seco de la Maza con pinchos: onda de choque corta, polvo y lascas, sonido grave y contundente (dos
+-- capas) y, para quien golpea, una sacudida de camara breve. Se suma a los efectos normales del golpe.
+local SONIDO_GOLPE_SECO = "rbxassetid://9118612665" -- "Rock Impact 7" muy grave
+local function golpeSecoMaza(modelo: Model, punto: Vector3, direccion: Vector3, propio: boolean)
+	local anillo = Instance.new("Part")
+	anillo.Name = "OndaMazazo"
+	anillo.Shape = Enum.PartType.Cylinder
+	anillo.Anchored = true
+	anillo.CanCollide = false
+	anillo.CanQuery = false
+	anillo.CanTouch = false
+	anillo.CastShadow = false
+	anillo.Material = Enum.Material.Neon
+	anillo.Color = Color3.fromRGB(255, 236, 200)
+	anillo.Transparency = 0.35
+	anillo.Size = Vector3.new(0.1, 0.8, 0.8)
+	-- disco perpendicular a la direccion del golpe
+	anillo.CFrame = CFrame.lookAt(punto, punto + direccion) * CFrame.Angles(0, math.pi / 2, 0)
+	anillo.Parent = contenedor()
+	TweenService:Create(anillo, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.05, 7, 7),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(anillo, 0.3)
+
+	local base = soporte(punto, 1.6)
+	base.CFrame = CFrame.lookAt(punto, punto + direccion) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local polvo = emisor(base, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(150, 140, 128), Color3.fromRGB(90, 84, 78)),
+		LightInfluence = 0.8,
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new(5, 11),
+		SpreadAngle = Vector2.new(70, 70),
+		Drag = 4,
+		Rotation = NumberRange.new(0, 360),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 2) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+	})
+	polvo:Emit(12)
+	sonido(base, SONIDO_GOLPE_SECO, if propio then 0.95 else 0.6, 0.55 + math.random() * 0.06)
+	sonido(base, SONIDO_IMPACTO, if propio then 0.5 else 0.3, 0.5)
+
+	if propio then
+		local char = jugador.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			task.spawn(function()
+				local t0 = os.clock()
+				while os.clock() - t0 < 0.18 do
+					local a = 0.35 * (1 - (os.clock() - t0) / 0.18)
+					hum.CameraOffset = Vector3.new((math.random() - 0.5) * 2 * a, (math.random() - 0.5) * 2 * a, 0)
+					RunService.RenderStepped:Wait()
+				end
+				hum.CameraOffset = Vector3.zero
+			end)
+		end
+	end
+end
+
+local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, letal: boolean, propio: boolean, maza: boolean?)
+	-- La maza sacude el cuerpo del enemigo mucho mas que la espada
+	AnimadorEnemigos.reaccionar(modelo, direccion, if maza then (if letal then 2.2 else 1.8) elseif letal then 1.5 else 1)
+	destellar(modelo, Color3.fromRGB(255, 255, 255), if maza then 0.3 else 0.22)
+	if maza then
+		golpeSecoMaza(modelo, punto, direccion, propio)
+	else
+		tajoLuminoso(punto, direccion, letal)
+	end
 
 	local base = soporte(punto, 1.4)
 	local colores = COLOR_FRAGMENTOS[tipoDe(modelo)] or COLOR_FRAGMENTOS_DEFECTO
@@ -269,7 +334,9 @@ local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: 
 	fragmentos:Emit(if letal then 20 else 10)
 
 	numeroDano(base, dano, propio, letal)
-	sonido(base, SONIDO_IMPACTO, if propio then 0.7 else 0.45, 0.9 + math.random() * 0.2)
+	if not maza then
+		sonido(base, SONIDO_IMPACTO, if propio then 0.7 else 0.45, 0.9 + math.random() * 0.2)
+	end
 end
 
 local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, duracion: number)
@@ -473,7 +540,7 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 
 	if datos.tipo == "golpe" then
 		local dano = if type(datos.dano) == "number" then datos.dano else 0
-		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId)
+		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId, datos.arma == "maza")
 	elseif datos.tipo == "bloqueado" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 1
 		alBloqueado(modelo, punto, direccion, duracion)

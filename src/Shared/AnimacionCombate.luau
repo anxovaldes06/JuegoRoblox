@@ -5,7 +5,13 @@
 -- personajes visibles:
 --   * el jugador local se anima al instante desde ControlArma / ControlEscudo (sin esperar al servidor);
 --   * los demas jugadores se animan desde AnimacionJugadores, que escucha los atributos que publica
---     SistemaCombate en el Player: AnimTajo (Vector2 seq, variante), Bloqueando (bool) y AnimBloqueo (seq).
+--     SistemaCombate en el Player: AnimTajo (Vector2 seq, variante), AnimMazazo (Vector2 seq, variante),
+--     Bloqueando (bool) y AnimBloqueo (seq).
+--
+-- Maza con pinchos (2026-12-01): mazazo(personaje, variante, sonido, propio) usa sus propias poses
+-- (VARIANTES_MAZA: mazazo vertical y barrido pesado), duracion (DURACION_MAZAZO, mas del doble que el tajo) y
+-- fases (carga larga, descarga corta con aceleracion cubica) y, en el impacto, el golpe seco (sonido grave,
+-- polvo y lascas en el suelo y sacudida de camara del que golpea).
 --
 -- Las rotaciones (y traslaciones de la Raiz) se escriben a traves de AnimacionJugador (fuentes "espada"
 -- y "escudo"). El escudo detallado (EscudoEquipado) se mueve con su Motor6D "AgarreEscudo" entre la
@@ -28,8 +34,16 @@ AnimacionCombate.DURACION_TAJO = 0.44 -- menor que el cooldown del servidor (0.4
 AnimacionCombate.FRACCION_IMPACTO = 0.46 -- instante del tajo en el que el cliente avisa al servidor
 AnimacionCombate.NUM_VARIANTES = 4
 
+-- Maza con pinchos (2026-12-01): golpe pesado y lento, distinto del tajo de espada. Carga larga con el cuerpo
+-- echado atras, descarga muy rapida (aceleracion cubica) y golpe seco en el impacto. Menor que el
+-- enfriamiento del servidor (1.05 s).
+AnimacionCombate.DURACION_MAZAZO = 0.98
+AnimacionCombate.FRACCION_IMPACTO_MAZA = 0.6 -- fin de la descarga: aqui el cliente avisa al servidor
+AnimacionCombate.NUM_VARIANTES_MAZA = 2
+
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
+local SONIDO_GOLPE_SECO = "rbxassetid://9118612665" -- "Rock Impact 7" (grave = golpe seco contra el suelo)
 
 --------------------------------------------------------------------------------
 -- Poses de la espada
@@ -95,6 +109,26 @@ local VARIANTES: { { Pose } } = {
 	},
 }
 
+-- Mazazos: reposo -> carga lenta -> descarga -> remate (y vuelta a reposo). Mas amplios que los tajos: el brazo
+-- sube por encima y detras de la cabeza, el torso se arquea hacia atras y en la descarga todo el cuerpo cae
+-- sobre el golpe (flexion y zancada mayores).
+local VARIANTES_MAZA: { { Pose } } = {
+	{ -- 1. Mazazo vertical: maza en alto tras la cabeza, la descarga de arriba abajo contra el suelo
+		REPOSO,
+		pose({ th = 2.45, ph = -0.12, ze = -0.1, co = 1.45, mu = 0.85, yaw = -0.22, pit = -0.34, cab = 0.2, izq = 0.95, flex = 0.3, paso = -0.25, giro = -0.12 }),
+		pose({ th = -0.3, ph = 0.08, ze = 0.04, co = -0.12, mu = -0.85, yaw = 0.14, pit = 0.52, cab = -0.26, izq = -0.4, flex = 1.25, paso = 1.0, giro = 0.1 }),
+		pose({ th = -0.45, ph = 0.1, ze = 0.05, co = -0.14, mu = -0.95, yaw = 0.16, pit = 0.56, cab = -0.28, izq = -0.45, flex = 1.35, paso = 1.1, giro = 0.12 }),
+	},
+	{ -- 2. Barrido pesado: carga sobre el hombro derecho girando la cadera y barre de derecha a izquierda
+		REPOSO,
+		pose({ th = 1.15, ph = -1.45, ze = -0.5, co = 1.2, mu = 0.7, yaw = -0.95, pit = -0.12, cab = 0.12, izq = 0.6, flex = 0.45, paso = -0.15, giro = -0.55 }),
+		pose({ th = 0.35, ph = 1.2, ze = 0.3, co = -0.05, mu = -0.6, yaw = 0.85, pit = 0.2, cab = -0.1, izq = -0.55, flex = 0.95, paso = 0.8, giro = 0.5 }),
+		pose({ th = 0.2, ph = 1.42, ze = 0.35, co = -0.1, mu = -0.7, yaw = 0.95, pit = 0.24, cab = -0.12, izq = -0.6, flex = 1.0, paso = 0.9, giro = 0.56 }),
+	},
+}
+-- Fases del mazazo (fraccion de DURACION_MAZAZO): carga larga, descarga corta, remate y recuperacion
+local FASES_MAZA = { preparacion = 0.5, golpe = 0.6, remate = 0.78 }
+
 -- Atenuacion del giro de cintura y cadera de los tajos
 local GIRO_CINTURA = 0.55
 local GIRO_CADERA = 0.4
@@ -147,15 +181,20 @@ local function mezclar(a: Pose, b: Pose, t: number): Pose
 	return r :: Pose
 end
 
-local function poseEn(variante: { Pose }, u: number): Pose
-	if u < FIN_PREPARACION then
-		return mezclar(variante[1], variante[2], salida(u / FIN_PREPARACION))
-	elseif u < FIN_TAJO then
-		return mezclar(variante[2], variante[3], entrada((u - FIN_PREPARACION) / (FIN_TAJO - FIN_PREPARACION)))
-	elseif u < FIN_REMATE then
-		return mezclar(variante[3], variante[4], salida((u - FIN_TAJO) / (FIN_REMATE - FIN_TAJO)))
+local FASES_ESPADA = { preparacion = FIN_PREPARACION, golpe = FIN_TAJO, remate = FIN_REMATE }
+type Fases = { preparacion: number, golpe: number, remate: number }
+
+local function poseEn(variante: { Pose }, u: number, fases: Fases?): Pose
+	local f = fases or FASES_ESPADA
+	local fp, fg, fr = f.preparacion, f.golpe, f.remate
+	if u < fp then
+		return mezclar(variante[1], variante[2], salida(u / fp))
+	elseif u < fg then
+		return mezclar(variante[2], variante[3], entrada((u - fp) / (fg - fp)))
+	elseif u < fr then
+		return mezclar(variante[3], variante[4], salida((u - fg) / (fr - fg)))
 	end
-	return mezclar(variante[4], variante[1], suave((u - FIN_REMATE) / (1 - FIN_REMATE)))
+	return mezclar(variante[4], variante[1], suave((u - fr) / (1 - fr)))
 end
 
 --------------------------------------------------------------------------------
@@ -164,11 +203,16 @@ end
 
 type Estado = {
 	personaje: Model,
-	-- espada
+	-- espada / maza (el mismo canal "espada": no se puede dar un tajo y un mazazo a la vez)
+	arma: string, -- "espada" | "maza"
 	tajoInicio: number?,
 	tajoVariante: number,
 	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
 	sonidoPendiente: boolean,
+	impactoPendiente: boolean, -- maza: golpe seco aun no reproducido
+	propio: boolean, -- maza del jugador local: sacude su camara en el impacto
+	sacudidaHasta: number,
+	sacudidaFuerza: number,
 	espadaActiva: boolean,
 	estela: Trail?,
 	-- escudo
@@ -194,10 +238,15 @@ local function obtenerEstado(personaje: Model): Estado
 	end
 	local nuevo: Estado = {
 		personaje = personaje,
+		arma = "espada",
 		tajoInicio = nil,
 		tajoVariante = 1,
 		congelado = nil,
 		sonidoPendiente = false,
+		impactoPendiente = false,
+		propio = false,
+		sacudidaHasta = 0,
+		sacudidaFuerza = 0,
 		espadaActiva = false,
 		estela = nil,
 		guardiaObjetivo = false,
@@ -283,7 +332,7 @@ local function estelaDe(e: Estado): Trail?
 	end
 	e.estela = nil
 	local tool = e.personaje:FindFirstChildOfClass("Tool")
-	local t = tool and tool:FindFirstChild("EstelaEspada", true)
+	local t = tool and (tool:FindFirstChild("EstelaEspada", true) or tool:FindFirstChild("EstelaMaza", true))
 	if t and t:IsA("Trail") then
 		e.estela = t
 		return t
@@ -325,6 +374,75 @@ local function ondaDeChoque(raizEscudo: BasePart)
 	end)
 end
 
+-- Golpe seco de la maza (local a cada cliente): sonido grave y contundente, polvo y lascas en el suelo bajo la
+-- cabeza de la maza y, en el jugador que golpea, sacudida de camara. Solo el mazazo vertical (variante 1)
+-- golpea el suelo; el barrido (variante 2) suena seco pero sin polvo.
+local function golpeSeco(e: Estado)
+	local char = e.personaje
+	reproducirSonido(char, SONIDO_GOLPE_SECO, 0.75, 0.62 + 0.06 * math.random())
+	reproducirSonido(char, SONIDO_BLOQUEO, 0.22, 0.48)
+	if e.propio then
+		e.sacudidaHasta = os.clock() + 0.22
+		e.sacudidaFuerza = if e.tajoVariante == 1 then 0.32 else 0.18
+	end
+	if e.tajoVariante ~= 1 then
+		return
+	end
+	local tool = char:FindFirstChildOfClass("Tool")
+	local at = tool and tool:FindFirstChild("ImpactoMaza", true)
+	if not at or not at:IsA("Attachment") then
+		return
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char }
+	local origen = at.WorldPosition + Vector3.new(0, 1.5, 0)
+	local r = Workspace:Raycast(origen, Vector3.new(0, -7, 0), params)
+	if not r then
+		return
+	end
+	local soporte = Instance.new("Part")
+	soporte.Name = "PolvoMazazo"
+	soporte.Anchored = true
+	soporte.CanCollide = false
+	soporte.CanQuery = false
+	soporte.CanTouch = false
+	soporte.Transparency = 1
+	soporte.Size = Vector3.new(0.2, 0.2, 0.2)
+	soporte.CFrame = CFrame.new(r.Position + Vector3.new(0, 0.2, 0))
+	soporte.Parent = Workspace.CurrentCamera or Workspace
+	local polvo = Instance.new("ParticleEmitter")
+	polvo.Rate = 0
+	polvo.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	polvo.Color = ColorSequence.new(Color3.fromRGB(150, 138, 122), Color3.fromRGB(96, 88, 80))
+	polvo.LightInfluence = 0.8
+	polvo.Lifetime = NumberRange.new(0.6, 1.1)
+	polvo.Speed = NumberRange.new(5, 10)
+	polvo.SpreadAngle = Vector2.new(85, 15)
+	polvo.Drag = 4
+	polvo.Rotation = NumberRange.new(0, 360)
+	polvo.RotSpeed = NumberRange.new(-60, 60)
+	polvo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2.4) })
+	polvo.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	polvo.Parent = soporte
+	local lascas = Instance.new("ParticleEmitter")
+	lascas.Rate = 0
+	lascas.Color = ColorSequence.new(Color3.fromRGB(110, 104, 96), Color3.fromRGB(70, 66, 62))
+	lascas.Lifetime = NumberRange.new(0.4, 0.7)
+	lascas.Speed = NumberRange.new(8, 15)
+	lascas.SpreadAngle = Vector2.new(50, 50)
+	lascas.Acceleration = Vector3.new(0, -50, 0)
+	lascas.Rotation = NumberRange.new(0, 360)
+	lascas.RotSpeed = NumberRange.new(-300, 300)
+	lascas.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0.06) })
+	lascas.Parent = soporte
+	polvo:Emit(14)
+	lascas:Emit(12)
+	task.delay(1.4, function()
+		soporte:Destroy()
+	end)
+end
+
 --------------------------------------------------------------------------------
 -- API publica
 --------------------------------------------------------------------------------
@@ -332,20 +450,38 @@ end
 -- Inicia un tajo de espada (variante 1..NUM_VARIANTES).
 function AnimacionCombate.tajo(personaje: Model, variante: number, conSonido: boolean?)
 	local e = obtenerEstado(personaje)
+	e.arma = "espada"
 	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
 	e.tajoInicio = os.clock()
 	e.congelado = nil
 	e.sonidoPendiente = conSonido ~= false
+	e.impactoPendiente = false
+end
+
+-- Inicia un mazazo con la Maza con pinchos (variante 1..NUM_VARIANTES_MAZA). `propio` = es el jugador local
+-- (sacude su camara en el golpe seco).
+function AnimacionCombate.mazazo(personaje: Model, variante: number, conSonido: boolean?, propio: boolean?)
+	local e = obtenerEstado(personaje)
+	e.arma = "maza"
+	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES_MAZA)
+	e.tajoInicio = os.clock()
+	e.congelado = nil
+	e.sonidoPendiente = conSonido ~= false
+	e.impactoPendiente = conSonido ~= false
+	e.propio = propio == true
 end
 
 -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
-function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?)
+-- `arma` = "maza" para previsualizar los mazazos.
+function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?, arma: string?)
 	local e = obtenerEstado(personaje)
 	if variante and u then
-		e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES)
+		e.arma = if arma == "maza" then "maza" else "espada"
+		e.tajoVariante = math.clamp(math.floor(variante), 1, if e.arma == "maza" then #VARIANTES_MAZA else #VARIANTES)
 		e.tajoInicio = os.clock()
 		e.congelado = math.clamp(u, 0, 0.999)
 		e.sonidoPendiente = false
+		e.impactoPendiente = false
 	else
 		e.congelado = nil
 		e.tajoInicio = nil
@@ -359,10 +495,16 @@ function AnimacionCombate.detenerTajo(personaje: Model)
 		e.tajoInicio = nil
 		e.congelado = nil
 		e.sonidoPendiente = false
+		e.impactoPendiente = false
 		fijarEstela(e, false)
 		e.espadaActiva = false
 	end
 	AnimacionJugador.limpiarFuente(personaje, "espada")
+end
+
+-- Duracion del golpe en curso (tajo o mazazo)
+local function duracionDe(e: Estado): number
+	return if e.arma == "maza" then AnimacionCombate.DURACION_MAZAZO else AnimacionCombate.DURACION_TAJO
 end
 
 -- Sube (true) o baja (false) la guardia del escudo.
@@ -392,6 +534,12 @@ function AnimacionCombate.limpiar(personaje: Model)
 	local e = estados[personaje]
 	if e then
 		fijarEstela(e, false)
+		if e.sacudidaFuerza > 0 then
+			local hum = personaje:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.CameraOffset = Vector3.zero
+			end
+		end
 	end
 	estados[personaje] = nil
 	AnimacionJugador.limpiarFuente(personaje, "espada")
@@ -411,7 +559,7 @@ function AnimacionCombate.atacando(personaje: Model): boolean
 	if not e or not e.tajoInicio then
 		return false
 	end
-	return os.clock() - e.tajoInicio < AnimacionCombate.DURACION_TAJO
+	return os.clock() - e.tajoInicio < duracionDe(e)
 end
 
 --------------------------------------------------------------------------------
@@ -442,7 +590,9 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		end
 		return
 	end
-	local u = e.congelado or (os.clock() - inicio) / AnimacionCombate.DURACION_TAJO
+	local esMaza = e.arma == "maza"
+	local fases: Fases = if esMaza then FASES_MAZA else FASES_ESPADA
+	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
 		e.tajoInicio = nil
 		AnimacionJugador.limpiarFuente(e.personaje, "espada")
@@ -450,13 +600,22 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		e.espadaActiva = false
 		return
 	end
-	if e.sonidoPendiente and u >= FIN_PREPARACION then
+	if e.sonidoPendiente and u >= fases.preparacion then
 		e.sonidoPendiente = false
-		reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
+		-- La maza silba mas grave y pesada que la espada
+		if esMaza then
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.55 + 0.05 * math.random())
+		else
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
+		end
 	end
-	fijarEstela(e, e.congelado == nil and u >= FIN_PREPARACION - 0.04 and u <= FIN_REMATE + 0.06)
+	if esMaza and e.impactoPendiente and u >= fases.golpe then
+		e.impactoPendiente = false
+		golpeSeco(e)
+	end
+	fijarEstela(e, e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
 
-	local p = poseEn(VARIANTES[e.tajoVariante], u)
+	local p = if esMaza then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA) else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6
 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
@@ -589,6 +748,26 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	joint.C0 = mano.CFrame:ToObjectSpace(mundoReposo:Lerp(mundoGuardia, math.clamp((g + gc) * 0.5, 0, 1)))
 end
 
+-- Sacudida de camara del golpe seco de la maza (solo el jugador que golpea): desplaza Humanoid.CameraOffset
+-- con ruido que se apaga en ~0.2 s y lo devuelve a cero.
+local function pasoSacudida(e: Estado)
+	if e.sacudidaFuerza <= 0 then
+		return
+	end
+	local hum = e.personaje:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	local resto = e.sacudidaHasta - os.clock()
+	if resto <= 0 then
+		e.sacudidaFuerza = 0
+		hum.CameraOffset = Vector3.zero
+		return
+	end
+	local a = e.sacudidaFuerza * math.clamp(resto / 0.22, 0, 1)
+	hum.CameraOffset = Vector3.new((math.random() - 0.5) * 2 * a, (math.random() - 0.5) * 2 * a, (math.random() - 0.5) * a)
+end
+
 if RunService:IsClient() then
 	RunService.RenderStepped:Connect(function(dt: number)
 		dt = math.min(dt, 0.1)
@@ -601,6 +780,7 @@ if RunService:IsClient() then
 					pasoEspada(e, rig)
 					pasoEscudo(e, rig, dt)
 				end
+				pasoSacudida(e)
 			end
 		end
 	end)
