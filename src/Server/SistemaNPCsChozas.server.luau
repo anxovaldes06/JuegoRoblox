@@ -58,7 +58,9 @@ local ENFRIAMIENTO_PROMPT = 0.6 -- un mismo jugador no reabre la tienda mas rapi
 local NOMBRE_PICO = AnimacionesExtra.NOMBRE_PICO
 local PRECIO_PICO = 180 -- antes 120; todos los precios de compra x1.5
 local RANURA_PICO = 4
-local GRIP_PICO = CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-75), 0, 0)
+-- Agarre recto (mango casi vertical): no atraviesa el brazo. Durante el golpe AnimacionesExtra lo lleva en
+-- cada cliente al agarre con el que se midieron las poses (GRIP_PICO_GOLPE).
+local GRIP_PICO = AnimacionesExtra.GRIP_PICO
 local DURACION_PICO = AnimacionesExtra.DURACION_PICO
 local IMPACTO_PICO = AnimacionesExtra.IMPACTO_PICO -- fraccion de la animacion en la que golpea
 local ENFRIAMIENTO_PICO = DURACION_PICO + 0.1

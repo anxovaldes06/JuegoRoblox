@@ -27,6 +27,15 @@ AnimacionesExtra.NOMBRE_PIPA = "PipaDeFumar"
 AnimacionesExtra.DURACION_PICO = 0.8
 AnimacionesExtra.IMPACTO_PICO = 0.5 -- fraccion de DURACION_PICO en la que la punta golpea (servidor: mineria)
 AnimacionesExtra.NOMBRE_PICO = "Pico"
+-- Agarre del Pico (Tool.Grip). RECTO (2026-12-01): mango casi vertical con la cabeza arriba y la punta al
+-- frente, 7 grados hacia fuera. Medido en Studio sobre un R15 con la pose de herramienta: con el agarre
+-- anterior (-75 grados) el mango quedaba tumbado a lo largo del antebrazo y la cabeza y la pala se metian en
+-- el brazo (~2000 puntos del pico dentro de mano/antebrazo/brazo); con este, 0 en brazo y antebrazo y 0.16
+-- studs de holgura entre el mango y el antebrazo.
+AnimacionesExtra.GRIP_PICO = CFrame.new(0, -0.35, 0) * CFrame.fromEulerAnglesXYZ(math.rad(-2), math.rad(4), math.rad(7))
+-- Agarre con el que se midieron las poses del golpe (alzado e impacto): durante el picado el C1 del RightGrip
+-- se lleva a este agarre segun el peso de la pose y vuelve al recto al terminar (solo en cada cliente).
+AnimacionesExtra.GRIP_PICO_GOLPE = CFrame.new(0, -0.35, 0) * CFrame.Angles(math.rad(-75), 0, 0)
 AnimacionesExtra.DURACION_FLAUTA = 4.5
 AnimacionesExtra.ENTRADA_FLAUTA = 0.12 -- fraccion: tiempo de llevarla a la boca (y de bajarla al final)
 AnimacionesExtra.NOMBRE_FLAUTA = "FlautaDePan"
@@ -55,6 +64,24 @@ local function restaurarAgarre(personaje: Model)
 	end
 end
 
+-- RightGrip (Weld de la mano derecha) que sujeta la Tool `nombre`, o nil.
+local function agarreDeTool(personaje: Model, nombre: string): Weld?
+	local mano = personaje:FindFirstChild("RightHand") or personaje:FindFirstChild("Right Arm")
+	local w = mano and mano:FindFirstChild("RightGrip")
+	if w and w:IsA("Weld") and w.Part1 and w.Part1.Parent and w.Part1.Parent.Name == nombre then
+		return w
+	end
+	return nil
+end
+
+-- Pico: C1 del agarre entre el recto (peso 0) y el del golpe (peso 1)
+local function agarrePico(personaje: Model, peso: number)
+	local w = agarreDeTool(personaje, AnimacionesExtra.NOMBRE_PICO)
+	if w then
+		w.C1 = AnimacionesExtra.GRIP_PICO:Lerp(AnimacionesExtra.GRIP_PICO_GOLPE, math.clamp(peso, 0, 1))
+	end
+end
+
 local function detener(personaje: Model, fuente: string)
 	local porFuente = activas[personaje]
 	local c = porFuente and porFuente[fuente]
@@ -67,6 +94,8 @@ local function detener(personaje: Model, fuente: string)
 	end
 	if fuente == "flauta" then
 		restaurarAgarre(personaje)
+	elseif fuente == "pico" then
+		agarrePico(personaje, 0) -- vuelve al agarre recto
 	end
 	AnimacionJugador.limpiarFuente(personaje, fuente)
 end
@@ -304,6 +333,8 @@ local function posePico(personaje: Model, u: number)
 	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
 		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
 	end
+	-- Las poses del golpe se midieron con GRIP_PICO_GOLPE: el agarre gira a la vez que entra la pose
+	agarrePico(personaje, p.w)
 end
 
 function AnimacionesExtra.picar(personaje: Model)

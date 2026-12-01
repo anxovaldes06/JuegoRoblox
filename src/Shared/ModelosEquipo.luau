@@ -937,28 +937,28 @@ function ModelosEquipo.aplicarPico(herramienta: Tool)
 		})
 	end
 
-	-- Brazo delantero en punta (-Z, ligeramente inclinado hacia abajo)
-	pieza("BrazoPuntaBase", V3(0.18, 0.2, 0.56), CF(0, yCab - 0.03, -0.42) * ANG(rad(-8), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
-	pieza(
-		"PuntaAfilada",
-		V3(0.12, 0.16, 0.52),
-		CF(0, yCab - 0.11, -0.92) * ANG(rad(-16), 0, 0),
-		MAT.Metal,
-		aceroFilo,
-		{ reflejo = 0.35 }
-	)
-	pieza(
-		"PuntaExtremo",
-		V3(0.07, 0.09, 0.22),
-		CF(0, yCab - 0.19, -1.24) * ANG(rad(-22), 0, 0),
-		MAT.Foil,
-		aceroFilo,
-		{ reflejo = 0.45 }
-	)
-
-	-- Brazo trasero tipo cincel / pala estrecha (+Z)
-	pieza("BrazoPalaBase", V3(0.18, 0.18, 0.48), CF(0, yCab - 0.02, 0.38) * ANG(rad(7), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
-	pieza("PalaCincel", V3(0.24, 0.08, 0.38), CF(0, yCab - 0.08, 0.76) * ANG(rad(14), 0, 0), MAT.Metal, aceroFilo, { reflejo = 0.35 })
+	-- Dos brazos IGUALES en punta, en espejo respecto al ojo (2026-12-01: antes el trasero era una pala mas
+	-- corta, 0.95 frente a 1.32 studs, y el pico se veia descompensado). Ambos se curvan un poco hacia abajo.
+	for _, lado in ipairs({ -1, 1 }) do -- -1 = delante (-Z), 1 = detras (+Z)
+		local sufijo = if lado < 0 then "" else "Trasera"
+		pieza("BrazoPuntaBase" .. sufijo, V3(0.18, 0.2, 0.56), CF(0, yCab - 0.03, lado * 0.42) * ANG(rad(lado * 8), 0, 0), MAT.Metal, hierro, { reflejo = 0.22 })
+		pieza(
+			"PuntaAfilada" .. sufijo,
+			V3(0.12, 0.16, 0.52),
+			CF(0, yCab - 0.11, lado * 0.92) * ANG(rad(lado * 16), 0, 0),
+			MAT.Metal,
+			aceroFilo,
+			{ reflejo = 0.35 }
+		)
+		pieza(
+			"PuntaExtremo" .. sufijo,
+			V3(0.07, 0.09, 0.22),
+			CF(0, yCab - 0.19, lado * 1.24) * ANG(rad(lado * 22), 0, 0),
+			MAT.Foil,
+			aceroFilo,
+			{ reflejo = 0.45 }
+		)
+	end
 
 	-- Attachment en la punta del pico para chispas y polvo al picar
 	local puntaAtt = Instance.new("Attachment")
