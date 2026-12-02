@@ -813,10 +813,55 @@ local function etiquetaNPC(hrp, nombreGui, texto)
 	lbl.Text = texto
 	lbl.TextColor3 = COL.Dorado
 	lbl.TextScaled = true
+	lbl.TextStrokeColor3 = rgb(18, 12, 8)
+	lbl.TextStrokeTransparency = 0.45
 	lbl.Parent = bb
 	local cn = Instance.new("UICorner")
 	cn.CornerRadius = UDim.new(0, 8)
 	cn.Parent = lbl
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0, 6)
+	margen.PaddingRight = UDim.new(0, 6)
+	margen.PaddingTop = UDim.new(0, 2)
+	margen.PaddingBottom = UDim.new(0, 2)
+	margen.Parent = lbl
+end
+
+-- Rotulo grabado sobre una pieza (SurfaceGui en las dos caras). El texto se ajusta al tablero con
+-- margen interno, un tamano minimo/maximo y un contorno oscuro: se lee de cerca y de lejos y no se
+-- recorta contra el borde de la madera.
+local function rotular(parte, nombreGui, texto, colorTexto, textoOtraCara, colorContorno)
+	local contorno = colorContorno or rgb(20, 12, 6)
+	for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = nombreGui
+		sg.Face = cara
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 50
+		sg.LightInfluence = 0.3
+		sg.Parent = parte
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.Text = if cara == Enum.NormalId.Back or not textoOtraCara then texto else textoOtraCara
+		lbl.TextColor3 = colorTexto
+		lbl.TextScaled = true
+		lbl.TextWrapped = true
+		lbl.TextStrokeColor3 = contorno
+		lbl.TextStrokeTransparency = 0.55
+		lbl.Parent = sg
+		local margen = Instance.new("UIPadding")
+		margen.PaddingLeft = UDim.new(0.06, 0)
+		margen.PaddingRight = UDim.new(0.06, 0)
+		margen.PaddingTop = UDim.new(0.08, 0)
+		margen.PaddingBottom = UDim.new(0.08, 0)
+		margen.Parent = lbl
+		local tope = Instance.new("UITextSizeConstraint")
+		tope.MinTextSize = 12
+		tope.MaxTextSize = 120
+		tope.Parent = lbl
+	end
 end
 
 local function promptNPC(torso, nombre, accion, objeto)
@@ -2363,20 +2408,7 @@ local function construirHerreria(raiz)
 	for _, x in ipairs({ 4.7, 7.5 }) do
 		A.p("CadenaCartel", V3(0.06, 0.3, 0.06), CF(x, 4.55, 6.8), MAT.Metal, COL.Hierro)
 	end
-	for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Name = "LetreroHerreria"
-		sg.Face = cara
-		sg.Parent = tablaCartel
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBold
-		lbl.Text = "HERRERIA"
-		lbl.TextColor3 = rgb(44, 26, 12)
-		lbl.TextScaled = true
-		lbl.Parent = sg
-	end
+	rotular(tablaCartel, "LetreroHerreria", "HERRERÍA", rgb(44, 26, 12))
 
 	-- NPC Herrero (mira hacia el frente del edificio, +Z local)
 	construirNPC({
@@ -2519,20 +2551,7 @@ local function construirTiendaMercader(raiz)
 	for _, x in ipairs({ 6.8, 9.0 }) do
 		cadenaColgante(Ad, V3(x, 5.3, 4.5), V3(x, 5.15, 4.5), 0, 2, 0.04, MAT.Metal, COL.Hierro)
 	end
-	for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Name = "LetreroMercader"
-		sg.Face = cara
-		sg.Parent = tabla
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBold
-		lbl.Text = "MERCADER"
-		lbl.TextColor3 = rgb(44, 20, 10)
-		lbl.TextScaled = true
-		lbl.Parent = sg
-	end
+	rotular(tabla, "LetreroMercader", "MERCADER", rgb(44, 20, 10))
 
 	construirNPC({
 		nombre = "NPC_Mercader",
@@ -2739,20 +2758,7 @@ local function construirZonaCazador(raiz)
 		A.p("PosteCartelCazador", V3(0.3, 4.2, 0.3), CF(3.0, 2.1, 8.6), MAT.Wood, COL.MaderaOscura)
 		A.p("PosteCartelCazador", V3(0.3, 4.2, 0.3), CF(6.6, 2.1, 8.6), MAT.Wood, COL.MaderaOscura)
 		local tabla = A.p("CartelCazador", V3(3.9, 1.1, 0.2), CF(4.8, 3.6, 8.6), MAT.WoodPlanks, COL.MaderaClara)
-		for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-			local sg = Instance.new("SurfaceGui")
-			sg.Name = "LetreroCazador"
-			sg.Face = cara
-			sg.Parent = tabla
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.GothamBold
-			lbl.Text = "CAZADOR"
-			lbl.TextColor3 = rgb(30, 50, 26)
-			lbl.TextScaled = true
-			lbl.Parent = sg
-		end
+		rotular(tabla, "LetreroCazador", "CAZADOR", rgb(30, 50, 26))
 	end
 
 	-- NPC Cazador junto a la hoguera, mirando hacia el camino
@@ -2975,23 +2981,9 @@ local function crearParcela(padre, numero, centro, haciaCalle, tipo)
 			A.p("Mojon", V3(0.8, 1.0, 0.8), CF(s * (W / 2 - 0.4), 0.5, t * (D / 2 - 0.4)), MAT.Slate, COL.RocaClara)
 		end
 	end
-	-- cartel junto a la entrada
-	A.p("PosteCartel", V3(0.3, 3.2, 0.3), CF(entrada / 2 + 1.2, 1.6, -D / 2 - 0.6), MAT.Wood, COL.MaderaOscura)
-	local tabla = A.p("CartelParcela", V3(3.4, 1.4, 0.2), CF(entrada / 2 + 1.2, 2.9, -D / 2 - 0.85), MAT.WoodPlanks, COL.MaderaClara)
-	for _, cara in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Name = "LetreroParcela"
-		sg.Face = cara
-		sg.Parent = tabla
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBold
-		lbl.Text = string.format("PARCELA %d\n%s", numero, string.upper(tipo.uso))
-		lbl.TextColor3 = rgb(44, 26, 12)
-		lbl.TextScaled = true
-		lbl.Parent = sg
-	end
+	-- Sin cartel de parcela: el numero y el uso viven en los atributos (Numero, Uso, Ancho, Fondo,
+	-- Libre) y los avisos del reino se leen en el tablon de la plaza. Asi ninguna parcela nueva
+	-- vuelve a llenar la calle de postes y tablones.
 	return m
 end
 
@@ -3061,21 +3053,7 @@ local function construirTablon(raiz)
 
 	-- Fronton con el titulo grabado
 	local fronton = A.p("FrontonTablon", V3(W + 0.9, 1.0, 0.4), CF(0, yTop + 0.85, zT), MAT.WoodPlanks, COL.MaderaClara)
-	for _, cara in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Name = "TituloTablon"
-		sg.Face = cara
-		sg.LightInfluence = 0.4
-		sg.Parent = fronton
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.Fantasy
-		lbl.Text = (cara == Enum.NormalId.Back) and "TABLON DE LOS HEROES" or "AVISOS DEL REINO"
-		lbl.TextColor3 = rgb(70, 40, 16)
-		lbl.TextScaled = true
-		lbl.Parent = sg
-	end
+	rotular(fronton, "TituloTablon", "TABLÓN DE LOS HEROES", rgb(70, 40, 16), "AVISOS DEL REINO")
 
 	-- Tejadillo a dos aguas con cumbrera
 	A.p("TejadilloTablon", V3(W + 2.4, 0.25, 1.7), CF(0, yTop + 1.75, zT + 0.62) * CFrame.Angles(rad(28), 0, 0), MAT.Slate, COL.Pizarra)

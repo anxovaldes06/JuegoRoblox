@@ -318,9 +318,22 @@ local function construirCamino(raiz: Instance)
 	t.BackgroundTransparency = 1
 	t.Text = "MINAS DE CARBÓN\n¡Cuidado con los gólems!"
 	t.TextScaled = true
+	t.TextWrapped = true
 	t.Font = Enum.Font.Antique
 	t.TextColor3 = Color3.fromRGB(255, 196, 120)
+	t.TextStrokeColor3 = Color3.fromRGB(24, 14, 8)
+	t.TextStrokeTransparency = 0.5
 	t.Parent = sg
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0, 10)
+	margen.PaddingRight = UDim.new(0, 10)
+	margen.PaddingTop = UDim.new(0, 8)
+	margen.PaddingBottom = UDim.new(0, 8)
+	margen.Parent = t
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 100
+	tope.Parent = t
 	local farol = parte(f, "FarolBrasa", V3(0.7, 0.9, 0.7), CF(pos.X, y + 6.3, pos.Z), MAT.Neon, COL.Brasa, { colision = false, transparencia = 0.15 })
 	luz(farol, COL.Brasa, 1.4, 16)
 end

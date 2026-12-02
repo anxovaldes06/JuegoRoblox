@@ -744,10 +744,22 @@ local function bocamina(padre: Instance, base: CFrame)
 	t.BackgroundTransparency = 1
 	t.Text = "MINAS DE HIERRO"
 	t.TextScaled = true
+	t.TextWrapped = true
 	t.Font = Enum.Font.Antique
 	t.TextColor3 = Color3.fromRGB(236, 214, 170)
+	t.TextStrokeColor3 = Color3.fromRGB(24, 14, 8)
 	t.TextStrokeTransparency = 0.5
 	t.Parent = sg
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0, 10)
+	margen.PaddingRight = UDim.new(0, 10)
+	margen.PaddingTop = UDim.new(0, 8)
+	margen.PaddingBottom = UDim.new(0, 8)
+	margen.Parent = t
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 100
+	tope.Parent = t
 	for _, sx in ipairs({ -1, 1 }) do
 		local pos = (base * CF(sx * (radio + 2.0), 6.2, zMarco - 0.8)).Position
 		antorcha(m, pos, base.LookVector)
@@ -949,9 +961,22 @@ local function pasoRestringido(padre: Instance)
 	t.BackgroundTransparency = 1
 	t.Text = "PASO CERRADO\nSe abrira mas adelante"
 	t.TextScaled = true
+	t.TextWrapped = true
+	t.TextStrokeColor3 = Color3.fromRGB(24, 14, 8)
+	t.TextStrokeTransparency = 0.5
 	t.Font = Enum.Font.Antique
 	t.TextColor3 = Color3.fromRGB(236, 214, 170)
 	t.Parent = sg
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0, 10)
+	margen.PaddingRight = UDim.new(0, 10)
+	margen.PaddingTop = UDim.new(0, 8)
+	margen.PaddingBottom = UDim.new(0, 8)
+	margen.Parent = t
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 100
+	tope.Parent = t
 	-- Barrera invisible (colisiona con todo; la quitara la mision)
 	local barrera = P("BarreraPaso", V3(14, 16, 1.4), CF(0, 7, 0), MAT.SmoothPlastic, Color3.new(1, 1, 1), { transparencia = 1 })
 	barrera.CastShadow = false
@@ -987,9 +1012,22 @@ local function postePaso(padre: Instance)
 	t.BackgroundTransparency = 1
 	t.Text = "MINAS DE HIERRO  →\n¡Cuidado con los trols!"
 	t.TextScaled = true
+	t.TextWrapped = true
+	t.TextStrokeColor3 = Color3.fromRGB(24, 14, 8)
+	t.TextStrokeTransparency = 0.5
 	t.Font = Enum.Font.Antique
 	t.TextColor3 = Color3.fromRGB(236, 214, 170)
 	t.Parent = sg
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0, 10)
+	margen.PaddingRight = UDim.new(0, 10)
+	margen.PaddingTop = UDim.new(0, 8)
+	margen.PaddingBottom = UDim.new(0, 8)
+	margen.Parent = t
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 100
+	tope.Parent = t
 	local farol = parte(padre, "FarolPoste", V3(0.7, 0.9, 0.7), CF(pos.X, y + 6.3, pos.Z), MAT.Neon, COL.FuegoClaro, { colision = false, transparencia = 0.15 })
 	luz(farol, COL.Fuego, 1.3, 16)
 end

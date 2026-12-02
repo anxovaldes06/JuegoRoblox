@@ -53,6 +53,8 @@ local function texto(padre: Instance, nombre: string, contenido: string, fuente:
 	l.TextSize = tam
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextTruncate = Enum.TextTruncate.AtEnd
+	l.TextStrokeColor3 = MedievalUI.Paleta.Sombra
+	l.TextStrokeTransparency = 0.7
 	l.Parent = padre
 	return l
 end

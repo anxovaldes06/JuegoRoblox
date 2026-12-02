@@ -31,6 +31,10 @@ PROBLEMAS QUE CORRIGE (medidos en Studio el 2026-11-25)
   7. Pared transparente al entrar: los MeshPart del modelo tienen DoubleSided = false, asi que desde
      dentro las caras no se dibujan y la pared parece transparente (se ve el exterior / el cielo). Se
      activa DoubleSided en todos los MeshPart.
+  8. Parcela integrada: despues de colocar la casa se integra su parcela (ParcelasUtil): se retiran el
+     cartel de parcela y la losa/bordillos/mojones que asomaban bajo la casa y en el acceso, y el
+     terreno queda a la vista. La casa ya apoyaba en el terreno (punto 4), asi que no queda flotando.
+     Requiere que ParcelasUtil este sincronizado (Argon); si no, avisa y deja la parcela como estaba.
 ]]
 
 -------------------------------------------------------------------------------
@@ -221,6 +225,23 @@ if solar and solar:IsA("BasePart") then
 		"[ColocarCasaAlquimista] Movida (%.2f, %.2f, %.2f) sobre %s; base del zocalo en y = %.2f (suelo %.2f - %.2f)",
 		deltaXZ.X, deltaY, deltaXZ.Z, PARCELA, cotaSuelo - ENTERRAR, cotaSuelo, ENTERRAR
 	))
+end
+
+-- 4b. Parcela integrada: sin cartel ni losa propia bajo la casa (ya apoya en el terreno del punto 4).
+if parcela then
+	local okMod, ParcelasUtil = pcall(function()
+		return require(game:GetService("ServerStorage"):WaitForChild("HerramientasMapa"):WaitForChild("ParcelasUtil"))
+	end)
+	if okMod and ParcelasUtil then
+		local informe = ParcelasUtil.integrar(parcela)
+		parcela:SetAttribute("Estructura", NOMBRE_CASA)
+		print(string.format(
+			"[ColocarCasaAlquimista] %s integrada: base retirada %d, carteles %d",
+			parcela.Name, informe.baseRetirada, informe.cartelesRetirados
+		))
+	else
+		warn("[ColocarCasaAlquimista] No se pudo cargar ParcelasUtil; la parcela conserva su losa y su cartel.")
+	end
 end
 
 -- 5. Piezas duplicadas (z-fighting en las paredes)

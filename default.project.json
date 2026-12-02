@@ -245,6 +245,9 @@
         "IntegrarEstructuras": {
           "$path": "src/ServerStorage/HerramientasMapa/IntegrarEstructuras.lua"
         },
+        "ParcelasUtil": {
+          "$path": "src/ServerStorage/HerramientasMapa/ParcelasUtil.luau"
+        },
         "PulirChozaMinero": {
           "$path": "src/ServerStorage/HerramientasMapa/PulirChozaMinero.lua"
         },

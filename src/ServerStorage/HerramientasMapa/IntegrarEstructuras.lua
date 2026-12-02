@@ -25,16 +25,21 @@ QUE HACE (medido en Studio el 2026-11-26)
        comprueba que el acceso hasta la puerta este libre (el umbral de rocas mide ~1 stud).
   2. Asentamiento. La base real de cada estructura se mide con 48 rayos horizontales hacia su centro a
      alturas crecientes: la base es la primera altura a la que >= FRACCION_BASE de los rayos tocan el
-     modelo (asi no cuentan escalones ni rocas sueltas). Se baja/sube la estructura para que esa base
-     quede HUNDIR studs por debajo del suelo de referencia: la losa de su parcela (y = 0.15) o el terreno.
+     modelo (asi no cuentan escalones ni rocas sueltas). La losa de la parcela se retira ANTES (paso 4),
+     asi que la referencia es siempre el terreno: la base queda HUNDIR studs por debajo de el.
      Antes: casa 1 +0.4, casa 2 +1.3, casa 3 +0.15, casa 4 +1.1, choza del minero +0.4, choza grande +1.2.
   3. Terreno. Se muestrea el Terrain bajo cada planta (rejilla de 4 studs). Si hay huecos (terreno mas
      bajo que la base) se rellenan con Grass hasta la base; si sobresale por encima solo se avisa.
      Hoy el terreno es plano (+-0.02) y este paso no cambia nada.
-  4. Carteles. Se destruyen los carteles/postes (CartelParcela, PosteCartel o nombres con cartel,
-     letrero, sign, indicador, senal) que quedan dentro de la planta de cada estructura o delante de
-     ella (MARGEN_CARTELES studs). Nunca se tocan NPC, modelos con Humanoid, ProximityPrompt, farolas
-     ni el tablon de la plaza. La parcela ocupada queda con Libre = false y Estructura = <nombre>.
+  4. Parcelas. Ninguna parcela lleva cartel propio: se eliminan de TODAS las parcelas (tambien de las
+     ya construidas) los carteles de parcela (CartelParcela, LetreroParcela y el PosteCartel de la
+     propia parcela) y se retira la base sobrante (Suelo, bordillos y mojones) de la parcela que ocupa
+     cada estructura. Asi la casa queda integrada en la calle, sin losa propia ni bordillos que
+     estorben en el acceso; el terreno queda a la vista, al nivel de la hierba de alrededor. La
+     parcela conserva Numero, Uso, Marco y Tamano como atributos. Nunca se toca lo blindado
+     (Indestructible), NPC, Humanoid, ProximityPrompt, farolas ni el tablon de la plaza. La parcela
+     queda con Libre = false, Integrada = true y Estructura = <nombre>.
+  5. Resto de parcelas ya ocupadas (por ejemplo la del Alquimista) se integran igual al final.
 ]]
 
 -------------------------------------------------------------------------------
@@ -55,14 +60,15 @@ local FRACCION_BASE = 0.7 -- fraccion de rayos que deben tocar el modelo para co
 local HUNDIR = 0.2 -- studs que la base queda por debajo del suelo (sin rendijas, la hierba no asoma)
 local TOLERANCIA_ASENTAR = 0.05 -- no se mueve si ya esta a menos de esto
 local TOLERANCIA_TERRENO = 0.5 -- huecos de terreno mas profundos que esto se rellenan
-local MARGEN_CARTELES = 6 -- studs alrededor de la planta en los que se buscan carteles
-local PATRONES_CARTEL = { "cartel", "letrero", "sign", "indicador", "senal", "señal" }
-local EXCLUIR_ANCESTROS = { "farola", "tablon", "pizarra", "npc_" }
 -------------------------------------------------------------------------------
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Workspace = game:GetService("Workspace")
+local ServerStorage = game:GetService("ServerStorage")
 local terreno = Workspace.Terrain
+
+-- Limpieza/integracion de parcelas compartida con las demas herramientas de mapa.
+local ParcelasUtil = require(ServerStorage:WaitForChild("HerramientasMapa"):WaitForChild("ParcelasUtil"))
 
 local grabacion = ChangeHistoryService:TryBeginRecording("IntegrarEstructuras")
 
@@ -154,25 +160,6 @@ local function alturaTerreno(x: number, z: number): number?
 	return if r then r.Position.Y else nil
 end
 
--- Parcela del mapa cuyo solar contiene el punto (x, z), si la hay.
-local function parcelaEn(x: number, z: number): (Instance?, BasePart?)
-	local mapa = Workspace:FindFirstChild("MapaMedieval")
-	local parcelas = mapa and mapa:FindFirstChild("Parcelas")
-	if not parcelas then
-		return nil, nil
-	end
-	for _, p in ipairs(parcelas:GetChildren()) do
-		local suelo = p:FindFirstChild("Suelo")
-		if suelo and suelo:IsA("BasePart") then
-			local rel = suelo.CFrame:PointToObjectSpace(Vector3.new(x, suelo.Position.Y, z))
-			if math.abs(rel.X) <= suelo.Size.X / 2 and math.abs(rel.Z) <= suelo.Size.Z / 2 then
-				return p, suelo
-			end
-		end
-	end
-	return nil, nil
-end
-
 -- Altura (sobre `ref`) a la que empieza la base solida del modelo.
 local function medirBase(modelo: Model, ref: number): number?
 	local minV, maxV = cajaMundo(modelo)
@@ -201,40 +188,34 @@ local function medirBase(modelo: Model, ref: number): number?
 	return nil
 end
 
-local function asentar(modelo: Model): (string, number, Instance?)
+local function asentar(modelo: Model): (string, number)
+	-- La losa de la parcela ya se retiro antes de asentar (ParcelasUtil.integrar): la referencia es
+	-- siempre el terreno, que es donde queda apoyada la casa. Asi el resultado no cambia si se repite.
 	local minV, maxV = cajaMundo(modelo)
-	local centro = (minV + maxV) / 2
-	local parcela, suelo = parcelaEn(centro.X, centro.Z)
-	local ref: number
-	if suelo then
-		ref = suelo.Position.Y + suelo.Size.Y / 2
-	else
-		-- Terreno: punto mas alto bajo la planta (rejilla 5 x 5), para no enterrar la entrada.
-		ref = -math.huge
-		for i = 0, 4 do
-			for j = 0, 4 do
-				local x = minV.X + (maxV.X - minV.X) * (0.1 + 0.2 * i)
-				local z = minV.Z + (maxV.Z - minV.Z) * (0.1 + 0.2 * j)
-				local t = alturaTerreno(x, z)
-				if t then
-					ref = math.max(ref, t)
-				end
+	local ref = -math.huge
+	for i = 0, 4 do
+		for j = 0, 4 do
+			local x = minV.X + (maxV.X - minV.X) * (0.1 + 0.2 * i)
+			local z = minV.Z + (maxV.Z - minV.Z) * (0.1 + 0.2 * j)
+			local t = alturaTerreno(x, z)
+			if t then
+				ref = math.max(ref, t)
 			end
 		end
-		if ref == -math.huge then
-			ref = 0
-		end
+	end
+	if ref == -math.huge then
+		ref = 0
 	end
 	local base = medirBase(modelo, ref)
 	if not base then
-		return "no se encontro la base (sin cambios)", ref, parcela
+		return "no se encontro la base (sin cambios)", ref
 	end
 	-- DesfaseAsentamiento: ajuste fino propio de la estructura (p. ej. la Choza del Minero se sube 0.30
 	-- para que las traviesas de su via apoyen en la losa; lo pone PulirChozaMinero).
 	local desfase = modelo:GetAttribute("DesfaseAsentamiento")
 	local mover = -(base + HUNDIR) + (if type(desfase) == "number" then desfase else 0)
 	if math.abs(mover) < TOLERANCIA_ASENTAR then
-		return string.format("ya asentada (base %.2f sobre y=%.2f)", base, ref), ref, parcela
+		return string.format("ya asentada (base %.2f sobre y=%.2f)", base, ref), ref
 	end
 	modelo:PivotTo(modelo:GetPivot() + Vector3.new(0, mover, 0))
 	local despues = medirBase(modelo, ref)
@@ -246,8 +227,7 @@ local function asentar(modelo: Model): (string, number, Instance?)
 		if mover < 0 then "bajada" else "subida",
 		math.abs(mover)
 	),
-		ref,
-		parcela
+		ref
 end
 
 -------------------------------------------------------------------------------
@@ -292,72 +272,26 @@ local function nivelarTerreno(modelo: Model, ref: number): string
 end
 
 -------------------------------------------------------------------------------
--- 4. Carteles delante de la estructura
+-- 4. Parcelas: carteles fuera y base sobrante retirada bajo el edificio
 -------------------------------------------------------------------------------
-local function esCartel(inst: Instance): boolean
-	if inst.Name == "PosteCartel" or inst.Name == "CartelParcela" then
-		return true
-	end
-	local n = string.lower(inst.Name)
-	for _, patron in ipairs(PATRONES_CARTEL) do
-		if string.find(n, patron, 1, true) then
-			return true
-		end
-	end
-	return false
-end
-
-local function protegido(inst: Instance): boolean
-	if inst:FindFirstChildWhichIsA("ProximityPrompt", true) or inst:FindFirstChildWhichIsA("Humanoid", true) then
-		return true
-	end
-	local actual: Instance? = inst
-	while actual and actual ~= Workspace do
-		local n = string.lower(actual.Name)
-		for _, patron in ipairs(EXCLUIR_ANCESTROS) do
-			if string.find(n, patron, 1, true) then
-				return true
-			end
-		end
-		if actual:IsA("Model") and actual:FindFirstChildOfClass("Humanoid") then
-			return true
-		end
-		actual = actual.Parent
-	end
-	return false
-end
-
-local function quitarCarteles(modelo: Model): { string }
-	local minV, maxV = cajaMundo(modelo)
-	local borrados: { string } = {}
-	local candidatos: { Instance } = {}
-	for _, d in ipairs(Workspace:GetDescendants()) do
-		if (d:IsA("BasePart") or d:IsA("Model")) and esCartel(d) then
-			table.insert(candidatos, d)
-		end
-	end
-	for _, d in ipairs(candidatos) do
-		if d.Parent and not protegido(d) then
-			local pos = if d:IsA("Model") then d:GetPivot().Position else (d :: BasePart).Position
-			if
-				pos.X >= minV.X - MARGEN_CARTELES
-				and pos.X <= maxV.X + MARGEN_CARTELES
-				and pos.Z >= minV.Z - MARGEN_CARTELES
-				and pos.Z <= maxV.Z + MARGEN_CARTELES
-				and pos.Y <= maxV.Y
-			then
-				table.insert(borrados, d:GetFullName())
-				d:Destroy()
-			end
-		end
-	end
-	return borrados
-end
+-- (ParcelasUtil.quitarCarteles se ejecuta una vez para TODAS las parcelas, tambien las ya construidas;
+--  ParcelasUtil.integrar se aplica a la parcela que ocupa cada estructura, antes de asentarla.)
 
 -------------------------------------------------------------------------------
 -- Secuencia
 -------------------------------------------------------------------------------
 local resumen: { string } = {}
+
+local carteles = ParcelasUtil.quitarCarteles()
+table.insert(
+	resumen,
+	string.format(
+		"[IntegrarEstructuras] carteles de parcela retirados (%d)%s",
+		#carteles,
+		if #carteles > 0 then ": " .. table.concat(carteles, ", ") else ""
+	)
+)
+
 for _, ajuste in ipairs(ESTRUCTURAS) do
 	local modelo = Workspace:FindFirstChild(ajuste.nombre)
 	if not modelo or not modelo:IsA("Model") then
@@ -365,27 +299,39 @@ for _, ajuste in ipairs(ESTRUCTURAS) do
 		continue
 	end
 	local m = modelo :: Model
+	local parcela = ParcelasUtil.parcelaDe(m)
+	-- Primero se retira la losa de la parcela: asi el asentamiento mide contra el terreno real.
+	local integracion = if parcela then ParcelasUtil.integrar(parcela) else nil
 	local t1 = anclarYBlindar(m, ajuste)
-	local t2, ref, parcela = asentar(m)
+	local t2, ref = asentar(m)
 	local t3 = nivelarTerreno(m, ref)
-	local borrados = quitarCarteles(m)
 	if parcela then
-		parcela:SetAttribute("Libre", false)
 		parcela:SetAttribute("Estructura", ajuste.nombre)
 	end
 	table.insert(
 		resumen,
 		string.format(
-			"[IntegrarEstructuras] %s%s\n   anclaje: %s\n   asentamiento: %s\n   %s\n   carteles borrados (%d): %s",
+			"[IntegrarEstructuras] %s%s\n   anclaje: %s\n   asentamiento: %s\n   %s\n   parcela: %s",
 			ajuste.nombre,
 			if parcela then " (" .. parcela.Name .. ")" else "",
 			t1,
 			t2,
 			t3,
-			#borrados,
-			table.concat(borrados, ", ")
+			if integracion
+				then string.format("base retirada %d, carteles %d", integracion.baseRetirada, integracion.cartelesRetirados)
+				else "sin parcela asociada (no se toca ninguna base)"
 		)
 	)
+end
+
+-- Resto de parcelas ocupadas por otros flujos (p. ej. la Casa del Alquimista).
+local resto = ParcelasUtil.limpiarTodo()
+if #resto.integradas > 0 then
+	local nombres: { string } = {}
+	for _, informe in ipairs(resto.integradas) do
+		table.insert(nombres, informe.parcela)
+	end
+	table.insert(resumen, string.format("[IntegrarEstructuras] otras parcelas integradas (%d): %s", #nombres, table.concat(nombres, ", ")))
 end
 
 if grabacion then

@@ -154,6 +154,12 @@ local function crearRanuraUI(indice: number): RanuraUI
 		Enum.TextXAlignment.Center
 	)
 	lblNombre.ZIndex = 3
+	-- Tamano fijo: con TextScaled, un nombre largo ("Poción de Curación") se encogia hasta 4 px en
+	-- ranuras pequenas. Asi se mantiene legible y se recorta con puntos suspensivos si no cabe.
+	lblNombre.TextScaled = false
+	lblNombre.TextSize = if esTactil then 10 else 12
+	lblNombre.TextTruncate = Enum.TextTruncate.AtEnd
+	MedievalUI.textoLegible(lblNombre)
 
 	local lblEstado = MedievalUI.etiqueta(
 		boton,
@@ -166,6 +172,9 @@ local function crearRanuraUI(indice: number): RanuraUI
 		Enum.TextXAlignment.Center
 	)
 	lblEstado.ZIndex = 3
+	lblEstado.TextScaled = false
+	lblEstado.TextSize = 10
+	MedievalUI.textoLegible(lblEstado)
 
 	return {
 		indice = indice,

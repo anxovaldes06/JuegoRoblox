@@ -1097,7 +1097,19 @@ local function cartelMuelle(padre: Instance, x: number, y: number, z: number, mi
 	label.TextColor3 = C.LuzCalida
 	label.TextScaled = true
 	label.TextWrapped = true
+	label.TextStrokeColor3 = Color3.fromRGB(24, 14, 8)
+	label.TextStrokeTransparency = 0.5
 	label.Parent = gui
+	local margen = Instance.new("UIPadding")
+	margen.PaddingLeft = UDim.new(0.04, 0)
+	margen.PaddingRight = UDim.new(0.04, 0)
+	margen.PaddingTop = UDim.new(0.08, 0)
+	margen.PaddingBottom = UDim.new(0.08, 0)
+	margen.Parent = label
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 60
+	tope.Parent = label
 end
 
 local function construirBarca(padre: Instance, cf: CFrame, nombre: string): Model

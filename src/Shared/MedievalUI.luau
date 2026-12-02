@@ -128,6 +128,29 @@ function MedievalUI.panelMadera(padre: Instance, nombre: string, pos: UDim2, tam
 	return frame
 end
 
+-- Texto legible sobre madera: contorno suave (separa las letras del fondo y del icono de detras) y
+-- topes de tamano. Sin `minPx`, el texto sigue encogiendose si hace falta, pero nunca por debajo del
+-- minimo indicado ni por encima del maximo (evita titulos gigantes en pantallas grandes).
+function MedievalUI.textoLegible(lbl: TextLabel | TextButton, minPx: number?, maxPx: number?): UITextSizeConstraint
+	-- Luau no deja escribir propiedades sobre una union de clases; se accede por `any`.
+	local t = lbl :: any
+	t.TextTruncate = Enum.TextTruncate.AtEnd
+	t.TextStrokeColor3 = MedievalUI.Paleta.Sombra
+	if t.TextStrokeTransparency > 0.7 then
+		t.TextStrokeTransparency = 0.7
+	end
+	local tope = lbl:FindFirstChildOfClass("UITextSizeConstraint")
+	if not tope then
+		local nuevo = Instance.new("UITextSizeConstraint")
+		nuevo.Parent = lbl
+		tope = nuevo
+	end
+	local limite = tope :: UITextSizeConstraint
+	limite.MinTextSize = minPx or 1
+	limite.MaxTextSize = maxPx or 100
+	return limite
+end
+
 function MedievalUI.etiqueta(
 	padre: Instance,
 	nombre: string,
@@ -149,6 +172,7 @@ function MedievalUI.etiqueta(
 	lbl.TextScaled = true
 	lbl.TextXAlignment = alineacion or Enum.TextXAlignment.Center
 	lbl.Parent = padre
+	MedievalUI.textoLegible(lbl, nil, 64)
 	return lbl
 end
 
@@ -172,6 +196,7 @@ function MedievalUI.botonMedieval(
 	btn.FontFace = MedievalUI.Fuentes.Negrita
 	btn.TextScaled = true
 	btn.Parent = padre
+	MedievalUI.textoLegible(btn, nil, 40)
 
 	MedievalUI.redondear(btn, 0.16)
 	MedievalUI.borde(btn, MedievalUI.Paleta.OroApagado, 1.8)

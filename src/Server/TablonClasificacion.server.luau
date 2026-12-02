@@ -181,6 +181,13 @@ local function texto(padre: Instance, props: { [string]: any }): TextLabel
 	l.TextColor3 = C_TINTA
 	l.Font = Enum.Font.SourceSansBold
 	l.TextScaled = true
+	l.TextTruncate = Enum.TextTruncate.AtEnd
+	-- Nunca por debajo de 12 px ni por encima de 64: los nombres largos se recortan con puntos
+	-- suspensivos en vez de encogerse hasta no poder leerse.
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MinTextSize = 12
+	tope.MaxTextSize = 64
+	tope.Parent = l
 	for k, v in pairs(props) do
 		(l :: any)[k] = v
 	end

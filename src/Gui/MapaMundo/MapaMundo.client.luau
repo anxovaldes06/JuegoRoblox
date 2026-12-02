@@ -299,6 +299,9 @@ local function filaTexto(orden: number, contenido: string, fuente: Font, color: 
 	local l = MedievalUI.etiqueta(lateral, "Fila" .. orden, contenido, UDim2.new(), UDim2.fromScale(1, alto), color, fuente, Enum.TextXAlignment.Left)
 	l.LayoutOrder = orden
 	l.ZIndex = 33
+	-- Nunca por debajo de 12 px: el panel lateral es estrecho y sin minimo las filas largas
+	-- ("Zonas por cartografiar", coordenadas) se encogian hasta no leerse.
+	MedievalUI.textoLegible(l, 12, 24)
 	return l
 end
 
@@ -324,6 +327,7 @@ for i, zona in ipairs(LEYENDA) do
 	MedievalUI.redondear(muestra, 0.3)
 	local lbl = MedievalUI.etiqueta(fila, "Nombre", zona.nombre, UDim2.fromScale(0.16, 0.08), UDim2.fromScale(0.84, 0.84), Paleta.TextoSecundario, Fuentes.Cuerpo, Enum.TextXAlignment.Left)
 	lbl.ZIndex = 34
+	MedievalUI.textoLegible(lbl, 12, 22)
 end
 local pendiente = filaTexto(2 + #LEYENDA, "Zonas por cartografiar", Fuentes.Cuerpo, Color3.fromRGB(176, 140, 110), 0.05)
 pendiente.TextTransparency = 0.2

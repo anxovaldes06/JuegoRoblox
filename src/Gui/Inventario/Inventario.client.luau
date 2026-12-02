@@ -125,6 +125,7 @@ local function crearBotonHUD(orden: number, icono: string, teclaPC: string, call
 	local nombre = MedievalUI.etiqueta(btn, "Nombre", icono, UDim2.new(0, 9, 0, 0), UDim2.new(1, if esTactil then -18 else -40, 1, 0), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita, if esTactil then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left)
 	nombre.TextScaled = false
 	nombre.TextSize = if esTactil then 15 else 13
+	MedievalUI.textoLegible(nombre)
 	if not esTactil then
 		local tecla = MedievalUI.etiqueta(btn, "Tecla", teclaPC, UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(if #teclaPC > 1 then 28 else 18, 18), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
 		tecla.AnchorPoint = Vector2.new(1, 0.5)
