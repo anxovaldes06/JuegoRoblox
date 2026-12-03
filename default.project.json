@@ -293,6 +293,12 @@
         "ColocarEnemigosPueblo": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarEnemigosPueblo.lua"
         },
+        "ColocarCruceiro": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarCruceiro.lua"
+        },
+        "AmueblarIglesia": {
+          "$path": "src/ServerStorage/HerramientasMapa/AmueblarIglesia.lua"
+        },
         "ZonaMinasHierro": {
           "$path": "src/ServerStorage/HerramientasMapa/ZonaMinasHierro.luau"
         },
@@ -466,6 +472,9 @@
         },
         "TiendaChozas": {
           "$path": "src/Client/TiendaChozas.client.luau"
+        },
+        "AnimacionVelas": {
+          "$path": "src/Client/AnimacionVelas.client.luau"
         }
       }
     }

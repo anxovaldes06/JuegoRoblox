@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-12-02
+- Ultima actualizacion: 2026-12-03
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (88 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (91 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -23,6 +23,7 @@ src/
     AnimacionCaldero.client.luau          (2026-11-27)
     AnimacionEnemigos.client.luau
     AnimacionJugadores.client.luau
+    AnimacionVelas.client.luau            (2026-12-03, parpadeo de velas del cruceiro y la iglesia)
     Main.client.luau
     ReaccionesCombate.client.luau
     TiendaChozas.client.luau              (2026-11-27)
@@ -68,8 +69,10 @@ src/
     TablonClasificacion.server.luau
   ServerStorage/
     HerramientasMapa/
+      AmueblarIglesia.lua                  (2026-12-03, Command Bar: interior de Workspace.Church)
       BancoCortarPiedra.luau               (2026-11-29)
       ColocarCasaAlquimista.lua            (Fase 3, Command Bar)
+      ColocarCruceiro.lua                  (2026-12-03, Command Bar: cruceiro, velas y Cristo de piedra)
       ColocarEnemigosPueblo.lua            (2026-11-30, Command Bar)
       ColocarNPCAlquimista.lua             (2026-11-27, Command Bar)
       ColocarNPCsChozas.lua                (2026-11-27, Command Bar)
@@ -123,9 +126,9 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ZonaMinasHierro`, `CrearZonaMinasHierro` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (22), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `MapaMundo` (19), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`), `ForjaHierro` (25, `Enabled = false`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas` |
 
 `ReplicatedStorage.Remotes` se declara con `$keepUnknowns`; los eventos de tienda/herramienta ya estan declarados (y `asegurarRemote` los reutiliza), los demas se crean en runtime. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -402,12 +405,20 @@ Torre del Mago: luces y humo sincronizados (2026-12-02; aplicado y guardado en S
 - **Aplicado en Studio**: ejecutado sobre `Workspace.TorreMago.TorreMago`; verificado con 9 luces, 5 emisores, 9 anclas de 0.2 studs sin colision, ventanas encendidas y `PrimaryPart = Torre`; ninguna pieza sin anclar. Captura de comprobacion con las ventanas ambar, el brillo verde del caldero y el humo de la chimenea. Place guardado en la **version 331** (sin publicar).
 - **Pendiente**: el parpadeo de velas solo se activa si el codigo corre como `Script` dentro del modelo (`RunService:IsRunning()`); en Edit las luces y el humo quedan fijos. El archivo tiene 2 avisos de estilo de `luau-lsp` (`ImplicitReturn` en `find` y `SameLineStatement`), sin efecto en el juego.
 
+Cruceiro con Cristo de piedra, interior de la iglesia y Mago Alfredo (2026-12-03; aplicado, probado de noche en Play y guardado en Studio)
+- **Archivos**: nuevos `ServerStorage/HerramientasMapa/ColocarCruceiro.lua` (6121 bytes, hash `1512840108`), `ServerStorage/HerramientasMapa/AmueblarIglesia.lua` (28953 bytes, hash `368067482`) y `Client/AnimacionVelas.client.luau` (2199 bytes, hash `297303598`), los tres en `default.project.json`. `AnimacionVelas` sustituye a `AnimacionCruceiro` (borrado antes de llegar a Studio) y anima las etiquetas `CruceiroVelas` e `IglesiaVelas`. Se crearon en Studio con el mismo nombre, clase y ruta que usa Argon y coinciden byte a byte con el disco (hash `h=(h*31+byte)%2147483647` sobre LF).
+- **Cruceiro** (`Workspace.cruceiro_lowpoly`, pasa a llamarse `Workspace.Cruceiro`): `ColocarCruceiro` ancla las 10 piezas, quita la colision a llamas, velas, jarrones y hierba, pone `ModelStreamingMode = Atomic`, enciende las 5 llamas (Neon) con 5 `PointLight` + 5 `SpotLight` hacia el Cristo y un resplandor delante (11 luces). El **Cristo es de piedra**: sin la textura del atlas (queda en el atributo `TexturaOriginal`), material `Limestone` en crema (206, 192, 174). Se probo primero `Granite` gris, pero desentonaba con la piedra crema del cruceiro y con la luz de las velas se veia marron moteado.
+- **Interior de la iglesia** (`Workspace.Church.InteriorIglesia`, 531 piezas, idempotente): medido con raycasts en el espacio del pivote de `Church` (suelo y = -44.16, techo plano y = -19.35, muros a x = +-17, puerta en z = -29.5 y abside triangular con vertice en (0, 35.2)). Contiene tarima `WoodPlanks` y alfombra roja con ribete dorado por el pasillo central; presbiterio de marmol elevado 1.4 (escalon, plataforma y dos `WedgePart` que rellenan el abside) con comulgatorio de madera abierto en el centro; altar de marmol con mantel, frontal, cruz dorada, 2 candeleros, misal y caliz; crucifijo al fondo con peana, cruz de madera, titulo y el **Cristo del cruceiro** copiado, escalado x2.9 y de piedra (`Limestone` 176, 171, 160), con foco calido; 2 ciriales; 16 bancos (8 filas x 2) con respaldo, reclinatorio y costados, dejando pasillo central de 6 studs y pasillos laterales; 3 lamparas de arana de hierro (aro de 8 velas + aro de 4, cadena y floron); 8 apliques con vela (6 entre ventanas y 2 en la fachada); pulpito de madera; 2 pilas de agua bendita junto a la puerta; 2 tapices rojos con cruz dorada en los muros del abside y 2 jarrones con flores. 16 luces: lamparas 1.7/26 con sombras, apliques 1.1/16, candeleros 0.8/9, ciriales 1.2/12 y el foco del Cristo 2.5/18. Bajo el interior, la hierba del terreno pasa a `Ground` porque sus briznas asomaban por la tarima.
+- **Mago Alfredo**: `Workspace.NPC_Mago` (sin scripts que lo referencien) muestra `MAGO ALFREDO` en `EtiquetaMago` (BillboardGui ensanchado a 250 x 42) y el `ProximityPrompt` `HablarMago` tiene `ObjectText = "Mago Alfredo"`. El nombre interno del modelo no cambia.
+- **Prueba de iluminacion**: capturas en Edit de dia y con la paleta de medianoche de `CicloDiaNoche` (ClockTime 0, Brightness 0.75, Ambient 34/42/66, OutdoorAmbient 54/68/102), restaurando despues la luz original. En Play, con `CicloDiaNoche` desactivado solo durante la prueba y forzada la medianoche: la iglesia se ve iluminada por las lamparas, los apliques y las velas, con las ventanas oscuras; el cruceiro queda iluminado por sus velas; el cliente registra 15 luces `VelaFX` de la iglesia y 11 del cruceiro y su brillo varia (parpadeo activo); consola sin errores. Tras la primera prueba se bajo la luz de lamparas (2.2 -> 1.7) y apliques (1.3 -> 1.1) porque los muros quedaban quemados. Place guardado en la **version 346**.
+- **Sin verificar**: `luau-compile` y `luau-lsp` no estan instalados en este equipo; los tres scripts se ejecutaron sin errores en Studio.
+
 ## Backups
 
 | Archivo | Fecha |
 |---|---|
-| `C:\Users\anxov\Documents\RobloxBackups\MI_JUEGO_preArgon_20261124.rbxl` | 2026-11-24 12:47:26 |
-| `C:\Users\anxov\Documents\RobloxBackups\historial\MI_JUEGO_copia_OLD_20261124.rbxl` | 2026-11-24 10:09:39 |
+| `C:\Users\anxov\Documents\RobloxBackups\ROBLOX_BACKUP301126.rbxl` | 2026-11-24 12:47:26 |
+| `C:\Users\anxov\Documents\RobloxBackups\historial\ROBLOX_BACKUP021226.rbxl` | 2026-11-24 10:09:39 |
 
 No hay copias `.rbxl` dentro del repositorio.
 
