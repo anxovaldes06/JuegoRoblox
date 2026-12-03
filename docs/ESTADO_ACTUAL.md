@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (91 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (93 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -20,6 +20,7 @@ src/
     PantallaCarga.client.luau
   Client/
     AmbienteRio.client.luau
+    AnimacionCaballos.client.luau         (2026-12-03, caballo del establo come paja; colas y cabezas)
     AnimacionCaldero.client.luau          (2026-11-27)
     AnimacionEnemigos.client.luau
     AnimacionJugadores.client.luau
@@ -88,6 +89,7 @@ src/
       ModelosCriaturas.luau                (2026-11-28, compartido constructor/Command Bar)
       ModeloEspirituAmatista.luau          (2026-11-30, convierte el .glb importado)
       ModeloGuardianAmatista.luau          (2026-11-30)
+      ModeloJinete.lua                     (2026-12-03, convierte CaballeroJinete.glb y lo monta en el caballo del establo)
       ModeloTrolCaverna.luau               (2026-11-30, convierte el Trol articulado)
       ModelosPlaza.luau
       ParcelasUtil.luau                    (2026-12-02, compartido: limpieza/integracion de parcelas)
@@ -126,9 +128,9 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
 | `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`) |
 | `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ModeloJinete` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (22), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `MapaMundo` (19), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`), `ForjaHierro` (25, `Enabled = false`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos` |
 
 `ReplicatedStorage.Remotes` se declara con `$keepUnknowns`; los eventos de tienda/herramienta ya estan declarados (y `asegurarRemote` los reutiliza), los demas se crean en runtime. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -412,6 +414,15 @@ Cruceiro con Cristo de piedra, interior de la iglesia y Mago Alfredo (2026-12-03
 - **Mago Alfredo**: `Workspace.NPC_Mago` (sin scripts que lo referencien) muestra `MAGO ALFREDO` en `EtiquetaMago` (BillboardGui ensanchado a 250 x 42) y el `ProximityPrompt` `HablarMago` tiene `ObjectText = "Mago Alfredo"`. El nombre interno del modelo no cambia.
 - **Prueba de iluminacion**: capturas en Edit de dia y con la paleta de medianoche de `CicloDiaNoche` (ClockTime 0, Brightness 0.75, Ambient 34/42/66, OutdoorAmbient 54/68/102), restaurando despues la luz original. En Play, con `CicloDiaNoche` desactivado solo durante la prueba y forzada la medianoche: la iglesia se ve iluminada por las lamparas, los apliques y las velas, con las ventanas oscuras; el cruceiro queda iluminado por sus velas; el cliente registra 15 luces `VelaFX` de la iglesia y 11 del cruceiro y su brillo varia (parpadeo activo); consola sin errores. Tras la primera prueba se bajo la luz de lamparas (2.2 -> 1.7) y apliques (1.3 -> 1.1) porque los muros quedaban quemados. Place guardado en la **version 346**.
 - **Sin verificar**: `luau-compile` y `luau-lsp` no estan instalados en este equipo; los tres scripts se ejecutaron sin errores en Studio.
+
+Establo, caballo que come paja y Caballero Jinete montado (2026-12-03; aplicado y probado en Play, place SIN guardar)
+- **Archivos**: nuevos `ServerStorage/HerramientasMapa/ModeloJinete.lua` (15273 bytes, hash `180330615`) y `Client/AnimacionCaballos.client.luau` (10454 bytes, hash `1856321810`), ambos en `default.project.json`. Argon los sincronizo solo y coinciden byte a byte con Studio. Ojo: crear el script con `multi_edit` mientras Argon tambien lo escribe duplico el contenido (se corrigio); con Argon conectado basta con guardar el archivo en disco.
+- **Modelos en `Workspace`** (importados por el usuario desde `diseño3d/Establo`): `Establo` (29 MeshPart, `establo_medieval_sin_caballo.glb`), `Caballo` (una MeshPart `Horse` con huesos root/body/neck/head/tail1/tail2/leg_*, `caballo_armadura_animado.glb`, textura de paleta 56 x 56 `rbxassetid://105754409478573`) y `NPC_Jinete` (`CaballeroJinete.glb`, piezas en modelos `<Pieza>_Node`). Las animaciones del GLB (Eat/Idle/Walk) no se importaron como assets: `RBX_ANIMSAVES` es de otro rig.
+- **ModeloJinete** (`require(...ModeloJinete).aplicarEnWorkspace()`, idempotente; `construir(cfSuelo)` clona `ServerStorage.CaballeroJinete`): el 3D Importer perdia los colores (todo blanco) y dejaba las piezas sin anclar (el modelo acabo tumbado; se enderezo conservando su sitio). Reaplica color + material por pieza segun los 9 materiales del GLB (Acero, AceroOscuro, AzulReal, Oro, Cuero, Caballo, Crin, Madera, VisorNegro), ancla todo, `HumanoidRootPart` mirando al frente, etiqueta `JINETE`, prompt `HablarJinete` (E) en el Torso, `ModelStreamingMode = Atomic` y etiqueta `JineteCaballo`. **Montura**: quita las 24 piezas del caballo de bloques y pone `CaballoMontura`, copia de `ServerStorage.PlantillaCaballo` o, si no existe, de `Workspace.Caballo` (sin sus etiquetas); el asiento de la malla esta al 10.24 % del largo hacia la cola y al 24.9 % del alto sobre el centro (medido en el GLB) y el caballero sube lo necesario para quedar sentado. El frente se saca de la geometria (visera delante del casco): el importador invierte el eje Z y el `LookVector` de las piezas apunta hacia atras. Armadura con el estilo del jinete: paleta recoloreada (placas acero 185/195/208, bordes oro 220/170/60, gualdrapa azul real 32/72/150, hebilla oro viejo) subida como imagen `rbxassetid://79216088455630` (`TEXTURA_ARMADURA_JINETE`; fuente `diseño3d/Establo/CaballeroJinete_paleta_armadura.png`). El caballo del establo conserva su armadura blanca y roja.
+- **AnimacionCaballos** (cliente, sin red, <= 140 studs de la camara): escribe `Bone.CFrame` (no `Transform`, que pisa el `Animator`). Caballo del establo (etiqueta `CaballoEstablo`, respaldo `Workspace.Caballo`): ciclo mirar -> bajar (cuello 72 grados, cabeza 30, ajustado en Edit) -> comer (masticar y tirones) -> subir, con la cola en vaiven continuo y coletazos al azar. Montura del jinete (etiqueta `JineteCaballo`): no come; respira, mira a los lados y mueve la cola. Sin huesos usa la pieza `ColaCaballo` del caballo de bloques.
+- **Colisiones**: `Horse` del establo y de la montura con `CanCollide = true`. En Play el personaje se detiene a z = 185.0 contra el costado de la montura (cuerpo desde z ~185.4) y la caminata de control sin caballo llega a su destino; contra el caballo del establo se detiene igual.
+- **Prueba en Play**: la cabeza del caballo del establo baja de y = 11.1 a 7.5 y vuelve; la montura oscila en y = 8.84..8.91 y su cola gira; consola sin errores. Ambos modelos tienen `ModelStreamingMode = Atomic` (StreamingEnabled activo).
+- **Pendiente**: guardar el place en Studio (Ctrl+S); el usuario estaba recolocando `Establo`, `Caballo` y `NPC_Jinete` durante el trabajo y quedan donde los dejo.
 
 ## Backups
 

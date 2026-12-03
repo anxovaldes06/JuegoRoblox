@@ -307,6 +307,9 @@
         },
         "TorreMagoLucesHumo": {
           "$path": "src/ServerStorage/HerramientasMapa/TorreMagoLucesHumo.lua"
+        },
+        "ModeloJinete": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloJinete.lua"
         }
       }
     },
@@ -475,6 +478,9 @@
         },
         "AnimacionVelas": {
           "$path": "src/Client/AnimacionVelas.client.luau"
+        },
+        "AnimacionCaballos": {
+          "$path": "src/Client/AnimacionCaballos.client.luau"
         }
       }
     }
