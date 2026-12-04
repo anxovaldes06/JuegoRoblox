@@ -81,7 +81,19 @@ local PERFIL_POR_DEFECTO = {
 	TienePernerasHierro = 0,
 	-- Maza con pinchos: botin (10%) del Trol de las Cavernas (SistemaCombate la reentrega al aparecer)
 	TieneMazaPinchos = 0,
+	-- Montura (2026-12-04, SistemaMontura): 1 = compro su caballo en el establo (se invoca con V).
+	-- Se publica en el atributo TieneMontura (bool) del Player.
+	TieneMontura = 0,
+	-- Invocadores de mascota comprados en el establo (ReplicatedStorage.Mascotas; mismo patron que la armadura
+	-- de cuarzo: SistemaMascotas los reentrega al aparecer, 0 = lo perdio o lo borro). La mascota que va
+	-- PUESTA no se guarda aqui: es la ranura AM1 del inventario (SistemaInventario, InventarioJugador_v1).
+	TieneZanahoriaDorada = 0,
+	TieneFarolDeHada = 0,
+	TieneHuevoDeDragon = 0,
 }
+
+-- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
+local ATRIBUTO_TIENE_MONTURA = "TieneMontura"
 
 -- Defensa extra de la armadura equipada (A1..A3): la publica SistemaInventario en este atributo del Player.
 -- No se guarda en el Perfil: se recalcula siempre con lo que lleva puesto.
@@ -311,6 +323,14 @@ local function crearEstadisticas(player: Player)
 	player:GetAttributeChangedSignal(ATRIBUTO_DEFENSA_ARMADURA):Connect(function()
 		enviarEstadoAtributos(player)
 	end)
+
+	-- Montura: el Perfil manda; el atributo es para los clientes (boton tactil y tecla V)
+	local tieneMontura = perfil:FindFirstChild("TieneMontura") :: IntValue
+	local function publicarMontura()
+		player:SetAttribute(ATRIBUTO_TIENE_MONTURA, tieneMontura.Value >= 1)
+	end
+	tieneMontura.Changed:Connect(publicarMontura)
+	publicarMontura()
 end
 
 -- Validacion en servidor: solo 1 atributo mejorado por punto de subida de nivel

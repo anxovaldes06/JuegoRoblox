@@ -14,6 +14,10 @@
 -- Estamina: cada voltereta cuesta Player.CosteVoltereta (lo publica SistemaCombate, 20 por defecto).
 -- Si EstaminaActual no llega, no se rueda. Se avisa SIEMPRE al servidor (remote AnimacionCombate
 -- "Voltereta", tipo, procedural) porque es quien cobra la estamina.
+--
+-- (2026-12-04) Tactil: en vez del boton de ContextActionService hay un boton propio y compacto "Rodar" en el
+-- arco de la derecha (ControladorInputs.botonTactil("Rodar"), justo encima del boton de saltar, sin pisarlo):
+-- su velo muestra el enfriamiento y avisa en rojo "SIN EST." si no hay estamina. Se oculta a caballo.
 
 local ANIMACIONES: { [string]: string } = {
 	Adelante = "", -- <-- AnimationId voltereta hacia delante
@@ -36,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
+local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 local AnimacionCombateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AnimacionCombate") :: RemoteEvent
 
 local ACCION = "Voltereta"
@@ -218,12 +223,38 @@ local function manejar(_: string, estado: Enum.UserInputState, _: InputObject): 
 	return Enum.ContextActionResult.Sink
 end
 
--- ContextActionService no dispara la accion mientras se escribe en el chat
-ContextActionService:BindAction(ACCION, manejar, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
-ContextActionService:SetTitle(ACCION, "Rodar")
-ContextActionService:SetPosition(ACCION, UDim2.new(1, -260, 1, -150))
+-- ContextActionService no dispara la accion mientras se escribe en el chat. Sin boton tactil de CAS: en
+-- movil se usa el boton propio del arco (abajo).
+ContextActionService:BindAction(ACCION, manejar, false, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
 
 player.CharacterAdded:Connect(function()
 	pistas = {}
 	rodando = false
 end)
+
+-- Boton tactil "Rodar": enfriamiento en el velo y aviso de estamina
+if ControladorInputs.esTactil() then
+	ControladorInputs.asignarBotonTactil("Rodar", script, "🌀", "RODAR", rodar, nil)
+	local ROJO = Color3.fromRGB(226, 76, 76)
+	local acumulado = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		acumulado += dt
+		if acumulado < 0.05 then
+			return
+		end
+		acumulado = 0
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		-- A caballo no se rueda (rodar() ya lo impide): se esconde para no ocupar el arco
+		ControladorInputs.mostrarBotonTactil("Rodar", hum ~= nil and not hum.Sit, script)
+		local resto = listaEn - os.clock()
+		local sinEstamina = not hayEstamina() or os.clock() < avisoEstaminaHasta
+		if sinEstamina then
+			ControladorInputs.estadoBotonTactil("Rodar", math.max(0.6, resto / COOLDOWN), "SIN EST.", ROJO, ROJO)
+		elseif resto > 0 then
+			ControladorInputs.estadoBotonTactil("Rodar", resto / COOLDOWN, string.format("%.1fs", resto), nil, nil)
+		else
+			ControladorInputs.estadoBotonTactil("Rodar", 0, "RODAR", nil, nil)
+		end
+	end)
+end

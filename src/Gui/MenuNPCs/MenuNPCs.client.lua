@@ -1,5 +1,6 @@
 --!strict
--- Menu unificado para los NPC Mercader, Herrero y Cazador.
+-- Menu unificado para los NPC Mercader, Herrero, Cazador y Caballero Jinete (establo: caballo y mascotas,
+-- SistemaMontura; iconos "caballo" y "mascota").
 -- El servidor manda TODAS las secciones de golpe ({ id, nombre, opciones }) y aqui se dibujan como pestanas:
 --   * Mercader: COMPRAR (pociones / elixir) y VENDER (materiales de recoleccion)
 --   * Herrero:  ARMAS (espada, escudo, maza) y ARMADURAS (refuerzo por ranura)
@@ -35,6 +36,7 @@ local LEMAS: { [string]: string } = {
 	Mercader = "Pociones, elixires y compra de materiales",
 	Herrero = "Forja y mejora de armas y armaduras",
 	Cazador = "Contratos de caza por nivel de la presa",
+	Jinete = "Tu caballo de guerra (tecla V) y mascotas que te acompañan",
 }
 
 local COLOR_VERDE = Color3.fromRGB(56, 140, 78)
@@ -286,6 +288,29 @@ local function pintarVista(vp: ViewportFrame, def: any): boolean
 		if modelo then
 			-- Los personajes miran hacia -Z y la camara esta en +Z: media vuelta y un poco de 3/4
 			MedievalUI.encuadrarVista(vp, modelo:Clone(), CFrame.Angles(0, math.pi + math.rad(22), 0), 1.06)
+			return true
+		end
+		return false
+	elseif tipo == "mascota" then
+		-- Invocador de mascota del establo (ReplicatedStorage.Mascotas)
+		MedievalUI.encuadrarVista(vp, MedievalUI.modeloInvocadorMascota(id), MedievalUI.giroVista(id), 1.08)
+		return true
+	elseif tipo == "caballo" then
+		-- El caballo del establo (el menu se abre a su lado, asi que ya ha llegado por streaming): copia
+		-- sin etiquetas, de perfil (su malla lleva el largo en X)
+		local establo = workspace:FindFirstChild("Caballo")
+		if establo and establo:IsA("Model") then
+			local copia = establo:Clone()
+			for _, d in ipairs(copia:GetDescendants()) do
+				if d:IsA("BaseScript") or d:IsA("AnimationController") then
+					d:Destroy()
+				end
+			end
+			local malla = copia:FindFirstChildWhichIsA("MeshPart", true)
+			if malla then
+				copia.PrimaryPart = malla
+			end
+			MedievalUI.encuadrarVista(vp, copia, CFrame.Angles(0, math.rad(-20), 0), 1.0)
 			return true
 		end
 		return false

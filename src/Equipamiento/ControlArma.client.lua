@@ -15,8 +15,14 @@
 -- SistemaCombate: el servidor la valida y la publica en el atributo AnimTajo / AnimMazazo del Player, y
 -- AnimacionJugadores la reproduce en el resto de clientes. El golpe (AtacarEnemigo) se envia justo en el
 -- instante del impacto, no al pulsar. Con el escudo alzado (atributo Bloqueando) no se puede atacar.
+--
+-- (2026-12-04) Tactil: con el arma en la mano aparece el boton grande "Atacar" a la izquierda del boton de
+-- saltar (ControladorInputs.botonTactil("Atacar")). Mantenerlo pulsado encadena golpes al ritmo del
+-- enfriamiento; su velo muestra el enfriamiento. El golpe tactil no manda el objetivo bajo el dedo (seria lo
+-- que hay detras del boton): el servidor elige el enemigo mas cercano.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -27,8 +33,10 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local AtacarEnemigo = Remotes:WaitForChild("AtacarEnemigo") :: RemoteEvent
 local AnimacionCombateRemote = Remotes:WaitForChild("AnimacionCombate") :: RemoteEvent
 local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
+local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
 local esMaza = herramienta:GetAttribute("TipoArma") == "Maza" or herramienta.Name == "MazaConPinchos"
+local esTactil = UserInputService.TouchEnabled
 
 -- Un poco mayores que los del servidor (espada 0.45, maza 1.05) para no perder golpes por latencia
 local COOLDOWN_ATAQUE = if esMaza then 1.12 else 0.47
@@ -53,7 +61,7 @@ local function detenerAnimacion()
 	end
 end
 
-local function atacar()
+local function atacar(porToque: boolean?)
 	local char = personaje()
 	if not char then
 		return
@@ -82,23 +90,93 @@ local function atacar()
 	-- Aviso al servidor en el momento del impacto (la mira se lee en ese instante)
 	task.delay(DURACION * IMPACTO, function()
 		if miToken == token and equipada and herramienta.Parent then
-			AtacarEnemigo:FireServer(mouse.Target)
+			-- Tactil: sin objetivo (el servidor busca el enemigo mas cercano)
+			AtacarEnemigo:FireServer(if porToque then nil else mouse.Target)
 		end
 	end)
 end
 
+-- Un golpe si ya paso el enfriamiento (comun a raton, mando y boton tactil)
+local function intentarAtaque(porToque: boolean): boolean
+	local ahora = os.clock()
+	if ahora - ultimo < COOLDOWN_ATAQUE then
+		return false
+	end
+	ultimo = ahora
+	herramienta:Activate()
+	atacar(porToque)
+	return true
+end
+
+--------------------------------------------------------------------------------
+-- Boton tactil "Atacar" (solo con el arma en la mano)
+--------------------------------------------------------------------------------
+
+local pulsandoTactil = false
+local conexionTactil: RBXScriptConnection? = nil
+
+local function soltarTactil()
+	pulsandoTactil = false
+end
+
+local function pulsarTactil()
+	if pulsandoTactil then
+		return
+	end
+	pulsandoTactil = true
+	-- Mantener pulsado encadena golpes al ritmo del enfriamiento
+	while pulsandoTactil and equipada and herramienta.Parent do
+		intentarAtaque(true)
+		task.wait(0.05)
+	end
+	pulsandoTactil = false
+end
+
+local function mostrarBotonTactil(visible: boolean)
+	if not esTactil then
+		return
+	end
+	if visible then
+		ControladorInputs.asignarBotonTactil("Atacar", herramienta, if esMaza then "🔨" else "⚔️", "ATACAR", pulsarTactil, soltarTactil)
+		ControladorInputs.mostrarBotonTactil("Atacar", true, herramienta)
+		if not conexionTactil then
+			conexionTactil = RunService.Heartbeat:Connect(function()
+				local resto = (ultimo + COOLDOWN_ATAQUE) - os.clock()
+				local bloqueando = player:GetAttribute("Bloqueando") == true
+				ControladorInputs.estadoBotonTactil(
+					"Atacar",
+					if bloqueando then 0.5 else math.clamp(resto / COOLDOWN_ATAQUE, 0, 1),
+					if bloqueando then "GUARDIA" else "ATACAR",
+					nil,
+					nil
+				)
+			end)
+		end
+	else
+		pulsandoTactil = false
+		ControladorInputs.liberarBotonTactil("Atacar", herramienta)
+		if conexionTactil then
+			conexionTactil:Disconnect()
+			conexionTactil = nil
+		end
+	end
+end
+
 herramienta.Equipped:Connect(function()
 	equipada = true
+	mostrarBotonTactil(true)
 end)
 
 herramienta.Unequipped:Connect(function()
 	equipada = false
 	detenerAnimacion()
+	mostrarBotonTactil(false)
 end)
 
 herramienta.AncestryChanged:Connect(function()
 	if not herramienta:IsDescendantOf(game) then
 		detenerAnimacion()
+		mostrarBotonTactil(false)
 	end
 end)
 
@@ -111,11 +189,5 @@ UserInputService.InputBegan:Connect(function(entradaUsuario: InputObject, proces
 	if procesado or not equipada or not esEntradaAtaque(entradaUsuario) then
 		return
 	end
-	local ahora = os.clock()
-	if ahora - ultimo < COOLDOWN_ATAQUE then
-		return
-	end
-	ultimo = ahora
-	herramienta:Activate()
-	atacar()
+	intentarAtaque(false)
 end)

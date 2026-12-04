@@ -399,7 +399,7 @@ end
 
 function ModelosCriaturas.goblin(padre: Instance, cfSuelo: CFrame, semilla: number?): Model
 	local rng = nuevoAzar(semilla)
-	local c = constructorCriatura("Goblin", "Goblin", "Goblin", cfSuelo, V3(1.6, 1.4, 0.9), 2.0, 135, 3.0)
+	local c = constructorCriatura("Goblin", "Goblin", "Goblin", cfSuelo, V3(1.6, 1.4, 0.9), 2.0, 165, 3.0) -- = ConfigEnemigos
 	c.modelo:SetAttribute("GiroFrontal", 0)
 
 	local piel = variar(rng, rgb(102, 148, 76), 10)

@@ -51,7 +51,8 @@ export type Rig = {
 local AnimacionJugador = {}
 
 -- Orden de composicion. Toda fuente que use el modulo DEBE estar aqui (si no, sus rotaciones se ignoran).
-local ORDEN_FUENTES = { "escudo", "espada", "pipa", "pico", "flauta", "voltereta", "linterna" }
+-- "montura" (pose de jinete, AnimacionesExtra.montar) va la primera: los tajos y la guardia se suman encima.
+local ORDEN_FUENTES = { "montura", "escudo", "espada", "pipa", "pico", "flauta", "voltereta", "linterna" }
 AnimacionJugador.FUENTES = ORDEN_FUENTES
 
 local rigs: { [Model]: Rig } = {}

@@ -7,6 +7,10 @@
 --             (SistemaInventario) y llega en los atributos H3..H5 de Player.InventarioDatos.
 -- Con el Inventario abierto la barra se dibuja por encima de su velo y sus huecos son destinos de
 -- arrastre: los clics/toques los gestiona el Inventario (no equipan) y los huecos 1-2 se marcan FIJO.
+-- (2026-12-04) Movil: en pantalla tactil no se ven los atajos de teclado ([1]..[5], [Q]); en telefono la
+-- barra es mas pequena (ranuras de 44-56 px) y sin el texto de estado (el borde dorado ya dice si esta en
+-- uso). Se recoloca al girar el movil o cambiar de dispositivo (ControladorInputs.alCambiarPantalla). El
+-- escudo, la voltereta, el ataque y la montura tienen sus botones tactiles en el arco de la derecha.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,7 +80,7 @@ contenedorBarra.Size = UDim2.fromScale(0.36, 0.095)
 contenedorBarra.BackgroundTransparency = 1
 contenedorBarra.Parent = gui
 
-MedievalUI.limitarTamano(contenedorBarra, Vector2.new(250, 52), Vector2.new(470, 86))
+local limiteBarra = MedievalUI.limitarTamano(contenedorBarra, Vector2.new(250, 52), Vector2.new(470, 86))
 
 local layout = Instance.new("UIListLayout")
 layout.FillDirection = Enum.FillDirection.Horizontal
@@ -191,6 +195,31 @@ end
 for i = 1, 5 do
 	ranurasUI[i] = crearRanuraUI(i)
 end
+
+-- Tamano segun la pantalla: en telefono la barra (y sus ranuras) es mas pequena y sin textos de estado
+local function aplicarDisposicion()
+	local movil = ControladorInputs.esMovil()
+	local tactil = ControladorInputs.esTactil()
+	if movil then
+		contenedorBarra.Size = UDim2.fromScale(0.3, 0.12)
+		limiteBarra.MinSize = Vector2.new(220, 44)
+		limiteBarra.MaxSize = Vector2.new(300, 56)
+	else
+		contenedorBarra.Size = UDim2.fromScale(0.36, 0.095)
+		limiteBarra.MinSize = Vector2.new(250, 52)
+		limiteBarra.MaxSize = Vector2.new(470, 86)
+	end
+	for _, r in ipairs(ranurasUI) do
+		r.lblTecla.Visible = not tactil -- [1]..[5] solo con teclado
+		r.lblEstado.Visible = not movil
+		r.lblNombre.TextSize = if movil then 9 elseif tactil then 10 else 12
+		r.lblNombre.Position = UDim2.fromScale(0.06, if movil then 0.74 else 0.64)
+	end
+end
+aplicarDisposicion()
+ControladorInputs.alCambiarPantalla(function()
+	aplicarDisposicion()
+end)
 
 -- Indicador compacto de Voltereta (Q) a la derecha de la hotbar (en PC)
 local indicadorRodar = Instance.new("Frame")

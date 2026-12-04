@@ -13,6 +13,7 @@
 --   * AnimFlautaPan : Vector2(seq, procedural)  -> melodia de la flauta: siempre suena; se anima si
 --                                                 procedural = 1 (con AnimationId el Animator ya replica)
 --   * LinternaEquipada : bool                    -> brazo derecho sosteniendo la linterna (SistemaNPCsChozas)
+--   * Montado       : bool                      -> pose de jinete a caballo (SistemaMontura)
 --
 -- AISLAMIENTO: cada jugador remoto tiene sus propias conexiones y solo se anima SU personaje actual
 -- (jugador.Character en el momento del evento). El jugador local se anima desde sus LocalScripts
@@ -152,6 +153,16 @@ local function alCambiarLinterna(jugador: Player)
 	AnimacionesExtra.sostenerLinterna(char, jugador:GetAttribute("LinternaEquipada") == true)
 end
 
+-- Montura: el servidor publica Montado (true al subir al caballo, false al bajar) y aqui se pone o se quita
+-- la pose de jinete de ese jugador. Al reaparecer se vuelve a aplicar el estado vigente.
+local function alCambiarMontado(jugador: Player)
+	local char = personajeValido(jugador)
+	if not char then
+		return
+	end
+	AnimacionesExtra.montar(char, jugador:GetAttribute("Montado") == true)
+end
+
 local function desconectar(jugador: Player)
 	local lista = conexionesPorJugador[jugador]
 	if lista then
@@ -182,12 +193,14 @@ local function vigilar(jugador: Player)
 		al("AnimPico", alPicar),
 		al("AnimFlautaPan", alTocarFlauta),
 		al("LinternaEquipada", alCambiarLinterna),
+		al("Montado", alCambiarMontado),
 		jugador.CharacterAdded:Connect(function(char: Model)
 			-- El personaje nuevo empieza en reposo; si el escudo sigue alzado se refleja enseguida
 			char:WaitForChild("Humanoid", 10)
 			if jugador.Character == char then
 				alCambiarGuardia(jugador)
 				alCambiarLinterna(jugador)
+				alCambiarMontado(jugador)
 			end
 		end),
 		jugador.CharacterRemoving:Connect(limpiarPersonaje),
@@ -198,6 +211,9 @@ local function vigilar(jugador: Player)
 	end
 	if jugador:GetAttribute("LinternaEquipada") == true then
 		alCambiarLinterna(jugador)
+	end
+	if jugador:GetAttribute("Montado") == true then
+		alCambiarMontado(jugador)
 	end
 end
 

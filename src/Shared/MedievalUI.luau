@@ -3,7 +3,11 @@
 -- Utilidades de construcción de interfaz con estética medieval (madera oscura y bordes dorados).
 -- Utiliza exclusivamente Scale + UIAspectRatioConstraint + UISizeConstraint para adaptarse a PC, Tablet y Móvil.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+
+-- Invocadores de mascota (ranura MASCOTA / AM1 de la mochila): nombres e icono 3D
+local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 
 local MedievalUI = {}
 
@@ -243,6 +247,10 @@ local DESCRIPCIONES: { [string]: string } = {
 }
 
 function MedievalUI.descripcionObjeto(id: string): string?
+	local mascota = Mascotas.definicion(id)
+	if mascota then
+		return string.format("Invoca: %s. %s", mascota.nombreCriatura, mascota.descripcion)
+	end
 	return DESCRIPCIONES[id]
 end
 
@@ -445,11 +453,28 @@ function MedievalUI.modeloArmaduraGenerica(tipo: string): Model
 	return modelo
 end
 
+-- ¿Es un invocador de mascota? (por su definicion o por el atributo TipoObjeto de la Tool)
+function MedievalUI.esInvocadorMascota(id: string?, tool: Tool?): boolean
+	if Mascotas.es(id) then
+		return true
+	end
+	return tool ~= nil and tool:GetAttribute("TipoObjeto") == Mascotas.TIPO
+end
+
+-- Icono 3D de un invocador de mascota (recto y centrado), aunque el jugador no tenga la Tool.
+function MedievalUI.modeloInvocadorMascota(id: string): Model
+	return Mascotas.construirIcono(id)
+end
+
 -- Nombre legible de un objeto: tabla propia, luego el ToolTip de la Tool y por ultimo su Name.
 function MedievalUI.nombreObjeto(id: string, tool: Tool?): string
 	local fijo = NOMBRES_OBJETOS[id]
 	if fijo then
 		return fijo
+	end
+	local mascota = Mascotas.definicion(id)
+	if mascota then
+		return mascota.visible
 	end
 	if tool and tool.ToolTip ~= "" then
 		return tool.ToolTip
@@ -478,6 +503,9 @@ function MedievalUI.giroVista(nombre: string): CFrame
 		return CFrame.Angles(math.rad(12), math.pi + math.rad(giro), 0)
 	elseif nombre == "MazaConPinchos" then
 		return CFrame.Angles(math.rad(-10), math.rad(25), math.rad(-38))
+	elseif Mascotas.es(nombre) then
+		-- Invocador de mascota: el icono ya mira a +Z (la camara); recto, con un leve 3/4 y vista desde arriba
+		return CFrame.Angles(math.rad(10), math.rad(-18), 0)
 	end
 	return CFrame.Angles(math.rad(-12), math.rad(35), 0)
 end
@@ -491,8 +519,17 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualFlautaPan")
 		or tool:FindFirstChild("VisualArmadura")
 		or tool:FindFirstChild("VisualMaza")
+		or tool:FindFirstChild(Mascotas.VISUAL)
 		or tool:FindFirstChild("Handle")
 	if not visual then
+		-- Invocador de mascota sin modelo dentro de la Tool: se dibuja su icono
+		if tool:GetAttribute("TipoObjeto") == Mascotas.TIPO then
+			local icono = Mascotas.construirIcono(tool.Name)
+			local envoltorio = Instance.new("Model")
+			icono.Parent = envoltorio
+			envoltorio.WorldPivot = icono.WorldPivot
+			return envoltorio
+		end
 		return nil
 	end
 	local modelo = Instance.new("Model")
@@ -503,8 +540,9 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		end
 	end
 	copia.Parent = modelo
-	-- Armadura de cuarzo: el Model trae su pivote centrado y sin giro (ModelosEquipo.aplicarArmaduraCuarzo)
-	if copia:IsA("Model") and copia.Name == "VisualArmadura" then
+	-- Armadura de cuarzo: el Model trae su pivote centrado y sin giro (ModelosEquipo.aplicarArmaduraCuarzo).
+	-- Invocador de mascota: igual (Mascotas.construirIcono), asi sale recto y centrado.
+	if copia:IsA("Model") and (copia.Name == "VisualArmadura" or copia.Name == Mascotas.VISUAL) then
 		modelo.WorldPivot = copia.WorldPivot
 	end
 
@@ -566,6 +604,11 @@ end
 function MedievalUI.vistaObjeto(vista: ViewportFrame, nombre: string, tool: Tool?, margen: number?): boolean
 	if MedievalUI.esMaterial(nombre) then
 		MedievalUI.encuadrarVista(vista, MedievalUI.modeloMaterial(nombre), CFrame.Angles(math.rad(-15), math.rad(30), 0), margen)
+		return true
+	end
+	-- Invocador de mascota: su icono, aunque la Tool aun no haya llegado al cliente
+	if Mascotas.es(nombre) and not tool then
+		MedievalUI.encuadrarVista(vista, Mascotas.construirIcono(nombre), MedievalUI.giroVista(nombre), margen)
 		return true
 	end
 	return MedievalUI.vistaTool(vista, tool, margen)

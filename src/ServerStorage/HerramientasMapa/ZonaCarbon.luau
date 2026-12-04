@@ -671,11 +671,12 @@ function ZonaCarbon.crearGolemCarbon(padre: Instance, x: number, z: number, yaw:
 	local hrp = parte(m, "HumanoidRootPart", V3(4.2, 6.4, 3.0) * s, base, MAT.SmoothPlastic, Color3.fromRGB(80, 80, 80), { transparencia = 1 })
 	m.PrimaryPart = hrp
 	local hum = Instance.new("Humanoid")
-	hum.MaxHealth = 1300
-	hum.Health = 1300
+	-- = ConfigEnemigos.GolemCarbon.vidaMaxima (antes 1300 en la vista previa y 1950 en el juego)
+	hum.MaxHealth = 1950
+	hum.Health = 1950
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.Parent = m
-	barraVida(hrp, "Gólem de Carbón", 1300, 5.4)
+	barraVida(hrp, "Gólem de Carbón", 1950, 5.4)
 
 	local function Q(nombre: string, tam: Vector3, off: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): Part
 		local p = parte(m, nombre, tam * s, base * (CF(off.Position * s) * off.Rotation), mat, color, extra)

@@ -1,11 +1,23 @@
 --!strict
 -- HUD RPG compacto: Nivel, XP, Oro, Vida, Estamina, Defensa, Fuerza, Pociones y Mision activa.
+--
+-- (2026-12-04) Movil / tactil (ControladorInputs.columnaHUD y barraSuperior, se recalcula al girar el movil o
+-- al cambiar de dispositivo en el Emulador de Studio):
+--   * El panel de estadisticas y las pociones se reducen con un UIScale (0.72 en telefono, 0.9 en tablet) y
+--     pierden la linea "Clic: Atacar | F: Escudo | Q: Rodar" (en tactil hay botones); los textos tienen tope
+--     con UITextSizeConstraint.
+--   * Pociones: en tactil no hay tecla [R] (ni boton extra de curar): el propio frasco del HUD cura de un
+--     toque y el boton se queda en el frasco y el contador.
+--   * El panel de misiones es mas estrecho, con filas mas bajas y como mucho 3 misiones a la vista en
+--     telefono, para no tapar el centro de la pantalla ni los controles.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Debris = game:GetService("Debris")
+
+local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -84,6 +96,11 @@ local function crearTexto(parent: Instance, txt: string, fuente: Font, color: Co
 	l.Position = pos
 	l.TextXAlignment = align or Enum.TextXAlignment.Left
 	l.Parent = parent
+	-- Tope de tamano: con TextScaled los textos no crecen sin limite en pantallas grandes
+	local tope = Instance.new("UITextSizeConstraint")
+	tope.MaxTextSize = 18
+	tope.MinTextSize = 6
+	tope.Parent = l
 	return l
 end
 
@@ -216,8 +233,9 @@ local gradEst = Instance.new("UIGradient")
 gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
--- Indicador de controles de combate
-local lblControles = crearTexto(panelStats, "Clic: Atacar | F: Escudo | Q: Rodar", FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 13), UDim2.fromOffset(0, 139), Enum.TextXAlignment.Center)
+-- Indicador de controles de combate (solo con teclado: en tactil estan los botones)
+local TEXTO_CONTROLES = "Clic: Atacar | F: Escudo | Q: Rodar | V: Montar"
+local lblControles = crearTexto(panelStats, TEXTO_CONTROLES, FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 13), UDim2.fromOffset(0, 139), Enum.TextXAlignment.Center)
 
 --------------------------------------------------------------------------------
 -- Inventario rapido: Pociones de Curacion (compacto 216x44 bajo Atributos)
@@ -284,9 +302,15 @@ local ccc = Instance.new("UICorner")
 ccc.CornerRadius = UDim.new(0, 3)
 ccc.Parent = corchoFrasco
 
-crearTexto(botonPocion, "POCIONES", FUENTE_MED, C_SUB, UDim2.new(1, -124, 0, 11), UDim2.fromOffset(44, 5))
+local lblPocionTitulo = crearTexto(botonPocion, "POCIONES", FUENTE_MED, C_SUB, UDim2.new(1, -124, 0, 11), UDim2.fromOffset(44, 5))
 local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(56, 21), UDim2.fromOffset(44, 17))
 local lblPocionTecla = crearTexto(botonPocion, "[R] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(78, 16), UDim2.new(1, -86, 0, 14), Enum.TextXAlignment.Right)
+
+-- Escala de la columna izquierda (movil / tablet): la fija aplicarDisposicion
+local escalaStats = Instance.new("UIScale")
+escalaStats.Parent = panelStats
+local escalaPocion = Instance.new("UIScale")
+escalaPocion.Parent = botonPocion
 
 -- Velo de enfriamiento
 local velo = Instance.new("Frame")
@@ -318,11 +342,14 @@ capaMisiones.IgnoreGuiInset = true
 capaMisiones.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 capaMisiones.Parent = playerGui
 
+-- Medidas del panel (ancho, filas visibles, alto de fila): ControladorInputs.barraSuperior()
+local medidasPanel = ControladorInputs.barraSuperior()
+
 local panelMision = Instance.new("Frame")
 panelMision.Name = "PanelMision"
 panelMision.AnchorPoint = Vector2.new(1, 0)
-panelMision.Position = UDim2.new(1, -14, 0.065, if UserInputService.TouchEnabled then 52 else 38)
-panelMision.Size = UDim2.fromOffset(300, 0)
+panelMision.Position = UDim2.new(1, -medidasPanel.margen, medidasPanel.yEscala, medidasPanel.alto + 8)
+panelMision.Size = UDim2.fromOffset(medidasPanel.anchoPanel, 0)
 panelMision.AutomaticSize = Enum.AutomaticSize.Y
 panelMision.Parent = capaMisiones
 estiloPanel(panelMision, 11)
@@ -405,10 +432,13 @@ layoutContenedor.Parent = contenedorMisiones
 
 -- Una mision = titulo a la izquierda, progreso a la derecha y una barra fina debajo.
 local function crearFilaMision(orden: number, titulo: string, texto: string, fraccion: number, color: Color3)
+	-- Filas mas bajas y letra mas pequena en telefono (alturaFila 28 en vez de 34)
+	local alto = medidasPanel.alturaFila
+	local compacta = alto < 34
 	local fila = Instance.new("Frame")
 	fila.Name = "Mision"
 	fila.LayoutOrder = orden
-	fila.Size = UDim2.new(1, 0, 0, 34)
+	fila.Size = UDim2.new(1, 0, 0, alto)
 	fila.BackgroundColor3 = C_TARJETA
 	fila.BackgroundTransparency = 0.45
 	fila.BorderSizePixel = 0
@@ -428,7 +458,7 @@ local function crearFilaMision(orden: number, titulo: string, texto: string, fra
 	nombre.FontFace = FUENTE_BOLD
 	nombre.Text = titulo
 	nombre.TextColor3 = color
-	nombre.TextSize = 12
+	nombre.TextSize = if compacta then 11 else 12
 	nombre.TextXAlignment = Enum.TextXAlignment.Left
 	nombre.TextTruncate = Enum.TextTruncate.AtEnd
 	nombre.Parent = fila
@@ -440,12 +470,12 @@ local function crearFilaMision(orden: number, titulo: string, texto: string, fra
 	cuenta.FontFace = FUENTE_MED
 	cuenta.Text = texto
 	cuenta.TextColor3 = color
-	cuenta.TextSize = 11
+	cuenta.TextSize = if compacta then 10 else 11
 	cuenta.TextXAlignment = Enum.TextXAlignment.Right
 	cuenta.Parent = fila
 
 	local bg = Instance.new("Frame")
-	bg.Position = UDim2.fromOffset(0, 19)
+	bg.Position = UDim2.fromOffset(0, alto - 15)
 	bg.Size = UDim2.new(1, 0, 0, 5)
 	bg.BackgroundColor3 = Color3.fromRGB(6, 4, 3)
 	bg.BorderSizePixel = 0
@@ -471,8 +501,6 @@ local function limpiarMisiones()
 		end
 	end
 end
-
-local MAX_MISIONES_VISIBLES = 6
 
 local plegado = player:GetAttribute("PanelMisionesPlegado") == true
 local ultimaLista: { { [string]: any } } = {}
@@ -508,7 +536,7 @@ local function mostrarMisiones(lista: { { [string]: any } })
 		return
 	end
 
-	local visibles = math.min(#lista, MAX_MISIONES_VISIBLES)
+	local visibles = math.min(#lista, medidasPanel.maxMisiones)
 	for i = 1, visibles do
 		local m = lista[i]
 		local progreso = tonumber(m.progreso) or 0
@@ -654,11 +682,14 @@ end
 
 local function actualizarEstadoEscudo()
 	local bloqueando = player:GetAttribute("Bloqueando") == true
+	if UserInputService.TouchEnabled then
+		return -- en tactil la linea de controles esta oculta (el boton del escudo muestra su estado)
+	end
 	if bloqueando then
 		lblControles.Text = "ESCUDO ACTIVO (BLOQUEANDO)"
 		lblControles.TextColor3 = C_ORO
 	else
-		lblControles.Text = "Clic: Atacar | F: Escudo | Q: Rodar"
+		lblControles.Text = TEXTO_CONTROLES
 		lblControles.TextColor3 = C_SUB
 	end
 end
@@ -704,11 +735,35 @@ local function mostrarAviso(txt: string)
 	end)
 end
 
+-- Disposicion segun la pantalla (PC / tablet / telefono). Se repite al girar el movil o cambiar de dispositivo.
+local function aplicarDisposicion()
+	local c = ControladorInputs.columnaHUD()
+	escalaStats.Scale = c.escala
+	escalaPocion.Scale = c.escala
+	panelStats.Position = UDim2.fromOffset(c.x, c.yPanel)
+	panelStats.Size = UDim2.fromOffset(216, c.altoPanel)
+	lblControles.Visible = not c.compacta
+	-- Tactil: el boton de pociones se queda en el frasco y el contador (cura de un toque, sin tecla [R])
+	botonPocion.Position = UDim2.fromOffset(c.x, c.yPocion)
+	botonPocion.Size = UDim2.fromOffset(if c.compacta then 112 else 216, 44)
+	lblPocionTecla.Visible = not c.compacta
+	lblPocionTitulo.Size = UDim2.new(1, if c.compacta then -50 else -124, 0, 11)
+	-- Panel de misiones bajo la barra de accesos (Inventario usa las mismas medidas)
+	medidasPanel = ControladorInputs.barraSuperior()
+	panelMision.Position = UDim2.new(1, -medidasPanel.margen, medidasPanel.yEscala, medidasPanel.alto + 8)
+	panelMision.Size = UDim2.fromOffset(medidasPanel.anchoPanel, 0)
+	mostrarMisiones(ultimaLista)
+end
+
 actualizarStats()
 actualizarEstamina()
 actualizarEstadoEscudo()
 actualizarPociones()
 mostrarMisiones({})
+aplicarDisposicion()
+ControladorInputs.alCambiarPantalla(function()
+	aplicarDisposicion()
+end)
 vPociones.Changed:Connect(actualizarPociones)
 
 vNivel.Changed:Connect(actualizarStats)

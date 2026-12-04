@@ -130,7 +130,8 @@ local function crearArana(padre, x, z, yaw)
 end
 
 local function crearGolem(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Golem", "Golem de Cuarzo", x, z, yaw, V3(4.2, 6.4, 3.0), 3.2, 220, 4.8)
+	-- Vida = ConfigEnemigos.Golem.vidaMaxima (la barra de la vista previa en Edit coincide con la del juego)
+	local m, hrp, base = crearBaseEnemigo(padre, "Golem", "Golem de Cuarzo", x, z, yaw, V3(4.2, 6.4, 3.0), 3.2, 1500, 4.8)
 	local colPiedraG = rgb(104, 102, 112)
 	local colOscuraG = rgb(76, 74, 84)
 
@@ -206,7 +207,8 @@ local function crearCuchillo(m, hrp, base, ox, oy, oz)
 end
 
 local function crearBandido(padre, x, z, yaw)
-	local m, hrp, base = crearBaseEnemigo(padre, "Bandido", "Bandido", x, z, yaw, V3(2, 2, 1), 3.0, 35, 3.9)
+	-- Vida = ConfigEnemigos.Bandido.vidaMaxima (antes 35 en la vista previa; en el juego siempre fue la de Config)
+	local m, hrp, base = crearBaseEnemigo(padre, "Bandido", "Bandido", x, z, yaw, V3(2, 2, 1), 3.0, 300, 3.9)
 	m:SetAttribute("GiroFrontal", 0)
 
 	local function Q(n, tam, cf, mat, col, ex)

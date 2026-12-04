@@ -1,0 +1,264 @@
+--!strict
+-- MascotasJugadores (StarterPlayerScripts, LocalScript, 2026-12-04): dibuja y anima EN LOCAL la mascota
+-- acompanante de cada jugador (estilo Terraria), sin trafico de red.
+--
+--   * El servidor (SistemaInventario) publica en cada Player el atributo MascotaActiva (id de la criatura
+--     del invocador puesto en la ranura MASCOTA de su mochila, o ""). Aqui se crea un modelo local
+--     (Mascotas.construirMascota) por jugador y se mueve cada frame junto a su personaje:
+--       - Conejo ("Saltar"): va por el suelo detras de su dueno, a saltitos mientras se mueve; parado da algun
+--         saltito y mueve las orejas.
+--       - Hada ("Flotar"): flota a la altura del hombro con un vaiven suave, batiendo las alas; da luz.
+--       - Dragoncito ("Volar"): vuela sobre el hombro, aleteando y moviendo la cola.
+--   * Si el dueno va a caballo (atributo Montado) la mascota se aparta mas para no meterse en el caballo.
+--   * Solo se anima a <= DISTANCIA studs de la camara; las piezas no colisionan ni se pueden tocar.
+--   * No confundir con la montura (el caballo, tecla V): eso es ControlMontura / SistemaMontura.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
+
+local DISTANCIA = 160
+local SALTO_ALTO = 0.55 -- studs de cada saltito del conejo
+local DISTANCIA_TELETRANSPORTE = 28 -- si se queda tan lejos, aparece junto al dueno
+
+local carpeta = Instance.new("Folder")
+carpeta.Name = "MascotasLocales"
+carpeta.Parent = Workspace
+
+type Pieza = { parte: BasePart, grupo: string, reposo: CFrame, pivote: Vector3 }
+type Activa = {
+	jugador: Player,
+	criatura: string,
+	movimiento: string,
+	altura: number,
+	modelo: Model,
+	piezas: { Pieza },
+	pos: Vector3,
+	mira: Vector3,
+	fase: number,
+	salto: number, -- fase del salto (rad)
+	proximoSaltito: number,
+	saltando: number, -- 0..1 intensidad del saltito en reposo
+	visible: boolean,
+}
+
+local activas: { [Player]: Activa } = {}
+
+local function horizontal(v: Vector3): Vector3
+	local h = Vector3.new(v.X, 0, v.Z)
+	return if h.Magnitude > 1e-3 then h.Unit else Vector3.new(0, 0, -1)
+end
+
+local function quitar(jugador: Player)
+	local a = activas[jugador]
+	if a then
+		a.modelo:Destroy()
+	end
+	activas[jugador] = nil
+end
+
+local function crear(jugador: Player)
+	quitar(jugador)
+	local criatura = jugador:GetAttribute(Mascotas.ATRIBUTO_ACTIVA)
+	if type(criatura) ~= "string" or criatura == "" then
+		return
+	end
+	local def = Mascotas.porCriatura(criatura)
+	local modelo = Mascotas.construirMascota(criatura)
+	modelo.Name = "Mascota_" .. jugador.Name
+	local piezas: { Pieza } = {}
+	for _, p in ipairs(modelo:GetDescendants()) do
+		if p:IsA("BasePart") then
+			local grupo = p:GetAttribute("Grupo")
+			local reposo = p:GetAttribute("Reposo")
+			local pivote = p:GetAttribute("Pivote")
+			table.insert(piezas, {
+				parte = p,
+				grupo = if type(grupo) == "string" then grupo else "Cuerpo",
+				reposo = if typeof(reposo) == "CFrame" then reposo else p.CFrame,
+				pivote = if typeof(pivote) == "Vector3" then pivote else Vector3.zero,
+			})
+		end
+	end
+	local char = jugador.Character
+	local raiz = char and char:FindFirstChild("HumanoidRootPart")
+	local inicio = if raiz and raiz:IsA("BasePart") then raiz.Position else Vector3.zero
+	modelo.Parent = carpeta
+	activas[jugador] = {
+		jugador = jugador,
+		criatura = criatura,
+		movimiento = if def then def.movimiento else "Saltar",
+		altura = if def then def.altura else 0,
+		modelo = modelo,
+		piezas = piezas,
+		pos = inicio,
+		mira = Vector3.new(0, 0, -1),
+		fase = math.random() * 10,
+		salto = 0,
+		proximoSaltito = os.clock() + 2 + math.random() * 3,
+		saltando = 0,
+		visible = true,
+	}
+end
+
+-- Raycast al suelo (sin personajes, monturas ni mascotas)
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.IgnoreWater = false
+local ultimaLista = 0
+local function actualizarFiltro()
+	local excluir: { Instance } = { carpeta }
+	for _, j in ipairs(Players:GetPlayers()) do
+		if j.Character then
+			table.insert(excluir, j.Character)
+		end
+	end
+	for _, m in ipairs(CollectionService:GetTagged("MonturaJugador")) do
+		table.insert(excluir, m)
+	end
+	params.FilterDescendantsInstances = excluir
+end
+
+local function sueloEn(p: Vector3, respaldo: number): number
+	local hit = Workspace:Raycast(p + Vector3.new(0, 5, 0), Vector3.new(0, -16, 0), params)
+	return if hit then hit.Position.Y else respaldo
+end
+
+local function rotacionGrupo(a: Activa, grupo: string, t: number, saltoActual: number): CFrame?
+	if grupo == "OrejaIzq" or grupo == "OrejaDer" then
+		-- Orejas: se agitan un poco y se echan atras en cada salto
+		local s = if grupo == "OrejaIzq" then 1 else -1
+		local tiron = math.max(0, math.sin(t * 2.3 + a.fase)) ^ 8
+		return CFrame.Angles(0.12 * math.sin(t * 3 + a.fase) + 0.45 * saltoActual, 0, s * 0.25 * tiron)
+	elseif grupo == "AlaIzq" or grupo == "AlaDer" then
+		local s = if grupo == "AlaIzq" then -1 else 1
+		local hada = a.criatura == "Hada"
+		local rapidez = if hada then 24 else 7 -- el hada bate las alas muy deprisa; el dragoncito, lento
+		local amplitud = if hada then 0.55 else 0.65
+		return CFrame.Angles(0, 0, s * amplitud * math.sin(t * rapidez + a.fase))
+	elseif grupo == "Cola" then
+		return CFrame.Angles(0, 0.35 * math.sin(t * 4 + a.fase), 0)
+	end
+	return nil
+end
+
+local function animar(a: Activa, raiz: BasePart, t: number, dt: number)
+	local montado = a.jugador:GetAttribute("Montado") == true
+	local cf = raiz.CFrame
+	local derecha = horizontal(cf.RightVector)
+	local delante = horizontal(cf.LookVector)
+	local vuela = a.movimiento ~= "Saltar"
+	-- Sitio: detras y a la derecha del dueno (mas lejos si va a caballo); las voladoras sobre el hombro
+	local costado = if montado then 3.4 elseif vuela then 1.9 else 2.3
+	local atras = if montado then 4.5 elseif vuela then 1.1 else 2.8
+	local objetivo = cf.Position + derecha * costado - delante * atras
+	local plano = Vector3.new(objetivo.X - a.pos.X, 0, objetivo.Z - a.pos.Z)
+	local anterior = a.pos
+	if plano.Magnitude > DISTANCIA_TELETRANSPORTE then
+		a.pos = Vector3.new(objetivo.X, cf.Position.Y, objetivo.Z)
+	else
+		local rapidez = if vuela then 3.5 else 5
+		a.pos += plano * math.min(1, dt * rapidez)
+	end
+	local mov = Vector3.new(a.pos.X - anterior.X, 0, a.pos.Z - anterior.Z)
+	local velocidad = if dt > 0 then mov.Magnitude / dt else 0
+
+	-- Hacia donde mira: hacia donde va; parado, hacia donde mira su dueno
+	local mirarA = if velocidad > 0.6 then mov.Unit else delante
+	a.mira = horizontal(a.mira:Lerp(mirarA, math.min(1, dt * 6)))
+
+	local y: number
+	local saltoActual = 0
+	if a.movimiento == "Saltar" then
+		local suelo = sueloEn(a.pos, cf.Position.Y - 3)
+		if velocidad > 0.8 then
+			a.salto += dt * (7 + velocidad * 0.35)
+			saltoActual = math.abs(math.sin(a.salto))
+		else
+			a.salto = 0
+			-- En reposo: algun saltito suelto
+			if os.clock() >= a.proximoSaltito then
+				a.proximoSaltito = os.clock() + 2.5 + math.random() * 4
+				a.saltando = 1
+			end
+			if a.saltando > 0 then
+				a.saltando = math.max(0, a.saltando - dt * 2.2)
+				saltoActual = math.sin((1 - a.saltando) * math.pi) * 0.6
+			end
+		end
+		y = suelo + SALTO_ALTO * saltoActual
+	elseif a.movimiento == "Flotar" then
+		local suelo = sueloEn(a.pos, cf.Position.Y - 3)
+		y = math.max(suelo + 1.2, cf.Position.Y - 3 + a.altura) + 0.25 * math.sin(t * 2 + a.fase)
+	else
+		y = cf.Position.Y + a.altura + 0.3 * math.sin(t * 1.7 + a.fase)
+	end
+	a.pos = Vector3.new(a.pos.X, y, a.pos.Z)
+
+	-- El conejo se inclina un poco al saltar; el dragoncito al avanzar
+	local inclinacion = if a.movimiento == "Saltar" then -0.25 * saltoActual elseif a.movimiento == "Volar" then -math.clamp(velocidad / 40, 0, 0.3) else 0
+	local base = CFrame.lookAt(a.pos, a.pos + a.mira) * CFrame.Angles(inclinacion, 0, 0)
+	for _, p in ipairs(a.piezas) do
+		local rot = rotacionGrupo(a, p.grupo, t, saltoActual)
+		if rot then
+			p.parte.CFrame = base * CFrame.new(p.pivote) * rot * CFrame.new(-p.pivote) * p.reposo
+		else
+			p.parte.CFrame = base * p.reposo
+		end
+	end
+end
+
+local function fijarVisible(a: Activa, visible: boolean)
+	if a.visible == visible then
+		return
+	end
+	a.visible = visible
+	a.modelo.Parent = if visible then carpeta else nil
+end
+
+local t = 0
+RunService.RenderStepped:Connect(function(dt: number)
+	t += dt
+	if os.clock() - ultimaLista > 1 then
+		ultimaLista = os.clock()
+		actualizarFiltro()
+	end
+	local camara = Workspace.CurrentCamera
+	local posCamara = if camara then camara.CFrame.Position else Vector3.zero
+	for jugador, a in pairs(activas) do
+		local char = jugador.Character
+		local raiz = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not raiz or not raiz:IsA("BasePart") or not hum or hum.Health <= 0 then
+			fijarVisible(a, false)
+			continue
+		end
+		if (raiz.Position - posCamara).Magnitude > DISTANCIA then
+			fijarVisible(a, false)
+			continue
+		end
+		if not a.visible then
+			-- Vuelve a aparecer junto a su dueno (no recorriendo el mapa)
+			a.pos = raiz.Position
+			fijarVisible(a, true)
+		end
+		animar(a, raiz, t, dt)
+	end
+end)
+
+local function vigilar(jugador: Player)
+	jugador:GetAttributeChangedSignal(Mascotas.ATRIBUTO_ACTIVA):Connect(function()
+		crear(jugador)
+	end)
+	crear(jugador)
+end
+
+Players.PlayerAdded:Connect(vigilar)
+Players.PlayerRemoving:Connect(quitar)
+for _, jugador in ipairs(Players:GetPlayers()) do
+	task.spawn(vigilar, jugador)
+end

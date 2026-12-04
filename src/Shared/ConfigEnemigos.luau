@@ -5,12 +5,16 @@
 -- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
 --
 -- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s).
--- Vida y dano x1.5 y Oro x0.7 respecto a la curva original; la XP por baja no cambia:
---   Nv 1 Duende   (Goblin) 135 HP, 23 dano, 1 golpe cada 1.40 s  -> 10 tajos; te tumba en 5 golpes
---   Nv 2 Bandido          240 HP, 33 dano, 1 golpe cada 1.15 s  -> 18 tajos; te tumba en 4 golpes
+-- Vida y dano x1.5 y Oro x0.7 respecto a la curva original; la XP por baja no cambia.
+-- (2026-12-04) Duende, Bandido y Golem de Cuarzo con algo mas de vida para que la curva sea pareja con el
+-- resto (antes 135 / 240 / 1350). Los constructores del mapa usan los mismos valores para que la barra de
+-- vida que se ve en Edit (vista previa) coincida con la del juego; para los enemigos ya colocados:
+-- require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()
+--   Nv 1 Duende   (Goblin) 165 HP, 23 dano, 1 golpe cada 1.40 s  -> 12 tajos; te tumba en 5 golpes
+--   Nv 2 Bandido          300 HP, 33 dano, 1 golpe cada 1.15 s  -> 22 tajos; te tumba en 4 golpes
 --   Nv 3 Arana            360 HP, 42 dano, 1 golpe cada 1.10 s  -> 26 tajos; te tumba en 3 golpes
 --   Nv 4 Lobo             540 HP, 54 dano, 1 golpe cada 0.95 s  -> 43 tajos; te tumba en 2 golpes
---   Nv 5 Golem de Cuarzo 1350 HP, 90 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
+--   Nv 5 Golem de Cuarzo 1500 HP, 90 dano, 1 golpe cada 2.40 s, 30% de resistencia -> te tumba en 2 golpes
 --   Nv 6 Golem de Carbon 1950 HP, 105 dano, 35% de resistencia. Zona sur (ZonaCarbon). Dos ataques:
 --        * Pisoton igneo: golpe en area (radio 11) que dana a TODOS los jugadores cercanos.
 --        * Embestida rodante: se hace una bola de roca en brasas y rueda hacia el objetivo si esta a
@@ -122,7 +126,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Goblin = {
 		nivel = 1,
 		nombreMostrar = "Duende",
-		vidaMaxima = 135,
+		vidaMaxima = 165,
 		dano = 23,
 		resistencia = 0,
 		xp = 30,
@@ -147,7 +151,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Bandido = {
 		nivel = 2,
 		nombreMostrar = "Bandido",
-		vidaMaxima = 240,
+		vidaMaxima = 300,
 		dano = 33,
 		resistencia = 0,
 		xp = 55,
@@ -222,7 +226,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Golem = {
 		nivel = 5,
 		nombreMostrar = "Gólem de Cuarzo",
-		vidaMaxima = 1350,
+		vidaMaxima = 1500,
 		dano = 90,
 		resistencia = 0.3,
 		xp = 350,

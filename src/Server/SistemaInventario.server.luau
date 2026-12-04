@@ -22,6 +22,13 @@
 --     Perneras 2, ver ArmaduraCuarzo; Coraza de Hierro 8 > Casco 5 > Perneras 3, ver ArmaduraHierro; otra
 --     Tool de armadura puede declarar su atributo Defensa). Lo usan
 --     SistemaCombate (mitigacion) y EstadisticasJugador (panel). Una pieza en la mochila no protege.
+--   * Mascota (2026-12-04): ranura dedicada "AM1" (la del simbolo de la cara de conejo y el corazon) que SOLO
+--     admite un invocador de mascota: Tool con TipoObjeto = "Mascota" (ReplicatedStorage.Mascotas, estilo
+--     Terraria). Cualquier armadura, arma o material se rechaza con aviso, y un invocador nunca va a la barra
+--     ni a una ranura de armadura. Un invocador nuevo va solo a AM1 si esta libre. Cada cambio de AM1 (mover,
+--     quitar o borrar en la papelera) publica en el Player MascotaActiva (id de la criatura o ""): los clientes
+--     (MascotasJugadores) hacen aparecer o desaparecer la mascota al instante. No es armadura: no da Defensa.
+--     (La MONTURA, el caballo, es otra cosa: tecla V, SistemaMontura.)
 -- Remotes (cliente -> servidor):
 --   MoverObjetoInventario(origen: string, destino: string)  mueve o intercambia dos ranuras.
 --   EliminarObjetoInventario(ranura: string)                destruye el objeto para siempre.
@@ -34,6 +41,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
 local ArmaduraHierro = require(ReplicatedStorage:WaitForChild("ArmaduraHierro"))
+local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 
 local RANURAS_MOCHILA = 30
 local HUECOS_BARRA = { 3, 4, 5 }
@@ -116,6 +124,12 @@ for _, id in ipairs({ "A1", "A2", "A3" }) do
 	table.insert(ORDEN_IDS, id)
 end
 
+-- Ranura de MASCOTA (AM1): solo invocadores de mascota (Tool con TipoObjeto = "Mascota")
+local RANURA_MASCOTA = Mascotas.RANURA
+local TIPO_MASCOTA = Mascotas.TIPO
+IDS_VALIDOS[RANURA_MASCOTA] = true
+table.insert(ORDEN_IDS, RANURA_MASCOTA)
+
 local function esHueco(id: string): boolean
 	return string.sub(id, 1, 1) == "H"
 end
@@ -142,9 +156,34 @@ local function tipoArmadura(player: Player, nombre: string?): string?
 	return if type(tipo) == "string" then tipo else nil
 end
 
+-- ¿Es un invocador de mascota? (Tool con TipoObjeto = "Mascota"; por nombre si la Tool aun no ha llegado)
+local function esInvocador(player: Player, nombre: string?): boolean
+	if not nombre or esMaterial(nombre) then
+		return false
+	end
+	local tool = ObjetosUnicos.buscarTool(player, nombre)
+	if tool then
+		return tool:GetAttribute("TipoObjeto") == TIPO_MASCOTA
+	end
+	return Mascotas.es(nombre)
+end
+
 -- ¿Puede `nombre` (o nada) quedar en la ranura `id`? Devuelve el motivo si no.
 local function admiteEn(player: Player, id: string, nombre: string?): (boolean, string?)
 	if not nombre then
+		return true, nil
+	end
+	-- Ranura de mascota: solo invocadores (ni armaduras, ni armas, ni materiales)
+	local invocador = esInvocador(player, nombre)
+	if id == RANURA_MASCOTA then
+		if not invocador then
+			return false, "Esa ranura es solo para una mascota (un objeto que la invoque)"
+		end
+		return true, nil
+	elseif invocador then
+		if esHueco(id) or RANURAS_ARMADURA[id] then
+			return false, "La mascota se pone en su ranura (la del conejo y el corazón)"
+		end
 		return true, nil
 	end
 	local requerido = RANURAS_ARMADURA[id]
@@ -225,6 +264,22 @@ local function mejoraRanura(player: Player, tipo: string): number
 	return if v and v:IsA("IntValue") then math.max(0, v.Value) else 0
 end
 
+-- Criatura que invoca el objeto puesto en AM1 ("" si no hay ninguno). La Tool manda (atributo Mascota); si
+-- aun no ha llegado (reaparicion) se usa la definicion por nombre.
+local function criaturaActiva(e: Estado): string
+	local nombre = e.ranuras[RANURA_MASCOTA]
+	if not nombre then
+		return ""
+	end
+	local tool = ObjetosUnicos.buscarTool(e.player, nombre)
+	local criatura = tool and tool:GetAttribute(Mascotas.ATRIBUTO_MASCOTA)
+	if type(criatura) == "string" and criatura ~= "" then
+		return criatura
+	end
+	local def = Mascotas.definicion(nombre)
+	return if def then def.criatura else ""
+end
+
 local function defensaArmadura(e: Estado): number
 	local total = 0
 	for id, requerido in pairs(RANURAS_ARMADURA) do
@@ -255,6 +310,11 @@ local function publicar(e: Estado)
 		if e.carpeta:GetAttribute(id) ~= valor then
 			e.carpeta:SetAttribute(id, valor)
 		end
+	end
+	-- Mascota (AM1): los clientes la hacen aparecer / desaparecer en cuanto cambia este atributo
+	local criatura = criaturaActiva(e)
+	if e.player:GetAttribute(Mascotas.ATRIBUTO_ACTIVA) ~= criatura then
+		e.player:SetAttribute(Mascotas.ATRIBUTO_ACTIVA, criatura)
 	end
 	local defensa = defensaArmadura(e)
 	if e.player:GetAttribute(ArmaduraCuarzo.ATRIBUTO_DEFENSA) ~= defensa then
@@ -316,7 +376,11 @@ reconciliar = function(player: Player)
 			local preferido = tool:GetAttribute("Ranura")
 			local destino: string? = nil
 			local tipo = tool:GetAttribute("TipoArmadura")
-			if type(tipo) == "string" then
+			if tool:GetAttribute("TipoObjeto") == TIPO_MASCOTA then
+				-- Invocador de mascota nuevo: a la ranura MASCOTA si esta libre; si no, a la mochila
+				destino = if not e.ranuras[RANURA_MASCOTA] then RANURA_MASCOTA else primeraLibre(e, "M")
+				tipo = TIPO_MASCOTA -- (nunca a la barra)
+			elseif type(tipo) == "string" then
 				-- Armadura nueva: a su ranura si esta libre; si no, a la mochila (nunca a la barra)
 				for id, requerido in pairs(RANURAS_ARMADURA) do
 					if requerido == tipo and not e.ranuras[id] then
@@ -652,6 +716,7 @@ local function alEntrar(player: Player)
 	player:GetAttributeChangedSignal("DatosCargados"):Connect(function()
 		programarReconciliar(player)
 	end)
+
 	task.spawn(function()
 		local perfil = player:WaitForChild("Perfil", 30)
 		if not perfil then

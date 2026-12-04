@@ -1,8 +1,8 @@
 --!strict
 -- ObjetosUnicos (ModuleScript en ServerScriptService): unica fuente de verdad sobre la POSESION de las
--- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna, Maza con pinchos) y de
+-- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna, Maza con pinchos), de
 -- las piezas de armadura (Casco, Coraza y Perneras de Cuarzo y de Hierro, ver ReplicatedStorage.ArmaduraCuarzo
--- y ReplicatedStorage.ArmaduraHierro).
+-- y ReplicatedStorage.ArmaduraHierro) y de los invocadores de mascota (ReplicatedStorage.Mascotas).
 --
 -- Un jugador "posee" un objeto unico si se cumple cualquiera de estas condiciones:
 --   1. la Tool esta en su Backpack o en su personaje;
@@ -43,6 +43,16 @@ local DEFINICIONES: { [string]: Definicion } = {
 	-- esta libre). Si se elimina o se pierde, el Trol puede volver a soltarla.
 	MazaConPinchos = { nombre = "MazaConPinchos", marca = "TieneMazaPinchos", visible = "Maza con pinchos", ranura = 3 },
 }
+-- Invocadores de mascota (2026-12-04, ReplicatedStorage.Mascotas): se compran en el establo (SistemaMontura),
+-- los entrega SistemaMascotas y van a la ranura MASCOTA (AM1) de la mochila (ranura 0: nunca a la barra).
+do
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
+	for _, nombre in ipairs(Mascotas.ORDEN) do
+		local d = Mascotas.DEFINICIONES[nombre]
+		DEFINICIONES[nombre] = { nombre = d.nombre, marca = d.marca, visible = d.visible, ranura = 0 }
+	end
+end
 ObjetosUnicos.DEFINICIONES = DEFINICIONES
 
 -- Segundos desde que aparece el personaje durante los que una Tool ausente NO cuenta como perdida

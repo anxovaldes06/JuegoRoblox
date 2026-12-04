@@ -48,6 +48,12 @@
       "ArmaduraHierro": {
         "$path": "src/Shared/ArmaduraHierro.luau"
       },
+      "ConfigMontura": {
+        "$path": "src/Shared/ConfigMontura.luau"
+      },
+      "Mascotas": {
+        "$path": "src/Shared/Mascotas.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -97,6 +103,12 @@
           "$className": "RemoteEvent"
         },
         "ForjarHierro": {
+          "$className": "RemoteEvent"
+        },
+        "AlternarMontura": {
+          "$className": "RemoteEvent"
+        },
+        "EstadoMontura": {
           "$className": "RemoteEvent"
         }
       }
@@ -157,6 +169,15 @@
       },
       "SistemaForjaHierro": {
         "$path": "src/Server/SistemaForjaHierro.server.luau"
+      },
+      "SistemaJinete": {
+        "$path": "src/Server/SistemaJinete.server.luau"
+      },
+      "SistemaMontura": {
+        "$path": "src/Server/SistemaMontura.server.luau"
+      },
+      "SistemaMascotas": {
+        "$path": "src/Server/SistemaMascotas.server.luau"
       }
     },
     "ServerStorage": {
@@ -310,6 +331,9 @@
         },
         "ModeloJinete": {
           "$path": "src/ServerStorage/HerramientasMapa/ModeloJinete.lua"
+        },
+        "SincronizarVidaEnemigos": {
+          "$path": "src/ServerStorage/HerramientasMapa/SincronizarVidaEnemigos.lua"
         }
       }
     },
@@ -481,6 +505,12 @@
         },
         "AnimacionCaballos": {
           "$path": "src/Client/AnimacionCaballos.client.luau"
+        },
+        "ControlMontura": {
+          "$path": "src/Client/ControlMontura.client.luau"
+        },
+        "MascotasJugadores": {
+          "$path": "src/Client/MascotasJugadores.client.luau"
         }
       }
     }

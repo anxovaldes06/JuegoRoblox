@@ -13,10 +13,18 @@
 --      TipoArmadura de su tipo (el servidor lo valida igual). Las piezas de cuarzo del Picapedrero
 --      (Casco A1, Coraza A2, Perneras A3) solo protegen (y se ven en el personaje) puestas en su ranura;
 --      el detalle muestra su Defensa.
+--   6. Ranura MASCOTA (AM1, 2026-12-04): hueco aparte bajo la armadura, con su propio marco rosado y la
+--      silueta de una cara de conejo con un corazón. Solo admite un invocador de mascota (Tool con
+--      TipoObjeto = "Mascota", ReplicatedStorage.Mascotas, estilo Terraria): mientras está ahí la mascota
+--      acompaña al jugador. No es armadura y no tiene nada que ver con la montura (el caballo va con [V]).
+--   7. Al arrastrar, el destino se resalta en verde si el objeto cabe ahí y en rojo si no (mismas reglas que
+--      el servidor).
+--   8. Móvil (2026-12-04): la barra de accesos de arriba a la derecha usa ControladorInputs.barraSuperior()
+--      (más pequeña en teléfono) y se recoloca al cambiar el tamaño de la ventana.
 -- La ventana es más compacta que la original (máx. 760 x 434 px frente a 900 x 562) con la misma
 -- distribución: armadura | rejilla 6 x 5 | detalle + papelera.
 -- El servidor (SistemaInventario) es la autoridad: publica la distribución en los atributos de
--- Player.InventarioDatos (M1..M30, H3..H5, A1..A3) y valida cada movimiento y eliminación.
+-- Player.InventarioDatos (M1..M30, H3..H5, A1..A3, AM1) y valida cada movimiento y eliminación.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -30,6 +38,7 @@ local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 
 local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MoverObjetoInventario = Remotes:WaitForChild("MoverObjetoInventario") :: RemoteEvent
@@ -61,6 +70,13 @@ for _, def in ipairs(ARMADURA) do
 	ARMADURA_POR_ID[def.id] = def
 end
 
+-- Ranura de MASCOTA (mismo id que SistemaInventario). No es armadura: solo invocadores de mascota.
+local RANURA_MASCOTA = "AM1"
+local DEF_MASCOTA: DefArmadura = { id = RANURA_MASCOTA, tipo = "Mascota", titulo = "MASCOTA", articulo = "una" }
+local AVISO_SOLO_MASCOTA = "Esa ranura es solo para una mascota (un objeto que la invoque)"
+local AVISO_MASCOTA_SU_RANURA = "La mascota se pone en su ranura (la del conejo y el corazón)"
+local COLOR_MASCOTA = Color3.fromRGB(232, 150, 168) -- rosado: marco y corazón de la ranura de mascota
+
 -- ============================================================================
 -- NOTIFICACIÓN FLOTANTE
 -- ============================================================================
@@ -89,12 +105,11 @@ end
 -- BARRA SUPERIOR DERECHA DEL HUD (BOTONES ACCESIBLES EN PC Y MÓVIL)
 -- ============================================================================
 -- (2026-12-02) Tres accesos de tamano fijo en una sola linea: Mapa [M], Mochila [B] y Menu [Tab].
+-- (2026-12-04) Las medidas salen de ControladorInputs.barraSuperior(): en telefono es mas pequena (64 x 34 px
+-- por boton) para dejar la pantalla libre; se recoloca al girar el movil o cambiar de dispositivo.
 local barraHUD = Instance.new("Frame")
 barraHUD.Name = "BarraAccesosHUD"
 barraHUD.AnchorPoint = Vector2.new(1, 0)
-barraHUD.Position = UDim2.new(1, -14, 0.065, 0)
--- 300 px de ancho en PC: el mismo que el panel de misiones, que cuelga justo debajo
-barraHUD.Size = UDim2.fromOffset(if esTactil then 252 else 300, if esTactil then 44 else 30)
 barraHUD.BackgroundTransparency = 1
 barraHUD.Parent = gui
 
@@ -106,26 +121,40 @@ hudLayout.Padding = UDim.new(0, 6)
 hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
 hudLayout.Parent = barraHUD
 
+type BotonHUD = { boton: TextButton, nombre: TextLabel }
+local botonesHUD: { BotonHUD } = {}
+
+local function ajustarBarraHUD()
+	local m = ControladorInputs.barraSuperior()
+	-- Ancho = el del panel de misiones en PC (cuelga justo debajo)
+	barraHUD.Position = UDim2.new(1, -m.margen, m.yEscala, 0)
+	barraHUD.Size = UDim2.fromOffset(m.anchoBoton * 3 + m.separacion * 2, m.alto)
+	hudLayout.Padding = UDim.new(0, m.separacion)
+	for _, b in ipairs(botonesHUD) do
+		b.boton.Size = UDim2.fromOffset(m.anchoBoton, m.alto)
+		b.nombre.TextSize = m.textoBoton
+	end
+end
+
 local function crearBotonHUD(orden: number, icono: string, teclaPC: string, callback: () -> ()): TextButton
-	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, "", UDim2.new(), UDim2.fromOffset(if esTactil then 78 else 96, if esTactil then 44 else 30))
+	local btn = MedievalUI.botonMedieval(barraHUD, "BtnHUD_" .. orden, "", UDim2.new(), UDim2.fromOffset(96, 30))
 	btn.LayoutOrder = orden
 	btn.TextScaled = false
-	if not esTactil then
-		-- En PC no hace falta el minimo tactil de 44 px: botones compactos como el panel de misiones
-		local minimo = btn:FindFirstChildOfClass("UISizeConstraint")
-		if minimo then
-			minimo:Destroy()
-		end
-		local corner = btn:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(0, 7)
-		end
+	-- El tamano lo fija ajustarBarraHUD (en tablet ya es de 44 px; en telefono, compacto)
+	local minimo = btn:FindFirstChildOfClass("UISizeConstraint")
+	if minimo then
+		minimo:Destroy()
+	end
+	local corner = btn:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner.CornerRadius = UDim.new(0, 7)
 	end
 	MedievalUI.degradado(btn, Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150))
-	local nombre = MedievalUI.etiqueta(btn, "Nombre", icono, UDim2.new(0, 9, 0, 0), UDim2.new(1, if esTactil then -18 else -40, 1, 0), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita, if esTactil then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left)
+	local nombre = MedievalUI.etiqueta(btn, "Nombre", icono, UDim2.new(0, if esTactil then 4 else 9, 0, 0), UDim2.new(1, if esTactil then -8 else -40, 1, 0), Paleta.TextoClaro, MedievalUI.Fuentes.Negrita, if esTactil then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left)
 	nombre.TextScaled = false
 	nombre.TextSize = if esTactil then 15 else 13
 	MedievalUI.textoLegible(nombre)
+	table.insert(botonesHUD, { boton = btn, nombre = nombre })
 	if not esTactil then
 		local tecla = MedievalUI.etiqueta(btn, "Tecla", teclaPC, UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(if #teclaPC > 1 then 28 else 18, 18), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
 		tecla.AnchorPoint = Vector2.new(1, 0.5)
@@ -148,6 +177,10 @@ crearBotonHUD(2, "Mochila", "B", function()
 end)
 crearBotonHUD(3, "Menú", "Tab", function()
 	ControladorInputs.alternarVentana("MenuJuego")
+end)
+ajustarBarraHUD()
+ControladorInputs.alCambiarPantalla(function()
+	ajustarBarraHUD()
 end)
 
 -- ============================================================================
@@ -361,8 +394,22 @@ lblArmadura.ZIndex = 33
 
 -- Silueta (plantilla) de cada pieza, dibujada con Frames: no depende de imagenes externas.
 -- Coordenadas en fracciones del icono cuadrado.
-type Trazo = { pos: Vector2, tam: Vector2, radio: number, oscuro: boolean? }
+type Trazo = { pos: Vector2, tam: Vector2, radio: number, oscuro: boolean?, color: Color3?, giro: number? }
 local SILUETAS: { [string]: { Trazo } } = {
+	-- Mascota: cara de conejo (orejas, cabeza, ojos y hocico) con un corazón abajo a la derecha
+	Mascota = {
+		{ pos = Vector2.new(0.17, 0.0), tam = Vector2.new(0.14, 0.42), radio = 0.5 }, -- oreja izq.
+		{ pos = Vector2.new(0.41, 0.0), tam = Vector2.new(0.14, 0.42), radio = 0.5 }, -- oreja der.
+		{ pos = Vector2.new(0.205, 0.07), tam = Vector2.new(0.06, 0.26), radio = 0.5, color = COLOR_MASCOTA }, -- interior
+		{ pos = Vector2.new(0.445, 0.07), tam = Vector2.new(0.06, 0.26), radio = 0.5, color = COLOR_MASCOTA },
+		{ pos = Vector2.new(0.06, 0.3), tam = Vector2.new(0.6, 0.52), radio = 0.5 }, -- cabeza
+		{ pos = Vector2.new(0.2, 0.47), tam = Vector2.new(0.08, 0.09), radio = 0.5, oscuro = true }, -- ojos
+		{ pos = Vector2.new(0.44, 0.47), tam = Vector2.new(0.08, 0.09), radio = 0.5, oscuro = true },
+		{ pos = Vector2.new(0.33, 0.6), tam = Vector2.new(0.06, 0.05), radio = 0.5, oscuro = true }, -- hocico
+		{ pos = Vector2.new(0.58, 0.58), tam = Vector2.new(0.22, 0.22), radio = 0.5, color = COLOR_MASCOTA }, -- corazón
+		{ pos = Vector2.new(0.74, 0.58), tam = Vector2.new(0.22, 0.22), radio = 0.5, color = COLOR_MASCOTA },
+		{ pos = Vector2.new(0.645, 0.645), tam = Vector2.new(0.25, 0.25), radio = 0.12, color = COLOR_MASCOTA, giro = 45 },
+	},
 	Casco = {
 		{ pos = Vector2.new(0.44, 0.02), tam = Vector2.new(0.12, 0.16), radio = 0.3 }, -- cresta
 		{ pos = Vector2.new(0.18, 0.1), tam = Vector2.new(0.64, 0.52), radio = 0.5 }, -- cupula
@@ -410,10 +457,11 @@ local function crearSilueta(padre: GuiObject, tipo: string): Frame
 		f.Name = "Trazo" .. i
 		f.Position = UDim2.fromScale(t.pos.X, t.pos.Y)
 		f.Size = UDim2.fromScale(t.tam.X, t.tam.Y)
+		f.Rotation = t.giro or 0
 		f.BorderSizePixel = 0
-		f.BackgroundColor3 = if t.oscuro then Paleta.MaderaOscura else Paleta.OroApagado
-		f.BackgroundTransparency = if t.oscuro then 0.1 else 0.45
-		f.ZIndex = if t.oscuro then 36 else 35
+		f.BackgroundColor3 = t.color or (if t.oscuro then Paleta.MaderaOscura else Paleta.OroApagado)
+		f.BackgroundTransparency = if t.oscuro then 0.1 elseif t.color then 0.25 else 0.45
+		f.ZIndex = if t.oscuro or t.color then 36 else 35
 		f.Parent = silueta
 		MedievalUI.redondear(f, t.radio)
 	end
@@ -433,14 +481,50 @@ type RanuraArmadura = {
 local ranurasArmadura: { RanuraArmadura } = {}
 local armaduraPorId: { [string]: RanuraArmadura } = {}
 
-for k, def in ipairs(ARMADURA) do
+-- (2026-12-04) Las tres piezas se compactan (0.205 de alto cada una) para dejar debajo, separada por un
+-- filete, la ranura de MASCOTA con su propio marco.
+local ENTRADAS: { { def: DefArmadura, y: number, alto: number } } = {
+	{ def = ARMADURA[1], y = 0.075, alto = 0.2 },
+	{ def = ARMADURA[2], y = 0.28, alto = 0.2 },
+	{ def = ARMADURA[3], y = 0.485, alto = 0.2 },
+	{ def = DEF_MASCOTA, y = 0.745, alto = 0.22 },
+}
+
+-- Filete y marco propio de la ranura de mascota
+local fileteMascota = Instance.new("Frame")
+fileteMascota.Name = "FileteMascota"
+fileteMascota.AnchorPoint = Vector2.new(0.5, 0)
+fileteMascota.Position = UDim2.fromScale(0.5, 0.703)
+fileteMascota.Size = UDim2.new(0.8, 0, 0, 2)
+fileteMascota.BackgroundColor3 = COLOR_MASCOTA
+fileteMascota.BackgroundTransparency = 0.35
+fileteMascota.BorderSizePixel = 0
+fileteMascota.ZIndex = 33
+fileteMascota.Parent = columnaArmadura
+
+local marcoMascota = Instance.new("Frame")
+marcoMascota.Name = "MarcoMascota"
+marcoMascota.AnchorPoint = Vector2.new(0.5, 0)
+marcoMascota.Position = UDim2.fromScale(0.5, 0.722)
+marcoMascota.Size = UDim2.fromScale(0.94, 0.265)
+marcoMascota.BackgroundColor3 = Color3.fromRGB(70, 40, 46)
+marcoMascota.BackgroundTransparency = 0.55
+marcoMascota.BorderSizePixel = 0
+marcoMascota.ZIndex = 32
+marcoMascota.Parent = columnaArmadura
+MedievalUI.redondear(marcoMascota, 0.14)
+MedievalUI.borde(marcoMascota, COLOR_MASCOTA, 1.2).Transparency = 0.3
+
+for _, e in ipairs(ENTRADAS) do
+	local def = e.def
+	local esMascota = def.id == RANURA_MASCOTA
 	local entrada = Instance.new("Frame")
 	entrada.Name = "Entrada_" .. def.tipo
 	entrada.AnchorPoint = Vector2.new(0.5, 0)
-	entrada.Position = UDim2.fromScale(0.5, 0.09 + (k - 1) * 0.305)
-	entrada.Size = UDim2.fromScale(1, 0.29)
+	entrada.Position = UDim2.fromScale(0.5, e.y)
+	entrada.Size = UDim2.fromScale(1, e.alto)
 	entrada.BackgroundTransparency = 1
-	entrada.ZIndex = 32
+	entrada.ZIndex = 33
 	entrada.Parent = columnaArmadura
 
 	local boton = Instance.new("TextButton")
@@ -456,8 +540,8 @@ for k, def in ipairs(ARMADURA) do
 	boton.ZIndex = 33
 	boton.Parent = entrada
 	MedievalUI.aspecto(boton, 1)
-	MedievalUI.redondear(boton, 0.14)
-	local borde = MedievalUI.borde(boton, Paleta.OroApagado, 1.4)
+	MedievalUI.redondear(boton, if esMascota then 0.5 else 0.14) -- la de mascota, redonda: se distingue
+	local borde = MedievalUI.borde(boton, if esMascota then COLOR_MASCOTA else Paleta.OroApagado, 1.4)
 
 	local silueta = crearSilueta(boton, def.tipo)
 
@@ -473,7 +557,7 @@ for k, def in ipairs(ARMADURA) do
 	vista.Active = false
 	vista.Parent = boton
 
-	local lbl = MedievalUI.etiqueta(entrada, "Tipo", def.titulo, UDim2.fromScale(0, 0.78), UDim2.fromScale(1, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Negrita)
+	local lbl = MedievalUI.etiqueta(entrada, "Tipo", def.titulo, UDim2.fromScale(0, 0.78), UDim2.fromScale(1, 0.2), if esMascota then COLOR_MASCOTA else Paleta.TextoSecundario, MedievalUI.Fuentes.Negrita)
 	lbl.ZIndex = 33
 
 	local r: RanuraArmadura = { id = def.id, def = def, boton = boton, borde = borde, vista = vista, silueta = silueta, clave = "" }
@@ -489,6 +573,52 @@ local function tipoArmaduraDe(item: string?): string?
 	local tool = MedievalUI.buscarTool(player, item)
 	local tipo = tool and tool:GetAttribute("TipoArmadura")
 	return if type(tipo) == "string" then tipo else nil
+end
+
+-- ¿Es un invocador de mascota? (Tool con TipoObjeto = "Mascota" o definicion de ReplicatedStorage.Mascotas)
+local function esInvocador(item: string?): boolean
+	if not item or MedievalUI.esMaterial(item) then
+		return false
+	end
+	return MedievalUI.esInvocadorMascota(item, MedievalUI.buscarTool(player, item))
+end
+
+-- ¿Puede `nombre` (o nada) quedar en la ranura `id`? Mismas reglas que SistemaInventario.admiteEn.
+-- Devuelve el motivo si no.
+local function admisible(id: string, nombre: string?): (boolean, string?)
+	if not nombre then
+		return true, nil
+	end
+	local enBarra = string.sub(id, 1, 1) == "H"
+	if MedievalUI.esMaterial(nombre) and enBarra then
+		return false, "Los materiales se guardan en la mochila: no se pueden poner en la barra"
+	end
+	local invocador = esInvocador(nombre)
+	if id == RANURA_MASCOTA then
+		return invocador, if invocador then nil else AVISO_SOLO_MASCOTA
+	elseif invocador then
+		if enBarra or ARMADURA_POR_ID[id] then
+			return false, AVISO_MASCOTA_SU_RANURA
+		end
+		return true, nil
+	end
+	local def = ARMADURA_POR_ID[id]
+	local tipo = tipoArmaduraDe(nombre)
+	if def and tipo ~= def.tipo then
+		return false, string.format("Esa ranura es solo para %s %s", def.articulo, def.tipo)
+	elseif tipo and enBarra then
+		return false, "La armadura se equipa en sus ranuras (Casco, Coraza, Pernera), no en la barra"
+	end
+	return true, nil
+end
+
+-- Mover / intercambiar `origen` -> `destino`: valido en los dos sentidos
+local function movimientoValido(origen: string, destino: string): (boolean, string?)
+	local ok1, motivo1 = admisible(destino, ranurasLocales[origen])
+	if not ok1 then
+		return false, motivo1
+	end
+	return admisible(origen, ranurasLocales[destino])
 end
 
 -- Defensa que aporta una pieza de armadura puesta en su ranura (atributo Defensa de la Tool, que ponen
@@ -809,8 +939,11 @@ end
 -- Tooltip (en las ranuras de armadura vacias muestra que pieza admiten)
 local function mostrarTooltip(id: string, p: Vector2)
 	local defArmadura = ARMADURA_POR_ID[id]
+	local esRanuraMascota = id == RANURA_MASCOTA
 	local nombre = nombreDe(id)
-	if nombre == "" and defArmadura then
+	if nombre == "" and esRanuraMascota then
+		nombre = "Mascota (vacío)"
+	elseif nombre == "" and defArmadura then
 		nombre = defArmadura.tipo .. " (vacío)"
 	end
 	if nombre == "" then
@@ -819,8 +952,13 @@ local function mostrarTooltip(id: string, p: Vector2)
 	end
 	lblTooltip.Text = nombre
 	local prefijo = string.sub(id, 1, 1)
-	lblTooltipSub.Text = if defArmadura
-		then "Ranura de armadura · " .. defArmadura.tipo
+	local item = itemEn(id)
+	local mascota = if item then Mascotas.definicion(item) else nil
+	lblTooltipSub.Text = if esRanuraMascota and mascota
+		then "Te acompaña: " .. mascota.nombreCriatura
+		elseif esRanuraMascota then "Pon aquí un objeto de mascota"
+		elseif mascota then "Mascota: " .. mascota.nombreCriatura
+		elseif defArmadura then "Ranura de armadura · " .. defArmadura.tipo
 		elseif prefijo == "H" then "Hueco " .. string.sub(id, 2) .. " de la barra"
 		else "Mochila · ranura " .. string.sub(id, 2)
 	local ancho = math.clamp(#nombre * 10 + 40, 150, 280)
@@ -854,6 +992,14 @@ local function pintarDetalle(id: string?)
 		-- Hierro y Lingote de Hierro tienen su propia ayuda (horno / yunque de la Herreria)
 		lblDetalleAyuda.Text = MedievalUI.descripcionObjeto(item)
 			or "Material apilable: +1 por cada golpe de Pico en su veta.\nVéndelo al Mercader. No se puede equipar."
+	elseif id and item and esInvocador(item) then
+		-- Objeto de mascota: en su ranura acompaña al jugador; en la mochila, no
+		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
+		local def = Mascotas.definicion(item)
+		local criatura = if def then def.nombreCriatura else "tu mascota"
+		lblDetalleAyuda.Text = if id == RANURA_MASCOTA
+			then string.format("%s te acompaña.\nArrástralo a la mochila para que se vaya.", criatura)
+			else string.format("Invoca a %s.\nPonlo en la ranura MASCOTA (conejo y corazón).", criatura)
 	elseif id and item then
 		lblDetalleNombre.Text = MedievalUI.nombreObjeto(item, buscarTool(item))
 		local tipoArmadura = tipoArmaduraDe(item)
@@ -890,29 +1036,11 @@ local function mover(origen: string, destino: string)
 	if not item then
 		return
 	end
-	-- Los materiales no se equipan: nunca a la barra (el servidor tambien lo rechaza)
 	local otro = ranurasLocales[destino]
-	if (MedievalUI.esMaterial(item) and string.sub(destino, 1, 1) == "H") or (MedievalUI.esMaterial(otro) and string.sub(origen, 1, 1) == "H") then
-		mostrarAviso("Los materiales se guardan en la mochila: no se pueden poner en la barra")
-		return
-	end
-	-- Ranuras de armadura: solo su tipo; y la armadura no va a la barra (igual que el servidor)
-	local function admite(id: string, nombre: string?): boolean
-		if not nombre then
-			return true
-		end
-		local def = ARMADURA_POR_ID[id]
-		local tipo = tipoArmaduraDe(nombre)
-		if def and tipo ~= def.tipo then
-			mostrarAviso(string.format("Esa ranura es solo para %s %s", def.articulo, def.tipo))
-			return false
-		elseif tipo and string.sub(id, 1, 1) == "H" then
-			mostrarAviso("La armadura se equipa en sus ranuras (Casco, Coraza, Pernera), no en la barra")
-			return false
-		end
-		return true
-	end
-	if not admite(destino, item) or not admite(origen, otro) then
+	-- Materiales (nunca a la barra), armadura (solo su ranura) y mascota (solo la suya): igual que el servidor
+	local valido, motivo = movimientoValido(origen, destino)
+	if not valido then
+		mostrarAviso(motivo or "Movimiento no valido")
 		return
 	end
 	ranurasLocales[origen] = otro
@@ -1077,7 +1205,8 @@ pintarTodo = function()
 		end
 		a.silueta.Visible = item == nil
 		local sel = seleccion == a.id
-		a.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else Paleta.OroApagado
+		local colorVacio = if a.id == RANURA_MASCOTA then COLOR_MASCOTA else Paleta.OroApagado
+		a.borde.Color = if sel then Paleta.OroBrillante elseif item then Paleta.Oro else colorVacio
 		a.borde.Thickness = if sel then 2.6 else 1.4
 		a.boton.BackgroundColor3 = if sel then Paleta.MaderaClara else Paleta.MaderaOscura
 	end
@@ -1149,7 +1278,17 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 			fantasma.Position = UDim2.fromOffset(p.X, p.Y)
 			local destino = objetivoEn(p)
 			if destino and destino.id ~= (origen and origen.id) then
-				resalteDestino.BackgroundColor3 = if destino.tipo == "Papelera" or FIJOS[destino.id] then Paleta.RojoCerrar else Paleta.VerdeActivo
+				-- Verde si el objeto cabe ahi (y el que hay cabe en el origen); rojo si no o si es la papelera
+				local valido = destino.tipo ~= "Papelera"
+					and not FIJOS[destino.id]
+					and origen ~= nil
+					and (movimientoValido(origen.id, destino.id))
+				local color = if valido then Paleta.VerdeActivo else Paleta.RojoCerrar
+				resalteDestino.BackgroundColor3 = color
+				local trazo = resalteDestino:FindFirstChildOfClass("UIStroke")
+				if trazo then
+					trazo.Color = color
+				end
 				colocarSobre(resalteDestino, destino.gui)
 			else
 				resalteDestino.Visible = false

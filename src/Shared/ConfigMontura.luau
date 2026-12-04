@@ -1,0 +1,40 @@
+--!strict
+-- ConfigMontura (ReplicatedStorage.ConfigMontura): configuracion compartida (servidor y cliente) de la
+-- MONTURA del jugador: su caballo, que se invoca y se guarda con la tecla [V] (o el boton tactil Montura).
+-- (No confundir con las MASCOTAS: ver ReplicatedStorage.Mascotas y la ranura AM1 de la mochila.)
+--
+--   * El jugador compra su caballo en el establo, al Caballero Jinete (SistemaMontura):
+--     Perfil.TieneMontura = 1 y atributo TieneMontura (bool) del Player.
+--   * SistemaMontura (servidor) valida, invoca el caballo junto al jugador, lo sienta y lo guarda;
+--     ControlMontura (cliente) lo conduce: el caballo es del jugador en la red (SetNetworkOwner).
+--   * El caballo es una copia de ServerStorage.PlantillaCaballo (el del establo) a la escala ALTURA_CABALLO.
+--
+-- Escala: ALTURA_CABALLO es el alto (studs) de la malla del caballo con la cabeza alzada. Un avatar R15 mide
+-- ~5.5 studs; con 7.4 la silla queda a ~5.1 studs y la cabeza a 7.4 (proporcion real caballo/jinete ~1.35).
+-- La usan ModeloJinete (caballo del establo, PlantillaCaballo y CaballoMontura del NPC) y SistemaMontura.
+
+local ConfigMontura = {
+	ALTURA_CABALLO = 7.4, -- alto de la malla del caballo (studs)
+	ETIQUETA = "MonturaJugador", -- CollectionService: AnimacionCaballos anima sus patas
+	PRECIO_CABALLO = 250, -- Oro (Caballero Jinete)
+	ENFRIAMIENTO = 1.75, -- s entre invocar y guardar (antispam)
+	ALCANCE_JINETE = 16, -- studs al Caballero Jinete para usar su menu
+
+	-- Velocidades (studs/s). El jugador a pie anda a 16.
+	VEL_PASO = 11,
+	VEL_TROTE = 20,
+	VEL_GALOPE = 30,
+	TIEMPO_GALOPE = 1.1, -- s con el mando/joystick a tope antes de pasar solo a galope (movil / mando)
+	ACELERACION = 24, -- studs/s^2
+	FRENADO = 34,
+	GIRO = 2.8, -- rad/s al paso
+	GIRO_GALOPE = 1.8, -- rad/s a galope
+	MARGEN_VELOCIDAD = 1.6, -- antitrampas del servidor: tolerancia sobre VEL_GALOPE
+
+	-- Atributos del Player (los publica el servidor)
+	ATRIBUTO_MONTADO = "Montado", -- true mientras va a caballo (AnimacionJugadores pone la pose de jinete)
+	ATRIBUTO_TIENE = "TieneMontura", -- true si ya compro su caballo
+	ATRIBUTO_LISTA_EN = "MonturaListaEn", -- GetServerTimeNow() en que se puede volver a pulsar V
+}
+
+return ConfigMontura

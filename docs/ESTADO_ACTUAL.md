@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-12-03
+- Ultima actualizacion: 2026-12-04
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (93 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (101 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -20,12 +20,14 @@ src/
     PantallaCarga.client.luau
   Client/
     AmbienteRio.client.luau
-    AnimacionCaballos.client.luau         (2026-12-03, caballo del establo come paja; colas y cabezas)
+    AnimacionCaballos.client.luau         (2026-12-04, come paja con pose resuelta por raycast; patas de las monturas)
     AnimacionCaldero.client.luau          (2026-11-27)
     AnimacionEnemigos.client.luau
     AnimacionJugadores.client.luau
     AnimacionVelas.client.luau            (2026-12-03, parpadeo de velas del cruceiro y la iglesia)
+    ControlMontura.client.luau            (2026-12-04, tecla V / boton tactil y conduccion del caballo)
     Main.client.luau
+    MascotasJugadores.client.luau         (2026-12-04, mascotas acompanantes dibujadas en local)
     ReaccionesCombate.client.luau
     TiendaChozas.client.luau              (2026-11-27)
     Voltereta.client.luau                 (Fase 3)
@@ -63,8 +65,11 @@ src/
     SistemaCombate.server.lua
     SistemaEconomia.server.lua
     SistemaForjaHierro.server.luau        (2026-12-01, horno y yunque de la Herreria)
-    SistemaInventario.server.luau         (2026-11-26)
+    SistemaInventario.server.luau         (2026-11-26; 2026-12-04 ranura MASCOTA AM1)
+    SistemaJinete.server.luau             (2026-12-04, prepara el Caballero Jinete y calibra el establo al arrancar)
+    SistemaMascotas.server.luau           (2026-12-04, invocadores de mascota)
     SistemaMisiones.server.lua
+    SistemaMontura.server.luau            (2026-12-04, montura del jugador y menu del establo)
     SistemaNPCsChozas.server.luau         (2026-11-27)
     SistemaPicapedrero.server.luau        (2026-11-29)
     TablonClasificacion.server.luau
@@ -89,7 +94,7 @@ src/
       ModelosCriaturas.luau                (2026-11-28, compartido constructor/Command Bar)
       ModeloEspirituAmatista.luau          (2026-11-30, convierte el .glb importado)
       ModeloGuardianAmatista.luau          (2026-11-30)
-      ModeloJinete.lua                     (2026-12-03, convierte CaballeroJinete.glb y lo monta en el caballo del establo)
+      ModeloJinete.lua                     (2026-12-04, escala realista de caballos y jinete; posado sobre la silla)
       ModeloTrolCaverna.luau               (2026-11-30, convierte el Trol articulado)
       ModelosPlaza.luau
       ParcelasUtil.luau                    (2026-12-02, compartido: limpieza/integracion de parcelas)
@@ -97,6 +102,7 @@ src/
       PulirZonasClave.lua                  (2026-12-02, Command Bar)
       RenovarCriaturas.lua                 (2026-11-28, Command Bar)
       RenovarFarolasYSetos.lua
+      SincronizarVidaEnemigos.lua          (2026-12-04, Command Bar: vida de los enemigos colocados = ConfigEnemigos)
       TorreMagoLucesHumo.lua               (2026-12-02, Command Bar: luces y humo de la torre)
       ZonaCarbon.luau                      (2026-11-27)
       ZonaMinasHierro.luau                 (2026-12-01, compartido constructor/Command Bar)
@@ -113,8 +119,10 @@ src/
     ArmaduraHierro.luau                   (2026-12-01, definiciones compartidas)
     Comercio.luau                         (2026-12-01, precios de venta del Mercader)
     ConfigEnemigos.luau
-    ControladorInputs.luau
+    ConfigMontura.luau                    (2026-12-04, escala y velocidades del caballo del jugador)
+    ControladorInputs.luau                (2026-12-04, entorno movil, menus abiertos y botones tactiles en arco)
     Hello.luau
+    Mascotas.luau                         (2026-12-04, invocadores y modelos de las mascotas)
     MedievalUI.luau
     ModelosEquipo.luau
 ```
@@ -126,11 +134,11 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | Servicio | Instancias declaradas |
 |---|---|
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ModeloJinete` |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio`, `ConfigMontura`, `Mascotas` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`, `AlternarMontura`, `EstadoMontura`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ModeloJinete`, `SincronizarVidaEnemigos` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (22), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `MapaMundo` (19), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`), `ForjaHierro` (25, `Enabled = false`) — DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos`, `ControlMontura`, `MascotasJugadores` |
 
 `ReplicatedStorage.Remotes` se declara con `$keepUnknowns`; los eventos de tienda/herramienta ya estan declarados (y `asegurarRemote` los reutiliza), los demas se crean en runtime. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -423,6 +431,18 @@ Establo, caballo que come paja y Caballero Jinete montado (2026-12-03; aplicado 
 - **Colisiones**: `Horse` del establo y de la montura con `CanCollide = true`. En Play el personaje se detiene a z = 185.0 contra el costado de la montura (cuerpo desde z ~185.4) y la caminata de control sin caballo llega a su destino; contra el caballo del establo se detiene igual.
 - **Prueba en Play**: la cabeza del caballo del establo baja de y = 11.1 a 7.5 y vuelve; la montura oscila en y = 8.84..8.91 y su cola gira; consola sin errores. Ambos modelos tienen `ModelStreamingMode = Atomic` (StreamingEnabled activo).
 - **Pendiente**: guardar el place en Studio (Ctrl+S); el usuario estaba recolocando `Establo`, `Caballo` y `NPC_Jinete` durante el trabajo y quedan donde los dejo.
+
+Escala realista de caballos y jinete, montura [V], ranura de mascota, controles moviles y vida de enemigos (2026-12-04; codigo en disco, SIN sincronizar con Argon ni aplicar en Studio)
+- **Archivos nuevos** (los 8 declarados en `default.project.json`, que pasa a 101 rutas sin duplicados ni huerfanos): `Shared/ConfigMontura.luau`, `Shared/Mascotas.luau`, `Server/SistemaMontura.server.luau`, `Server/SistemaMascotas.server.luau`, `Server/SistemaJinete.server.luau` (ya existia sin declarar del dia anterior), `Client/ControlMontura.client.luau`, `Client/MascotasJugadores.client.luau`, `ServerStorage/HerramientasMapa/SincronizarVidaEnemigos.lua`; remotes `AlternarMontura` y `EstadoMontura`. Modificados: `ModeloJinete`, `AnimacionCaballos`, `AnimacionJugador`, `AnimacionesExtra`, `AnimacionJugadores`, `ControladorInputs`, `MedievalUI`, `MenuNPCs`, `Inventario`, `Hotbar`, `HUDMisionNivel`, `PanelAtributos`, `ControlEscudo`, `ControlArma`, `Voltereta`, `SistemaInventario`, `EstadisticasJugador`, `ObjetosUnicos`, `ConfigEnemigos`, `MapaParte2_ZonasYVegetacion`, `ModelosCriaturas`, `ZonaCarbon`.
+- **Escala (ModeloJinete, `ConfigMontura.ALTURA_CABALLO = 7.4`)**: medido en Studio, el caballo del establo media 10.37 studs (escala 3) y el caballero estaba a x2 del GLB (~10 studs de pie). `calibrarEstablo()` escala `Workspace.Caballo` y `ServerStorage.PlantillaCaballo` (la crea copiando el del establo si falta) a 7.4 de alto sin mover las pezunas (`Model:ScaleTo` + recolocar la base), `CanCollide = true` en `Horse`, `Atomic`. La montura del jinete (`CaballoMontura`, textura azul real/oro `rbxassetid://79216088455630`) se reescala igual: 9.0 x 7.4 x 2.69 studs. El caballero pasa a x1.15 del GLB (~5.7 studs de pie, casco al 82 % para quitar la cabeza desproporcionada).
+- **Posado del jinete**: el asiento ya no es 24.9 % del alto fijo (era el borde del borren: flotaba ~0.45 studs): `medirMontura` busca con raycasts el punto mas bajo entre perilla y borren (fallback 20.5 %) y el perfil lateral de la barda bajo la silla. `posarJinete` recoloca cada pieza desde su pose canonica del GLB (MeshParts importadas: giro 180 grados cocido; Parts reconstruidas: atributos `LocalGLB`/`TamGLB`), apoya la pelvis en la silla, inclina el torso 6 grados, abre el brazo del escudo 12 grados y resuelve cada pierna: muslo con la minima apertura que pasa por fuera de la barda y espinilla lo mas vertical posible sin atravesarla, botas con la puntera hacia fuera. Probado en Studio sobre una COPIA temporal (borrada): asiento a 5.09 studs del suelo medido por raycast, muslo 48 grados, espinilla -8, holgura minima piernas-barda 0.06 studs; capturas lateral, trasera y frontal correctas.
+- **Comer paja**: con el caballo a 7.4 la pose fija (cuello 72 + cabeza 30) dejaba el hocico ~1 stud sobre el heno y solo bajar el cuello no llega (pasados ~90 grados el hocico retrocede). `AnimacionCaballos` resuelve cuello + cabeza con raycasts para que el hocico (punto `HOCICO` = 48 % del largo, 21 % del alto) apunte casi vertical y quede a 0.08 studs del heno; medido en una copia escalada del establo: cuello 62 grados, cabeza -10. Reintenta cada 2 s si el heno aun no ha llegado por streaming.
+- **Montura [V]** (`SistemaMontura` + `ControlMontura`): se compra en el establo (menu del Caballero Jinete, prompt `HablarJinete`, pestana MONTURA, 250 Oro, `Perfil.TieneMontura`). V / boton Y del mando / boton tactil: valida en servidor con cerrojo y enfriamiento 1.75 s (vivo, en el suelo, no aturdido, sin escudo alzado, sin tajo/mazazo/voltereta en los ultimos 0.8 s, fuera de `Church`, `CasaAlquimista`, `CasaMinero`, `CasaPicapedrero`, `TorreMago`, `ChozaGrande`, `HigherHouse`, `MedievalHouse*` -caja + techo encima-, hueco libre junto al jugador). El caballo (`Montura_<UserId>` en `Workspace.Monturas`, etiqueta `MonturaJugador`, `Atomic`) solo colisiona con una `RaizMontura` invisible sobre las patas; `Seat` sin `CanTouch` (nadie mas se sienta), `SeatWeld` ajustada a la cadera de cada avatar; propiedad de red del jugador. El cliente fija `LinearVelocity`/`AlignOrientation`: direccion relativa a la camara, paso 11 / trote 20 / galope 30 studs/s (Shift, L3 o joystick a fondo 1.1 s), flota sobre el suelo y cae si no hay. Bajarse: V otra vez o saltar; se le deja en el lado libre y el caballo se va con polvo y sonido. Antitrampas de velocidad. Pose de jinete (`AnimacionesExtra.montar`, fuente `montura`) replicada con el atributo `Montado`; `AnimacionCaballos` anima las patas de las monturas segun `AssemblyLinearVelocity`. API de pruebas `ServerStorage.EventosMontura.AlternarMontura(player)`.
+- **Ranura MASCOTA (AM1)**: NO es armadura ni tiene que ver con el caballo. Hueco aparte bajo la columna de armadura (marco rosado, silueta de cara de conejo con corazon) para un invocador de mascota estilo Terraria (Tool con `TipoObjeto = "Mascota"`, `ReplicatedStorage.Mascotas`): Zanahoria Dorada -> Conejo (150 Oro), Farol de Hada -> Hada con luz (400 Oro + 6 Savia), Huevo de Dragon -> Dragoncito (900 Oro + 8 Cuarzo), pestana MASCOTAS del establo (`SistemaMascotas`, `ServerStorage.EventosMascotas.ComprarMascota`). `SistemaInventario` valida que AM1 solo admita invocadores (y que estos no vayan a la barra ni a la armadura), los coloca solos en AM1 si esta libre y publica `MascotaActiva`; `MascotasJugadores` dibuja en local la mascota de cada jugador siguiendole. Mochila: verde/rojo al arrastrar segun las mismas reglas que el servidor. Modelos e iconos revisados en Studio con una copia temporal (borrada).
+- **Movil**: `ControladorInputs.esMovil()` (tactil + lado corto <= 600 px, reacciona a `ViewportSize`), `columnaHUD()` / `barraSuperior()` compartidas, `hayMenuAbierto()`, `vincularAccionJuego()`. Botones tactiles propios en arco alrededor del `JumpButton` real (sin solaparse): Atacar (con el arma en la mano, mantener encadena golpes), Escudo (mantener = guardia; velo de enfriamiento/estamina; solo con `EscudoEnMano`), Rodar (enfriamiento y SIN EST.) y Montura (arriba). Se quitaron los botones CAS "Escudo" y "Rodar", el marco "ESCUDO: LISTO [F]" y la etiqueta "[R] CURAR" en tactil (el frasco del HUD cura de un toque). HUD a 0.72 en telefono, barra superior 64 x 34, panel de misiones de 214 px con 3 filas, Hotbar 44-56 px sin textos de estado.
+- **Vida de enemigos**: Duende 135 -> 165, Bandido 240 -> 300, Golem de Cuarzo 1350 -> 1500 (`ConfigEnemigos`). La "vista previa" en Edit mostraba la vida de construccion (Golem 220, Bandido 35, Golem de Carbon 1300): los constructores usan ya los valores de Config y `SincronizarVidaEnemigos.aplicar()` actualiza los enemigos ya colocados.
+- **Verificado**: los 29 Luau nuevos/modificados compilan en Studio (`loadstring`, sin ejecutar); `default.project.json` valido. **Sin verificar en Play**: montura, mascotas, botones tactiles y HUD movil (los scripts nuevos aun no estan en Studio). `luau-lsp` no esta instalado (sin analisis de tipos).
+- **Pendiente en Studio**: reiniciar `argon serve` y aceptar el diff; en Edit, `require(game.ServerStorage.HerramientasMapa.ModeloJinete).aplicarEnWorkspace()` y `require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()`; probar en PC y en el Emulador de dispositivos moviles; guardar el place.
 
 ## Backups
 

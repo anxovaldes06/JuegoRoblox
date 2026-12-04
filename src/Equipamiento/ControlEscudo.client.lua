@@ -14,6 +14,13 @@
 --
 -- La animacion (brazo, torso, cabeza y el modelo EscudoEquipado) la hace AnimacionCombate; el resto
 -- de clientes la ven gracias a AnimacionJugadores (atributos Bloqueando y AnimBloqueo del Player).
+--
+-- (2026-12-04) Tactil: ya no se crea el boton de ContextActionService ("Escudo"/F) ni se ve el marco de texto
+-- "ESCUDO: LISTO [F]" (con su [F] y su [2]). Queda UN solo boton ergonomico de guardia en el arco de botones
+-- de la derecha (ControladorInputs.botonTactil("Escudo"), encima-izquierda del de atacar): se MANTIENE
+-- pulsado para alzar el escudo y se suelta para bajarlo (igual que la F). Su velo muestra el enfriamiento y,
+-- en guardia, la estamina que se va gastando; el rotulo dice GUARDIA / 1.2s / SIN EST. Solo aparece con el
+-- escudo en la mano (atributo EscudoEnMano).
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -29,6 +36,9 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local EscudoEstado = Remotes:WaitForChild("EscudoEstado") :: RemoteEvent
 local EscudoFeedback = Remotes:WaitForChild("EscudoFeedback") :: RemoteEvent
 local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
+local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+
+local esTactil = UserInputService.TouchEnabled
 
 local ACCION_ESCUDO = "AlzarEscudo"
 local TECLA_ESCUDO = Enum.KeyCode.F
@@ -91,6 +101,7 @@ marco.Position = UDim2.new(0.5, -105, 1, -142) -- encima de la Hotbar (StarterGu
 marco.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 marco.BackgroundTransparency = 0.2
 marco.BorderSizePixel = 0
+marco.Visible = not esTactil -- en tactil el estado va en el propio boton del escudo
 marco.Parent = gui
 
 local cMarco = Instance.new("UICorner")
@@ -176,6 +187,27 @@ RunService.RenderStepped:Connect(function()
 	textoEstado.TextColor3 = color
 	barra.Size = UDim2.fromScale(fraccion, 1)
 	barra.BackgroundColor3 = colorBarra
+
+	-- Boton tactil: solo con el escudo en la mano; velo = enfriamiento o estamina gastada en guardia
+	if esTactil then
+		local enMano = escudoEnMano()
+		ControladorInputs.mostrarBotonTactil("Escudo", enMano, script)
+		if enMano then
+			local velo, rotulo, borde = 0, "ESCUDO", C_BLOQUEO
+			local estamina = player:GetAttribute("EstaminaActual")
+			if guardiaLocal then
+				velo, rotulo, borde = 1 - fraccion, "GUARDIA", if fraccion < 0.25 then C_ERROR else C_GUARDIA
+			elseif t < listoEn then
+				velo, rotulo, borde = 1 - fraccion, string.format("%.1fs", listoEn - t), C_ENFRIANDO
+			elseif type(estamina) == "number" and estamina < costeActivacion then
+				velo, rotulo, borde = 0.65, "SIN EST.", C_ERROR
+			end
+			if os.clock() < mensajeHasta and colorMensaje == C_BLOQUEO then
+				rotulo, borde = "¡BLOQUEO!", C_BLOQUEO
+			end
+			ControladorInputs.estadoBotonTactil("Escudo", velo, rotulo, borde, if borde == C_ERROR then C_ERROR else nil)
+		end
+	end
 end)
 
 --------------------------------------------------------------------------------
@@ -242,9 +274,13 @@ local function manejarAccion(_: string, estado: Enum.UserInputState, _: InputObj
 	return Enum.ContextActionResult.Sink
 end
 
-ContextActionService:BindAction(ACCION_ESCUDO, manejarAccion, true, TECLA_ESCUDO, BOTON_MANDO)
-ContextActionService:SetTitle(ACCION_ESCUDO, "Escudo")
-ContextActionService:SetPosition(ACCION_ESCUDO, UDim2.new(1, -190, 1, -150))
+-- Sin boton tactil de ContextActionService: en movil se usa el boton propio del arco (abajo)
+ContextActionService:BindAction(ACCION_ESCUDO, manejarAccion, false, TECLA_ESCUDO, BOTON_MANDO)
+
+-- Tactil: un unico boton de guardia (mantener pulsado = escudo alzado), encima-izquierda del de atacar
+if esTactil then
+	ControladorInputs.asignarBotonTactil("Escudo", script, "🛡️", "ESCUDO", alzar, bajar)
+end
 
 -- Click Derecho solo con el raton bloqueado (Shift-Lock / primera persona): ahi no gira la camara.
 local clickDerechoActivo = false

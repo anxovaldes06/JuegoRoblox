@@ -1,5 +1,6 @@
 --!strict
 -- Panel de Atributos compacto: permite gastar 1 punto por nivel en Vida, Estamina, Defensa o Fuerza.
+-- En movil el boton de acceso se escala y se recoloca con la columna del HUD (ControladorInputs.columnaHUD).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -75,6 +76,23 @@ btnAbrir.TextSize = 13 -- tamano fijo: con TextScaled el texto llenaba el boton 
 btnAbrir.Parent = gui
 redondear(btnAbrir, 9)
 borde(btnAbrir, C_BORDE, 1.5)
+
+-- (2026-12-04) Movil / tactil: misma columna compacta que HUDMisionNivel (ControladorInputs.columnaHUD), asi
+-- el boton sigue justo debajo del panel de estadisticas y encima de las pociones sin pisarlos.
+do
+	local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+	local escala = Instance.new("UIScale")
+	escala.Parent = btnAbrir
+	local function colocar()
+		local c = ControladorInputs.columnaHUD()
+		escala.Scale = c.escala
+		btnAbrir.Position = UDim2.fromOffset(c.x, c.yAtributos)
+	end
+	colocar()
+	ControladorInputs.alCambiarPantalla(function()
+		colocar()
+	end)
+end
 
 --------------------------------------------------------------------------------
 -- Ventana de Atributos (compacta 344x344)
