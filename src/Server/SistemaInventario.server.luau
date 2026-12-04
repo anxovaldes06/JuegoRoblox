@@ -64,11 +64,15 @@ local MATERIALES: { [string]: string } = {
 	LingoteHierro = "Lingote de Hierro",
 	Tela = "Telaraña",
 	Savia = "Savia",
+	-- (2026-12-05) Minas de Amatista: mineral picado y el Nucleo (objeto especial de mision, botin del Guardian)
+	Amatista = "Amatista",
+	NucleoAmatista = "Núcleo de Amatista",
 }
 local CARPETA_DATOS = "InventarioDatos"
 -- (2026-12-04, tarde) Mascotas: solo queda la Zanahoria Carmesí. Los guardados viejos pueden tener la
 -- Zanahoria Dorada (se renombra conservando el objeto) o el Farol de Hada / Huevo de Dragón (se retiran).
-local MASCOTAS_RENOMBRADAS: { [string]: string } = { ZanahoriaDorada = "ZanahoriaCarmesi" }
+-- (2026-12-05) El "Invocador Amatista Reluciente" paso a llamarse "Amatista Reluciente".
+local MASCOTAS_RENOMBRADAS: { [string]: string } = { ZanahoriaDorada = "ZanahoriaCarmesi", InvocadorAmatistaReluciente = "AmatistaReluciente" }
 local MASCOTAS_RETIRADAS: { [string]: boolean } = { FarolDeHada = true, HuevoDeDragon = true }
 local ESPERA_AUSENCIA = 3 -- s sin la Tool (con el personaje vivo) antes de liberar su ranura
 local EDAD_MINIMA_PERSONAJE = 6 -- s desde que aparece: durante la reaparicion las Tools se recrean

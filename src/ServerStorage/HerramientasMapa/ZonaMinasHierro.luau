@@ -55,6 +55,8 @@ ZonaMinasHierro.RELLANO = { x0 = -574, x1 = -551, z0 = -14, z1 = 14 }
 -- Segundo tunel (cerrado hasta una mision futura): sale de la pared norte de la caverna hacia el interior de
 -- la montana. La reja y la barrera invisible estan en PASO_REJA; mas alla el tunel acaba en un derrumbe.
 ZonaMinasHierro.TUNEL_RESTRINGIDO = { x = -652, zIni = -48, zFin = -112, zReja = -84 }
+-- (2026-12-05) Abierto: el tunel sigue hasta las MINAS DE AMATISTA (ZonaMinasAmatista). Con false vuelve la reja.
+ZonaMinasHierro.PASO_ABIERTO = true
 -- Tunel en bajada: de la boca (y = 16) al suelo de la caverna (y = 0)
 ZonaMinasHierro.TUNEL_ARRIBA = V3(-570, 16, 0)
 ZonaMinasHierro.TUNEL_ABAJO = V3(-612, 0, 0)
@@ -91,6 +93,7 @@ export type Opciones = {
 	limpiarVegetacion: boolean?,
 	terreno: boolean?, -- cordillera, lomas, rampa, rellano, tunel y caverna de Terrain
 	enemigos: boolean?, -- los 3 Trols (necesita la plantilla del Trol articulado)
+	amatista: boolean?, -- reconstruir despues las Minas de Amatista (por defecto si)
 }
 
 local COL = {
@@ -1258,7 +1261,16 @@ function ZonaMinasHierro.construir(mapa: Instance, opciones: Opciones?): Informe
 		ocupar(x, 0, 4)
 	end
 	guaridaTrol(fDeco, C.X - 30, C.Z - 30)
-	pasoRestringido(fDeco) -- segundo tunel (cerrado); reserva su entrada para que no la tapen vetas ni rocas
+	-- (2026-12-05) El segundo tunel ya no esta cerrado: lleva a las Minas de Amatista (ZonaMinasAmatista pone el
+	-- porton abierto y alarga el tunel). Solo se reserva su entrada para que no la tapen vetas ni rocas.
+	if ZonaMinasHierro.PASO_ABIERTO then
+		local Tr = ZonaMinasHierro.TUNEL_RESTRINGIDO
+		for z = Tr.zIni, Tr.zFin, -4 do
+			ocupar(Tr.x, z, 5)
+		end
+	else
+		pasoRestringido(fDeco)
+	end
 
 	-- Vetas de hierro contra las paredes (raycast desde el centro), sin tapar la entrada (direccion +X) ni la
 	-- del segundo tunel (direccion -Z, 270 grados)
@@ -1341,6 +1353,24 @@ function ZonaMinasHierro.construir(mapa: Instance, opciones: Opciones?): Informe
 	end
 
 	local trols = if op.enemigos ~= false then colocarTrols(fEnemigos, avisos) else 0
+
+	-- (2026-12-05) Minas de Amatista: el relieve de arriba reescribe el terreno hasta z = -264 y taparia su caverna,
+	-- asi que se reconstruyen siempre despues (con o sin terreno, igual que esta zona).
+	if ZonaMinasHierro.PASO_ABIERTO and op.amatista ~= false then
+		local Amatista = cargarModulo("ZonaMinasAmatista")
+		if Amatista then
+			local ok, informe = pcall(Amatista.construir, mapa, { terreno = op.terreno, enemigos = op.enemigos })
+			if not ok then
+				table.insert(avisos, "error al construir las Minas de Amatista: " .. tostring(informe))
+			else
+				for _, a in ipairs(informe.avisos) do
+					table.insert(avisos, "[Amatista] " .. a)
+				end
+			end
+		else
+			table.insert(avisos, "FALTA HerramientasMapa.ZonaMinasAmatista: el tunel abierto no lleva a ninguna parte")
+		end
+	end
 	return { zona = f, vetas = vetas, trols = trols, quitadas = quitadas, avisos = avisos }
 end
 

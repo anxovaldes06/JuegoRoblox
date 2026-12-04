@@ -698,7 +698,8 @@ end
 local function seccionMascotas(player: Player): { [string]: any }
 	local oro = oroDe(player)
 	local opciones: { { [string]: any } } = {}
-	for _, nombre in ipairs(Mascotas.ORDEN) do
+	-- (2026-12-05) Solo las mascotas de la tienda: la Amatista Reluciente es botin, no se vende
+	for _, nombre in ipairs(Mascotas.TIENDA) do
 		local def = Mascotas.DEFINICIONES[nombre]
 		local tiene = ObjetosUnicos.sincronizar(player, nombre)
 		local faltan: { string } = {}

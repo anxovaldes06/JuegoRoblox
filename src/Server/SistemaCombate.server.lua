@@ -25,6 +25,8 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+-- (2026-12-05) Botin especial de las Minas de Amatista (Nucleo de Amatista y Amatista Reluciente)
+local BotinEnemigos = require(ServerScriptService:WaitForChild("BotinEnemigos"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -1100,6 +1102,11 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 			local okMaza, errMaza = pcall(intentarSoltarMaza, atacante, modelo)
 			if not okMaza then
 				warn("[SistemaCombate] botin de la maza: " .. tostring(errMaza))
+			end
+			-- Guardian de Amatista (10% Nucleo) y Espiritu Amatista (10% Amatista Reluciente)
+			local okBotin, errBotin = pcall(BotinEnemigos.alDerrotar, atacante, modelo, ConfigEnemigos.tipoDeModelo(modelo))
+			if not okBotin then
+				warn("[SistemaCombate] botin de amatista: " .. tostring(errBotin))
 			end
 		end
 

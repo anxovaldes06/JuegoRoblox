@@ -25,6 +25,8 @@ Comercio.VENTA = {
 	{ id = "Carbon", nombre = "Carbón", precio = 25, orden = 4, descripcion = "Combustible del horno de la Herrería." },
 	{ id = "Hierro", nombre = "Mena de Hierro", precio = 40, orden = 5, descripcion = "Se funde con Carbón en el horno [E]." },
 	{ id = "LingoteHierro", nombre = "Lingote de Hierro", precio = 85, orden = 6, descripcion = "1 Hierro + 1 Carbón en el horno [E]." },
+	-- (2026-12-05) Amatista de las Minas de Amatista (detras de la Mina de Hierro, zona de enemigos Nv 7)
+	{ id = "Amatista", nombre = "Amatista", precio = 70, orden = 7, descripcion = "Cristal púrpura de las Minas de Amatista." },
 } :: { MaterialVenta }
 
 local POR_ID: { [string]: MaterialVenta } = {}

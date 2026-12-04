@@ -42,6 +42,9 @@
       "Comercio": {
         "$path": "src/Shared/Comercio.luau"
       },
+      "ModelosAmatista": {
+        "$path": "src/Shared/ModelosAmatista.luau"
+      },
       "ArmaduraCuarzo": {
         "$path": "src/Shared/ArmaduraCuarzo.luau"
       },
@@ -163,6 +166,12 @@
       },
       "Mineria": {
         "$path": "src/Server/Mineria.luau"
+      },
+      "BotinEnemigos": {
+        "$path": "src/Server/BotinEnemigos.luau"
+      },
+      "RescateCaidas": {
+        "$path": "src/Server/RescateCaidas.server.luau"
       },
       "SistemaPicapedrero": {
         "$path": "src/Server/SistemaPicapedrero.server.luau"
@@ -325,6 +334,12 @@
         },
         "CrearZonaMinasHierro": {
           "$path": "src/ServerStorage/HerramientasMapa/CrearZonaMinasHierro.lua"
+        },
+        "ZonaMinasAmatista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ZonaMinasAmatista.luau"
+        },
+        "CrearZonaMinasAmatista": {
+          "$path": "src/ServerStorage/HerramientasMapa/CrearZonaMinasAmatista.lua"
         },
         "TorreMagoLucesHumo": {
           "$path": "src/ServerStorage/HerramientasMapa/TorreMagoLucesHumo.lua"

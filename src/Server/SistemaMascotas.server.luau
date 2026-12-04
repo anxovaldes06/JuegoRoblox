@@ -68,6 +68,9 @@ local function comprar(player: Player, nombre: string): (boolean, string)
 	if not def or not plantilla then
 		return false, "Esa mascota no existe"
 	end
+	if def.soloBotin then
+		return false, string.format("%s no se vende: %s", def.visible, def.origen or "es un botín")
+	end
 	local ahora = os.clock()
 	if comprando[player] or ahora - (ultimaCompra[player] or 0) < ENFRIAMIENTO_COMPRA then
 		return false, "Espera un momento"
@@ -145,6 +148,40 @@ do
 			return false, "Peticion no valida"
 		end
 		return comprar(player, nombre)
+	end
+
+	-- (2026-12-05) Invocadores de BOTIN (Amatista Reluciente): EntregarMascotaBotin(player, nombre)
+	-- -> (entregado, yaLoTenia). Marca + entrega atomicas; la usa BotinEnemigos al derrotar al Espiritu Amatista.
+	local existenteBotin = (carpeta :: Instance):FindFirstChild("EntregarMascotaBotin")
+	local botin: BindableFunction
+	if existenteBotin and existenteBotin:IsA("BindableFunction") then
+		botin = existenteBotin
+	else
+		botin = Instance.new("BindableFunction")
+		botin.Name = "EntregarMascotaBotin"
+		botin.Parent = carpeta
+	end
+	botin.OnInvoke = function(player: any, nombre: any): (boolean, boolean)
+		if typeof(player) ~= "Instance" or not player:IsA("Player") or type(nombre) ~= "string" then
+			return false, false
+		end
+		local plantilla = PLANTILLAS[nombre]
+		if not plantilla or player:GetAttribute("DatosCargados") ~= true then
+			return false, false
+		end
+		if ObjetosUnicos.sincronizar(player, nombre) then
+			return false, true
+		end
+		local marca = ObjetosUnicos.marcaDe(player, nombre)
+		if not marca then
+			return false, false
+		end
+		marca.Value = 1
+		if not ObjetosUnicos.entregar(player, plantilla) then
+			marca.Value = 0
+			return false, false
+		end
+		return true, false
 	end
 end
 

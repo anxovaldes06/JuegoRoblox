@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 -- Invocadores de mascota (ranura MASCOTA / AM1 de la mochila): nombres e icono 3D
 local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
+local ModelosAmatista = require(ReplicatedStorage:WaitForChild("ModelosAmatista"))
 
 local MedievalUI = {}
 
@@ -245,6 +246,8 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	CorazaHierro = "Coraza de Hierro",
 	PernerasHierro = "Perneras de Hierro",
 	MazaConPinchos = "Maza con pinchos",
+	Amatista = "Amatista",
+	NucleoAmatista = "Núcleo de Amatista",
 }
 
 -- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
@@ -256,18 +259,36 @@ local DESCRIPCIONES: { [string]: string } = {
 	Hierro = "Mena de hierro de las Minas de Hierro. Fúndela con Carbón en el horno de la Herrería [E].",
 	LingoteHierro = "Lingote de hierro fundido. Con él se forja la armadura de hierro en el yunque de la Herrería [E].",
 	MazaConPinchos = "Botín del Trol de las Cavernas. Golpe seco y pesado: más daño que la espada, pero más lenta.",
+	Amatista = "Cristal de amatista picado en las Minas de Amatista. El Mercader lo compra a buen precio.",
+	NucleoAmatista = "OBJETO DE MISIÓN. Geoda que guardaba un Guardián de Amatista: roca por fuera y, por dentro, cuarzo blanco y amatista púrpura alrededor de un corazón que brilla. No se vende.",
 }
+
+-- Objetos especiales de MISION (borde y etiqueta propios en la mochila; el Mercader no los compra)
+MedievalUI.OBJETOS_MISION = { NucleoAmatista = true } :: { [string]: boolean }
+function MedievalUI.esObjetoMision(nombre: string?): boolean
+	return nombre ~= nil and MedievalUI.OBJETOS_MISION[nombre] == true
+end
 
 function MedievalUI.descripcionObjeto(id: string): string?
 	local mascota = Mascotas.definicion(id)
 	if mascota then
-		return string.format("Invoca: %s. %s", mascota.nombreCriatura, mascota.descripcion)
+		local texto = string.format("Invoca: %s. %s", mascota.nombreCriatura, mascota.descripcion)
+		return if mascota.origen then texto .. " " .. mascota.origen else texto
 	end
 	return DESCRIPCIONES[id]
 end
 
 -- Materiales apilables del inventario (no son Tools): la cantidad es el IntValue Perfil.<nombre>.
-MedievalUI.MATERIALES = { Carbon = true, Cuarzo = true, Hierro = true, LingoteHierro = true, Tela = true, Savia = true } :: { [string]: boolean }
+MedievalUI.MATERIALES = {
+	Carbon = true,
+	Cuarzo = true,
+	Hierro = true,
+	LingoteHierro = true,
+	Tela = true,
+	Savia = true,
+	Amatista = true,
+	NucleoAmatista = true,
+} :: { [string]: boolean }
 
 function MedievalUI.esMaterial(nombre: string?): boolean
 	return nombre ~= nil and MedievalUI.MATERIALES[nombre] == true
@@ -281,6 +302,11 @@ end
 
 -- Modelo pequeno (solo piezas) para la vista 3D de un material.
 function MedievalUI.modeloMaterial(nombre: string): Model
+	if nombre == "Amatista" then
+		return ModelosAmatista.construirAmatista()
+	elseif nombre == "NucleoAmatista" then
+		return ModelosAmatista.construirNucleo()
+	end
 	local modelo = Instance.new("Model")
 	local function pieza(tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, forma: Enum.PartType?): Part
 		local p = Instance.new("Part")

@@ -29,7 +29,22 @@ local carpeta = Instance.new("Folder")
 carpeta.Name = "MascotasLocales"
 carpeta.Parent = Workspace
 
-type Pieza = { parte: BasePart, grupo: string, reposo: CFrame, pivote: Vector3 }
+type Pieza = { parte: BasePart, grupo: string, reposo: CFrame, pivote: Vector3, hueso: string?, tam: Vector3 }
+
+-- (2026-12-05) SLIME AMATISTA: estado del salto (ver animarSlime)
+type EstadoSlime = {
+	fase: string, -- "suelo" | "preparar" | "aire" | "aterrizar"
+	tFase: number,
+	y: number, -- altura de la base
+	vy: number,
+	vel: Vector3, -- velocidad horizontal durante el salto
+	q: number, -- deformacion vertical (1 = reposo, <1 aplastado, >1 estirado)
+	vq: number,
+	espera: number, -- pausa en el suelo antes del siguiente salto
+	proximoBrinco: number, -- brinco suelto en reposo
+	pequeno: boolean, -- el salto actual es un brinco en el sitio
+}
+
 type Activa = {
 	jugador: Player,
 	criatura: string,
@@ -44,6 +59,7 @@ type Activa = {
 	proximoSaltito: number,
 	saltando: number, -- 0..1 intensidad del saltito en reposo
 	visible: boolean,
+	slime: EstadoSlime?,
 }
 
 local activas: { [Player]: Activa } = {}
@@ -76,11 +92,15 @@ local function crear(jugador: Player)
 			local grupo = p:GetAttribute("Grupo")
 			local reposo = p:GetAttribute("Reposo")
 			local pivote = p:GetAttribute("Pivote")
+			local hueso = p:GetAttribute("Hueso")
+			local tam = p:GetAttribute("TamReposo")
 			table.insert(piezas, {
 				parte = p,
 				grupo = if type(grupo) == "string" then grupo else "Cuerpo",
 				reposo = if typeof(reposo) == "CFrame" then reposo else p.CFrame,
 				pivote = if typeof(pivote) == "Vector3" then pivote else Vector3.zero,
+				hueso = if type(hueso) == "string" then hueso else nil,
+				tam = if typeof(tam) == "Vector3" then tam else p.Size,
 			})
 		end
 	end
@@ -102,6 +122,20 @@ local function crear(jugador: Player)
 		proximoSaltito = os.clock() + 2 + math.random() * 3,
 		saltando = 0,
 		visible = true,
+		slime = if def and def.movimiento == "Slime"
+			then {
+				fase = "suelo",
+				tFase = 0,
+				y = inicio.Y - 3,
+				vy = 0,
+				vel = Vector3.zero,
+				q = 1,
+				vq = 0,
+				espera = 0.3,
+				proximoBrinco = os.clock() + 2 + math.random() * 3,
+				pequeno = false,
+			}
+			else nil,
 	}
 end
 
@@ -146,7 +180,151 @@ local function rotacionGrupo(a: Activa, grupo: string, t: number, saltoActual: n
 	return nil
 end
 
+--------------------------------------------------------------------------------
+-- SLIME AMATISTA (2026-12-05): salto de slime de Minecraft
+--------------------------------------------------------------------------------
+-- Ciclo cuando tiene que moverse: PREPARAR (se aplasta, ~0.17 s) -> AIRE (sale disparado hacia su sitio,
+-- estirado mientras sube y algo menos al caer; solo avanza en el aire, como los slimes de Minecraft) ->
+-- ATERRIZAR (golpe aplastado que rebota como gelatina) -> pausa corta en el SUELO -> siguiente salto.
+-- Parado respira (se hincha y deshincha) y de vez en cuando da un brinco en el sitio.
+-- La deformacion es un muelle amortiguado sobre q (altura relativa); el ancho conserva el volumen
+-- (sx = sz = 1 / sqrt(q)). Se aplica al "esqueleto simple" del modelo (atributo Hueso de cada pieza,
+-- ver Mascotas.slimeAmatista): Centro se escala entero y Cima/Cara siguen a su superficie sin deformarse.
+local SLIME = {
+	gravedad = 46,
+	vySalto = 15, -- ~2.4 studs de altura, ~0.65 s en el aire
+	vyBrinco = 8,
+	velMax = 15, -- studs/s de avance en el aire
+	tPreparar = 0.17,
+	tAterrizar = 0.22,
+	pausa = { 0.12, 0.3 },
+	distanciaParar = 2.2, -- a menos de esto de su sitio no salta
+	qPreparar = 0.6,
+	qImpacto = 0.55,
+	wMuelle = 22,
+	amortiguacion = 0.32,
+}
+
+local function sitioMascota(a: Activa, cf: CFrame, montado: boolean): Vector3
+	local derecha = horizontal(cf.RightVector)
+	local delante = horizontal(cf.LookVector)
+	local costado = if montado then 3.6 else 2.6
+	local atras = if montado then 4.8 else 3.0
+	return cf.Position + derecha * costado - delante * atras
+end
+
+local function deformarSlime(a: Activa, base: CFrame, q: number, t: number)
+	local ancho = 1 / math.sqrt(math.max(q, 0.2))
+	local escala = Vector3.new(ancho, q, ancho)
+	-- Los cristales de la cima se mecen un poco con el rebote (velocidad de la deformacion)
+	local s = a.slime
+	local balanceo = if s then math.clamp(s.vq * 0.02, -0.25, 0.25) else 0
+	for _, p in ipairs(a.piezas) do
+		local rp = p.reposo
+		local pos = rp.Position * escala
+		local giro = rp.Rotation
+		if p.hueso == "Cima" then
+			giro = CFrame.Angles(balanceo + 0.04 * math.sin(t * 2 + a.fase), 0, 0.5 * balanceo) * giro
+		end
+		p.parte.CFrame = base * CFrame.new(pos) * giro
+		if p.hueso == "Centro" then
+			local tam = p.tam * escala
+			if p.parte.Size ~= tam then
+				p.parte.Size = tam
+			end
+		end
+	end
+end
+
+local function animarSlime(a: Activa, raiz: BasePart, t: number, dt: number)
+	local s = a.slime :: EstadoSlime
+	local montado = a.jugador:GetAttribute("Montado") == true
+	local cf = raiz.CFrame
+	local objetivo = sitioMascota(a, cf, montado)
+	local plano = Vector3.new(objetivo.X - a.pos.X, 0, objetivo.Z - a.pos.Z)
+	local distancia = plano.Magnitude
+	if distancia > DISTANCIA_TELETRANSPORTE then
+		-- demasiado lejos: aparece junto a su dueno, cayendo desde un poco mas arriba
+		a.pos = Vector3.new(objetivo.X, cf.Position.Y, objetivo.Z)
+		s.y = cf.Position.Y
+		s.vy = 0
+		s.fase = "aire"
+		s.vel = Vector3.zero
+		s.pequeno = true
+		plano = Vector3.zero
+		distancia = 0
+	end
+	local suelo = sueloEn(a.pos, cf.Position.Y - 3)
+	local qObjetivo = 1
+	s.tFase += dt
+
+	if s.fase == "suelo" then
+		s.y = suelo
+		s.espera -= dt
+		qObjetivo = 1 + 0.035 * math.sin(t * 3.2 + a.fase) -- respira
+		if s.espera <= 0 and distancia > SLIME.distanciaParar then
+			s.fase, s.tFase, s.pequeno = "preparar", 0, false
+		elseif os.clock() >= s.proximoBrinco and distancia <= SLIME.distanciaParar then
+			s.proximoBrinco = os.clock() + 3 + math.random() * 4
+			s.fase, s.tFase, s.pequeno = "preparar", 0, true
+		end
+	elseif s.fase == "preparar" then
+		s.y = suelo
+		qObjetivo = if s.pequeno then 0.78 else SLIME.qPreparar
+		if s.tFase >= SLIME.tPreparar * (if s.pequeno then 0.7 else 1) then
+			-- Despegue: velocidad para llegar a su sitio en el tiempo de vuelo (como maximo velMax)
+			local vy = if s.pequeno then SLIME.vyBrinco else SLIME.vySalto
+			local tVuelo = 2 * vy / SLIME.gravedad
+			local vel = if s.pequeno or distancia < 0.1 then Vector3.zero else plano.Unit * math.min(SLIME.velMax, distancia / tVuelo)
+			s.fase, s.tFase, s.vy, s.vel = "aire", 0, vy, vel
+			s.vq += if s.pequeno then 6 else 14 -- impulso de estiramiento al despegar
+		end
+	elseif s.fase == "aire" then
+		s.vy -= SLIME.gravedad * dt
+		s.y += s.vy * dt
+		a.pos += s.vel * dt
+		local vy0 = if s.pequeno then SLIME.vyBrinco else SLIME.vySalto
+		local r = math.clamp(s.vy / vy0, -1, 1)
+		-- estirado al subir, casi recto en lo alto y un poco estirado al caer
+		qObjetivo = if r > 0 then 1 + 0.32 * r else 1 + 0.12 * -r
+		if s.vy < 0 and s.y <= suelo then
+			s.y = suelo
+			s.fase, s.tFase = "aterrizar", 0
+			s.vel = Vector3.zero
+			-- golpe: se aplasta de golpe y rebota como gelatina
+			s.q = math.min(s.q, if s.pequeno then 0.75 else SLIME.qImpacto)
+			s.vq = -2
+		end
+	elseif s.fase == "aterrizar" then
+		s.y = suelo
+		qObjetivo = 1
+		if s.tFase >= SLIME.tAterrizar then
+			s.fase, s.tFase = "suelo", 0
+			s.espera = SLIME.pausa[1] + math.random() * (SLIME.pausa[2] - SLIME.pausa[1])
+		end
+	end
+
+	-- Muelle amortiguado de la deformacion (subpasos para que no tiemble con pocos FPS)
+	local pasos = math.max(1, math.ceil(dt * 240))
+	local h = dt / pasos
+	for _ = 1, pasos do
+		s.vq += (SLIME.wMuelle * SLIME.wMuelle * (qObjetivo - s.q) - 2 * SLIME.amortiguacion * SLIME.wMuelle * s.vq) * h
+		s.q += s.vq * h
+	end
+	s.q = math.clamp(s.q, 0.45, 1.6)
+
+	-- Mira hacia donde salta; parado, hacia donde mira su dueno
+	local mirarA = if s.vel.Magnitude > 0.5 then s.vel.Unit elseif distancia > SLIME.distanciaParar then plano.Unit else horizontal(cf.LookVector)
+	a.mira = horizontal(a.mira:Lerp(mirarA, math.min(1, dt * 8)))
+	a.pos = Vector3.new(a.pos.X, s.y, a.pos.Z)
+	deformarSlime(a, CFrame.lookAt(a.pos, a.pos + a.mira), s.q, t)
+end
+
 local function animar(a: Activa, raiz: BasePart, t: number, dt: number)
+	if a.slime then
+		animarSlime(a, raiz, t, dt)
+		return
+	end
 	local montado = a.jugador:GetAttribute("Montado") == true
 	local cf = raiz.CFrame
 	local derecha = horizontal(cf.RightVector)

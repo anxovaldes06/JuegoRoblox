@@ -62,6 +62,11 @@ local PERFIL_POR_DEFECTO = {
 	Carbon = 0, -- Carbon picado en la ZonaCarbon con el Pico (Mineria); material apilable del inventario
 	Hierro = 0, -- Mena de hierro picada en las Minas de Hierro (Mineria); material apilable del inventario
 	LingoteHierro = 0, -- 1 Hierro + 1 Carbon en el horno de la Herreria (SistemaForjaHierro); material apilable
+	-- (2026-12-05) Minas de Amatista: Amatista picada con el Pico (Mineria, se vende al Mercader) y el Nucleo de
+	-- Amatista, objeto especial de MISION (botin del 10% del Guardian de Amatista, BotinEnemigos). Ambos son
+	-- materiales apilables del inventario.
+	Amatista = 0,
+	NucleoAmatista = 0,
 	Tela = 0,
 	MisionMercader = 5,
 	MisionCazador = 5,
@@ -89,6 +94,9 @@ local PERFIL_POR_DEFECTO = {
 	-- PUESTA no se guarda aqui: es la ranura AM1 del inventario (SistemaInventario, InventarioJugador_v1).
 	-- (2026-12-04, tarde) Solo queda la Zanahoria Carmesí; el Farol de Hada y el Huevo de Dragón se retiraron.
 	TieneZanahoriaCarmesi = 0,
+	-- (2026-12-05) Amatista Reluciente (Slime Amatista): NO se compra, es botin del 10% del Espiritu
+	-- Amatista (BotinEnemigos). Mismo trato que los demas invocadores (SistemaMascotas lo reentrega).
+	TieneAmatistaReluciente = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
