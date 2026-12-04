@@ -12,6 +12,7 @@
 -- limpia SOLO su fuente en AnimacionJugador (las juntas vuelven al reposo/Animator).
 -- Si se configura un AnimationId real en los LocalScripts se usa el Animator (que ya se replica solo).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -82,6 +83,20 @@ local function agarrePico(personaje: Model, peso: number)
 	end
 end
 
+-- Riendas de la montura (las crea ponerRiendas, mas abajo). Mientras la flauta o el pico llevan la mano
+-- izquierda a la boca o al mango se ocultan: si no, la rienda se estiraba desde el bocado hasta la cara.
+local NOMBRE_RIENDAS = "RiendasMontura"
+local function riendasVisibles(personaje: Model, visibles: boolean)
+	local carpeta = personaje:FindFirstChild(NOMBRE_RIENDAS)
+	if carpeta then
+		for _, b in ipairs(carpeta:GetChildren()) do
+			if b:IsA("Beam") and b.Enabled ~= visibles then
+				b.Enabled = visibles
+			end
+		end
+	end
+end
+
 local function detener(personaje: Model, fuente: string)
 	local porFuente = activas[personaje]
 	local c = porFuente and porFuente[fuente]
@@ -94,8 +109,10 @@ local function detener(personaje: Model, fuente: string)
 	end
 	if fuente == "flauta" then
 		restaurarAgarre(personaje)
+		riendasVisibles(personaje, true)
 	elseif fuente == "pico" then
 		agarrePico(personaje, 0) -- vuelve al agarre recto
+		riendasVisibles(personaje, true)
 	end
 	AnimacionJugador.limpiarFuente(personaje, fuente)
 end
@@ -134,6 +151,25 @@ end
 local function entrada(t: number): number -- arranca lento y acelera (ease-in): golpes con peso
 	t = math.clamp(t, 0, 1)
 	return t * t * t
+end
+
+-- ¿Va a caballo (o sentado)? Las poses con piernas (pico, flauta) no las mueven entonces: se sumaban a la
+-- pose de jinete y las piernas atravesaban el caballo.
+local function vaMontado(personaje: Model): boolean
+	local jugador = Players:GetPlayerFromCharacter(personaje)
+	if jugador and jugador:GetAttribute("Montado") == true then
+		return true
+	end
+	local hum = personaje:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.SeatPart ~= nil
+end
+
+-- La fuente toma el control de las juntas (ver AnimacionJugador.dominar) y anula el Animator en ellas
+local function controlarJuntas(personaje: Model, fuente: string, juntas: { string }, peso: number)
+	for _, j in ipairs(juntas) do
+		AnimacionJugador.anularAnimador(personaje, fuente, j, peso)
+		AnimacionJugador.dominar(personaje, fuente, j, peso)
+	end
 end
 
 local function mezclar(a: { [string]: number }, b: { [string]: number }, k: number): { [string]: number }
@@ -238,9 +274,8 @@ local function posePipa(personaje: Model, u: number)
 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.pecho, 0, 0))
-	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
-		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
-	end
+	-- Pose medida desde el brazo en reposo: a caballo sustituye al brazo de jinete en vez de sumarse
+	controlarJuntas(personaje, F, { "HombroDer", "CodoDer", "MunecaDer" }, p.w)
 end
 
 -- Se corta sola si el personaje deja de llevar la pipa en la mano
@@ -306,11 +341,19 @@ local function posePicoEn(u: number): (Pose, number)
 	return mezclar(PICO_IMPACTO, PICO_REPOSO, suave((u - FIN_RETEMBLOR) / (1 - FIN_RETEMBLOR))), 0
 end
 
+-- A caballo (2026-12-04): el golpe de a pie acababa en el suelo justo delante del jinete, es decir, DENTRO
+-- del cuello del caballo. Montado se pica hacia el costado derecho: el tronco gira y se ladea hacia fuera y
+-- se vuelca menos hacia delante, asi la punta baja por fuera del flanco (y del pie del estribo).
+local PICO_SILLA_GIRO = math.rad(55) -- giro del tronco hacia la derecha
+local PICO_SILLA_LADEO = math.rad(16) -- ladeo del tronco hacia la derecha
+local PICO_SILLA_VUELCO = 0.55 -- fraccion del vuelco hacia delante de a pie que se conserva
+
 local function posePico(personaje: Model, u: number)
 	local p, temblor = posePicoEn(u)
 	local F = "pico"
 	local rig = AnimacionJugador.obtener(personaje)
 	local r15 = rig ~= nil and rig.r15
+	local montado = vaMontado(personaje)
 	local alza = p.alza + 0.08 * temblor
 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, 0, p.lat) * CFrame.Angles(alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
@@ -318,9 +361,22 @@ local function posePico(personaje: Model, u: number)
 	-- La mano izquierda agarra el mango (pico a dos manos)
 	AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, 0, p.izqLat) * CFrame.Angles(p.izqAlza + 0.08 * temblor, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(p.izqCodo, 0, 0))
-	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura - 0.04 * temblor, p.yaw, 0))
-	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, -p.yaw * 0.5, 0))
-	if r15 then
+	if montado then
+		local giro = PICO_SILLA_GIRO * p.w
+		AnimacionJugador.establecer(
+			personaje,
+			F,
+			"Cintura",
+			CFrame.Angles(0, -giro, -PICO_SILLA_LADEO * p.w) * CFrame.Angles(p.cintura * PICO_SILLA_VUELCO - 0.04 * temblor, p.yaw, 0)
+		)
+		-- la cabeza sigue mirando algo mas al frente que el tronco
+		AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, giro * 0.35 - p.yaw * 0.5, 0))
+	else
+		AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.cintura - 0.04 * temblor, p.yaw, 0))
+		AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello, -p.yaw * 0.5, 0))
+	end
+	-- A caballo las piernas siguen en los estribos (la flexion y el paso al frente las metian en el caballo)
+	if r15 and not montado then
 		local a = 0.47 * p.flex
 		AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0, -0.22 * p.flex - 0.04 * math.abs(temblor), -0.25 * p.paso))
 		AnimacionJugador.establecer(personaje, F, "CaderaDer", CFrame.Angles(a + 0.35 * p.paso, 0, 0))
@@ -330,9 +386,8 @@ local function posePico(personaje: Model, u: number)
 		AnimacionJugador.establecer(personaje, F, "TobilloDer", CFrame.Angles(a - 0.1 * p.paso, 0, 0))
 		AnimacionJugador.establecer(personaje, F, "TobilloIzq", CFrame.Angles(a + 0.2 * p.paso, 0, 0))
 	end
-	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }) do
-		AnimacionJugador.anularAnimador(personaje, F, j, p.w)
-	end
+	controlarJuntas(personaje, F, { "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq" }, p.w)
+	riendasVisibles(personaje, p.w < 0.05)
 	-- Las poses del golpe se midieron con GRIP_PICO_GOLPE: el agarre gira a la vez que entra la pose
 	agarrePico(personaje, p.w)
 end
@@ -445,13 +500,12 @@ local function poseFlauta(personaje: Model, u: number)
 	)
 	-- Torso: vaiven lento de lado a lado y pecho que se hincha al respirar
 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(0.02 * w + 0.05 * aire, 0.06 * vaiven, 0.05 * vaiven))
-	-- Peso que pasa de una pierna a otra con el vaiven (solo R15)
-	if r15 then
+	-- Peso que pasa de una pierna a otra con el vaiven (solo R15 y de pie: a caballo va sentado en la silla)
+	if r15 and not vaMontado(personaje) then
 		AnimacionJugador.establecer(personaje, F, "Raiz", CFrame.new(0.08 * vaiven, -0.03 * math.abs(vaiven), 0) * CFrame.Angles(0, 0, -0.025 * vaiven))
 	end
-	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq", "MunecaIzq" }) do
-		AnimacionJugador.anularAnimador(personaje, F, j, w)
-	end
+	controlarJuntas(personaje, F, { "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq", "MunecaIzq" }, w)
+	riendasVisibles(personaje, w < 0.05)
 	anclarFlautaALaBoca(personaje, w, desliz, 0.05 * vaiven)
 end
 
@@ -627,6 +681,11 @@ function AnimacionesExtra.sostenerLinterna(personaje: Model, activo: boolean)
 	AnimacionJugador.anularAnimador(personaje, "linterna", "HombroDer", 0.9)
 	AnimacionJugador.anularAnimador(personaje, "linterna", "CodoDer", 0.9)
 	AnimacionJugador.anularAnimador(personaje, "linterna", "MunecaDer", 0.85)
+	-- A caballo la pose del farol sustituye al brazo de jinete (antes se sumaba y el farol subia por encima
+	-- de la cabeza del caballo)
+	for _, j in ipairs({ "HombroDer", "CodoDer", "MunecaDer" }) do
+		AnimacionJugador.dominar(personaje, "linterna", j, 1)
+	end
 
 	-- Brazo derecho adelantado y ligeramente elevado, con el farol colgando del asa
 	AnimacionJugador.establecer(personaje, "linterna", "HombroDer", CFrame.Angles(math.rad(68), math.rad(8), math.rad(-6)))
@@ -686,16 +745,19 @@ local function esArmaEnMano(t: Instance): boolean
 	return t:IsA("Tool") and (t:GetAttribute("TipoArma") ~= nil or t.Name == "Espada" or t.Name == "MazaConPinchos")
 end
 
--- Equipo visible en el personaje: (arma principal en la mano, escudo en la mano)
-function AnimacionesExtra.equipoMontura(personaje: Model): (boolean, boolean)
+-- Equipo visible en el personaje: (arma principal en la mano, escudo en la mano, otra herramienta en la
+-- mano derecha: pipa, flauta, pico, farol...)
+function AnimacionesExtra.equipoMontura(personaje: Model): (boolean, boolean, boolean)
 	local arma = false
+	local herramienta = false
 	for _, h in ipairs(personaje:GetChildren()) do
 		if esArmaEnMano(h) then
 			arma = true
-			break
+		elseif h:IsA("Tool") then
+			herramienta = true
 		end
 	end
-	return arma, personaje:FindFirstChild("EscudoEquipado") ~= nil
+	return arma, personaje:FindFirstChild("EscudoEquipado") ~= nil, herramienta
 end
 
 local function brazoRiendas(personaje: Model, F: string, lado: string, s: number)
@@ -720,6 +782,25 @@ local function brazoArma(personaje: Model, F: string, lado: string, s: number)
 	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(ARMA_MUNECA, 0, 0))
 end
 
+-- Herramienta (pipa, flauta, pico...) en reposo a caballo: brazo algo adelantado y abierto, codo doblado y
+-- el objeto sujeto delante del costado, por fuera del cuello del caballo. Al usarla, su animacion toma el
+-- brazo (AnimacionJugador.dominar) y al terminar vuelve aqui.
+local HERRAMIENTA_HOMBRO_ADELANTE = math.rad(22)
+local HERRAMIENTA_HOMBRO_FUERA = math.rad(14)
+local HERRAMIENTA_CODO = math.rad(70)
+local HERRAMIENTA_MUNECA = math.rad(-8)
+
+local function brazoHerramienta(personaje: Model, F: string, lado: string, s: number)
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"Hombro" .. lado,
+		CFrame.Angles(0, 0, s * HERRAMIENTA_HOMBRO_FUERA) * CFrame.Angles(HERRAMIENTA_HOMBRO_ADELANTE, 0, 0)
+	)
+	AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(HERRAMIENTA_CODO, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(HERRAMIENTA_MUNECA, 0, 0))
+end
+
 local function brazoEscudo(personaje: Model, F: string, lado: string, s: number)
 	AnimacionJugador.establecer(
 		personaje,
@@ -734,7 +815,7 @@ end
 -- RIENDAS (2026-12-04, noche): dos tiras de cuero (Beam, solo en cada cliente) desde la boca del caballo
 -- hasta la mano que esta libre. Los extremos del caballo son huesos hijos del hueso "head" de la montura,
 -- asi siguen la cabeza cuando la anima AnimacionCaballos; los de las manos son los GripAttachment del rig.
-local NOMBRE_RIENDAS = "RiendasMontura"
+-- (NOMBRE_RIENDAS esta definido arriba, junto a riendasVisibles.)
 -- Vigilancia del equipo mientras se va montado (sacar / guardar arma o escudo cambia brazos y riendas)
 local vigilanciaMontura: { [Model]: { RBXScriptConnection } } = {}
 local function vigilanciaMonturaActiva(personaje: Model): boolean
@@ -782,8 +863,8 @@ local function ponerRiendas(personaje: Model, manoIzq: boolean, manoDer: boolean
 		if n <= 10 then
 			task.delay(0.3, function()
 				if vigilanciaMonturaActiva(personaje) then
-					local arma, escudo = AnimacionesExtra.equipoMontura(personaje)
-					ponerRiendas(personaje, not escudo, not arma, n)
+					local arma, escudo, herramienta = AnimacionesExtra.equipoMontura(personaje)
+					ponerRiendas(personaje, not escudo, not (arma or herramienta), n)
 				end
 			end)
 		end
@@ -836,15 +917,18 @@ end
 -- Aplica los dos brazos de la pose de jinete segun el equipo actual
 local function brazosMontura(personaje: Model)
 	local F = "montura"
-	local arma, escudo = AnimacionesExtra.equipoMontura(personaje)
-	-- Riendas en las manos que quedan libres (derecha si no hay arma, izquierda si no hay escudo)
-	ponerRiendas(personaje, not escudo, not arma)
+	local arma, escudo, herramienta = AnimacionesExtra.equipoMontura(personaje)
+	-- Riendas en las manos que quedan libres (derecha si no lleva arma ni herramienta, izquierda si no hay
+	-- escudo). Antes la rienda derecha iba a la mano de la pipa o la flauta y se estiraba hasta la boca.
+	ponerRiendas(personaje, not escudo, not (arma or herramienta))
 	for lado, s in pairs({ Der = 1, Izq = -1 }) do
 		for _, j in ipairs({ "Hombro", "Codo", "Muneca" }) do
 			AnimacionJugador.anularAnimador(personaje, F, j .. lado, 1)
 		end
 		if lado == "Der" and arma then
 			brazoArma(personaje, F, lado, s)
+		elseif lado == "Der" and herramienta then
+			brazoHerramienta(personaje, F, lado, s)
 		elseif lado == "Izq" and escudo then
 			brazoEscudo(personaje, F, lado, s)
 		else

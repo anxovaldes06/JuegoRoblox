@@ -33,6 +33,7 @@ export type Junta = {
 	activa: boolean,
 	extra: CFrame, -- solo AnimationConstraint: rotacion a aplicar sobre Transform
 	anular: { [string]: number }, -- por fuente: 0..1 cuanto se anula la animacion del Animator
+	dominio: { [string]: number }, -- por fuente: 0..1 cuanto se atenuan las fuentes ANTERIORES (ver dominar)
 	pesoAnular: number,
 	ultimoEscrito: CFrame?,
 	ultimoAnimador: CFrame,
@@ -80,6 +81,7 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 			activa = false,
 			extra = CFrame.identity,
 			anular = {},
+			dominio = {},
 			pesoAnular = 0,
 			ultimoEscrito = nil,
 			ultimoAnimador = CFrame.identity,
@@ -96,6 +98,7 @@ local function crearJunta(personaje: Model, nombre: string): Junta?
 			activa = false,
 			extra = CFrame.identity,
 			anular = {},
+			dominio = {},
 			pesoAnular = 0,
 			ultimoEscrito = nil,
 			ultimoAnimador = inst.Transform,
@@ -262,6 +265,9 @@ function AnimacionJugador.obtener(personaje: Model): Rig?
 					for fuente, p in pairs(j.anular) do
 						destino.anular[fuente] = p
 					end
+					for fuente, p in pairs(j.dominio) do
+						destino.dominio[fuente] = p
+					end
 				end
 			end
 		end
@@ -295,8 +301,23 @@ function AnimacionJugador.anularAnimador(personaje: Model, fuente: string, junta
 	end
 end
 
--- Quita todas las contribuciones (y anulaciones) de una fuente. Las juntas que se quedan sin ninguna
--- fuente vuelven al reposo en el siguiente frame (Motor6D) o al Transform del Animator (restriccion).
+-- (2026-12-04) La fuente toma el control de la junta (0..1): las contribuciones de las fuentes ANTERIORES en
+-- ORDEN_FUENTES se atenuan hacia la identidad con ese peso. Para las poses medidas desde el brazo en reposo
+-- (pipa, pico, flauta, linterna): a caballo, la pose de jinete ("montura", la primera) se multiplicaba
+-- debajo y la pipa no llegaba a la boca, el farol salia por encima de la cabeza, etc.
+function AnimacionJugador.dominar(personaje: Model, fuente: string, junta: string, peso: number?)
+	local rig = AnimacionJugador.obtener(personaje)
+	if not rig then
+		return
+	end
+	local j = rig.juntas[junta]
+	if j then
+		j.dominio[fuente] = if peso and peso > 0 then math.clamp(peso, 0, 1) else nil
+	end
+end
+
+-- Quita todas las contribuciones (anulaciones y dominios) de una fuente. Las juntas que se quedan sin
+-- ninguna fuente vuelven al reposo en el siguiente frame (Motor6D) o al Transform del Animator (restriccion).
 function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 	local rig = rigs[personaje]
 	if not rig then
@@ -305,6 +326,7 @@ function AnimacionJugador.limpiarFuente(personaje: Model, fuente: string)
 	for _, j in pairs(rig.juntas) do
 		j.contrib[fuente] = nil
 		j.anular[fuente] = nil
+		j.dominio[fuente] = nil
 	end
 end
 
@@ -318,6 +340,7 @@ function AnimacionJugador.limpiarPersonaje(personaje: Model)
 	for _, j in pairs(rig.juntas) do
 		table.clear(j.contrib)
 		table.clear(j.anular)
+		table.clear(j.dominio)
 	end
 	destruirRig(rig, true)
 end
@@ -326,13 +349,27 @@ local function pivotear(base: CFrame, rotacion: CFrame): CFrame
 	return CFrame.new(base.Position) * rotacion * base.Rotation
 end
 
--- Rotacion combinada de todas las fuentes (nil si ninguna aporta nada)
+-- Rotacion combinada de todas las fuentes (nil si ninguna aporta nada). Cada contribucion se atenua con
+-- el mayor dominio de las fuentes posteriores (AnimacionJugador.dominar).
 local function combinar(j: Junta): CFrame?
 	local hay = false
 	local rot = CFrame.identity
-	for _, fuente in ipairs(ORDEN_FUENTES) do
+	local hayDominio = next(j.dominio) ~= nil
+	for i, fuente in ipairs(ORDEN_FUENTES) do
 		local c = j.contrib[fuente]
 		if c then
+			if hayDominio then
+				local atenuar = 0
+				for k = i + 1, #ORDEN_FUENTES do
+					local d = j.dominio[ORDEN_FUENTES[k]]
+					if d and d > atenuar then
+						atenuar = d
+					end
+				end
+				if atenuar > 0 then
+					c = c:Lerp(CFrame.identity, atenuar)
+				end
+			end
 			hay = true
 			rot = rot * c
 		end

@@ -90,6 +90,21 @@ local function soldar(raiz: BasePart, pieza: BasePart)
 	w.Parent = pieza
 end
 
+-- (2026-12-04) Pivote del Model visual = marco del Handle, guardado como PrimaryPart + PivotOffset.
+-- Un Model sin PrimaryPart tiene un WorldPivot fijo en el mundo que NO sigue a sus piezas: al equipar y
+-- guardar la Tool, las piezas se movian con la mano y el pivote se quedaba donde se construyo, asi que el
+-- icono del inventario (MedievalUI.modeloDeTool) salia con un giro distinto cada vez. Tampoco vale el Handle
+-- de la Tool en la mochila: en el cliente su CFrame puede quedar desfasado respecto a las piezas soldadas.
+-- Con una pieza del propio visual como referencia, visual:GetPivot() siempre es el marco del Handle.
+local function fijarPivoteVisual(visual: Model, handle: BasePart, referencia: BasePart?)
+	local ref = referencia or visual:FindFirstChildWhichIsA("BasePart", true)
+	if not ref then
+		return
+	end
+	visual.PrimaryPart = ref
+	ref.PivotOffset = ref.CFrame:ToObjectSpace(handle.CFrame)
+end
+
 --------------------------------------------------------------------------------
 -- ESPADA
 --------------------------------------------------------------------------------
@@ -419,6 +434,8 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 	})
 	estela.WidthScale = NumberSequence.new(1, 0.3)
 	estela.Parent = hoja
+
+	fijarPivoteVisual(visual, handle)
 end
 
 --------------------------------------------------------------------------------
@@ -861,6 +878,8 @@ function ModelosEquipo.aplicarPipa(herramienta: Tool)
 	local humo = emisorHumo(cazoleta, "Humo", 5, 0.4)
 	humo.SpreadAngle = Vector2.new(10, 10)
 	humo.Speed = NumberRange.new(0.5, 1.1)
+
+	fijarPivoteVisual(visual, handle)
 end
 
 --------------------------------------------------------------------------------
@@ -1023,6 +1042,8 @@ function ModelosEquipo.aplicarPico(herramienta: Tool)
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	polvo.Parent = puntaAtt
+
+	fijarPivoteVisual(visual, handle)
 end
 
 --------------------------------------------------------------------------------
@@ -1153,6 +1174,8 @@ function ModelosEquipo.aplicarFlautaPan(herramienta: Tool)
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	notas.Parent = boquilla
+
+	fijarPivoteVisual(visual, handle)
 end
 
 
@@ -2329,6 +2352,8 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	})
 	estela.WidthScale = NumberSequence.new(1, 0.4)
 	estela.Parent = handle
+
+	fijarPivoteVisual(visual, handle)
 end
 
 

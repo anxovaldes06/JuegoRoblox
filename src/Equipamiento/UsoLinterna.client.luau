@@ -96,8 +96,14 @@ tool.Equipped:Connect(function()
 		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if piv and baseC0 and hrp then
 			local velLocal = hrp.CFrame:VectorToObjectSpace(hrp.AssemblyLinearVelocity)
-			local objetivoX = math.clamp(velLocal.Z * 0.018, -0.35, 0.35) + math.sin(t * 2.2) * 0.025
-			local objetivoZ = math.clamp(-velLocal.X * 0.018, -0.30, 0.30) + math.cos(t * 1.9) * 0.02
+			-- A caballo (trote 30, galope 44 studs/s) la velocidad saturaba el vaiven y el farol iba siempre
+			-- inclinado al maximo: se usa una ganancia menor y un leve rebote al ritmo del paso del caballo.
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			local montado = hum ~= nil and hum.SeatPart ~= nil
+			local ganancia = if montado then 0.005 else 0.018
+			local rebote = if montado then math.sin(t * 9) * math.clamp(velLocal.Magnitude / 44, 0, 1) * 0.05 else 0
+			local objetivoX = math.clamp(velLocal.Z * ganancia, -0.35, 0.35) + math.sin(t * 2.2) * 0.025 + rebote
+			local objetivoZ = math.clamp(-velLocal.X * ganancia, -0.30, 0.30) + math.cos(t * 1.9) * 0.02
 
 			local alpha = math.clamp(dt * 8, 0, 1)
 			anguloX += (objetivoX - anguloX) * alpha

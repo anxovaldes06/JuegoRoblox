@@ -578,32 +578,45 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		end
 	end
 	copia.Parent = modelo
-	-- Armadura de cuarzo: el Model trae su pivote centrado y sin giro (ModelosEquipo.aplicarArmaduraCuarzo).
-	-- Invocador de mascota: igual (Mascotas.construirIcono), asi sale recto y centrado.
-	if copia:IsA("Model") and (copia.Name == "VisualArmadura" or copia.Name == Mascotas.VISUAL) then
-		modelo.WorldPivot = copia.WorldPivot
-	end
-
-	-- Linterna: un Model sin PrimaryPart hereda el pivote de su primera pieza (un tramo girado del asa,
-	-- con su "arriba" en -X), y giroVista la dejaba tumbada de lado. Se usa el Handle como referencia:
-	-- su +Y es la vertical del farol. Ademas el cuerpo cuelga de un Motor6D que se balancea al andar;
-	-- si la Tool se guardo a mitad del vaiven, se devuelven a la vertical las piezas soldadas al ancla.
+	-- (2026-12-04) El giro del icono tiene que salir SIEMPRE respecto a los ejes del propio objeto (los del
+	-- Handle), si no giroVista lo presenta cada vez de una forma. Antes el modelo heredaba el WorldPivot del
+	-- visual, que en un Model sin PrimaryPart es fijo en el mundo y no sigue a las piezas: tras equipar y
+	-- guardar la Tool (mano, montura, funda...) la Pipa, el Pico o la Maza salian girados al azar. Tampoco
+	-- vale el Handle de la Tool: en la mochila del cliente su CFrame puede ir desfasado de las piezas.
 	local handle = tool:FindFirstChild("Handle")
-	if copia.Name == "VisualLinterna" and handle and handle:IsA("BasePart") then
-		local giroHandle = handle.CFrame.Rotation
-		local ancla = copia:FindFirstChild("AnclaCuerpo")
-		if ancla and ancla:IsA("BasePart") then
-			local delta = (CFrame.new(ancla.Position) * giroHandle) * ancla.CFrame:Inverse()
-			for _, pieza in ipairs(copia:GetDescendants()) do
-				if pieza:IsA("BasePart") then
-					local w = pieza:FindFirstChildOfClass("WeldConstraint")
-					if pieza == ancla or (w and w.Part0 == ancla) then
-						pieza.CFrame = delta * pieza.CFrame
+	local handlePieza: BasePart? = if handle and handle:IsA("BasePart") then handle else nil
+	if copia:IsA("Model") and (copia.Name == "VisualArmadura" or copia.Name == Mascotas.VISUAL) then
+		-- Armadura e invocador de mascota: el Model trae su pivote centrado y sin giro (piezas ancladas)
+		modelo.WorldPivot = copia.WorldPivot
+	elseif copia.Name == "VisualLinterna" then
+		-- Linterna: la referencia es la empunadura del asa (soldada al Handle, mismos ejes: +Y = vertical).
+		-- El cuerpo cuelga de un Motor6D que se balancea al andar o al galopar; si la Tool se guardo a mitad
+		-- del vaiven, se devuelven a la vertical las piezas soldadas al ancla.
+		local empunadura = copia:FindFirstChild("EmpunaduraAsa")
+		local refLinterna: BasePart? = if empunadura and empunadura:IsA("BasePart") then empunadura else handlePieza
+		if refLinterna then
+			local giro = refLinterna.CFrame.Rotation
+			local ancla = copia:FindFirstChild("AnclaCuerpo")
+			if ancla and ancla:IsA("BasePart") then
+				local delta = (CFrame.new(ancla.Position) * giro) * ancla.CFrame:Inverse()
+				for _, pieza in ipairs(copia:GetDescendants()) do
+					if pieza:IsA("BasePart") then
+						local w = pieza:FindFirstChildOfClass("WeldConstraint")
+						if pieza == ancla or (w and w.Part0 == ancla) then
+							pieza.CFrame = delta * pieza.CFrame
+						end
 					end
 				end
 			end
+			modelo.WorldPivot = CFrame.new(refLinterna.Position) * giro
 		end
-		modelo.WorldPivot = CFrame.new(handle.Position) * giroHandle
+	elseif copia:IsA("Model") and copia.PrimaryPart then
+		-- Espada, Maza, Pico, Pipa, Flauta: ModelosEquipo deja el pivote del visual en el marco del Handle
+		-- (PrimaryPart + PivotOffset), que viaja con las piezas
+		modelo.WorldPivot = copia:GetPivot()
+	elseif handlePieza then
+		-- Respaldo (Tools construidas sin ese pivote)
+		modelo.WorldPivot = handlePieza.CFrame
 	end
 	return modelo
 end
