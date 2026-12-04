@@ -115,15 +115,17 @@ local VARIANTES: { { Pose } } = {
 local VARIANTES_MAZA: { { Pose } } = {
 	{ -- 1. Mazazo vertical: maza en alto tras la cabeza, la descarga de arriba abajo contra el suelo
 		REPOSO,
-		pose({ th = 2.45, ph = -0.12, ze = -0.1, co = 1.45, mu = 0.85, yaw = -0.22, pit = -0.34, cab = 0.2, izq = 0.95, flex = 0.3, paso = -0.25, giro = -0.12 }),
-		pose({ th = -0.3, ph = 0.08, ze = 0.04, co = -0.12, mu = -0.85, yaw = 0.14, pit = 0.52, cab = -0.26, izq = -0.4, flex = 1.25, paso = 1.0, giro = 0.1 }),
-		pose({ th = -0.45, ph = 0.1, ze = 0.05, co = -0.14, mu = -0.95, yaw = 0.16, pit = 0.56, cab = -0.28, izq = -0.45, flex = 1.35, paso = 1.1, giro = 0.12 }),
+		-- (2026-12-04, noche) Codo mas contenido: 0.85 rad en la carga (antes 1.45) y algo doblado en la descarga
+		-- (antes se hiperextendia a -0.14); el hombro sube un poco mas para mantener la maza tras la cabeza.
+		pose({ th = 2.65, ph = -0.12, ze = -0.1, co = 0.85, mu = 0.75, yaw = -0.22, pit = -0.34, cab = 0.2, izq = 0.95, flex = 0.3, paso = -0.25, giro = -0.12 }),
+		pose({ th = -0.25, ph = 0.08, ze = 0.04, co = 0.12, mu = -0.75, yaw = 0.14, pit = 0.52, cab = -0.26, izq = -0.4, flex = 1.25, paso = 1.0, giro = 0.1 }),
+		pose({ th = -0.38, ph = 0.1, ze = 0.05, co = 0.1, mu = -0.85, yaw = 0.16, pit = 0.56, cab = -0.28, izq = -0.45, flex = 1.35, paso = 1.1, giro = 0.12 }),
 	},
 	{ -- 2. Barrido pesado: carga sobre el hombro derecho girando la cadera y barre de derecha a izquierda
 		REPOSO,
-		pose({ th = 1.15, ph = -1.45, ze = -0.5, co = 1.2, mu = 0.7, yaw = -0.95, pit = -0.12, cab = 0.12, izq = 0.6, flex = 0.45, paso = -0.15, giro = -0.55 }),
-		pose({ th = 0.35, ph = 1.2, ze = 0.3, co = -0.05, mu = -0.6, yaw = 0.85, pit = 0.2, cab = -0.1, izq = -0.55, flex = 0.95, paso = 0.8, giro = 0.5 }),
-		pose({ th = 0.2, ph = 1.42, ze = 0.35, co = -0.1, mu = -0.7, yaw = 0.95, pit = 0.24, cab = -0.12, izq = -0.6, flex = 1.0, paso = 0.9, giro = 0.56 }),
+		pose({ th = 1.3, ph = -1.45, ze = -0.5, co = 0.75, mu = 0.6, yaw = -0.95, pit = -0.12, cab = 0.12, izq = 0.6, flex = 0.45, paso = -0.15, giro = -0.55 }),
+		pose({ th = 0.4, ph = 1.2, ze = 0.3, co = 0.12, mu = -0.55, yaw = 0.85, pit = 0.2, cab = -0.1, izq = -0.55, flex = 0.95, paso = 0.8, giro = 0.5 }),
+		pose({ th = 0.25, ph = 1.42, ze = 0.35, co = 0.1, mu = -0.6, yaw = 0.95, pit = 0.24, cab = -0.12, izq = -0.6, flex = 1.0, paso = 0.9, giro = 0.56 }),
 	},
 }
 -- Fases del mazazo (fraccion de DURACION_MAZAZO): carga larga, descarga corta, remate y recuperacion
@@ -138,6 +140,24 @@ local POSE_GUARDIA = { elevacion = 0.45, barrido = -0.75, codo = 0.85 }
 -- Posicion del asa (AsaMano) respecto a la raiz del escudo: ModelosEquipo la pone en (0, -0.12, 0.36)
 -- sin escalar y construirEscudo usa escala 0.85
 local ASA_ESCUDO = Vector3.new(0, -0.12, 0.36) * 0.85
+-- (2026-12-04, noche) A caballo (atributo Montado del Player) el brazo del escudo ya va adelantado por la pose
+-- de jinete: la guardia se suma a medias, sin flexionar piernas, y el escudo baja (en el eje vertical del
+-- torso) para que no suba por encima del hombro ni atraviese el pecho.
+local BAJADA_ESCUDO_MONTADO = Vector3.new(-0.25, -0.45, 0) -- en ejes del torso: hacia fuera (izq) y abajo
+local FACTOR_GUARDIA_MONTADO = 0.85
+
+-- Llevar el escudo a pie (sin guardia): brazo izquierdo 10 grados abierto y 6 adelantado, codo a 18 grados,
+-- y se anula el 90 % del balanceo del Animator (sigue un poco el paso, sin aletear: con el 75 % el antebrazo
+-- aun oscilaba ~30 grados al caminar).
+local LLEVAR_HOMBRO = CFrame.Angles(0, 0, math.rad(-10)) * CFrame.Angles(math.rad(6), 0, 0)
+local LLEVAR_CODO = CFrame.Angles(math.rad(18), 0, 0)
+local LLEVAR_ANULAR = 0.9
+
+local Players = game:GetService("Players")
+local function vaMontado(personaje: Model): boolean
+	local jugador = Players:GetPlayerFromCharacter(personaje)
+	return jugador ~= nil and jugador:GetAttribute("Montado") == true
+end
 
 -- Muelles de la guardia (frecuencia en rad/s, amortiguacion relativa: 1 = critica, sin rebote).
 -- Antes un solo muelle rigido (k = 320) subia el escudo en ~0.1 s con rebote y lo dejaba caer igual de
@@ -225,6 +245,7 @@ type Estado = {
 	retroceso: number,
 	velRetroceso: number,
 	escudoActivo: boolean,
+	escudoPortado: boolean, -- pose de llevar el escudo a pie aplicada
 	modeloEscudo: Model?,
 	chispas: ParticleEmitter?,
 }
@@ -258,6 +279,7 @@ local function obtenerEstado(personaje: Model): Estado
 		retroceso = 0,
 		velRetroceso = 0,
 		escudoActivo = false,
+		escudoPortado = false,
 		modeloEscudo = nil,
 		chispas = nil,
 	}
@@ -681,6 +703,8 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	local r = e.retroceso
 	local activo = g > 0.001 or gc > 0.001 or r ~= 0
 	local char = e.personaje
+	local montado = vaMontado(char)
+	local llevaEscudo = rig.r15 and char:FindFirstChild("EscudoEquipado") ~= nil
 
 	if activo then
 		-- Brazo izquierdo en guardia: brazo algo adelantado y antebrazo cruzado delante del pecho.
@@ -696,10 +720,21 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 			barrido = -0.75 * g
 			codo = 0
 		end
-		AnimacionJugador.establecer(char, "escudo", "HombroIzq", CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0))
-		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.Angles(codo, 0, 0))
+		if montado then
+			elevacion *= FACTOR_GUARDIA_MONTADO
+			codo *= FACTOR_GUARDIA_MONTADO
+		end
+		-- Transicion suave desde la pose de llevar el escudo (a pie) hacia la guardia
+		local wLlevar = if montado or not llevaEscudo then 0 else 1 - math.clamp(math.max(g, gc), 0, 1)
+		AnimacionJugador.establecer(
+			char,
+			"escudo",
+			"HombroIzq",
+			CFrame.identity:Lerp(LLEVAR_HOMBRO, wLlevar) * CFrame.Angles(0, barrido, 0) * CFrame.Angles(elevacion, 0, 0)
+		)
+		AnimacionJugador.establecer(char, "escudo", "CodoIzq", CFrame.identity:Lerp(LLEVAR_CODO, wLlevar) * CFrame.Angles(codo, 0, 0))
 		-- en guardia el brazo del escudo no sigue el balanceo de andar/reposo del Animator
-		local anular = math.clamp(math.max(g, gc), 0, 1)
+		local anular = math.max(math.clamp(math.max(g, gc), 0, 1), LLEVAR_ANULAR * wLlevar)
 		AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", anular)
 		AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", anular)
 		local factor = if rig.r15 then 1 else 0.6
@@ -707,15 +742,32 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 		-- Cabeza ligeramente agachada tras el escudo
 		AnimacionJugador.establecer(char, "escudo", "Cuello", CFrame.Angles(-0.1 * g + 0.1 * r, 0, 0))
 		-- Postura de guardia: rodillas algo flexionadas; el golpe empuja el cuerpo hacia atras
-		local flex = 0.35 * g + 0.25 * math.abs(r)
-		if rig.r15 then
+		-- (a caballo las piernas son las de la pose de jinete: no se flexionan)
+		local flex = if montado then 0 else 0.35 * g + 0.25 * math.abs(r)
+		if rig.r15 and not montado then
 			AnimacionJugador.establecer(char, "escudo", "Raiz", CFrame.new(0, -0.22 * flex, 0.35 * r) * CFrame.Angles(0.06 * r, 0, 0))
 		end
 		aplicarPiernas(char, "escudo", flex, 0, rig.r15)
 		e.escudoActivo = true
-	elseif e.escudoActivo then
-		AnimacionJugador.limpiarFuente(char, "escudo")
-		e.escudoActivo = false
+		e.escudoPortado = false
+	else
+		if e.escudoActivo then
+			AnimacionJugador.limpiarFuente(char, "escudo")
+			e.escudoActivo = false
+		end
+		-- (2026-12-04, noche) A pie, con el escudo en la mano y sin guardia: el brazo lo lleva firme, algo
+		-- abierto y con el codo apenas doblado, y solo conserva parte del balanceo de andar. Antes el brazo se
+		-- balanceaba entero y el escudo aleteaba y se metia en la pierna al caminar.
+		if llevaEscudo and not montado then
+			AnimacionJugador.establecer(char, "escudo", "HombroIzq", LLEVAR_HOMBRO)
+			AnimacionJugador.establecer(char, "escudo", "CodoIzq", LLEVAR_CODO)
+			AnimacionJugador.anularAnimador(char, "escudo", "HombroIzq", LLEVAR_ANULAR)
+			AnimacionJugador.anularAnimador(char, "escudo", "CodoIzq", LLEVAR_ANULAR)
+			e.escudoPortado = true
+		elseif e.escudoPortado then
+			AnimacionJugador.limpiarFuente(char, "escudo")
+			e.escudoPortado = false
+		end
 	end
 
 	-- Posicion del propio escudo: SIEMPRE sujeto a la mano. En reposo cuelga del antebrazo
@@ -732,6 +784,22 @@ local function pasoEscudo(e: Estado, rig: AnimacionJugador.Rig, dt: number)
 	local reposo = if typeof(reposoAttr) == "CFrame" then reposoAttr else joint.C0
 	local torso = rig.torso
 	local mano = joint.Part0
+	if montado and torso and mano then
+		-- A caballo: mismo agarre, pero el escudo baja en el eje vertical del torso
+		local bajada = CFrame.new(torso.CFrame:VectorToWorldSpace(BAJADA_ESCUDO_MONTADO))
+		local mundoReposoM = bajada * (mano.CFrame * reposo)
+		local destino = mundoReposoM
+		if activo then
+			local mundoGuardiaM = bajada
+				* CFrame.new(mano.Position)
+				* torso.CFrame.Rotation
+				* CFrame.Angles(math.rad(8) - 0.16 * r, math.rad(-6) + 0.1 * r, 0)
+				* CFrame.new(-ASA_ESCUDO)
+			destino = mundoReposoM:Lerp(mundoGuardiaM, math.clamp((g + gc) * 0.5, 0, 1))
+		end
+		joint.C0 = mano.CFrame:ToObjectSpace(destino)
+		return
+	end
 	if not activo or not torso or not mano then
 		if joint.C0 ~= reposo then
 			joint.C0 = reposo
@@ -768,7 +836,36 @@ local function pasoSacudida(e: Estado)
 	hum.CameraOffset = Vector3.new((math.random() - 0.5) * 2 * a, (math.random() - 0.5) * 2 * a, (math.random() - 0.5) * a)
 end
 
+-- Da de alta el personaje en el paso por fotograma aunque no haya atacado ni alzado el escudo (a caballo el
+-- escudo en reposo tambien se recoloca cada frame). Lo llama AnimacionesExtra.montar.
+function AnimacionCombate.registrar(personaje: Model)
+	obtenerEstado(personaje)
+end
+
 if RunService:IsClient() then
+	-- Todo personaje de jugador que saque el escudo heraldico entra en el paso por fotograma (pose de llevarlo
+	-- a pie y recolocacion a caballo), aunque aun no haya atacado ni alzado la guardia.
+	local function vigilarPersonaje(char: Model)
+		char.ChildAdded:Connect(function(hijo)
+			if hijo.Name == "EscudoEquipado" then
+				obtenerEstado(char)
+			end
+		end)
+		if char:FindFirstChild("EscudoEquipado") then
+			obtenerEstado(char)
+		end
+	end
+	local function vigilarJugador(jugador: Player)
+		jugador.CharacterAdded:Connect(vigilarPersonaje)
+		if jugador.Character then
+			vigilarPersonaje(jugador.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(vigilarJugador)
+	for _, jugador in ipairs(Players:GetPlayers()) do
+		vigilarJugador(jugador)
+	end
+
 	RunService.RenderStepped:Connect(function(dt: number)
 		dt = math.min(dt, 0.1)
 		for personaje, e in pairs(estados) do

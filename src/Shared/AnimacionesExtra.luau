@@ -662,17 +662,256 @@ local BRAZO_GIRO_DENTRO = math.rad(24) -- giro sobre el eje del brazo: lleva el 
 local CODO_FLEXION = math.rad(66) -- con el brazo a 20 grados, el antebrazo queda algo por debajo de la horizontal
 local MUNECA_ABAJO = math.rad(-14)
 
+-- (2026-12-04, noche) Brazos segun el equipo que se lleva en la mano mientras se monta:
+--   * nada            -> las dos manos a las riendas (pose anterior);
+--   * solo arma       -> mano izquierda a las riendas y brazo derecho alzado empunando el arma;
+--   * solo escudo     -> mano derecha a las riendas y brazo izquierdo sosteniendo el escudo al costado;
+--   * arma y escudo   -> cada brazo en su pose de combate (arma alzada + escudo al costado).
+-- Angulos en los ejes de Part0 (X derecha, Y arriba, -Z delante); s = 1 brazo derecho, -1 izquierdo.
+-- Arma alzada: brazo adelantado y algo abierto, codo doblado y la mano a la altura del hombro, con la hoja
+-- hacia arriba y un poco hacia atras (pose de caballeria, sin tapar la cabeza del caballo).
+local ARMA_HOMBRO_ADELANTE = math.rad(62)
+local ARMA_HOMBRO_FUERA = math.rad(14)
+local ARMA_CODO = math.rad(78)
+local ARMA_MUNECA = math.rad(-18)
+-- Escudo: brazo casi colgando, algo abierto y con el codo apenas doblado, de modo que el escudo cuelga
+-- VERTICAL del antebrazo al costado, por fuera del muslo y por debajo del hombro (con el antebrazo hacia
+-- delante quedaba tumbado como una bandeja). AnimacionCombate lo baja ademas a caballo.
+local ESCUDO_HOMBRO_ADELANTE = math.rad(8)
+local ESCUDO_HOMBRO_FUERA = math.rad(12)
+local ESCUDO_CODO = math.rad(22)
+local ESCUDO_GIRO = 0 -- giro sobre el eje del brazo
+
+local function esArmaEnMano(t: Instance): boolean
+	return t:IsA("Tool") and (t:GetAttribute("TipoArma") ~= nil or t.Name == "Espada" or t.Name == "MazaConPinchos")
+end
+
+-- Equipo visible en el personaje: (arma principal en la mano, escudo en la mano)
+function AnimacionesExtra.equipoMontura(personaje: Model): (boolean, boolean)
+	local arma = false
+	for _, h in ipairs(personaje:GetChildren()) do
+		if esArmaEnMano(h) then
+			arma = true
+			break
+		end
+	end
+	return arma, personaje:FindFirstChild("EscudoEquipado") ~= nil
+end
+
+local function brazoRiendas(personaje: Model, F: string, lado: string, s: number)
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"Hombro" .. lado,
+		CFrame.Angles(0, 0, -s * BRAZO_PEGADO) * CFrame.Angles(BRAZO_ADELANTE, 0, 0) * CFrame.Angles(0, s * BRAZO_GIRO_DENTRO, 0)
+	)
+	AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(CODO_FLEXION, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(MUNECA_ABAJO, 0, 0))
+end
+
+local function brazoArma(personaje: Model, F: string, lado: string, s: number)
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"Hombro" .. lado,
+		CFrame.Angles(0, 0, s * ARMA_HOMBRO_FUERA) * CFrame.Angles(ARMA_HOMBRO_ADELANTE, 0, 0)
+	)
+	AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(ARMA_CODO, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(ARMA_MUNECA, 0, 0))
+end
+
+local function brazoEscudo(personaje: Model, F: string, lado: string, s: number)
+	AnimacionJugador.establecer(
+		personaje,
+		F,
+		"Hombro" .. lado,
+		CFrame.Angles(0, 0, s * ESCUDO_HOMBRO_FUERA) * CFrame.Angles(ESCUDO_HOMBRO_ADELANTE, 0, 0) * CFrame.Angles(0, s * ESCUDO_GIRO, 0)
+	)
+	AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(ESCUDO_CODO, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.identity)
+end
+
+-- RIENDAS (2026-12-04, noche): dos tiras de cuero (Beam, solo en cada cliente) desde la boca del caballo
+-- hasta la mano que esta libre. Los extremos del caballo son huesos hijos del hueso "head" de la montura,
+-- asi siguen la cabeza cuando la anima AnimacionCaballos; los de las manos son los GripAttachment del rig.
+local NOMBRE_RIENDAS = "RiendasMontura"
+-- Vigilancia del equipo mientras se va montado (sacar / guardar arma o escudo cambia brazos y riendas)
+local vigilanciaMontura: { [Model]: { RBXScriptConnection } } = {}
+local function vigilanciaMonturaActiva(personaje: Model): boolean
+	return vigilanciaMontura[personaje] ~= nil and personaje.Parent ~= nil
+end
+local COLOR_RIENDAS = Color3.fromRGB(74, 46, 26)
+-- Bocado respecto al hueso "head" en ejes del asiento: medido en Studio con marcadores sobre el caballo de
+-- guerra (1.9 delante y 0.9 abajo cae en la comisura de la boca; un poco mas abajo y a cada lado del morro)
+local BOCA_DELANTE = 2.0
+local BOCA_ABAJO = 1.0
+local BOCA_LADO = 0.5
+local RIENDA_CURVA = 1.1 -- cuanto se abre la rienda hacia fuera al salir del bocado
+
+local function quitarRiendas(personaje: Model)
+	local previas = personaje:FindFirstChild(NOMBRE_RIENDAS)
+	if previas then
+		previas:Destroy()
+	end
+end
+
+local function huesoCabeza(personaje: Model): (Bone?, BasePart?)
+	local hum = personaje:FindFirstChildOfClass("Humanoid")
+	local asiento = hum and hum.SeatPart
+	local montura = asiento and asiento.Parent
+	if not (asiento and montura and montura:IsA("Model")) then
+		return nil, nil
+	end
+	for _, d in ipairs(montura:GetDescendants()) do
+		if d:IsA("Bone") and d.Name == "head" then
+			return d, asiento
+		end
+	end
+	return nil, asiento
+end
+
+local function ponerRiendas(personaje: Model, manoIzq: boolean, manoDer: boolean, intento: number?)
+	quitarRiendas(personaje)
+	if not manoIzq and not manoDer then
+		return
+	end
+	local cabeza, asiento = huesoCabeza(personaje)
+	if not cabeza or not asiento then
+		-- El asiento puede llegar un instante despues del atributo Montado: se reintenta
+		local n = (intento or 0) + 1
+		if n <= 10 then
+			task.delay(0.3, function()
+				if vigilanciaMonturaActiva(personaje) then
+					local arma, escudo = AnimacionesExtra.equipoMontura(personaje)
+					ponerRiendas(personaje, not escudo, not arma, n)
+				end
+			end)
+		end
+		return
+	end
+	local carpeta = Instance.new("Folder")
+	carpeta.Name = NOMBRE_RIENDAS
+	local ejes = asiento.CFrame.Rotation
+	local base = cabeza.TransformedWorldCFrame
+	for lado, s in pairs({ Izq = -1, Der = 1 }) do
+		local usar = if lado == "Izq" then manoIzq else manoDer
+		local mano = personaje:FindFirstChild(lado == "Izq" and "LeftHand" or "RightHand")
+			or personaje:FindFirstChild(lado == "Izq" and "Left Arm" or "Right Arm")
+		local agarre = mano and mano:FindFirstChild(lado == "Izq" and "LeftGripAttachment" or "RightGripAttachment")
+		if usar and agarre and agarre:IsA("Attachment") then
+			-- el asiento mira hacia su LookVector: delante = -Z de sus ejes
+			local boca = cabeza.WorldPosition
+				+ ejes:VectorToWorldSpace(Vector3.new(s * BOCA_LADO, -BOCA_ABAJO, -BOCA_DELANTE))
+			-- El eje X del extremo apunta hacia fuera, atras y arriba: con CurveSize0 la rienda sale del bocado
+			-- rodeando la mejilla (en linea recta atravesaba la cabeza y solo se veia hasta la oreja).
+			local fuera = ejes:VectorToWorldSpace(Vector3.new(s * 1, 0.55, 0.75)).Unit
+			local arriba = (Vector3.yAxis - fuera * fuera:Dot(Vector3.yAxis)).Unit
+			local extremo = Instance.new("Bone")
+			extremo.Name = NOMBRE_RIENDAS .. lado
+			extremo.CFrame = base:ToObjectSpace(CFrame.fromMatrix(boca, fuera, arriba))
+			extremo.Parent = cabeza
+			local tira = Instance.new("Beam")
+			tira.Name = "Rienda" .. lado
+			tira.Attachment0 = extremo
+			tira.Attachment1 = agarre
+			tira.CurveSize0 = RIENDA_CURVA
+			tira.CurveSize1 = 0
+			tira.Color = ColorSequence.new(COLOR_RIENDAS)
+			tira.Width0 = 0.11
+			tira.Width1 = 0.11
+			tira.FaceCamera = true
+			tira.Segments = 8
+			tira.LightInfluence = 1
+			tira.Transparency = NumberSequence.new(0)
+			tira.Parent = carpeta
+			-- el hueso se borra con las riendas
+			carpeta.Destroying:Connect(function()
+				extremo:Destroy()
+			end)
+		end
+	end
+	carpeta.Parent = personaje
+end
+
+-- Aplica los dos brazos de la pose de jinete segun el equipo actual
+local function brazosMontura(personaje: Model)
+	local F = "montura"
+	local arma, escudo = AnimacionesExtra.equipoMontura(personaje)
+	-- Riendas en las manos que quedan libres (derecha si no hay arma, izquierda si no hay escudo)
+	ponerRiendas(personaje, not escudo, not arma)
+	for lado, s in pairs({ Der = 1, Izq = -1 }) do
+		for _, j in ipairs({ "Hombro", "Codo", "Muneca" }) do
+			AnimacionJugador.anularAnimador(personaje, F, j .. lado, 1)
+		end
+		if lado == "Der" and arma then
+			brazoArma(personaje, F, lado, s)
+		elseif lado == "Izq" and escudo then
+			brazoEscudo(personaje, F, lado, s)
+		else
+			brazoRiendas(personaje, F, lado, s)
+		end
+	end
+end
+
+local function dejarDeVigilarMontura(personaje: Model)
+	local lista = vigilanciaMontura[personaje]
+	if lista then
+		for _, c in ipairs(lista) do
+			c:Disconnect()
+		end
+	end
+	vigilanciaMontura[personaje] = nil
+end
+
+local function vigilarMontura(personaje: Model)
+	dejarDeVigilarMontura(personaje)
+	local pendiente = false
+	local function revisar(hijo: Instance)
+		if pendiente or not (hijo:IsA("Tool") or hijo.Name == "EscudoEquipado") then
+			return
+		end
+		pendiente = true
+		task.defer(function()
+			pendiente = false
+			if vigilanciaMontura[personaje] and personaje.Parent and AnimacionJugador.obtener(personaje) then
+				brazosMontura(personaje)
+			end
+		end)
+	end
+	vigilanciaMontura[personaje] = {
+		personaje.ChildAdded:Connect(revisar),
+		personaje.ChildRemoved:Connect(revisar),
+		personaje.AncestryChanged:Connect(function()
+			if not personaje.Parent then
+				dejarDeVigilarMontura(personaje)
+			end
+		end),
+	}
+end
+
 function AnimacionesExtra.montar(personaje: Model, activo: boolean)
 	if not personaje then
 		return
 	end
 	local F = "montura"
 	if not activo then
+		dejarDeVigilarMontura(personaje)
+		quitarRiendas(personaje)
 		AnimacionJugador.limpiarFuente(personaje, F)
 		return
 	end
 	if not AnimacionJugador.obtener(personaje) then
 		return
+	end
+	vigilarMontura(personaje)
+	-- El escudo en reposo se baja a caballo desde AnimacionCombate: necesita el personaje registrado
+	-- (require perezoso: este modulo tambien lo usan scripts de servidor)
+	local modCombate = ReplicatedStorage:FindFirstChild("AnimacionCombate")
+	if modCombate and modCombate:IsA("ModuleScript") then
+		local ok, AnimacionCombate = pcall(require, modCombate)
+		if ok and type(AnimacionCombate) == "table" and AnimacionCombate.registrar then
+			AnimacionCombate.registrar(personaje)
+		end
 	end
 	AnimacionJugador.anularAnimador(personaje, F, "Raiz", 1)
 	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(math.rad(-6), 0, 0))
@@ -687,19 +926,9 @@ function AnimacionesExtra.montar(personaje: Model, activo: boolean)
 		AnimacionJugador.establecer(personaje, F, "Cadera" .. lado, cadera)
 		AnimacionJugador.establecer(personaje, F, "Rodilla" .. lado, rodilla)
 		AnimacionJugador.establecer(personaje, F, "Tobillo" .. lado, tobillo)
-		-- Manos a las riendas: brazo relajado junto al costado, antebrazo hacia delante y hacia el centro
-		for _, j in ipairs({ "Hombro", "Codo", "Muneca" }) do
-			AnimacionJugador.anularAnimador(personaje, F, j .. lado, 1)
-		end
-		AnimacionJugador.establecer(
-			personaje,
-			F,
-			"Hombro" .. lado,
-			CFrame.Angles(0, 0, -s * BRAZO_PEGADO) * CFrame.Angles(BRAZO_ADELANTE, 0, 0) * CFrame.Angles(0, s * BRAZO_GIRO_DENTRO, 0)
-		)
-		AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(CODO_FLEXION, 0, 0))
-		AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(MUNECA_ABAJO, 0, 0))
 	end
+	-- Brazos: riendas, arma alzada o escudo segun lo que lleve en las manos
+	brazosMontura(personaje)
 end
 
 return AnimacionesExtra

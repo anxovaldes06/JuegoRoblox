@@ -1,11 +1,14 @@
 --!strict
 -- SistemaInventario: autoridad del inventario de cada jugador.
---   * 30 ranuras de mochila ("M1".."M30") y los huecos 3, 4 y 5 de la barra rapida ("H3".."H5").
---   * Los huecos 1 (Espada) y 2 (Escudo) son fijos: no forman parte del inventario, no se mueven
---     ni se eliminan.
+--   * 30 ranuras de mochila ("M1".."M30") y los huecos 1-5 de la barra rapida ("H1".."H5").
+--   * Los huecos 1 y 2 son el ARMA PRINCIPAL y el ESCUDO: no se vacian. Guardan el nombre del objeto puesto
+--     (por defecto Espada y Escudo) y solo se pueden cambiar por otro arma principal / escudo (desde la
+--     mochila); el objeto anterior vuelve a la ranura de origen. Un arma o escudo desplazado se queda en su
+--     ranura de la mochila, se ve en el inventario y se conserva al reconectar (la Espada ya no se enfunda
+--     en el costado: no se dibuja sobre el personaje). Ni armas ni escudos pueden ir a los huecos 3-5.
 --   * Cada objeto (Tool de la Backpack o del personaje, identificada por su nombre) ocupa una
 --     ranura. La distribucion se guarda en el DataStore InventarioJugador_v1 y se publica como
---     atributos de Player.InventarioDatos (M1..M30, H3..H5, A1..A3 = nombre del objeto o "").
+--     atributos de Player.InventarioDatos (M1..M30, H1..H5, A1..A3 = nombre del objeto o "").
 --   * Solo se puede tener en la mano un objeto que este en un hueco 3-5: si se equipa uno que esta
 --     en la mochila (o se mueve a la mochila mientras esta en la mano) vuelve a la Backpack.
 --   * Objetos unicos (Pipa, Pico, Flauta; ver ObjetosUnicos): al eliminarlos o al PERDERLOS (la Tool
@@ -45,7 +48,12 @@ local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 
 local RANURAS_MOCHILA = 30
 local HUECOS_BARRA = { 3, 4, 5 }
-local FIJOS: { [string]: boolean } = { Espada = true, Escudo = true }
+-- (2026-12-04, noche) El Escudo heraldico NO es una Tool (lo crea SistemaCombate) y solo puede estar en H2.
+-- La Espada si es una Tool normal desde ahora: si no esta en H1 se guarda en una ranura de la mochila, se
+-- ve en el inventario y se conserva al reconectar (antes FIJOS la ocultaba y se perdia su ranura al cargar).
+local FIJOS: { [string]: boolean } = { Escudo = true }
+-- Objetos del juego que nunca se borran desde la Papelera: son el arma y el escudo por defecto.
+local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
 -- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
 -- (2026-12-01) Tela y Savia: lo que se recoge con E en el bosque de aranas y el bosque de lobos.
@@ -58,6 +66,10 @@ local MATERIALES: { [string]: string } = {
 	Savia = "Savia",
 }
 local CARPETA_DATOS = "InventarioDatos"
+-- (2026-12-04, tarde) Mascotas: solo queda la Zanahoria Carmesí. Los guardados viejos pueden tener la
+-- Zanahoria Dorada (se renombra conservando el objeto) o el Farol de Hada / Huevo de Dragón (se retiran).
+local MASCOTAS_RENOMBRADAS: { [string]: string } = { ZanahoriaDorada = "ZanahoriaCarmesi" }
+local MASCOTAS_RETIRADAS: { [string]: boolean } = { FarolDeHada = true, HuevoDeDragon = true }
 local ESPERA_AUSENCIA = 3 -- s sin la Tool (con el personaje vivo) antes de liberar su ranura
 local EDAD_MINIMA_PERSONAJE = 6 -- s desde que aparece: durante la reaparicion las Tools se recrean
 local INTERVALO_GUARDADO = 90
@@ -108,6 +120,12 @@ local estados: { [Player]: Estado } = {}
 
 local IDS_VALIDOS: { [string]: boolean } = {}
 local ORDEN_IDS: { string } = {}
+-- (2026-12-04, tarde) Huecos 1 y 2 de la barra: arma principal y escudo. Ya no son fijos: guardan el nombre
+-- del objeto puesto y se pueden cambiar por otro arma/escudo desde la mochila (el anterior vuelve a su ranura).
+for _, id in ipairs({ "H1", "H2" }) do
+	IDS_VALIDOS[id] = true
+	table.insert(ORDEN_IDS, id)
+end
 for _, h in ipairs(HUECOS_BARRA) do
 	IDS_VALIDOS["H" .. h] = true
 	table.insert(ORDEN_IDS, "H" .. h)
@@ -168,10 +186,56 @@ local function esInvocador(player: Player, nombre: string?): boolean
 	return Mascotas.es(nombre)
 end
 
+-- (2026-12-04, tarde) Arma principal (Espada, Maza...) y escudo, por nombre o por atributo de la Tool.
+local function esArmaPrincipal(player: Player, nombre: string?): boolean
+	if not nombre or esMaterial(nombre) then
+		return false
+	end
+	if nombre == "Espada" then
+		return true
+	end
+	local tool = ObjetosUnicos.buscarTool(player, nombre)
+	local tipo = tool and tool:GetAttribute("TipoArma")
+	return type(tipo) == "string" and tipo ~= ""
+end
+
+local function esEscudo(player: Player, nombre: string?): boolean
+	if not nombre or esMaterial(nombre) then
+		return false
+	end
+	if nombre == "Escudo" then
+		return true
+	end
+	local tool = ObjetosUnicos.buscarTool(player, nombre)
+	return tool ~= nil and tool:GetAttribute("TipoObjeto") == "Escudo"
+end
+
 -- ¿Puede `nombre` (o nada) quedar en la ranura `id`? Devuelve el motivo si no.
 local function admiteEn(player: Player, id: string, nombre: string?): (boolean, string?)
 	if not nombre then
+		if id == "H1" then
+			return false, "El hueco 1 lleva siempre un arma principal: cambia una por otra"
+		elseif id == "H2" then
+			return false, "El hueco 2 lleva siempre un escudo: cambia uno por otro"
+		end
 		return true, nil
+	end
+	-- Huecos 1 y 2: arma principal y escudo (tambien en un intercambio)
+	if id == "H1" then
+		if not esArmaPrincipal(player, nombre) then
+			return false, "El hueco 1 es solo para un arma principal (Espada, Maza...)"
+		end
+		return true, nil
+	elseif id == "H2" then
+		if not esEscudo(player, nombre) then
+			return false, "El hueco 2 es solo para un escudo"
+		end
+		return true, nil
+	end
+	-- (2026-12-04, noche) H3-H5 son para herramientas (pico, pipa, flauta...). Un arma principal o un
+	-- escudo solo van a su hueco 1/2 o a la mochila, nunca a la barra rapida.
+	if esHueco(id) and (esArmaPrincipal(player, nombre) or esEscudo(player, nombre)) then
+		return false, "El arma principal va en el hueco 1 y el escudo en el 2 (o en la mochila)"
 	end
 	-- Ranura de mascota: solo invocadores (ni armaduras, ni armas, ni materiales)
 	local invocador = esInvocador(player, nombre)
@@ -388,10 +452,25 @@ reconciliar = function(player: Player)
 					end
 				end
 				destino = destino or primeraLibre(e, "M")
-			elseif type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
-				destino = "H" .. preferido
+			else
+				-- (2026-12-04, noche) Armas y escudos solo a su hueco 1/2 o a la mochila, nunca a H3-H5.
+				local arma = esArmaPrincipal(player, nombre)
+				local escudo = esEscudo(player, nombre)
+				if arma then
+					destino = if not e.ranuras.H1 then "H1" else primeraLibre(e, "M")
+				elseif escudo then
+					destino = if not e.ranuras.H2 then "H2" else primeraLibre(e, "M")
+				elseif type(preferido) == "number" and IDS_VALIDOS["H" .. preferido] and not e.ranuras["H" .. preferido] then
+					destino = "H" .. preferido
+				end
+				if not destino then
+					if arma or escudo then
+						destino = primeraLibre(e, "M")
+					else
+						destino = primeraLibre(e, "M") or (if type(tipo) == "string" then nil else primeraLibre(e, "H"))
+					end
+				end
 			end
-			destino = destino or primeraLibre(e, "M") or (if type(tipo) == "string" then nil else primeraLibre(e, "H"))
 			if destino then
 				e.ranuras[destino] = nombre
 				cambios = true
@@ -399,6 +478,39 @@ reconciliar = function(player: Player)
 				Aviso:FireClient(player, "Mochila llena: libera una ranura para guardar " .. nombreVisible(nombre))
 			end
 		end
+	end
+
+	-- (2026-12-04, noche) Sanea los huecos de la barra: H1 solo arma principal, H2 solo escudo y H3-H5
+	-- ninguno de los dos. Guardados viejos podian dejar un arma en H3 o un escudo en H1; se devuelven a su
+	-- hueco 1/2 si esta libre o a la mochila. Solo se clasifican Tools ya presentes: si aun no han llegado
+	-- (reaparicion) se deja la ranura como esta y la ausencia la resuelve mas abajo.
+	local reubicar: { [number]: { string } } = {}
+	for id, nombre in pairs(e.ranuras) do
+		if esMaterial(nombre) or not presentes[nombre] then
+			continue
+		end
+		local arma = esArmaPrincipal(player, nombre)
+		local escudo = esEscudo(player, nombre)
+		local valido = if id == "H1" then arma elseif id == "H2" then escudo else not (arma or escudo)
+		if not valido then
+			table.insert(reubicar, { id, nombre })
+		end
+	end
+	for _, par in ipairs(reubicar) do
+		local id, nombre = par[1], par[2]
+		e.ranuras[id] = nil
+		local destino: string? = nil
+		if esArmaPrincipal(player, nombre) and not e.ranuras.H1 then
+			destino = "H1"
+		elseif esEscudo(player, nombre) and not e.ranuras.H2 then
+			destino = "H2"
+		else
+			destino = primeraLibre(e, "M")
+		end
+		if destino then
+			e.ranuras[destino] = nombre
+		end
+		cambios = true
 	end
 
 	-- Materiales apilables: ocupan una ranura de la mochila mientras su contador sea > 0. Se espera a que
@@ -436,6 +548,9 @@ reconciliar = function(player: Player)
 		if esMaterial(nombre) then
 			continue -- gestionado arriba por su contador
 		end
+		if FIJOS[nombre] then
+			continue -- Espada / Escudo: no son Tools de la mochila, siempre existen (los gestiona SistemaCombate)
+		end
 		if not presentes[nombre] then
 			if not personajeEstable(player, e) then
 				-- Reapareciendo: las Tools se estan recreando. Se vuelve a mirar cuando sea estable.
@@ -453,7 +568,8 @@ reconciliar = function(player: Player)
 			elseif ahora - e.ausentes[nombre] >= ESPERA_AUSENCIA then
 				-- La Tool ya no existe con el personaje vivo y estable: se perdio (o se consumio).
 				-- Para un objeto unico se libera su marca: se podra comprar de nuevo.
-				e.ranuras[id] = nil
+				-- (2026-12-04, tarde) Los huecos 1 y 2 nunca quedan vacios: vuelven a su objeto por defecto.
+				e.ranuras[id] = if id == "H1" then "Espada" elseif id == "H2" then "Escudo" else nil
 				e.ausentes[nombre] = nil
 				liberarMarca(player, nombre)
 				cambios = true
@@ -509,9 +625,19 @@ local function cargar(player: Player): ({ [string]: string }, boolean)
 	if type(datos) == "table" and type(datos.r) == "table" then
 		local usados: { [string]: boolean } = {}
 		for id, nombre in pairs(datos.r) do
-			if type(id) == "string" and IDS_VALIDOS[id] and type(nombre) == "string" and not FIJOS[nombre] and not usados[nombre] then
-				ranuras[id] = nombre
-				usados[nombre] = true
+			if type(id) == "string" and IDS_VALIDOS[id] and type(nombre) == "string" then
+				-- Migracion de mascotas: la Zanahoria Dorada pasa a Carmesí; el Hada y el Dragón se retiran.
+				nombre = MASCOTAS_RENOMBRADAS[nombre] or nombre
+				-- El Escudo heraldico solo en H2. La Espada, en H1 o en cualquier ranura de la mochila
+				-- (antes se descartaba su ranura al reconectar y desaparecia del inventario).
+				local permitido = not FIJOS[nombre] or (id == "H2" and nombre == "Escudo")
+				if nombre == "Espada" and id ~= "H1" and string.sub(id, 1, 1) ~= "M" then
+					permitido = false
+				end
+				if permitido and not MASCOTAS_RETIRADAS[nombre] and not usados[nombre] then
+					ranuras[id] = nombre
+					usados[nombre] = true
+				end
 			end
 		end
 	end
@@ -562,10 +688,7 @@ MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any
 	if not e or not e.cargado or type(origen) ~= "string" or type(destino) ~= "string" then
 		return
 	end
-	if esFijo(origen) or esFijo(destino) then
-		Aviso:FireClient(player, "La Espada y el Escudo son fijos en los huecos 1 y 2")
-		return
-	end
+	-- Los huecos 1 y 2 ya no son fijos: admiteEn valida que el 1 reciba un arma principal y el 2 un escudo.
 	if origen == destino or not IDS_VALIDOS[origen] or not IDS_VALIDOS[destino] or not accionPermitida(e) then
 		return
 	end
@@ -601,14 +724,19 @@ EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: 
 		return
 	end
 	if esFijo(ranura) then
-		Aviso:FireClient(player, "La Espada y el Escudo no se pueden eliminar")
+		Aviso:FireClient(player, "El arma principal y el escudo no se eliminan: cámbialos por otros")
 		return
 	end
 	if not IDS_VALIDOS[ranura] or not accionPermitida(e) then
 		return
 	end
 	local item = e.ranuras[ranura]
-	if not item or FIJOS[item] then
+	if not item then
+		return
+	end
+	-- (2026-12-04, noche) La Espada puede estar en la mochila, pero no se borra: es el arma por defecto.
+	if INDESTRUCTIBLES[item] then
+		Aviso:FireClient(player, "El arma principal y el escudo no se eliminan: cámbialos por otros")
 		return
 	end
 	if esMaterial(item) then
@@ -668,6 +796,38 @@ local function vigilarContenedor(player: Player, contenedor: Instance)
 			programarReconciliar(player)
 		end
 	end)
+end
+
+-- Renombra la Zanahoria Dorada a Zanahoria Carmesí (conservando la Tool y su icono nuevo) y retira de la
+-- mochila y del personaje el Farol de Hada y el Huevo de Dragón. Devuelve true si cambio algo.
+local function migrarMascotas(player: Player, e: Estado): boolean
+	local cambios = false
+	for _, tool in ipairs(ObjetosUnicos.tools(player, "ZanahoriaDorada")) do
+		tool.Name = "ZanahoriaCarmesi"
+		local visual = tool:FindFirstChild(Mascotas.VISUAL)
+		if visual then
+			visual:Destroy()
+		end
+		Mascotas.construirIcono("ZanahoriaCarmesi").Parent = tool
+		cambios = true
+	end
+	for nombre in pairs(MASCOTAS_RETIRADAS) do
+		for _, tool in ipairs(ObjetosUnicos.tools(player, nombre)) do
+			tool:Destroy()
+			cambios = true
+		end
+	end
+	for id, nombre in pairs(e.ranuras) do
+		local nuevo = MASCOTAS_RENOMBRADAS[nombre]
+		if nuevo then
+			e.ranuras[id] = nuevo
+			cambios = true
+		elseif MASCOTAS_RETIRADAS[nombre] then
+			e.ranuras[id] = nil
+			cambios = true
+		end
+	end
+	return cambios
 end
 
 local function alEntrar(player: Player)
@@ -760,6 +920,19 @@ local function alEntrar(player: Player)
 	e.ranuras = ranurasCargadas
 	e.puedeGuardar = okCarga
 	e.cargado = true
+	local cambios = migrarMascotas(player, e)
+	-- Huecos 1 y 2: siempre con un arma principal y un escudo por defecto (los antiguos guardados no los tenian)
+	if not e.ranuras.H1 then
+		e.ranuras.H1 = "Espada"
+		cambios = true
+	end
+	if not e.ranuras.H2 then
+		e.ranuras.H2 = "Escudo"
+		cambios = true
+	end
+	if cambios then
+		e.sucio = true
+	end
 	publicar(e)
 	reconciliar(player)
 end

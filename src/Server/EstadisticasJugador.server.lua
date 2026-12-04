@@ -87,9 +87,8 @@ local PERFIL_POR_DEFECTO = {
 	-- Invocadores de mascota comprados en el establo (ReplicatedStorage.Mascotas; mismo patron que la armadura
 	-- de cuarzo: SistemaMascotas los reentrega al aparecer, 0 = lo perdio o lo borro). La mascota que va
 	-- PUESTA no se guarda aqui: es la ranura AM1 del inventario (SistemaInventario, InventarioJugador_v1).
-	TieneZanahoriaDorada = 0,
-	TieneFarolDeHada = 0,
-	TieneHuevoDeDragon = 0,
+	-- (2026-12-04, tarde) Solo queda la Zanahoria Carmesí; el Farol de Hada y el Huevo de Dragón se retiraron.
+	TieneZanahoriaCarmesi = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
@@ -184,6 +183,16 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 		end
 	elseif not ok then
 		warn("[EstadisticasJugador] Error al cargar datos de " .. player.Name .. ": " .. tostring(datos))
+	end
+
+	-- Migracion de mascotas (2026-12-04, tarde): la antigua Zanahoria Dorada pasa a ser la Zanahoria Carmesí.
+	-- El Farol de Hada y el Huevo de Dragón se retiraron de la tienda y del inventario.
+	local zanahoria = perfil:FindFirstChild("TieneZanahoriaCarmesi")
+	if zanahoria and zanahoria:IsA("IntValue") then
+		local vieja = if ok and type(datos) == "table" and type(datos.perfil) == "table" then datos.perfil.TieneZanahoriaDorada else nil
+		if zanahoria.Value < 1 and type(vieja) == "number" and vieja >= 1 then
+			zanahoria.Value = 1
+		end
 	end
 
 	local mm = perfil:FindFirstChild("MisionMercader") :: IntValue?

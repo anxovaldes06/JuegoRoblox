@@ -327,18 +327,14 @@ end
 --------------------------------------------------------------------------------
 -- El escudo no es una Tool (se lleva a la vez que la espada): la ranura 2 de la Hotbar lo alterna
 -- entre la mano izquierda (EscudoEquipado, se puede alzar con F) y la espalda (EscudoEnfundado).
--- La espada si es una Tool: cuando esta en la Backpack (desequipada) se suelda una copia visual
--- sin scripts (EspadaEnfundada) a la cintura; al equiparla la copia se elimina.
+-- Las armas principales si son Tools: la del hueco 1, guardada, se ve enfundada en el costado; las demas
+-- quedan en su ranura de la mochila del inventario sin dibujarse.
 
 local ENFRIAMIENTO_ALTERNAR_ESCUDO = 0.4
 local ultimoAlternarEscudo: { [Player]: number } = {}
 
 -- Offsets respecto a los Attachments del rig (R15) o al Torso (R6). Ejes del Part0: X derecha,
 -- Y arriba, -Z delante. La hoja de la espada va a lo largo de +Y de su Handle y el escudo mira a -Z.
--- Espada en el costado izquierdo: empunadura a la altura de la cadera y hoja casi vertical, con la
--- punta un poco hacia fuera (-X) y hacia atras (+Z) para no atravesar la pierna.
-local FUNDA_ESPADA_R15 = CFrame.new(-1.05, 0.35, -0.1) * CFrame.Angles(math.rad(148), 0, math.rad(12))
-local FUNDA_ESPADA_R6 = CFrame.new(-1.15, -0.4, -0.05) * CFrame.Angles(math.rad(148), 0, math.rad(12))
 local FUNDA_ESCUDO_R15 = CFrame.new(0, -0.05, 0.36) * CFrame.Angles(0, math.pi, math.rad(-6))
 local FUNDA_ESCUDO_R6 = CFrame.new(0, 0.1, 0.86) * CFrame.Angles(0, math.pi, math.rad(-6))
 
@@ -412,43 +408,56 @@ local function enfundarEscudo(player: Player, character: Model)
 	modelo.Parent = character
 end
 
--- Espada en el costado izquierdo (LowerTorso / WaistCenterAttachment) mientras la Tool esta en la Backpack.
+-- (2026-12-04, noche) Funda del costado izquierdo: SOLO el arma principal del hueco 1 cuando el jugador la
+-- guarda (Tool en la Backpack). Las armas que estan en la mochila del inventario no se dibujan.
+local FUNDA_ESPADA_R15 = CFrame.new(-1.05, 0.35, -0.1) * CFrame.Angles(math.rad(148), 0, math.rad(12))
+local FUNDA_ESPADA_R6 = CFrame.new(-1.15, -0.4, -0.05) * CFrame.Angles(math.rad(148), 0, math.rad(12))
+local FUNDA_MAZA_R15 = CFrame.new(-1.02, 0.42, -0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
+local FUNDA_MAZA_R6 = CFrame.new(-1.12, -0.35, 0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
+
+local function armaDelHueco1(player: Player): string?
+	local datos = player:FindFirstChild("InventarioDatos")
+	local h1 = datos and datos:GetAttribute("H1")
+	return if type(h1) == "string" and h1 ~= "" then h1 else nil
+end
+
 local function actualizarEspadaEnfundada(player: Player)
 	local character = player.Character
-	if not character or not plantillaEspada then
+	if not character then
 		return
 	end
-	local nombre = plantillaEspada.Name
-	local previa = character:FindFirstChild("EspadaEnfundada")
-	local hum = character:FindFirstChildOfClass("Humanoid")
-	local mochila = player:FindFirstChildOfClass("Backpack")
-	local enMochila = mochila and mochila:FindFirstChild(nombre)
-	local equipada = character:FindFirstChild(nombre)
-
-	if equipada or not enMochila or not enMochila:IsA("Tool") or not hum or hum.Health <= 0 then
+	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada" }) do
+		local previa = character:FindFirstChild(nombre)
 		if previa then
 			previa:Destroy()
 		end
+	end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local mochila = player:FindFirstChildOfClass("Backpack")
+	if not hum or hum.Health <= 0 or not mochila then
 		return
 	end
-	local nivel = enMochila:GetAttribute("NivelEspada")
-	if previa and previa:GetAttribute("NivelEspada") == nivel then
-		return -- ya esta enfundada con el aspecto correcto
+	-- Solo se enfunda el arma del HUECO 1 cuando no esta en la mano (Maza en H1 guardada -> Maza al costado).
+	-- Un arma que esta en la mochila del inventario (fuera de H1) no se dibuja sobre el personaje.
+	local h1 = armaDelHueco1(player) or (plantillaEspada and plantillaEspada.Name)
+	for _, datosArma in ipairs({
+		{ nombre = plantillaEspada and plantillaEspada.Name, crear = ModelosEquipo.crearEspadaEnfundada, funda = "FundaEspada", r15 = FUNDA_ESPADA_R15, r6 = FUNDA_ESPADA_R6 },
+		{ nombre = NOMBRE_MAZA, crear = ModelosEquipo.crearMazaEnfundada, funda = "FundaMaza", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
+	}) do
+		if datosArma.nombre and datosArma.nombre == h1 then
+			local tool = mochila:FindFirstChild(datosArma.nombre)
+			if tool and tool:IsA("Tool") then
+				local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistCenterAttachment", datosArma.r15, datosArma.r6)
+				local modelo = parte and datosArma.crear(tool)
+				if modelo and modelo.PrimaryPart then
+					soldarAlCuerpo(modelo, parte, c0, datosArma.funda)
+					modelo.Parent = character
+				elseif modelo then
+					modelo:Destroy()
+				end
+			end
+		end
 	end
-	if previa then
-		previa:Destroy()
-	end
-	local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistCenterAttachment", FUNDA_ESPADA_R15, FUNDA_ESPADA_R6)
-	if not parte then
-		return
-	end
-	local modelo = ModelosEquipo.crearEspadaEnfundada(enMochila)
-	if not modelo then
-		return
-	end
-	modelo:SetAttribute("NivelEspada", nivel)
-	soldarAlCuerpo(modelo, parte, c0, "FundaEspada")
-	modelo.Parent = character
 end
 
 -- Escudo heraldico detallado (ModelosEquipo) unido a la mano izquierda con un Motor6D "AgarreEscudo".
@@ -466,6 +475,14 @@ local function equiparEscudoVisual(player: Player, character: Model)
 		if previo then
 			previo:Destroy()
 		end
+	end
+
+	-- (2026-12-04, noche) El escudo heraldico virtual solo se dibuja (en la mano o en la espalda) si es el que
+	-- ocupa el hueco 2 en este momento. Si el jugador puso otro escudo en H2, este queda en el inventario.
+	local datos = player:FindFirstChild("InventarioDatos")
+	local enHueco2 = datos and datos:GetAttribute("H2")
+	if type(enHueco2) == "string" and enHueco2 ~= "" and enHueco2 ~= "Escudo" then
+		return
 	end
 
 	if not escudoEnMano(player) then
@@ -586,7 +603,21 @@ local function darArma(player: Player, character: Model)
 	arma:SetAttribute("Ranura", 1) -- ranura de la Hotbar
 	ModelosEquipo.aplicarEspada(arma, nivelEspada(player))
 	arma.Parent = mochila
+	-- (2026-12-04, noche) Solo se lleva en la mano si la Espada es el arma del hueco 1: si el jugador puso otra
+	-- arma principal (la Maza), la Espada queda en la mochila y el inventario le asigna su ranura. El H1 lo
+	-- publica SistemaInventario despues de leer el DataStore: se espera a que exista para no equiparla antes
+	-- de saber que arma lleva el hueco 1 (era el fallo: Espada en la mano con la Maza en H1).
 	task.defer(function()
+		local datos = player:FindFirstChild("InventarioDatos")
+		local esperas = 0
+		while datos and datos:GetAttribute("H1") == nil and player.Parent and player.Character == character and esperas < 50 do
+			task.wait(0.1)
+			esperas += 1
+		end
+		local enHueco1 = datos and datos:GetAttribute("H1")
+		if type(enHueco1) == "string" and enHueco1 ~= "" and enHueco1 ~= arma.Name then
+			return
+		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid and arma.Parent == mochila and player.Character == character then
 			humanoid:EquipTool(arma)
@@ -1439,6 +1470,20 @@ local function alEntrar(player: Player)
 	local mochilaActual = player:FindFirstChildOfClass("Backpack")
 	if mochilaActual then
 		vigilarMochila(mochilaActual)
+	end
+
+	-- (2026-12-04, noche) Al cambiar el arma del hueco 1 (intercambio en el inventario) las Tools no se
+	-- mueven, pero si cambia cual se lleva en la mano: hay que rehacer la funda del costado.
+	local datosInv = player:WaitForChild("InventarioDatos", 20)
+	if datosInv then
+		datosInv:GetAttributeChangedSignal("H1"):Connect(programarRevision)
+		programarRevision()
+		-- El escudo dibujado (mano o espalda) sigue al objeto del hueco 2
+		datosInv:GetAttributeChangedSignal("H2"):Connect(function()
+			if player.Character then
+				task.spawn(equiparEscudoVisual, player, player.Character)
+			end
+		end)
 	end
 
 	local function prepararPersonaje(character: Model)

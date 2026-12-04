@@ -4,8 +4,10 @@
 --   2. Mochila de 30 ranuras (6 x 5) con vista 3D y tooltip. Los objetos se organizan a mano:
 --        * Arrastrar y soltar (ratón o dedo) con un fantasma semitransparente.
 --        * Clic/toque en un objeto y después clic/toque en el destino (respaldo táctil/accesible).
---      Destinos: cualquier ranura de la mochila, los huecos 3-5 de la Hotbar o la Papelera. Si el
---      destino está ocupado se intercambian. Los huecos 1 (Espada) y 2 (Escudo) son fijos.
+--      Destinos: cualquier ranura de la mochila, los cinco huecos de la Hotbar o la Papelera. Si el
+--      destino está ocupado se intercambian. Los huecos 1 y 2 son el ARMA PRINCIPAL y el ESCUDO: se
+--      pueden cambiar por otro arma/escudo (el que había vuelve a la ranura de origen), pero nunca se
+--      quedan vacíos ni se eliminan.
 --   3. Papelera con confirmación ("¿Eliminar X permanentemente?").
 --   4. Exclusión mutua con el Menú Principal (ControladorInputs).
 --   5. Columna de ARMADURA a la izquierda (2026-11-28): Casco (A1), Coraza (A2) y Pernera (A3), cada una
@@ -55,8 +57,11 @@ local FILAS = 5
 local RANURAS = COLUMNAS * FILAS
 local UMBRAL_ARRASTRE = 8 -- px que hay que mover el puntero para que una pulsación sea arrastre
 local PULSACION_LARGA = 0.45 -- s manteniendo pulsado (táctil) para ver el tooltip
-local FIJOS: { [string]: boolean } = { H1 = true, H2 = true }
-local AVISO_FIJOS = "La Espada y el Escudo son fijos en los huecos 1 y 2"
+-- Huecos 1 (arma principal) y 2 (escudo): se pueden intercambiar, pero no vaciar ni eliminar
+local function esFijo(id: string): boolean
+	return id == "H1" or id == "H2"
+end
+local AVISO_FIJOS = "El arma principal y el escudo no se eliminan: cámbialos por otros"
 
 -- Ranuras de armadura (mismos ids y tipos que SistemaInventario)
 type DefArmadura = { id: string, tipo: string, titulo: string, articulo: string }
@@ -589,13 +594,59 @@ local function esInvocador(item: string?): boolean
 	return MedievalUI.esInvocadorMascota(item, MedievalUI.buscarTool(player, item))
 end
 
+-- Arma principal (Espada, Maza...) y escudo, igual que SistemaInventario (por nombre o atributo de la Tool)
+local function esArmaPrincipal(nombre: string?): boolean
+	if not nombre or MedievalUI.esMaterial(nombre) then
+		return false
+	end
+	if nombre == "Espada" then
+		return true
+	end
+	local tool = MedievalUI.buscarTool(player, nombre)
+	local tipo = tool and tool:GetAttribute("TipoArma")
+	return type(tipo) == "string" and tipo ~= ""
+end
+
+local function esEscudo(nombre: string?): boolean
+	if not nombre or MedievalUI.esMaterial(nombre) then
+		return false
+	end
+	if nombre == "Escudo" then
+		return true
+	end
+	local tool = MedievalUI.buscarTool(player, nombre)
+	return tool ~= nil and tool:GetAttribute("TipoObjeto") == "Escudo"
+end
+
 -- ¿Puede `nombre` (o nada) quedar en la ranura `id`? Mismas reglas que SistemaInventario.admiteEn.
 -- Devuelve el motivo si no.
 local function admisible(id: string, nombre: string?): (boolean, string?)
+	-- Huecos 1 y 2: arma principal y escudo. Siempre con algo dentro (también al intercambiar).
+	if id == "H1" then
+		if not nombre then
+			return false, "El hueco 1 lleva siempre un arma principal: cambia una por otra"
+		end
+		if not esArmaPrincipal(nombre) then
+			return false, "El hueco 1 es solo para un arma principal (Espada, Maza...)"
+		end
+		return true, nil
+	elseif id == "H2" then
+		if not nombre then
+			return false, "El hueco 2 lleva siempre un escudo: cambia uno por otro"
+		end
+		if not esEscudo(nombre) then
+			return false, "El hueco 2 es solo para un escudo"
+		end
+		return true, nil
+	end
 	if not nombre then
 		return true, nil
 	end
 	local enBarra = string.sub(id, 1, 1) == "H"
+	-- (2026-12-04, noche) H3-H5 son para herramientas: armas y escudos solo a su hueco 1/2 o a la mochila.
+	if enBarra and (esArmaPrincipal(nombre) or esEscudo(nombre)) then
+		return false, "El arma principal va en el hueco 1 y el escudo en el 2 (o en la mochila)"
+	end
 	if MedievalUI.esMaterial(nombre) and enBarra then
 		return false, "Los materiales se guardan en la mochila: no se pueden poner en la barra"
 	end
@@ -683,7 +734,7 @@ lblDetalleNombre.ZIndex = 33
 local function textoAyuda(): string
 	return if MedievalUI.esTactil()
 		then "Arrastra un objeto o tócalo y luego toca su destino.\nMantén pulsado para ver su nombre."
-		else "Arrastra un objeto o haz clic en él y luego en su destino.\nHuecos 3, 4 y 5: barra rápida."
+		else "Arrastra un objeto o haz clic en él y luego en su destino.\nHuecos 1 y 2: arma y escudo. Huecos 3, 4 y 5: barra rápida."
 end
 local lblDetalleAyuda = MedievalUI.etiqueta(panelLateral, "AyudaDetalle", textoAyuda(), UDim2.fromScale(0.06, 0.53), UDim2.fromScale(0.88, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
 lblDetalleAyuda.ZIndex = 33
@@ -1017,8 +1068,10 @@ local function pintarDetalle(id: string?)
 		lblDetalleAyuda.Text = if ARMADURA_POR_ID[id]
 			then string.format("Armadura equipada (%s): +%d Defensa.\nArrástrala a la mochila para quitártela.", ARMADURA_POR_ID[id].tipo, defensa)
 			elseif tipoArmadura then string.format("Pieza de armadura (%s, +%d Defensa).\nArrástrala a su ranura de la izquierda.", tipoArmadura, defensa)
+			elseif id == "H1" then (if extra then extra .. "\n" else "") .. "Arma principal en la barra (hueco 1).\nCámbiala por otra arma principal: la anterior vuelve a su ranura."
+			elseif id == "H2" then (if extra then extra .. "\n" else "") .. "Escudo en la barra (hueco 2).\nCámbialo por otro escudo: el anterior vuelve a su ranura."
 			elseif string.sub(id, 1, 1) == "H" then (if extra then extra .. "\n" else "") .. "En el hueco " .. string.sub(id, 2) .. " de la barra.\nArrástralo a la mochila para guardarlo."
-			else (if extra then extra .. "\n" else "") .. "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
+			else (if extra then extra .. "\n" else "") .. "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco de la barra para equiparlo."
 	else
 		lblDetalleNombre.Text = ""
 		lblDetalleAyuda.Text = textoAyuda()
@@ -1037,10 +1090,6 @@ end
 -- ============================================================================
 local function mover(origen: string, destino: string)
 	if origen == destino then
-		return
-	end
-	if FIJOS[origen] or FIJOS[destino] then
-		mostrarAviso(AVISO_FIJOS)
 		return
 	end
 	local item = itemEn(origen)
@@ -1062,11 +1111,13 @@ local function mover(origen: string, destino: string)
 end
 
 local function pedirConfirmacion(id: string)
-	if FIJOS[id] then
-		mostrarAviso("La Espada y el Escudo no se pueden eliminar")
+	local item = itemEn(id)
+	-- La Espada puede estar guardada en la mochila, pero no se borra (es el arma por defecto).
+	if esFijo(id) or item == "Espada" or item == "Escudo" then
+		mostrarAviso(AVISO_FIJOS)
 		return
 	end
-	if not itemEn(id) then
+	if not item then
 		return
 	end
 	pendienteEliminar = id
@@ -1105,10 +1156,6 @@ local function alHacerClic(obj: Objetivo?)
 		end
 		return
 	end
-	if FIJOS[obj.id] then
-		mostrarAviso(AVISO_FIJOS)
-		return
-	end
 	if not seleccion then
 		if itemEn(obj.id) then
 			seleccionar(obj.id)
@@ -1127,8 +1174,6 @@ local function alSoltar(origen: Objetivo, destino: Objetivo?)
 	end
 	if destino.tipo == "Papelera" then
 		pedirConfirmacion(origen.id)
-	elseif FIJOS[destino.id] then
-		mostrarAviso(AVISO_FIJOS)
 	else
 		mover(origen.id, destino.id)
 	end
@@ -1276,12 +1321,7 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 		local p = puntero(input)
 		local origen = pul.origen
 		if not pul.arrastrando and origen and (p - pul.inicio).Magnitude > UMBRAL_ARRASTRE then
-			if FIJOS[origen.id] then
-				if not pul.avisado then
-					pul.avisado = true
-					mostrarAviso(AVISO_FIJOS)
-				end
-			elseif origen.tipo ~= "Papelera" and itemEn(origen.id) then
+			if origen.tipo ~= "Papelera" and itemEn(origen.id) then
 				empezarArrastre(pul)
 			end
 		end
@@ -1291,7 +1331,6 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 			if destino and destino.id ~= (origen and origen.id) then
 				-- Verde si el objeto cabe ahi (y el que hay cabe en el origen); rojo si no o si es la papelera
 				local valido = destino.tipo ~= "Papelera"
-					and not FIJOS[destino.id]
 					and origen ~= nil
 					and (movimientoValido(origen.id, destino.id))
 				local color = if valido then Paleta.VerdeActivo else Paleta.RojoCerrar

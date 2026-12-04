@@ -1,12 +1,13 @@
 --!strict
 -- Hotbar (StarterGui.Hotbar.Hotbar)
 -- Barra rápida inferior de 5 huecos centrada, adaptable a PC y Móvil/Tablet:
---   [1] Espada (fija, equipada por defecto al aparecer)
---   [2] Escudo (fijo, alterna mano/espalda)
+--   [1] ARMA PRINCIPAL: lo que haya en el hueco 1 del inventario (Espada, Maza...; por defecto la Espada).
+--       Se lleva en la mano y al pulsar [1] se equipa o se guarda.
+--   [2] ESCUDO: lo que haya en el hueco 2 (por defecto el escudo heráldico); alterna mano/espalda.
 --   [3, 4, 5] Objetos colocados desde el Inventario. Su contenido lo decide el servidor
---             (SistemaInventario) y llega en los atributos H3..H5 de Player.InventarioDatos.
+--             (SistemaInventario) y llega en los atributos H1..H5 de Player.InventarioDatos.
 -- Con el Inventario abierto la barra se dibuja por encima de su velo y sus huecos son destinos de
--- arrastre: los clics/toques los gestiona el Inventario (no equipan) y los huecos 1-2 se marcan FIJO.
+-- arrastre: los clics/toques los gestiona el Inventario (no equipan) y los huecos 1-2 se marcan ARMA/ESCUDO.
 -- (2026-12-04) Movil: en pantalla tactil no se ven los atajos de teclado ([1]..[5], [Q]); en telefono la
 -- barra es mas pequena (ranuras de 44-56 px) y sin el texto de estado (el borde dorado ya dice si esta en
 -- uso). Se recoloca al girar el movil o cambiar de dispositivo (ControladorInputs.alCambiarPantalla). El
@@ -38,7 +39,7 @@ local esTactil = MedievalUI.esTactil()
 -- PUNTOS DE CONEXIÓN / HOOKS PARA TUS SISTEMAS ACTUALES
 -- ============================================================================
 local HotbarHooks = {
-	-- Se ejecuta al equipar o enfundar la Espada (Hueco 1)
+	-- Se ejecuta al equipar o enfundar el arma del hueco 1 (Espada, Maza...)
 	AlCambiarEspada = function(_equipada: boolean, _tool: Tool?) end,
 	-- Se ejecuta al alternar el Escudo (Hueco 2)
 	AlCambiarEscudo = function(_enMano: boolean) end,
@@ -66,6 +67,21 @@ end
 
 local function inventarioAbierto(): boolean
 	return ControladorInputs.obtenerVentanaActiva() == "Inventario"
+end
+
+-- Nombre del objeto de un hueco de la barra. Los huecos 1 y 2 siempre tienen algo: si el servidor aun no
+-- publico su atributo (recien aparecido) se usan los valores por defecto.
+local function nombreEnHueco(indice: number): string?
+	local valor = objetoEnHueco(indice)
+	if valor then
+		return valor
+	end
+	if indice == 1 then
+		return "Espada"
+	elseif indice == 2 then
+		return "Escudo"
+	end
+	return nil
 end
 
 -- ============================================================================
@@ -255,7 +271,7 @@ local lblSubRodar = MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.f
 local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	local clave: string
 	local nivelEscudo = 1
-	if r.indice == 2 then
+	if r.indice == 2 and tool == nil then
 		local perfil = player:FindFirstChild("Perfil")
 		local nv = perfil and perfil:FindFirstChild("NivelEscudo")
 		nivelEscudo = if nv and nv:IsA("IntValue") then nv.Value else 1
@@ -269,18 +285,20 @@ local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 	-- (2026-12-04) Si la ranura deberia tener objeto pero su vista esta vacia, se vuelve a pintar: al reaparecer
 	-- la Espada puede llegar un instante sin su modelo (VisualEspada) y la vista quedaba vacia para siempre.
 	local vacia = #r.vista:GetChildren() == 0
-	if clave == r.claveVista and not (vacia and (tool ~= nil or r.indice == 2)) then
+	if clave == r.claveVista and not (vacia and (tool ~= nil or (r.indice == 2 and tool == nil))) then
 		return
 	end
 
 	local pintada: boolean
-	if r.indice == 2 then
+	if r.indice == 2 and tool == nil then
 		local modelo = ModelosEquipo.construirEscudo(nivelEscudo)
 		local resplandor = modelo:FindFirstChild("Resplandor")
 		if resplandor then
 			resplandor:Destroy()
 		end
-		MedievalUI.encuadrarVista(r.vista, modelo, CFrame.Angles(0, math.rad(200), 0))
+		-- Misma orientacion "de frente" que la vista previa del escudo en las tiendas: su cara mira a -Z y
+		-- la camara esta en +Z, asi que lleva media vuelta (antes se veia el reverso).
+		MedievalUI.encuadrarVista(r.vista, modelo, CFrame.Angles(math.rad(-6), math.pi + math.rad(22), math.rad(-8)))
 		pintada = true
 	else
 		pintada = MedievalUI.vistaTool(r.vista, tool) or tool == nil
@@ -301,17 +319,18 @@ local function obtenerHumanoid(): Humanoid?
 	return nil
 end
 
--- Equipar Espada (Hueco 1) y Escudo (Hueco 2) por defecto al aparecer
+-- Equipar el arma del hueco 1 y el escudo del hueco 2 por defecto al aparecer
 local function equiparEquipoInicial(char: Model)
 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
 	if not hum then
 		return
 	end
 	task.wait(0.15)
-	local espada = MedievalUI.buscarTool(player, "Espada")
-	if espada and espada.Parent ~= char then
-		hum:EquipTool(espada)
-		HotbarHooks.AlCambiarEspada(true, espada)
+	local nombre1 = nombreEnHueco(1)
+	local arma = nombre1 and MedievalUI.buscarTool(player, nombre1)
+	if arma and arma.Parent ~= char then
+		hum:EquipTool(arma)
+		HotbarHooks.AlCambiarEspada(true, arma)
 	end
 	if player:GetAttribute("EscudoEnMano") == false then
 		AlternarEscudo:FireServer(true)
@@ -323,6 +342,32 @@ if player.Character then
 	task.spawn(equiparEquipoInicial, player.Character)
 end
 player.CharacterAdded:Connect(equiparEquipoInicial)
+
+-- El hueco 1 cambia (se cambia la Espada por la Maza, o se recupera un guardado): el arma nueva pasa a la mano
+-- y el arma anterior vuelve a la mochila (en el servidor se enfunda en el costado).
+local function alCambiarH1()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return
+	end
+	local nombre = nombreEnHueco(1)
+	local arma = nombre and MedievalUI.buscarTool(player, nombre)
+	if not arma or arma.Parent == char then
+		return
+	end
+	hum:UnequipTools()
+	hum:EquipTool(arma)
+	HotbarHooks.AlCambiarEspada(true, arma)
+end
+
+task.spawn(function()
+	local carpeta = player:WaitForChild("InventarioDatos", 30)
+	if not carpeta then
+		return
+	end
+	carpeta:GetAttributeChangedSignal("H1"):Connect(alCambiarH1)
+end)
 
 -- ============================================================================
 -- ACTIVACIÓN DE HUECOS (TECLADO 1-5 Y TOQUE DIRECTO)
@@ -341,24 +386,35 @@ local function activarHueco(indice: number)
 		return
 	end
 
-	-- HUECO 1: ESPADA
+	-- HUECO 1: ARMA PRINCIPAL (Espada, Maza...)
 	if indice == 1 then
-		local espada = MedievalUI.buscarTool(player, "Espada")
-		if not espada then
+		local nombre1 = nombreEnHueco(1)
+		local arma = nombre1 and MedievalUI.buscarTool(player, nombre1)
+		if not arma then
 			return
 		end
-		if espada.Parent == player.Character then
+		if arma.Parent == player.Character then
 			hum:UnequipTools()
-			HotbarHooks.AlCambiarEspada(false, espada)
+			HotbarHooks.AlCambiarEspada(false, arma)
 		else
-			hum:EquipTool(espada)
-			HotbarHooks.AlCambiarEspada(true, espada)
+			hum:EquipTool(arma)
+			HotbarHooks.AlCambiarEspada(true, arma)
 		end
 		return
 	end
 
-	-- HUECO 2: ESCUDO
+	-- HUECO 2: ESCUDO (el heraldico por defecto, o la Tool que se haya puesto en el hueco)
 	if indice == 2 then
+		local nombre2 = nombreEnHueco(2)
+		local escudoTool = if nombre2 and nombre2 ~= "Escudo" then MedievalUI.buscarTool(player, nombre2) else nil
+		if escudoTool then
+			if escudoTool.Parent == player.Character then
+				hum:UnequipTools()
+			else
+				hum:EquipTool(escudoTool)
+			end
+			return
+		end
 		local nuevoEstado = player:GetAttribute("EscudoEnMano") == false
 		AlternarEscudo:FireServer(nuevoEstado)
 		HotbarHooks.AlCambiarEscudo(nuevoEstado)
@@ -417,8 +473,9 @@ local function refrescarHotbar()
 		local tool: Tool? = nil
 
 		if i == 1 then
-			tool = MedievalUI.buscarTool(player, "Espada")
-			nombre = "Espada"
+			local nombre1 = nombreEnHueco(1)
+			tool = nombre1 and MedievalUI.buscarTool(player, nombre1)
+			nombre = if nombre1 then MedievalUI.nombreObjeto(nombre1, tool) else "Vacío"
 			if tool then
 				activo = (char ~= nil and tool.Parent == char)
 				estado = if activo then "EQUIPADA" else "ENFUNDADA"
@@ -426,7 +483,13 @@ local function refrescarHotbar()
 				estado = "-"
 			end
 		elseif i == 2 then
-			nombre = "Escudo"
+			local nombre2 = nombreEnHueco(2)
+			if nombre2 and nombre2 ~= "Escudo" then
+				tool = MedievalUI.buscarTool(player, nombre2)
+				nombre = MedievalUI.nombreObjeto(nombre2, tool)
+			else
+				nombre = "Escudo"
+			end
 			activo = player:GetAttribute("EscudoEnMano") ~= false
 			estado = if activo then "EN MANO" else "ESPALDA"
 		else
@@ -442,7 +505,7 @@ local function refrescarHotbar()
 		end
 
 		if modoInventario and i <= 2 then
-			estado = "FIJO"
+			estado = if i == 1 then "ARMA" else "ESCUDO"
 		end
 
 		r.boton.AutoButtonColor = not modoInventario

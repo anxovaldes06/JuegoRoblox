@@ -236,6 +236,7 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 	herramienta.RequiresHandle = true
 	herramienta.ToolTip = string.format("Espada Nv.%d", n)
 	herramienta:SetAttribute("NivelEspada", n)
+	herramienta:SetAttribute("TipoArma", "Espada") -- la Espada tambien es un arma principal (hueco 1)
 
 	-- Eliminar el aspecto previo (piezas sueltas antiguas del template y el Model anterior)
 	for _, hijo in ipairs(herramienta:GetChildren()) do
@@ -654,16 +655,16 @@ end
 -- ENFUNDADO (copias visuales sin scripts que se sueldan al cuerpo)
 --------------------------------------------------------------------------------
 
--- Copia visual de la Tool "Espada" (Handle + VisualEspada) para llevarla en la cintura.
--- Devuelve un Model "EspadaEnfundada" con PrimaryPart = copia del Handle (eje Y = hoja).
-function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
+-- Copia visual de una Tool de arma (Handle + su modelo visual) para llevarla en la cintura.
+-- Devuelve un Model con PrimaryPart = copia del Handle (eje Y = hoja/mango).
+local function crearArmaEnfundada(herramienta: Tool, nombreVisual: string, nombreModelo: string): Model?
 	local handle = herramienta:FindFirstChild("Handle")
-	local visual = herramienta:FindFirstChild("VisualEspada")
+	local visual = herramienta:FindFirstChild(nombreVisual)
 	if not handle or not handle:IsA("BasePart") or not visual then
 		return nil
 	end
 	local modelo = Instance.new("Model")
-	modelo.Name = "EspadaEnfundada"
+	modelo.Name = nombreModelo
 	local raiz = handle:Clone()
 	raiz:ClearAllChildren() -- sin TouchInterest, sonidos ni scripts
 	raiz.Name = "Raiz"
@@ -692,6 +693,17 @@ function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
 	raiz.CanTouch = false
 	raiz.Massless = true
 	return modelo
+end
+
+-- Espada en la cintura (Tool "Espada": Handle + VisualEspada).
+function ModelosEquipo.crearEspadaEnfundada(herramienta: Tool): Model?
+	return crearArmaEnfundada(herramienta, "VisualEspada", "EspadaEnfundada")
+end
+
+-- Maza en la cintura (Tool "MazaConPinchos": Handle + VisualMaza). Se usa cuando la Espada ocupa el hueco 1
+-- y la Maza queda guardada en la mochila: el arma no desaparece, se ve enfundada al costado.
+function ModelosEquipo.crearMazaEnfundada(herramienta: Tool): Model?
+	return crearArmaEnfundada(herramienta, "VisualMaza", "MazaEnfundada")
 end
 
 -- Escudo para la espalda: el mismo modelo heraldico, sin el resaltado de bloqueo.

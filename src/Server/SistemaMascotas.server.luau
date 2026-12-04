@@ -4,8 +4,7 @@
 --
 --   * Plantillas: una Tool por definicion de ReplicatedStorage.Mascotas (sin Handle, no se lleva en la mano)
 --     con los atributos TipoObjeto = "Mascota" y Mascota = <criatura>, y su icono 3D (VisualMascota) para la
---     mochila. Son objetos UNICOS (ObjetosUnicos): marca del Perfil TieneZanahoriaDorada / TieneFarolDeHada /
---     TieneHuevoDeDragon.
+--     mochila. Son objetos UNICOS (ObjetosUnicos): marca del Perfil TieneZanahoriaCarmesi.
 --   * Compra: ServerStorage.EventosMascotas.ComprarMascota (BindableFunction) -> (ok, mensaje). La usa el
 --     menu del establo (SistemaMontura, Caballero Jinete), que ya ha comprobado la distancia. Aqui se valida
 --     todo lo demas con cerrojo y enfriamiento: datos cargados, que no lo tenga ya, Oro y materiales. El cobro

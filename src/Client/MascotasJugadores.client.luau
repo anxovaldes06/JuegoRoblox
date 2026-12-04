@@ -7,8 +7,8 @@
 --     (Mascotas.construirMascota) por jugador y se mueve cada frame junto a su personaje:
 --       - Conejo ("Saltar"): va por el suelo detras de su dueno, a saltitos mientras se mueve; parado da algun
 --         saltito y mueve las orejas.
---       - Hada ("Flotar"): flota a la altura del hombro con un vaiven suave, batiendo las alas; da luz.
---       - Dragoncito ("Volar"): vuela sobre el hombro, aleteando y moviendo la cola.
+--     (2026-12-04, tarde) La tienda se quedo solo con la Zanahoria Carmesí: el hada y el dragoncito se
+--     retiraron, pero el pintado sigue admitiendo sus grupos de piezas por si vuelven.
 --   * Si el dueno va a caballo (atributo Montado) la mascota se aparta mas para no meterse en el caballo.
 --   * Solo se anima a <= DISTANCIA studs de la camara; las piezas no colisionan ni se pueden tocar.
 --   * No confundir con la montura (el caballo, tecla V): eso es ControlMontura / SistemaMontura.

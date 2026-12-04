@@ -340,6 +340,12 @@ local RANURAS_TACTILES: { [string]: { x: number, y: number, d: number } } = {
 	Montura = { x = -0.70, y = -1.80, d = 0.62 },
 }
 
+-- Iconos genericos fijos de los botones de combate (no dependen del arma o escudo equipado)
+local ICONOS_FIJOS: { [string]: string } = {
+	Atacar = "⚔️",
+	Escudo = "🛡️",
+}
+
 local Paleta = {
 	Madera = Color3.fromRGB(28, 20, 15),
 	MaderaClara = Color3.fromRGB(68, 49, 35),
@@ -622,7 +628,9 @@ function ControladorInputs.asignarBotonTactil(ranura: string, propietario: any, 
 		return nil
 	end
 	b.propietario = propietario
-	b.icono.Text = icono
+	-- (2026-12-04, noche) Los botones de combate tienen icono FIJO: dos espadas para el arma principal (sea
+	-- Espada, Maza u otra) y escudo para la defensa. No cambian segun el objeto equipado.
+	b.icono.Text = ICONOS_FIJOS[ranura] or icono
 	b.rotulo.Text = rotulo
 	b.alPulsar = alPulsar
 	b.alSoltar = alSoltar

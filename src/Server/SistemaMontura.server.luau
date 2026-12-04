@@ -673,7 +673,7 @@ local function seccionMontura(player: Player): { [string]: any }
 	local tiene = tieneMontura(player)
 	return {
 		id = "Montura",
-		nombre = "MONTURA",
+		nombre = "Monturas", -- mismo formato que la pestana "Mascotas"
 		opciones = {
 			{
 				id = "Caballo",
@@ -726,7 +726,7 @@ local function seccionMascotas(player: Player): { [string]: any }
 			habilitado = puede,
 		})
 	end
-	return { id = "Mascotas", nombre = "MASCOTAS", opciones = opciones }
+	return { id = "Mascotas", nombre = "Mascotas", opciones = opciones }
 end
 
 local function enviarMenu(player: Player)

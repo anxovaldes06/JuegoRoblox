@@ -135,7 +135,8 @@ end
 -- se activa a mitad de partida, asi que no se puede decidir al arrancar)
 local function mostrarBotonTactil(visible: boolean)
 	if visible then
-		ControladorInputs.asignarBotonTactil("Atacar", herramienta, if esMaza then "🔨" else "⚔️", "ATACAR", pulsarTactil, soltarTactil)
+		-- Icono fijo de dos espadas para cualquier arma principal (Espada, Maza...): no cambia al equipar otra
+		ControladorInputs.asignarBotonTactil("Atacar", herramienta, "⚔️", "ATACAR", pulsarTactil, soltarTactil)
 		ControladorInputs.mostrarBotonTactil("Atacar", true, herramienta)
 		if not conexionTactil then
 			conexionTactil = RunService.Heartbeat:Connect(function()
