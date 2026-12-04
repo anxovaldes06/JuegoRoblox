@@ -137,7 +137,7 @@ local function generarHerreria(player: Player)
 			{
 				id = "Escudo",
 				nombre = string.format("Reforzar Escudo (Nivel %d -> %d)", nvEscudo, nvEscudo + 1),
-				detalle = "Escudo (F): -6% enfriamiento, -1 estamina al alzarlo y +1 Defensa",
+				detalle = "Escudo [F]: -6% enfriamiento, -1 estamina al alzarlo y +1 Defensa",
 				costoOro = cEscudo,
 				puede = oroActual >= cEscudo,
 			},
@@ -287,7 +287,7 @@ local function comprarPocion(player: Player): boolean
 	end
 	sumarStat(player, "Oro", -costo)
 	sumarPerfil(player, "Pociones", 1)
-	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Pulsa R para usarla", costo))
+	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Usala desde el frasco del HUD [R]", costo))
 	return true
 end
 
@@ -357,7 +357,7 @@ local function generarCatalogo(player: Player)
 		{
 			id = "Pocion",
 			nombre = "Pocion de Curacion",
-			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d (tecla R)", CURACION_MINIMA, valor(player, "Pociones")),
+			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d [R]", CURACION_MINIMA, valor(player, "Pociones")),
 			costoOro = precioPocion(),
 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
 		},
@@ -765,7 +765,7 @@ local function seccionComprar(player: Player): { [string]: any }
 			{
 				id = "Pocion",
 				nombre = "Poción de Curación",
-				descripcion = string.format("Cura el 50%% de tu vida (mín. %d HP). Se usa con la tecla R.", CURACION_MINIMA),
+				descripcion = string.format("Cura el 50%% de tu vida (mín. %d HP). Se usa desde el frasco del HUD [R].", CURACION_MINIMA),
 				detalleTexto = string.format("Llevas %d de %d", pociones, MAX_POCIONES),
 				vista = iconoMaterial("PocionCuracion"),
 				costeTexto = string.format("%d Oro", cPocion),
@@ -838,7 +838,7 @@ local function seccionArmas(player: Player): { [string]: any }
 			{
 				id = "Escudo",
 				nombre = string.format("Escudo · Nv.%d", nvEscudo),
-				descripcion = "Escudo (F): menos enfriamiento y menos estamina al alzarlo.",
+				descripcion = "Escudo [F]: menos enfriamiento y menos estamina al alzarlo.",
 				detalleTexto = string.format("Nv.%d → Nv.%d  ·  +1 Defensa", nvEscudo, nvEscudo + 1),
 				vista = { tipo = "escudo", id = "Escudo", nivel = nvEscudo + 1 },
 				costeTexto = string.format("%d Oro", cEsc),

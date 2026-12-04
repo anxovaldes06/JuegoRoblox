@@ -643,14 +643,24 @@ end
 -- coloca la cadera justo encima del asiento), los muslos se abren MUSLO_ABIERTO grados para pasar por fuera
 -- de la barda del caballo (7.4 studs, ~2.7 de ancho) y avanzan MUSLO_ADELANTE; las rodillas se flexionan y
 -- devuelven la espinilla casi a la vertical, pegada al flanco; los pies quedan planos y con la puntera
--- hacia fuera, como en los estribos. Los brazos bajan hacia las riendas (peso 0.7: los tajos y la guardia
--- del escudo se siguen viendo encima). Angulos en los ejes de Part0 (X derecha, Y arriba, -Z delante).
+-- hacia fuera, como en los estribos. Brazos (2026-12-04, mas natural): sustituyen del todo a la animacion de
+-- sentarse (peso 1); el brazo cae relajado junto al costado, solo BRAZO_ADELANTE por delante del cuerpo y
+-- pegado al torso; el codo se dobla CODO_FLEXION para que el antebrazo vaya hacia delante, y el brazo gira
+-- hacia dentro BRAZO_GIRO_DENTRO para que las dos manos se junten delante de la perilla de la silla, a la
+-- altura del ombligo, como sujetando las riendas; munecas un poco hacia abajo. Los tajos y la guardia del
+-- escudo se suman encima (otras fuentes). Angulos en los ejes de Part0 (X derecha, Y arriba, -Z delante).
 local MUSLO_ABIERTO = math.rad(55)
 local MUSLO_ADELANTE = math.rad(35)
 -- Rodilla: resuelta para que la espinilla apunte a (0.40, -0.90, 0.15) en los ejes de la pelvis
 local RODILLA_CIERRE = math.rad(40)
 local RODILLA_FLEXION = math.rad(37.6)
 local PUNTERA_FUERA = math.rad(12)
+-- Brazos a las riendas
+local BRAZO_ADELANTE = math.rad(20)
+local BRAZO_PEGADO = math.rad(6) -- hacia el cuerpo
+local BRAZO_GIRO_DENTRO = math.rad(24) -- giro sobre el eje del brazo: lleva el antebrazo hacia el centro
+local CODO_FLEXION = math.rad(66) -- con el brazo a 20 grados, el antebrazo queda algo por debajo de la horizontal
+local MUNECA_ABAJO = math.rad(-14)
 
 function AnimacionesExtra.montar(personaje: Model, activo: boolean)
 	if not personaje then
@@ -677,11 +687,18 @@ function AnimacionesExtra.montar(personaje: Model, activo: boolean)
 		AnimacionJugador.establecer(personaje, F, "Cadera" .. lado, cadera)
 		AnimacionJugador.establecer(personaje, F, "Rodilla" .. lado, rodilla)
 		AnimacionJugador.establecer(personaje, F, "Tobillo" .. lado, tobillo)
-		-- Manos hacia las riendas, delante de la silla
-		AnimacionJugador.anularAnimador(personaje, F, "Hombro" .. lado, 0.7)
-		AnimacionJugador.anularAnimador(personaje, F, "Codo" .. lado, 0.7)
-		AnimacionJugador.establecer(personaje, F, "Hombro" .. lado, CFrame.Angles(0, 0, -s * math.rad(10)) * CFrame.Angles(math.rad(38), 0, 0))
-		AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(math.rad(55), 0, 0))
+		-- Manos a las riendas: brazo relajado junto al costado, antebrazo hacia delante y hacia el centro
+		for _, j in ipairs({ "Hombro", "Codo", "Muneca" }) do
+			AnimacionJugador.anularAnimador(personaje, F, j .. lado, 1)
+		end
+		AnimacionJugador.establecer(
+			personaje,
+			F,
+			"Hombro" .. lado,
+			CFrame.Angles(0, 0, -s * BRAZO_PEGADO) * CFrame.Angles(BRAZO_ADELANTE, 0, 0) * CFrame.Angles(0, s * BRAZO_GIRO_DENTRO, 0)
+		)
+		AnimacionJugador.establecer(personaje, F, "Codo" .. lado, CFrame.Angles(CODO_FLEXION, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(MUNECA_ABAJO, 0, 0))
 	end
 end
 

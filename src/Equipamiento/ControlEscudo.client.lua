@@ -38,7 +38,10 @@ local EscudoFeedback = Remotes:WaitForChild("EscudoFeedback") :: RemoteEvent
 local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
-local esTactil = UserInputService.TouchEnabled
+-- Tactil o no se mira EN CADA FRAME: el Emulador de Studio activa la pantalla tactil a mitad de partida
+local function esTactil(): boolean
+	return UserInputService.TouchEnabled
+end
 
 local ACCION_ESCUDO = "AlzarEscudo"
 local TECLA_ESCUDO = Enum.KeyCode.F
@@ -101,7 +104,7 @@ marco.Position = UDim2.new(0.5, -105, 1, -142) -- encima de la Hotbar (StarterGu
 marco.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 marco.BackgroundTransparency = 0.2
 marco.BorderSizePixel = 0
-marco.Visible = not esTactil -- en tactil el estado va en el propio boton del escudo
+marco.Visible = not esTactil() -- en tactil el estado va en el propio boton del escudo
 marco.Parent = gui
 
 local cMarco = Instance.new("UICorner")
@@ -187,9 +190,11 @@ RunService.RenderStepped:Connect(function()
 	textoEstado.TextColor3 = color
 	barra.Size = UDim2.fromScale(fraccion, 1)
 	barra.BackgroundColor3 = colorBarra
+	-- En tactil no se ve el marco de texto (con su [F] y su [2]): el estado va en el boton
+	marco.Visible = not esTactil()
 
 	-- Boton tactil: solo con el escudo en la mano; velo = enfriamiento o estamina gastada en guardia
-	if esTactil then
+	do
 		local enMano = escudoEnMano()
 		ControladorInputs.mostrarBotonTactil("Escudo", enMano, script)
 		if enMano then
@@ -277,10 +282,9 @@ end
 -- Sin boton tactil de ContextActionService: en movil se usa el boton propio del arco (abajo)
 ContextActionService:BindAction(ACCION_ESCUDO, manejarAccion, false, TECLA_ESCUDO, BOTON_MANDO)
 
--- Tactil: un unico boton de guardia (mantener pulsado = escudo alzado), encima-izquierda del de atacar
-if esTactil then
-	ControladorInputs.asignarBotonTactil("Escudo", script, "🛡️", "ESCUDO", alzar, bajar)
-end
+-- Tactil: un unico boton de guardia (mantener pulsado = escudo alzado), encima-izquierda del de atacar. Se crea
+-- siempre; ControladorInputs solo lo muestra con pantalla tactil.
+ControladorInputs.asignarBotonTactil("Escudo", script, "🛡️", "ESCUDO", alzar, bajar)
 
 -- Click Derecho solo con el raton bloqueado (Shift-Lock / primera persona): ahi no gira la camara.
 local clickDerechoActivo = false

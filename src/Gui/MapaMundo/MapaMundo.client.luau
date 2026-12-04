@@ -380,6 +380,8 @@ end
 ControladorInputs.registrarVentana("Mapa", function(abierta: boolean)
 	fondo.Visible = abierta
 	if abierta then
+		-- En tactil no hay teclas: la ayuda cambia segun la entrada actual
+		ayuda.Text = if MedievalUI.esTactil() then "Toca la X para cerrar" else "[M] o [Esc] para cerrar"
 		acumulado = 1
 		actualizar(0)
 		if not conexion then

@@ -284,7 +284,7 @@ pintar = function()
 			t.boton.BackgroundColor3 = Paleta.MaderaClara
 			t.boton.AutoButtonColor = false
 			t.borde.Color = ACERO
-			t.lblEstado.Text = if equipada then "Equipada en su ranura" else "En tu mochila [B]: arrástrala a su ranura"
+			t.lblEstado.Text = MedievalUI.sinTeclas(if equipada then "Equipada en su ranura" else "En tu mochila [B]: arrástrala a su ranura")
 			t.lblEstado.TextColor3 = if equipada then Paleta.VerdeActivo else Paleta.OroBrillante
 		elseif lingotesActual >= t.coste then
 			t.boton.Text = string.format("FORJAR (%d Lingotes)", t.coste)
@@ -298,7 +298,7 @@ pintar = function()
 			t.boton.BackgroundColor3 = Paleta.RojoCerrar
 			t.boton.AutoButtonColor = false
 			t.borde.Color = Paleta.OroApagado
-			t.lblEstado.Text = string.format("Cuesta %d Lingotes · funde Hierro + Carbón en el horno [E]", t.coste)
+			t.lblEstado.Text = MedievalUI.sinTeclas(string.format("Cuesta %d Lingotes · funde Hierro + Carbón en el horno [E]", t.coste))
 			t.lblEstado.TextColor3 = Paleta.TextoSecundario
 		end
 		t.boton.Active = not tiene and falta == "" and lingotesActual >= t.coste

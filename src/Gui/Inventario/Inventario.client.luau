@@ -92,7 +92,7 @@ local tokenAviso = 0
 local function mostrarAviso(mensaje: string)
 	tokenAviso += 1
 	local miToken = tokenAviso
-	lblAviso.Text = mensaje
+	lblAviso.Text = MedievalUI.sinTeclas(mensaje)
 	avisoToast.Visible = true
 	task.delay(2.2, function()
 		if miToken == tokenAviso then
@@ -121,11 +121,14 @@ hudLayout.Padding = UDim.new(0, 6)
 hudLayout.SortOrder = Enum.SortOrder.LayoutOrder
 hudLayout.Parent = barraHUD
 
-type BotonHUD = { boton: TextButton, nombre: TextLabel }
+type BotonHUD = { boton: TextButton, nombre: TextLabel, tecla: TextLabel }
 local botonesHUD: { BotonHUD } = {}
 
+-- Medidas y teclas segun la pantalla. En tactil no se ve la tecla ([M], [B], [Tab]) y el nombre se centra.
+-- Se repite al cambiar de pantalla o de tipo de entrada (el Emulador de Studio activa el tactil a mitad).
 local function ajustarBarraHUD()
 	local m = ControladorInputs.barraSuperior()
+	local tactil = ControladorInputs.esTactil()
 	-- Ancho = el del panel de misiones en PC (cuelga justo debajo)
 	barraHUD.Position = UDim2.new(1, -m.margen, m.yEscala, 0)
 	barraHUD.Size = UDim2.fromOffset(m.anchoBoton * 3 + m.separacion * 2, m.alto)
@@ -133,6 +136,10 @@ local function ajustarBarraHUD()
 	for _, b in ipairs(botonesHUD) do
 		b.boton.Size = UDim2.fromOffset(m.anchoBoton, m.alto)
 		b.nombre.TextSize = m.textoBoton
+		b.tecla.Visible = not tactil
+		b.nombre.Position = UDim2.new(0, if tactil then 4 else 9, 0, 0)
+		b.nombre.Size = UDim2.new(1, if tactil then -8 else -40, 1, 0)
+		b.nombre.TextXAlignment = if tactil then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
 	end
 end
 
@@ -154,16 +161,15 @@ local function crearBotonHUD(orden: number, icono: string, teclaPC: string, call
 	nombre.TextScaled = false
 	nombre.TextSize = if esTactil then 15 else 13
 	MedievalUI.textoLegible(nombre)
-	table.insert(botonesHUD, { boton = btn, nombre = nombre })
-	if not esTactil then
-		local tecla = MedievalUI.etiqueta(btn, "Tecla", teclaPC, UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(if #teclaPC > 1 then 28 else 18, 18), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
-		tecla.AnchorPoint = Vector2.new(1, 0.5)
-		tecla.TextScaled = false
-		tecla.TextSize = 11
-		tecla.BackgroundTransparency = 0.3
-		tecla.BackgroundColor3 = Paleta.Sombra
-		MedievalUI.redondear(tecla, 0.3)
-	end
+	-- Tecla (solo se ve sin pantalla tactil: ajustarBarraHUD)
+	local tecla = MedievalUI.etiqueta(btn, "Tecla", teclaPC, UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(if #teclaPC > 1 then 28 else 18, 18), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+	tecla.AnchorPoint = Vector2.new(1, 0.5)
+	tecla.TextScaled = false
+	tecla.TextSize = 11
+	tecla.BackgroundTransparency = 0.3
+	tecla.BackgroundColor3 = Paleta.Sombra
+	MedievalUI.redondear(tecla, 0.3)
+	table.insert(botonesHUD, { boton = btn, nombre = nombre, tecla = tecla })
 	MedievalUI.efectoHover(btn)
 	btn.Activated:Connect(callback)
 	return btn
@@ -673,10 +679,13 @@ vistaDetalle.Parent = marcoDetalle
 local lblDetalleNombre = MedievalUI.etiqueta(panelLateral, "NombreDetalle", "", UDim2.fromScale(0.06, 0.42), UDim2.fromScale(0.88, 0.1), Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
 lblDetalleNombre.ZIndex = 33
 
-local TEXTO_AYUDA = if esTactil
-	then "Arrastra un objeto o tócalo y luego toca su destino.\nMantén pulsado para ver su nombre."
-	else "Arrastra un objeto o haz clic en él y luego en su destino.\nHuecos 3, 4 y 5: barra rápida."
-local lblDetalleAyuda = MedievalUI.etiqueta(panelLateral, "AyudaDetalle", TEXTO_AYUDA, UDim2.fromScale(0.06, 0.53), UDim2.fromScale(0.88, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+-- Ayuda segun la entrada ACTUAL (el Emulador de Studio activa el tactil a mitad de partida)
+local function textoAyuda(): string
+	return if MedievalUI.esTactil()
+		then "Arrastra un objeto o tócalo y luego toca su destino.\nMantén pulsado para ver su nombre."
+		else "Arrastra un objeto o haz clic en él y luego en su destino.\nHuecos 3, 4 y 5: barra rápida."
+end
+local lblDetalleAyuda = MedievalUI.etiqueta(panelLateral, "AyudaDetalle", textoAyuda(), UDim2.fromScale(0.06, 0.53), UDim2.fromScale(0.88, 0.2), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
 lblDetalleAyuda.ZIndex = 33
 lblDetalleAyuda.TextWrapped = true
 
@@ -1012,8 +1021,10 @@ local function pintarDetalle(id: string?)
 			else (if extra then extra .. "\n" else "") .. "Guardado en la mochila (no se puede usar).\nMuévelo a un hueco 3, 4 o 5 para equiparlo."
 	else
 		lblDetalleNombre.Text = ""
-		lblDetalleAyuda.Text = TEXTO_AYUDA
+		lblDetalleAyuda.Text = textoAyuda()
 	end
+	-- En tactil sin atajos de teclado ("horno [E]" -> "horno")
+	lblDetalleAyuda.Text = MedievalUI.sinTeclas(lblDetalleAyuda.Text)
 end
 
 local function seleccionar(id: string?)

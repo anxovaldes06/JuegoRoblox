@@ -18,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 local Debris = game:GetService("Debris")
 
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
+local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -722,10 +723,12 @@ local function vincularHumanoid(character: Model)
 	conexionMaxVida = hum:GetPropertyChangedSignal("MaxHealth"):Connect(refrescarVida)
 end
 
-local function mostrarAviso(txt: string)
-	if txt == "" then
+local function mostrarAviso(original: string)
+	if original == "" then
 		return
 	end
+	-- En tactil sin atajos de teclado ("mochila [B]" -> "mochila"): los avisos del servidor los escriben asi
+	local txt = MedievalUI.sinTeclas(original)
 	lblAviso.Text = txt
 	lblAviso.TextTransparency = 0
 	task.delay(2.5, function()

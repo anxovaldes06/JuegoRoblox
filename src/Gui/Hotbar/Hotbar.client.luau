@@ -266,11 +266,14 @@ local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 		clave = "vacio_" .. r.indice
 	end
 
-	if clave == r.claveVista then
+	-- (2026-12-04) Si la ranura deberia tener objeto pero su vista esta vacia, se vuelve a pintar: al reaparecer
+	-- la Espada puede llegar un instante sin su modelo (VisualEspada) y la vista quedaba vacia para siempre.
+	local vacia = #r.vista:GetChildren() == 0
+	if clave == r.claveVista and not (vacia and (tool ~= nil or r.indice == 2)) then
 		return
 	end
-	r.claveVista = clave
 
+	local pintada: boolean
 	if r.indice == 2 then
 		local modelo = ModelosEquipo.construirEscudo(nivelEscudo)
 		local resplandor = modelo:FindFirstChild("Resplandor")
@@ -278,9 +281,12 @@ local function actualizarVistaRanura(r: RanuraUI, tool: Tool?)
 			resplandor:Destroy()
 		end
 		MedievalUI.encuadrarVista(r.vista, modelo, CFrame.Angles(0, math.rad(200), 0))
+		pintada = true
 	else
-		MedievalUI.vistaTool(r.vista, tool)
+		pintada = MedievalUI.vistaTool(r.vista, tool) or tool == nil
 	end
+	-- Solo se recuerda la clave si de verdad se pinto: si no, se reintenta en el siguiente refresco (0.1 s)
+	r.claveVista = if pintada then clave else nil
 end
 
 -- ============================================================================
@@ -458,7 +464,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	-- Sincronizar indicador visual de Voltereta (Q): enfriamiento y estamina (cada voltereta cuesta
-	-- Player.CosteVoltereta; sin estamina suficiente el borde se pone rojo y no se rueda)
+	-- Player.CosteVoltereta; sin estamina suficiente el borde se pone rojo y no se rueda). En tactil no se ve
+	-- (hay boton "Rodar"); se mira cada frame porque el Emulador de Studio activa el tactil a mitad de partida.
+	indicadorRodar.Visible = not ControladorInputs.esTactil()
 	if indicadorRodar.Visible then
 		local listaEn = player:GetAttribute("VolteretaListaEn")
 		local total = player:GetAttribute("VolteretaCooldown")

@@ -355,14 +355,15 @@ local function animarMontura(e: Establo, t: number, dt: number)
 	e.velocidad += (objetivo - e.velocidad) * math.min(1, dt * 8)
 	local vel = e.velocidad
 	local largo = math.max(4, e.malla.Size.X)
-	-- 0 parado .. ~0.4 paso .. ~0.7 trote .. 1 galope
-	local marchaObjetivo = clamp(vel / 30, 0, 1)
+	-- 0 parado .. ~0.3 paso (14) .. ~0.7 trote (30) .. 1 galope (44), ConfigMontura
+	local marchaObjetivo = clamp(vel / 44, 0, 1)
 	e.marcha += (marchaObjetivo - e.marcha) * math.min(1, dt * 5)
 	local m = e.marcha
-	-- Zancada: una vuelta completa cada ~0.8 largos de caballo
-	e.paso = (e.paso + vel * dt * (2 * math.pi) / (largo * 0.8)) % (2 * math.pi)
+	-- Zancada: mas larga cuanto mas rapido (0.8 largos de caballo al paso, 1.5 al galope) para que las patas
+	-- no se vuelvan un borron
+	e.paso = (e.paso + vel * dt * (2 * math.pi) / (largo * (0.8 + 0.7 * m))) % (2 * math.pi)
 	local fase = e.paso
-	local galope = clamp((vel - 22) / 6, 0, 1)
+	local galope = clamp((vel - 34) / 8, 0, 1)
 	local amp = rad(6 + 24 * m) * clamp(vel / 3, 0, 1)
 	-- Trote: diagonales (FL+BR / FR+BL). Galope: manos casi juntas y pies juntos, a contratiempo.
 	local desfases = {

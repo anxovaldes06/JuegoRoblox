@@ -444,6 +444,16 @@ Escala realista de caballos y jinete, montura [V], ranura de mascota, controles 
 - **Verificado**: los 29 Luau nuevos/modificados compilan en Studio (`loadstring`, sin ejecutar); `default.project.json` valido. **Sin verificar en Play**: montura, mascotas, botones tactiles y HUD movil (los scripts nuevos aun no estan en Studio). `luau-lsp` no esta instalado (sin analisis de tipos).
 - **Pendiente en Studio**: reiniciar `argon serve` y aceptar el diff; en Edit, `require(game.ServerStorage.HerramientasMapa.ModeloJinete).aplicarEnWorkspace()` y `require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()`; probar en PC y en el Emulador de dispositivos moviles; guardar el place.
 
+Correcciones tras la primera prueba en Play (2026-12-04, tarde)
+- **Probado en la sesion de Play del usuario** (codigo ya sincronizado): la montura funciona (V / API `EventosMontura`): el jugador queda sentado en `AsientoMontura` y el caballo avanza a ~20 studs/s a su altura de flotacion (3.9) con la propiedad de red del jugador. Comprados para probar, por el camino real `ComprarMascota` (sumando antes su coste al perfil): Farol de Hada (se coloco solo en AM1, `MascotaActiva = Hada`) y Huevo de Dragon; el caballo se concedio con `TieneMontura = 1`.
+- **Botones tactiles que no salian y "[F]" en movil**: el Emulador de Studio activa `TouchEnabled` DESPUES de que arranquen los scripts y todo decidia "tactil o no" al empezar. Ahora los botones (Atacar, Escudo, Rodar, Montura) se crean siempre y `ControladorInputs` solo los muestra mientras `TouchEnabled` sea true; el `TouchGui`/`JumpButton` se engancha cuando aparece. En vivo tambien: marco "ESCUDO: LISTO [F]", indicador "[Q] RODAR", teclas M/B/Tab de la barra superior, ayuda de la mochila y del mapa ("Toca la X para cerrar").
+- **Sin teclas en movil**: `MedievalUI.sinTeclas(texto)` quita los atajos entre corchetes ("[B]", "[E]", "[F]", "[Esc]"...) con pantalla tactil; se aplica a los avisos del HUD y de la mochila, a todo el menu de NPC, a la forja y a la tienda del Picapedrero. Los textos del servidor usan ese formato ("Escudo [F]:", "frasco del HUD [R]", "boton Montura [V]", "[Shift]").
+- **Atacar en movil**: tocar la pantalla ya no ataca (es para girar la camara): se ataca con el boton Atacar (o R2 del mando).
+- **Icono de la Espada en la Hotbar**: si la Espada llegaba sin su modelo (reaparicion), la vista quedaba vacia y no se reintentaba; ahora la clave solo se guarda si se pinto algo y una ranura vacia que deberia tener objeto se repinta.
+- **Caballo mas rapido** (`ConfigMontura`): paso 14, trote 30 (WASD / joystick a fondo), galope 44 (Shift / L3 / joystick a fondo 1.1 s), aceleracion 32. Las patas se ajustan a esas velocidades (zancada mas larga al correr).
+- **Brazos al montar sin espada ni escudo**: sustituyen del todo la animacion de sentarse (antes al 70 %): brazo relajado junto al costado y 20 grados por delante, codo a 66 grados, giro hacia dentro para juntar las manos delante de la silla (riendas) y munecas algo hacia abajo.
+- **Verificado**: los 100 `.lua/.luau` de `src` (salvo el fragmento `MapaParte2`) compilan con `luau-compile` oficial. **Sin verificar en Play**: estos cambios (hay que volver a sincronizar con Argon).
+
 ## Backups
 
 | Archivo | Fecha |

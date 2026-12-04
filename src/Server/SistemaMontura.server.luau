@@ -678,9 +678,9 @@ local function seccionMontura(player: Player): { [string]: any }
 			{
 				id = "Caballo",
 				nombre = "Caballo de Guerra",
-				descripcion = "Tu propio caballo: llámalo o guárdalo con la tecla V (o el botón Montura en el móvil).",
+				descripcion = "Tu propio caballo: llámalo o guárdalo con el botón Montura [V].",
 				detalleTexto = string.format(
-					"Paso %d · Trote %d · Galope %d studs/s (Shift)",
+					"Paso %d · Trote %d · Galope %d studs/s [Shift]",
 					ConfigMontura.VEL_PASO,
 					ConfigMontura.VEL_TROTE,
 					ConfigMontura.VEL_GALOPE
@@ -688,7 +688,7 @@ local function seccionMontura(player: Player): { [string]: any }
 				vista = { tipo = "caballo", id = "Caballo" },
 				costeTexto = if tiene then "Comprado" else string.format("%d Oro", precio),
 				estado = if tiene then "ES TUYO" elseif oro >= precio then "DISPONIBLE" else "ORO INSUFICIENTE",
-				textoBoton = if tiene then "PULSA V" else "COMPRAR",
+				textoBoton = if tiene then "ES TUYO" else "COMPRAR",
 				habilitado = not tiene and oro >= precio,
 			},
 		},
@@ -734,7 +734,7 @@ local function enviarMenu(player: Player)
 		tipo = TIPO_MENU,
 		titulo = "ESTABLO · CABALLERO JINETE",
 		resumen = string.format(
-			"Oro: %d   ·   Caballo: %s   ·   Montar / bajar: V",
+			"Oro: %d   ·   Caballo: %s   ·   Montar o bajar: botón Montura [V]",
 			oroDe(player),
 			if tieneMontura(player) then "sí" else "no"
 		),
@@ -744,7 +744,7 @@ end
 
 local function comprarCaballo(player: Player)
 	if tieneMontura(player) then
-		Aviso:FireClient(player, "Ya tienes caballo: pulsa V para llamarlo")
+		Aviso:FireClient(player, "Ya tienes caballo: llámalo con el botón Montura [V]")
 		return
 	end
 	local stats = player:FindFirstChild("leaderstats")
@@ -762,7 +762,7 @@ local function comprarCaballo(player: Player)
 	end
 	oro.Value -= precio
 	marca.Value = 1
-	Aviso:FireClient(player, "¡Ya tienes caballo! Pulsa V (o el botón Montura) para llamarlo")
+	Aviso:FireClient(player, "¡Ya tienes caballo! Llámalo con el botón Montura [V]")
 end
 
 local comprarMascotaBindable: BindableFunction? = nil

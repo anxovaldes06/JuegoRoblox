@@ -20,15 +20,16 @@ local ConfigMontura = {
 	ENFRIAMIENTO = 1.75, -- s entre invocar y guardar (antispam)
 	ALCANCE_JINETE = 16, -- studs al Caballero Jinete para usar su menu
 
-	-- Velocidades (studs/s). El jugador a pie anda a 16.
-	VEL_PASO = 11,
-	VEL_TROTE = 20,
-	VEL_GALOPE = 30,
+	-- Velocidades (studs/s). El jugador a pie anda a 16: a caballo se va casi al doble al trote (WASD /
+	-- joystick a fondo) y a casi el triple al galope (Shift, L3 o joystick a fondo TIEMPO_GALOPE s).
+	VEL_PASO = 14,
+	VEL_TROTE = 30,
+	VEL_GALOPE = 44,
 	TIEMPO_GALOPE = 1.1, -- s con el mando/joystick a tope antes de pasar solo a galope (movil / mando)
-	ACELERACION = 24, -- studs/s^2
-	FRENADO = 34,
+	ACELERACION = 32, -- studs/s^2
+	FRENADO = 40,
 	GIRO = 2.8, -- rad/s al paso
-	GIRO_GALOPE = 1.8, -- rad/s a galope
+	GIRO_GALOPE = 1.6, -- rad/s a galope
 	MARGEN_VELOCIDAD = 1.6, -- antitrampas del servidor: tolerancia sobre VEL_GALOPE
 
 	-- Atributos del Player (los publica el servidor)

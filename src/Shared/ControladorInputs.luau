@@ -427,15 +427,27 @@ local function asegurarCapa(): ScreenGui?
 	ControladorInputs.alCambiarPantalla(function()
 		colocarBotones()
 	end)
-	-- El JumpButton se crea/redimensiona al girar la pantalla: se sigue su posición real
-	task.spawn(function()
-		local touchGui = pg:WaitForChild("TouchGui", 30)
-		local marco = touchGui and touchGui:WaitForChild("TouchControlFrame", 10)
-		local salto = marco and marco:WaitForChild("JumpButton", 10)
-		if salto and salto:IsA("GuiObject") then
-			salto:GetPropertyChangedSignal("AbsolutePosition"):Connect(colocarBotones)
-			salto:GetPropertyChangedSignal("AbsoluteSize"):Connect(colocarBotones)
-			colocarBotones()
+	-- El JumpButton se crea/redimensiona al girar la pantalla (y en el Emulador de Studio aparece cuando se
+	-- activa el dispositivo tactil, a mitad de partida): se engancha cuando llegue y se sigue su posicion real.
+	local function engancharSalto(touchGui: Instance)
+		task.spawn(function()
+			local marco = touchGui:WaitForChild("TouchControlFrame", 10)
+			local salto = marco and marco:WaitForChild("JumpButton", 10)
+			if salto and salto:IsA("GuiObject") then
+				salto:GetPropertyChangedSignal("AbsolutePosition"):Connect(colocarBotones)
+				salto:GetPropertyChangedSignal("AbsoluteSize"):Connect(colocarBotones)
+				salto:GetPropertyChangedSignal("Visible"):Connect(colocarBotones)
+				colocarBotones()
+			end
+		end)
+	end
+	local existente = pg:FindFirstChild("TouchGui")
+	if existente then
+		engancharSalto(existente)
+	end
+	pg.ChildAdded:Connect(function(hijo: Instance)
+		if hijo.Name == "TouchGui" then
+			engancharSalto(hijo)
 		end
 	end)
 	-- Con un menú abierto o muerto no se muestran (y no roban toques al menú)
@@ -449,7 +461,8 @@ local function asegurarCapa(): ScreenGui?
 		local char = jugador.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local vivo = hum ~= nil and hum.Health > 0
-		local libre = vivo and not ControladorInputs.hayMenuAbierto()
+		-- Solo con pantalla tactil EN ESTE MOMENTO (el Emulador de Studio la activa a mitad de partida)
+		local libre = vivo and UserInputService.TouchEnabled and not ControladorInputs.hayMenuAbierto()
 		for _, b in pairs(botones) do
 			b.marco.Visible = b.visibleDeseado and libre
 		end
@@ -593,9 +606,10 @@ local function crearBoton(ranura: string): BotonTactil?
 end
 
 -- Devuelve (y crea la primera vez) el botón táctil de una ranura: "Atacar", "Escudo", "Rodar" o "Montura".
--- nil en dispositivos sin pantalla táctil.
+-- Se crea siempre (también en PC): solo se VE mientras UserInputService.TouchEnabled sea true, porque en el
+-- Emulador de Studio la pantalla táctil se activa después de que arranquen los scripts.
 function ControladorInputs.botonTactil(ranura: string): BotonTactil?
-	if not UserInputService.TouchEnabled or not RANURAS_TACTILES[ranura] then
+	if not RANURAS_TACTILES[ranura] then
 		return nil
 	end
 	return botones[ranura] or crearBoton(ranura)

@@ -36,7 +36,6 @@ local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombat
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
 local esMaza = herramienta:GetAttribute("TipoArma") == "Maza" or herramienta.Name == "MazaConPinchos"
-local esTactil = UserInputService.TouchEnabled
 
 -- Un poco mayores que los del servidor (espada 0.45, maza 1.05) para no perder golpes por latencia
 local COOLDOWN_ATAQUE = if esMaza then 1.12 else 0.47
@@ -132,10 +131,9 @@ local function pulsarTactil()
 	pulsandoTactil = false
 end
 
+-- El boton se asigna siempre: ControladorInputs solo lo muestra con pantalla tactil (en el Emulador de Studio
+-- se activa a mitad de partida, asi que no se puede decidir al arrancar)
 local function mostrarBotonTactil(visible: boolean)
-	if not esTactil then
-		return
-	end
 	if visible then
 		ControladorInputs.asignarBotonTactil("Atacar", herramienta, if esMaza then "🔨" else "⚔️", "ATACAR", pulsarTactil, soltarTactil)
 		ControladorInputs.mostrarBotonTactil("Atacar", true, herramienta)
@@ -180,9 +178,13 @@ herramienta.AncestryChanged:Connect(function()
 	end
 end)
 
+-- Clic izquierdo (solo sin pantalla tactil: en movil se ataca con el boton Atacar, y tocar la pantalla es para
+-- girar la camara) o R2 del mando
 local function esEntradaAtaque(entradaUsuario: InputObject): boolean
-	return entradaUsuario.UserInputType == Enum.UserInputType.MouseButton1
-		or entradaUsuario.KeyCode == Enum.KeyCode.ButtonR2
+	if entradaUsuario.KeyCode == Enum.KeyCode.ButtonR2 then
+		return true
+	end
+	return entradaUsuario.UserInputType == Enum.UserInputType.MouseButton1 and not UserInputService.TouchEnabled
 end
 
 UserInputService.InputBegan:Connect(function(entradaUsuario: InputObject, procesado: boolean)

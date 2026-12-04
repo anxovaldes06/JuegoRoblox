@@ -36,7 +36,7 @@ local LEMAS: { [string]: string } = {
 	Mercader = "Pociones, elixires y compra de materiales",
 	Herrero = "Forja y mejora de armas y armaduras",
 	Cazador = "Contratos de caza por nivel de la presa",
-	Jinete = "Tu caballo de guerra (tecla V) y mascotas que te acompañan",
+	Jinete = "Tu caballo de guerra [V] y mascotas que te acompañan",
 }
 
 local COLOR_VERDE = Color3.fromRGB(56, 140, 78)
@@ -649,15 +649,29 @@ btnCerrar.Activated:Connect(function()
 	gui.Enabled = false
 end)
 
+-- En tactil se quitan los atajos de teclado de todos los textos del menu ("horno [E]", "Escudo [F]"...);
+-- los ids y tipos no se tocan.
+local CAMPOS_ID: { [string]: boolean } = { id = true, tipo = true }
+local function limpiarTeclas(t: any)
+	for k, v in pairs(t) do
+		if type(v) == "string" and not CAMPOS_ID[k] then
+			t[k] = MedievalUI.sinTeclas(v)
+		elseif type(v) == "table" then
+			limpiarTeclas(v)
+		end
+	end
+end
+
 AbrirMenuNPC.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
 		return
 	end
+	limpiarTeclas(datos)
 	local tipoNuevo = tostring(datos.tipo or "")
 	local mismoNPC = gui.Enabled and tipoNuevo == tipoActual
 	tipoActual = tipoNuevo
 	tituloLbl.Text = string.upper(tostring(datos.titulo or "MENU"))
-	lemaLbl.Text = LEMAS[tipoActual] or ""
+	lemaLbl.Text = MedievalUI.sinTeclas(LEMAS[tipoActual] or "")
 	sello.Text = string.upper(string.sub(if tipoActual ~= "" then tipoActual else "?", 1, 1))
 	resumenLbl.Text = tostring(datos.resumen or "")
 

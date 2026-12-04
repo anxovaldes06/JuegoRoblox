@@ -36,6 +36,18 @@ function MedievalUI.esTactil(): boolean
 	return UserInputService.TouchEnabled
 end
 
+-- Quita los atajos de teclado entre corchetes ("[B]", "[E]", "[Esc]", "[F]"...) si la pantalla es tactil EN
+-- ESTE MOMENTO: en movil no hay teclas. Los textos del juego (y los avisos del servidor) escriben siempre el
+-- atajo asi, entre corchetes y al final de la frase, para que se pueda quitar sin romperla.
+function MedievalUI.sinTeclas(texto: string): string
+	if not UserInputService.TouchEnabled then
+		return texto
+	end
+	local limpio = string.gsub(texto, "%s*%[%w+%]", "")
+	limpio = string.gsub(limpio, "  +", " ")
+	return (string.gsub(limpio, "%s+([%.,:;])", "%1"))
+end
+
 function MedievalUI.prepararScreenGui(gui: ScreenGui, orden: number)
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false

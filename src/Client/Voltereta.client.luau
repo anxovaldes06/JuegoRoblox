@@ -232,8 +232,9 @@ player.CharacterAdded:Connect(function()
 	rodando = false
 end)
 
--- Boton tactil "Rodar": enfriamiento en el velo y aviso de estamina
-if ControladorInputs.esTactil() then
+-- Boton tactil "Rodar": enfriamiento en el velo y aviso de estamina. Se crea siempre: ControladorInputs solo lo
+-- muestra mientras haya pantalla tactil (el Emulador de Studio la activa a mitad de partida).
+do
 	ControladorInputs.asignarBotonTactil("Rodar", script, "🌀", "RODAR", rodar, nil)
 	local ROJO = Color3.fromRGB(226, 76, 76)
 	local acumulado = 0
