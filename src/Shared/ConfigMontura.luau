@@ -32,6 +32,13 @@ local ConfigMontura = {
 	GIRO = 2.8, -- rad/s al paso
 	GIRO_GALOPE = 1.6, -- rad/s a galope
 	MARGEN_VELOCIDAD = 1.6, -- antitrampas del servidor: tolerancia sobre VEL_GALOPE
+	-- (2026-12-05) Salto del caballo: Espacio / boton de saltar (ya NO baja del caballo; para bajar, V).
+	-- Con la gravedad por defecto (196.2) 56 studs/s levantan el caballo ~8 studs (antes 42: ~4.5).
+	VEL_SALTO = 56, -- studs/s hacia arriba al despegar
+	ENFRIAMIENTO_SALTO = 0.5, -- s tras caer antes de poder volver a saltar
+	AGACHE_SALTO = 0.7, -- studs que baja el cuerpo al tomar impulso y al amortiguar la caida
+	TIEMPO_AGACHE = 0.14, -- s agachandose antes de despegar
+	TIEMPO_AMORTIGUAR = 0.3, -- s que dura la amortiguacion al caer
 
 	-- Atributos del Player (los publica el servidor)
 	ATRIBUTO_MONTADO = "Montado", -- true mientras va a caballo (AnimacionJugadores pone la pose de jinete)

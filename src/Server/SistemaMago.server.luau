@@ -9,8 +9,11 @@
 --               Guardian de Amatista, BotinEnemigos). Si ya lo llevas, se pasa directo a la entrega.
 --       2 -> 3  "Conseguir el Nucleo": con Perfil.NucleoAmatista >= 1 se consume uno, el Mago perdona al Jinete
 --               y ABRE SU TIENDA. (El paso 3 -> 4 lo cierra el Jinete: SistemaJinete.)
+--   * Los mensajes de la mision van APARTE, en la ventana DialogoNPC (remote AbrirDialogoNPC). Al pulsar
+--     CONTINUAR (ContinuarDialogoNPC "Mago", solo si se le mostro un dialogo y sigue cerca) se abre la tienda.
+--     Con la mision completada (4) la tienda se abre directa.
 --   * Tienda (menu de NPC compartido: AbrirMenuNPC / AccionMenuNPC con tipo "Mago"): bloqueada con la mision
---     < 3. Vende el BACULO DE AMATISTA por 30 Amatista: compra unica (ObjetosUnicos, marca TieneBaculoAmatista),
+--     < 3 (se ve, pero el Baculo sale BLOQUEADO y el servidor no lo vende). Vende el BACULO DE AMATISTA por 30 Amatista: compra unica (ObjetosUnicos, marca TieneBaculoAmatista),
 --     validada con cerrojo, enfriamiento y distancia (<= 18 studs). La Tool va a H1 si esta libre o a la
 --     mochila (SistemaInventario) y se reentrega al reaparecer.
 --   * La Tool "BaculoAmatista" se construye en memoria (ModelosEquipo.aplicarBaculoAmatista) con una copia del
@@ -43,10 +46,15 @@ end
 local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
 local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
 local Aviso = asegurarRemote("Aviso")
+-- Dialogo aparte (ventana DialogoNPC); CONTINUAR abre la tienda
+local AbrirDialogoNPC = asegurarRemote("AbrirDialogoNPC")
+local ContinuarDialogoNPC = asegurarRemote("ContinuarDialogoNPC")
 
 local NOMBRE_NPC = "NPC_Mago"
 local NOMBRE_PROMPT = "HablarMago"
 local TIPO_MENU = "Mago"
+local ID_DIALOGO = "Mago"
+local VIGENCIA_DIALOGO = 120 -- s que un dialogo abierto sigue dando paso a la tienda
 local ALCANCE = 18 -- studs al Mago para hablar y comerciar
 local ENFRIAMIENTO_PROMPT = 0.5
 local ENFRIAMIENTO_COMPRA = 0.5
@@ -184,85 +192,66 @@ local function cantidad(player: Player, nombre: string): number
 end
 
 --------------------------------------------------------------------------------
--- Menus (dialogo y tienda)
+-- Dialogo (ventana aparte) y tienda
 --------------------------------------------------------------------------------
 
-local VISTA_NUCLEO = { tipo = "material", id = CAMPO_NUCLEO }
 local VISTA_BACULO = { tipo = "arma", id = NOMBRE_BACULO }
 
-local function abrirMenu(player: Player, resumen: string, secciones: { { [string]: any } })
-	AbrirMenuNPC:FireClient(player, {
-		tipo = TIPO_MENU,
-		titulo = "TORRE DEL MAGO · MAGO ALFREDO",
-		resumen = resumen,
-		secciones = secciones,
-	})
-end
+-- Dialogo pendiente por jugador: CONTINUAR solo abre la tienda si antes se le mostro un dialogo
+local dialogoHasta: { [Player]: number } = {}
 
--- Tarjeta de dialogo (sin accion: el boton solo muestra el estado)
-local function tarjetaDialogo(id: string, nombre: string, frase: string, objetivo: string, estado: string, vista: { [string]: any }?): { [string]: any }
-	return {
-		id = id,
-		nombre = nombre,
-		descripcion = frase,
-		detalleTexto = objetivo,
-		vista = vista,
+-- Ventana de dialogo de la mision (DialogoNPC); al pulsar CONTINUAR se abre la tienda
+local function dialogo(player: Player, titulo: string, frase: string, objetivo: string, estado: string, boton: string?)
+	dialogoHasta[player] = os.clock() + VIGENCIA_DIALOGO
+	AbrirDialogoNPC:FireClient(player, {
+		id = ID_DIALOGO,
+		npc = "Mago Alfredo",
+		titulo = titulo,
+		frase = frase,
+		objetivo = objetivo,
 		estado = estado,
-		textoBoton = estado,
-		habilitado = false,
-	}
+		boton = boton or "VER TIENDA",
+	})
 end
 
 local function seccionTienda(player: Player): { [string]: any }
 	local amatista = cantidad(player, MATERIAL)
 	local tiene = ObjetosUnicos.sincronizar(player, NOMBRE_BACULO)
-	local puede = not tiene and amatista >= PRECIO_AMATISTA
-	return {
-		id = "Baculos",
-		nombre = "Báculos",
-		opciones = {
-			{
-				id = ID_COMPRA_BACULO,
-				nombre = "Báculo de Amatista",
-				descripcion = "Arma principal (hueco 1). Lanza rayos morados a distancia hacia donde apuntas.",
-				detalleTexto = if tiene
-					then "Ya es tuyo: ponlo en el hueco 1 de tu mochila [B]"
-					else string.format("Alcance 55 studs · Daño mágico · Tienes %d Amatista", amatista),
-				vista = VISTA_BACULO,
-				costeTexto = if tiene then "Comprado" else string.format("%d Amatista", PRECIO_AMATISTA),
-				estado = if tiene then "ES TUYO" elseif puede then "DISPONIBLE" else "FALTA AMATISTA",
-				textoBoton = if tiene then "ES TUYO" else "COMPRAR",
-				habilitado = puede,
-			},
-		},
+	local abierta = cantidad(player, CAMPO_MISION) >= VOLVER_JINETE
+	local puede = abierta and not tiene and amatista >= PRECIO_AMATISTA
+	local opcion: { [string]: any } = {
+		id = ID_COMPRA_BACULO,
+		nombre = "Báculo de Amatista",
+		descripcion = "Arma principal (hueco 1). Hace caer rayos del cielo sobre el enemigo al que apuntas.",
+		detalleTexto = if tiene
+			then "Ya es tuyo: ponlo en el hueco 1 de tu mochila [B]"
+			else string.format("Alcance 35 studs · Daño mágico · Tienes %d Amatista", amatista),
+		vista = VISTA_BACULO,
+		costeTexto = if tiene then "Comprado" else string.format("%d Amatista", PRECIO_AMATISTA),
+		moneda = "Amatista", -- MenuNPCs pinta una gema morada en el chip de precio (no la moneda de oro)
+		estado = if tiene then "ES TUYO" elseif puede then "DISPONIBLE" else "FALTA AMATISTA",
+		textoBoton = if tiene then "ES TUYO" else "COMPRAR",
+		habilitado = puede,
 	}
+	if not abierta and not tiene then
+		-- Tienda cerrada hasta que el Mago perdone al Jinete (mision >= 3)
+		opcion.detalleTexto = "El Mago Alfredo aún no confía en ti: avanza en la misión del Caballero Jinete"
+		opcion.estado = "MISIÓN PENDIENTE"
+		opcion.textoBoton = "BLOQUEADO"
+	end
+	return { id = "Baculos", nombre = "Báculos", opciones = { opcion } }
 end
 
 local function abrirTienda(player: Player)
 	local mision = cantidad(player, CAMPO_MISION)
-	local resumen = string.format("Amatista: %d   ·   El Báculo cuesta %d Amatista", cantidad(player, MATERIAL), PRECIO_AMATISTA)
-	if mision == VOLVER_JINETE then
-		resumen ..= "   ·   Misión: vuelve con el Caballero Jinete"
-	end
-	abrirMenu(player, resumen, { seccionTienda(player) })
-end
-
--- Tienda cerrada (mision < 3): dialogo del paso actual y el baculo bloqueado
-local function abrirBloqueada(player: Player, tarjeta: { [string]: any }, resumen: string)
-	local baculo = {
-		id = "BaculoBloqueado",
-		nombre = "Báculo de Amatista",
-		descripcion = "«Mis artefactos solo son para quien se gane mi confianza.»",
-		detalleTexto = string.format("Precio: %d Amatista (tienda cerrada)", PRECIO_AMATISTA),
-		vista = VISTA_BACULO,
-		costeTexto = string.format("%d Amatista", PRECIO_AMATISTA),
-		estado = "TIENDA CERRADA",
-		textoBoton = "CERRADA",
-		habilitado = false,
-	}
-	abrirMenu(player, resumen, {
-		{ id = "Mision", nombre = "Misión", opciones = { tarjeta } },
-		{ id = "Tienda", nombre = "Tienda", opciones = { baculo } },
+	local resumen = if mision < VOLVER_JINETE
+		then string.format("Tienda cerrada hasta que el Mago Alfredo confíe en ti   ·   Amatista: %d", cantidad(player, MATERIAL))
+		else string.format("Amatista: %d   ·   El Báculo cuesta %d Amatista", cantidad(player, MATERIAL), PRECIO_AMATISTA)
+	AbrirMenuNPC:FireClient(player, {
+		tipo = TIPO_MENU,
+		titulo = "TORRE DEL MAGO · MAGO ALFREDO",
+		resumen = resumen,
+		secciones = { seccionTienda(player) },
 	})
 end
 
@@ -274,6 +263,8 @@ local ocupado: { [Player]: boolean } = {}
 local ultimoPrompt: { [Player]: number } = {}
 local ultimaCompra: { [Player]: number } = {}
 
+local FRASE_PRUEBA = "«¿Ese caballero orgulloso se negó a ayudarme en las Cuevas de Amatista y ahora pide perdón? Demuestra tu valor: derrota a las criaturas de las Minas de Amatista y tráeme un Núcleo de Amatista.»"
+
 local function hablar(player: Player)
 	local mision = valorPerfil(player, CAMPO_MISION)
 	local nucleo = valorPerfil(player, CAMPO_NUCLEO)
@@ -283,55 +274,59 @@ local function hablar(player: Player)
 	end
 
 	if mision.Value < HABLAR_MAGO then
-		Aviso:FireClient(player, "Mago Alfredo: «Mi torre no está abierta a extraños.»")
-		abrirBloqueada(
+		dialogo(
 			player,
-			tarjetaDialogo(
-				"Dialogo",
-				"Mago Alfredo",
-				"«¿Un visitante? Mi torre no está abierta a extraños. Vuelve cuando alguien responda por ti.»",
-				"Quizá el Caballero Jinete del establo te necesite",
-				"SIN MISIÓN",
-				nil
-			),
-			"El Mago Alfredo no comercia con desconocidos"
+			"Un visitante inesperado",
+			"«¿Un visitante? Mi torre no está abierta a extraños. Vuelve cuando alguien responda por ti.»",
+			"Quizá el Caballero Jinete del establo necesite tu ayuda",
+			"BLOQUEADA"
 		)
 		return
 	end
 
+	-- 1 -> 2: acepta hablar del Jinete, pero exige una prueba de valor
+	local recienAceptada = false
 	if mision.Value == HABLAR_MAGO then
-		-- Acepta hablar del Jinete, pero exige una prueba de valor
 		mision.Value = CONSEGUIR_NUCLEO
-		if nucleo.Value < 1 then
-			Aviso:FireClient(player, "Mago Alfredo: «Tráeme un Núcleo de Amatista y hablaremos de ese caballero.»")
-		end
+		recienAceptada = true
 	end
 
 	if mision.Value == CONSEGUIR_NUCLEO then
 		if nucleo.Value >= 1 then
-			-- Entrega: consume 1 Nucleo, perdona al Jinete y abre la tienda (mismo frame, sin yields)
+			-- 2 -> 3: consume 1 Nucleo, perdona al Jinete y abre la tienda (mismo frame, sin yields)
 			nucleo.Value -= 1
 			mision.Value = VOLVER_JINETE
-			Aviso:FireClient(player, "Mago Alfredo: «¡Un Núcleo auténtico! Perdono a ese caballero. Y mi tienda queda abierta para ti.»")
-			abrirTienda(player)
+			dialogo(
+				player,
+				"El perdón del Mago",
+				"«¡Un Núcleo de Amatista auténtico! Está bien: perdono a ese caballero, díselo tú mismo. Y como agradecimiento, mi tienda queda abierta para ti.»",
+				"Objetivo: vuelve con el Caballero Jinete · Tienda del Mago desbloqueada",
+				"MISIÓN CUMPLIDA"
+			)
 			return
 		end
-		abrirBloqueada(
+		dialogo(
 			player,
-			tarjetaDialogo(
-				"Dialogo",
-				"El perdón tiene un precio",
-				"«¿El Jinete se negó a ayudarme en las Cuevas de Amatista y ahora pide perdón? Demuestra tu valor: derrota a las criaturas de las Minas de Amatista y tráeme un Núcleo.»",
-				string.format("Objetivo: Núcleo de Amatista %d / 1 (Guardián de Amatista)", nucleo.Value),
-				"EN CURSO",
-				VISTA_NUCLEO
-			),
-			"Misión: consigue 1 Núcleo de Amatista en las Minas de Amatista y vuelve con el Mago"
+			"El perdón tiene un precio",
+			FRASE_PRUEBA,
+			string.format("Objetivo: Núcleo de Amatista %d / 1 (Guardián de Amatista, Minas de Amatista)", nucleo.Value),
+			if recienAceptada then "NUEVA MISIÓN" else "EN CURSO"
 		)
 		return
 	end
 
-	-- 3 (vuelve con el Jinete) o 4 (completada): tienda abierta
+	if mision.Value == VOLVER_JINETE then
+		dialogo(
+			player,
+			"El perdón del Mago",
+			"«¿Aún no se lo has contado al Jinete? Ve al establo y dile que le he perdonado. Mientras tanto, mira lo que tengo.»",
+			"Objetivo: vuelve con el Caballero Jinete",
+			"EN CURSO"
+		)
+		return
+	end
+
+	-- 4 (completada): tienda directa
 	abrirTienda(player)
 end
 
@@ -420,6 +415,24 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	end
 end)
 
+-- CONTINUAR en la ventana de dialogo: abre la tienda (el Baculo sale bloqueado hasta la mision >= 3)
+ContinuarDialogoNPC.OnServerEvent:Connect(function(player: Player, id: any)
+	if id ~= ID_DIALOGO then
+		return
+	end
+	local vigente = dialogoHasta[player]
+	dialogoHasta[player] = nil
+	if not vigente or os.clock() > vigente or ocupado[player] or not cercaDelMago(player) then
+		return
+	end
+	ocupado[player] = true
+	local ok, err = pcall(abrirTienda, player)
+	ocupado[player] = nil
+	if not ok then
+		warn("[SistemaMago] error al abrir la tienda: " .. tostring(err))
+	end
+end)
+
 --------------------------------------------------------------------------------
 -- Reentrega al reaparecer (solo cuando Roblox recrea la Backpack: no "regala" baculos perdidos)
 --------------------------------------------------------------------------------
@@ -474,4 +487,5 @@ Players.PlayerRemoving:Connect(function(player)
 	ocupado[player] = nil
 	ultimoPrompt[player] = nil
 	ultimaCompra[player] = nil
+	dialogoHasta[player] = nil
 end)

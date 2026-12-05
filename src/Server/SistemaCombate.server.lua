@@ -17,11 +17,12 @@
 -- SistemaMago). El cliente (ControlArma) envia LanzarRayoBaculo(puntoApuntado: Vector3). Aqui se valida: baculo en
 -- la mano, sin guardia, enfriamiento ENFRIAMIENTO_BACULO (0.75 s) y COSTE_ESTAMINA_BACULO (10). Se publica el
 -- atributo AnimBaculo (Vector2 seq, 1) para que los demas clientes animen el lanzamiento y, RETRASO_RAYO despues
--- (cuando el cristal apunta), se traza el rayo EN EL SERVIDOR desde la punta del baculo (Attachment PuntaMagia)
--- hasta ALCANCE_BACULO studs: paredes y terreno lo cortan; si no toca a un enemigo se acepta el enemigo vivo mas
--- cercano a la trayectoria dentro de un pasillo estrecho. Dano magico = Fuerza * MULTIPLICADOR_BACULO +
--- BASE_BACULO, reducido por la resistencia del enemigo. ReaccionCombate { tipo = "rayo" } a todos los clientes
--- (ReaccionesCombate dibuja el rayo morado) y { tipo = "golpe", arma = "baculo" } si impacta.
+-- (cuando el baculo baja apuntando), se busca el objetivo EN EL SERVIDOR con un rayo desde la punta del baculo
+-- (Attachment PuntaMagia) hasta ALCANCE_BACULO (35) studs: paredes y terreno lo cortan; si no toca a un enemigo
+-- se acepta el enemigo vivo mas cercano a la trayectoria dentro de un pasillo estrecho. El rayo CAE DEL CIELO
+-- sobre ese enemigo (o sobre el suelo apuntado si no hay ninguno). Dano magico = Fuerza * MULTIPLICADOR_BACULO +
+-- BASE_BACULO, reducido por la resistencia del enemigo. ReaccionCombate { tipo = "rayo", punto } a todos los
+-- clientes (ReaccionesCombate dibuja los rayos desde el cielo) y { tipo = "golpe", arma = "baculo" } si impacta.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -96,9 +97,9 @@ local TIPO_TROL = "TrolCaverna"
 local NOMBRE_BACULO = "BaculoAmatista"
 local ENFRIAMIENTO_BACULO = 0.75
 local COSTE_ESTAMINA_BACULO = 10
-local ALCANCE_BACULO = 55 -- studs desde la punta del baculo
+local ALCANCE_BACULO = 35 -- studs desde la punta del baculo (2026-12-05: recortado de 55)
 local PASILLO_BACULO = 2.2 -- radio minimo del pasillo de tolerancia alrededor del rayo
-local RETRASO_RAYO = 0.18 -- s desde el aviso hasta que sale el rayo (AnimacionCombate: 0.55 * 0.34)
+local RETRASO_RAYO = 0.32 -- s desde el aviso hasta que cae el rayo (AnimacionCombate: 0.65 * 0.5, baculo abajo)
 local MULTIPLICADOR_BACULO = 1.25 -- sobre la Fuerza
 local BASE_BACULO = 12 -- dano magico base
 local DISTANCIA_PUNTA_MAXIMA = 8 -- la punta del baculo no puede estar mas lejos del jugador (antitrampas)
@@ -448,10 +449,6 @@ local FUNDA_ESPADA_R15 = CFrame.new(-1.05, 0.35, -0.1) * CFrame.Angles(math.rad(
 local FUNDA_ESPADA_R6 = CFrame.new(-1.15, -0.4, -0.05) * CFrame.Angles(math.rad(148), 0, math.rad(12))
 local FUNDA_MAZA_R15 = CFrame.new(-1.02, 0.42, -0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
 local FUNDA_MAZA_R6 = CFrame.new(-1.12, -0.35, 0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
--- Baculo: vara colgada en el costado izquierdo con el cristal arriba, inclinada hacia atras y hacia fuera
--- (el agarre del Handle queda por encima de la cadera para que la contera no toque el suelo).
-local FUNDA_BACULO_R15 = CFrame.new(-1.0, 0.9, 0.45) * CFrame.Angles(math.rad(14), 0, math.rad(14))
-local FUNDA_BACULO_R6 = CFrame.new(-1.12, 0.05, 0.45) * CFrame.Angles(math.rad(14), 0, math.rad(14))
 
 local function armaDelHueco1(player: Player): string?
 	local datos = player:FindFirstChild("InventarioDatos")
@@ -481,7 +478,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	for _, datosArma in ipairs({
 		{ nombre = plantillaEspada and plantillaEspada.Name, crear = ModelosEquipo.crearEspadaEnfundada, funda = "FundaEspada", r15 = FUNDA_ESPADA_R15, r6 = FUNDA_ESPADA_R6 },
 		{ nombre = NOMBRE_MAZA, crear = ModelosEquipo.crearMazaEnfundada, funda = "FundaMaza", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
-		{ nombre = NOMBRE_BACULO, crear = ModelosEquipo.crearBaculoEnfundado, funda = "FundaBaculo", r15 = FUNDA_BACULO_R15, r6 = FUNDA_BACULO_R6 },
+		-- (2026-12-05) El Baculo de Amatista NO se dibuja enfundado: guardado no se ve sobre el personaje
 	}) do
 		if datosArma.nombre and datosArma.nombre == h1 then
 			local tool = mochila:FindFirstChild(datosArma.nombre)
@@ -1407,15 +1404,32 @@ LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any
 		local direccion = if delta.Magnitude > 0.5 then delta.Unit else raizJugador.CFrame.LookVector
 		local punto, objetivo = trazarRayo(personaje, origen, direccion)
 		if objetivo then
+			-- El rayo cae del cielo justo sobre el enemigo alcanzado
+			local raizEnemigo = obtenerParteRaizEnemigo(objetivo)
+			if raizEnemigo then
+				punto = raizEnemigo.Position
+			end
 			aplicarRayoEnemigo(player, objetivo, raizJugador)
+		else
+			-- Sin enemigo: el rayo cae en el suelo bajo el punto apuntado
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { personaje }
+			params.IgnoreWater = true
+			params.RespectCanCollide = true
+			local suelo = Workspace:Raycast(punto + Vector3.new(0, 1, 0), Vector3.new(0, -30, 0), params)
+			if suelo then
+				punto = suelo.Position
+			end
 		end
 		ReaccionCombate:FireAllClients({
 			tipo = "rayo",
 			lanzador = personaje,
 			atacante = player.UserId,
 			origen = origen,
-			punto = punto,
+			punto = punto, -- donde cae el rayo del cielo
 			impacto = objetivo ~= nil,
+			objetivo = objetivo,
 		})
 	end)
 end)

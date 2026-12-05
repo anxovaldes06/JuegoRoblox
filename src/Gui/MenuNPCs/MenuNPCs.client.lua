@@ -250,6 +250,10 @@ local function modeloEquipo(def: { [string]: any }): Model?
 	elseif id == "MazaConPinchos" then
 		ModelosEquipo.aplicarMaza(falso)
 		modelo = MedievalUI.modeloDeTool(falso)
+	elseif id == "BaculoAmatista" then
+		-- (2026-12-05) Tienda del Mago Alfredo: el baculo aunque el jugador aun no lo tenga
+		ModelosEquipo.aplicarBaculoAmatista(falso)
+		modelo = MedievalUI.modeloDeTool(falso)
 	end
 
 	falso:Destroy()
@@ -516,13 +520,27 @@ local function crearTarjeta(orden: number, item: { [string]: any })
 		chip.BorderSizePixel = 0
 		chip.Parent = card
 		MedievalUI.redondear(chip, 0.5)
+		-- Simbolo de la moneda: moneda de oro por defecto; gema morada si se paga con Amatista (item.moneda)
 		local m = Instance.new("Frame")
+		m.Name = "Moneda"
 		m.Size = UDim2.fromOffset(12, 12)
 		m.Position = UDim2.new(0, 8, 0.5, -6)
-		m.BackgroundColor3 = Paleta.Oro
 		m.BorderSizePixel = 0
 		m.Parent = chip
-		MedievalUI.redondear(m, 0.5)
+		if item.moneda == "Amatista" then
+			m.Size = UDim2.fromOffset(10, 10)
+			m.Position = UDim2.new(0, 9, 0.5, -5)
+			m.Rotation = 45
+			m.BackgroundColor3 = Color3.fromRGB(176, 92, 255)
+			MedievalUI.redondear(m, 0.15)
+			local brillo = Instance.new("UIStroke")
+			brillo.Color = Color3.fromRGB(230, 200, 255)
+			brillo.Thickness = 1
+			brillo.Parent = m
+		else
+			m.BackgroundColor3 = Paleta.Oro
+			MedievalUI.redondear(m, 0.5)
+		end
 		local l = texto(chip, "Texto", coste, Fuentes.Negrita, 12, if habilitado then Paleta.OroBrillante else COLOR_ROJIZO)
 		l.Size = UDim2.new(1, -28, 1, 0)
 		l.Position = UDim2.fromOffset(24, 0)

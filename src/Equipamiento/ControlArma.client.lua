@@ -23,9 +23,10 @@
 --
 -- (2026-12-05) Baculo de Amatista (TipoArma = "Baculo", SistemaMago clona aqui este script): no golpea cuerpo a
 -- cuerpo, lanza RAYOS MORADOS. Al pulsar se anima el lanzamiento (AnimacionCombate.lanzamiento) y se envia
--- LanzarRayoBaculo(punto): el punto se obtiene con un raycast desde la camara (alcance ~55 studs mas la distancia
+-- LanzarRayoBaculo(punto): el punto se obtiene con un raycast desde la camara (alcance 35 studs mas la distancia
 -- camara-personaje) hacia el raton, o hacia el centro de la pantalla con el boton tactil Atacar / mando. El
--- servidor (SistemaCombate) valida enfriamiento (0.75 s) y estamina (10) y traza el rayo de verdad.
+-- servidor (SistemaCombate) valida enfriamiento (0.75 s) y estamina (10), elige el objetivo y hace caer el rayo
+-- del cielo sobre el.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -46,7 +47,7 @@ local tipoArma = herramienta:GetAttribute("TipoArma")
 local esMaza = tipoArma == "Maza" or herramienta.Name == "MazaConPinchos"
 local esBaculo = tipoArma == "Baculo" or herramienta.Name == "BaculoAmatista"
 local LanzarRayoBaculo: RemoteEvent? = if esBaculo then Remotes:WaitForChild("LanzarRayoBaculo") :: RemoteEvent else nil
-local ALCANCE_BACULO = 55
+local ALCANCE_BACULO = 35 -- igual que SistemaCombate
 
 -- Un poco mayores que los del servidor (espada 0.45, maza 1.05, baculo 0.75) para no perder golpes por latencia
 local COOLDOWN_ATAQUE = if esBaculo then 0.8 elseif esMaza then 1.12 else 0.47

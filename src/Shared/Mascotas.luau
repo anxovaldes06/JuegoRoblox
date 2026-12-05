@@ -310,6 +310,24 @@ local function slimeAmatista(m: Model)
 		-- Mejilla coral ovalada, bajo cada ojo y un poco hacia fuera (disco: el eje del Cylinder es X)
 		p("Mejilla", "Cara", V3(0.05, 0.19, 0.31), CF(x * 0.57, yC - 0.27, zCara - 0.02) * CFrame.Angles(0, math.rad(90), 0), LISO, mejilla, 0, CIL)
 	end
+	-- (2026-12-05) Boca: sonrisa abierta entre los ojos y las mejillas: ovalo ancho y bajo ciruela oscuro, lengua
+	-- rosa en la parte de abajo y comisuras curvadas hacia arriba. En el hueso Cara: sigue a la cara al botar sin
+	-- deformarse. (Un Cylinder o una Ball de Roblox siempre son redondos; el ovalo es un elipsoide: SpecialMesh
+	-- Sphere, que se estira al tamano de la pieza.)
+	local yBoca = yC - 0.2
+	local ciruela = Color3.fromRGB(86, 22, 58)
+	local function ovalo(nombre: string, tam: Vector3, cf: CFrame, color: Color3)
+		local q = p(nombre, "Cara", tam, cf, LISO, color)
+		local malla = Instance.new("SpecialMesh")
+		malla.MeshType = Enum.MeshType.Sphere
+		malla.Parent = q
+	end
+	ovalo("Boca", V3(0.3, 0.14, 0.05), CF(0, yBoca, zCara - 0.02), ciruela)
+	ovalo("Lengua", V3(0.16, 0.07, 0.05), CF(0, yBoca - 0.03, zCara - 0.035), Color3.fromRGB(255, 112, 150))
+	for _, x in ipairs({ -1, 1 }) do
+		-- Comisura: trazo corto que sube desde el extremo del ovalo
+		p("Comisura", "Cara", V3(0.1, 0.035, 0.03), CF(x * 0.17, yBoca + 0.035, zCara - 0.03) * CFrame.Angles(0, 0, x * math.rad(38)), LISO, ciruela)
+	end
 	-- Luz rosa interior
 	local luz = Instance.new("PointLight")
 	luz.Color = Color3.fromRGB(255, 120, 210)

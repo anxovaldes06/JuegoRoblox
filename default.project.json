@@ -116,6 +116,12 @@
         },
         "LanzarRayoBaculo": {
           "$className": "RemoteEvent"
+        },
+        "AbrirDialogoNPC": {
+          "$className": "RemoteEvent"
+        },
+        "ContinuarDialogoNPC": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -400,6 +406,18 @@
         },
         "MenuNPCs": {
           "$path": "src/Gui/MenuNPCs/MenuNPCs.client.lua"
+        }
+      },
+      "DialogoNPC": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 23,
+          "ResetOnSpawn": false,
+          "IgnoreGuiInset": true,
+          "Enabled": false
+        },
+        "DialogoNPC": {
+          "$path": "src/Gui/DialogoNPC/DialogoNPC.client.luau"
         }
       },
       "PanelAtributos": {

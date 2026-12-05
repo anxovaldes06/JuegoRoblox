@@ -2,8 +2,8 @@
 -- ReaccionesCombate: efectos genericos (validos para CUALQUIER enemigo) cuando
 --   * un jugador le da un espadazo  (SistemaCombate -> ReaccionCombate { tipo = "golpe" })
 --   * un jugador bloquea su ataque  (IAEnemigos     -> ReaccionCombate { tipo = "bloqueado" })
---   * un jugador lanza un rayo con el Baculo de Amatista (SistemaCombate -> { tipo = "rayo" }): rayo morado
---     quebrado desde la punta del baculo hasta el impacto (y { tipo = "golpe", arma = "baculo" } si alcanza)
+--   * un jugador lanza un rayo con el Baculo de Amatista (SistemaCombate -> { tipo = "rayo" }): varios rayos de
+--     colores caen del cielo sobre el objetivo (y { tipo = "golpe", arma = "baculo" } si alcanza a un enemigo)
 --
 -- Golpe: destello del modelo, tajo luminoso, chispas, fragmentos del color del enemigo (roca para el
 -- Golem, sangre oscura para el resto), numero de dano flotante, sonido de impacto y sacudida del cuerpo
@@ -345,21 +345,30 @@ local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: 
 end
 
 --------------------------------------------------------------------------------
--- Rayo morado del Baculo de Amatista (SistemaCombate -> { tipo = "rayo", lanzador, atacante, origen, punto,
--- impacto }). Linea quebrada de segmentos Neon (halo magenta, cuerpo violeta y nucleo casi blanco) con desvios
--- aleatorios y un par de ramas, luz a lo largo del rayo, destello en la punta del baculo, chispas en el impacto
--- y chasquido magico. Todo se desvanece en DURACION_RAYO.
+-- Rayos del Baculo de Amatista (SistemaCombate -> { tipo = "rayo", lanzador, atacante, origen, punto, impacto,
+-- objetivo }). El rayo CAE DEL CIELO (o del techo, dentro de una cueva) sobre `punto`:
+--   * pulso de luz en el cristal del baculo (esfera y aro que se abren y se apagan, sin salir disparados);
+--   * rayo principal quebrado en tres capas Neon (halo, cuerpo y nucleo) con ramas, y un segundo destello con
+--     otra forma 0.07 s despues;
+--   * 2-3 rayos secundarios de otros colores (azul electrico, magenta, indigo) que caen en el mismo sitio;
+--   * nube que se ilumina arriba, destello y onda en el impacto, chispas, luces y trueno.
+-- Todo es local a cada cliente y se desvanece en ~DURACION_RAYO.
 --------------------------------------------------------------------------------
 
-local COLOR_RAYO = Color3.fromRGB(186, 96, 255)
-local COLOR_RAYO_HALO = Color3.fromRGB(226, 70, 255)
-local COLOR_RAYO_NUCLEO = Color3.fromRGB(246, 226, 255)
-local DURACION_RAYO = 0.22
+type Colores = { halo: Color3, cuerpo: Color3, nucleo: Color3 }
+local PALETA_RAYO: { Colores } = {
+	{ halo = Color3.fromRGB(226, 70, 255), cuerpo = Color3.fromRGB(186, 96, 255), nucleo = Color3.fromRGB(246, 226, 255) }, -- violeta
+	{ halo = Color3.fromRGB(80, 130, 255), cuerpo = Color3.fromRGB(140, 190, 255), nucleo = Color3.fromRGB(235, 245, 255) }, -- azul electrico
+	{ halo = Color3.fromRGB(255, 60, 190), cuerpo = Color3.fromRGB(255, 130, 220), nucleo = Color3.fromRGB(255, 235, 250) }, -- magenta
+	{ halo = Color3.fromRGB(140, 60, 255), cuerpo = Color3.fromRGB(120, 100, 255), nucleo = Color3.fromRGB(225, 215, 255) }, -- indigo
+}
+local DURACION_RAYO = 0.26
+local ALTURA_CIELO = 46 -- studs sobre el impacto de donde cae el rayo (menos si hay techo)
 local SONIDO_RAYO = "rbxasset://sounds/electronicpingshort.wav" -- grave: zumbido magico
 local SONIDO_CHISPAZO = "rbxassetid://9114446277" -- "Fire Whoosh 6 (SFX)" agudo: chasquido del rayo
-local DISTANCIA_PUNTA = 8 -- la punta visible del baculo se usa si esta cerca del origen que manda el servidor
+local TEXTURA_NUBE = "rbxasset://textures/particles/smoke_main.dds"
 
-local function segmentoRayo(a: Vector3, b: Vector3, grosor: number, color: Color3, transparencia: number)
+local function segmentoRayo(a: Vector3, b: Vector3, grosor: number, color: Color3, transparencia: number, duracion: number)
 	local largo = (b - a).Magnitude
 	if largo < 0.05 then
 		return
@@ -377,11 +386,11 @@ local function segmentoRayo(a: Vector3, b: Vector3, grosor: number, color: Color
 	p.Size = Vector3.new(grosor, grosor, largo + grosor * 0.5) -- un poco de solape para que no se vean juntas
 	p.CFrame = CFrame.lookAt((a + b) / 2, b)
 	p.Parent = contenedor()
-	TweenService:Create(p, TweenInfo.new(DURACION_RAYO, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+	TweenService:Create(p, TweenInfo.new(duracion, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		Transparency = 1,
 		Size = Vector3.new(grosor * 0.3, grosor * 0.3, p.Size.Z),
 	}):Play()
-	Debris:AddItem(p, DURACION_RAYO + 0.05)
+	Debris:AddItem(p, duracion + 0.05)
 end
 
 -- Puntos de una linea quebrada de `a` a `b`: extremos fijos y desvio aleatorio perpendicular (mayor en el centro)
@@ -405,94 +414,257 @@ local function quebrar(a: Vector3, b: Vector3, tramos: number, desvio: number): 
 	return puntos
 end
 
-local function dibujarQuebrado(puntos: { Vector3 }, grosor: number, color: Color3, transparencia: number)
+local function dibujarQuebrado(puntos: { Vector3 }, grosor: number, color: Color3, transparencia: number, duracion: number)
 	for i = 1, #puntos - 1 do
-		segmentoRayo(puntos[i], puntos[i + 1], grosor, color, transparencia)
+		segmentoRayo(puntos[i], puntos[i + 1], grosor, color, transparencia, duracion)
 	end
 end
 
-local function luzTemporal(padre: BasePart, brillo: number, alcance: number)
-	local luz = Instance.new("PointLight")
-	luz.Color = COLOR_RAYO
-	luz.Brightness = brillo
-	luz.Range = alcance
-	luz.Shadows = false
-	luz.Parent = padre
-	TweenService:Create(luz, TweenInfo.new(DURACION_RAYO + 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = 0 }):Play()
-end
-
-local function chispasMagicas(base: BasePart, cantidad: number, velocidad: number)
-	emisor(base, {
-		Color = ColorSequence.new(COLOR_RAYO_NUCLEO, COLOR_RAYO),
-		LightEmission = 1,
-		LightInfluence = 0,
-		Lifetime = NumberRange.new(0.15, 0.35),
-		Speed = NumberRange.new(velocidad * 0.5, velocidad),
-		SpreadAngle = Vector2.new(180, 180),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0) }),
-		Transparency = NumberSequence.new(0, 1),
-		Orientation = Enum.ParticleOrientation.VelocityParallel,
-		Squash = NumberSequence.new(-1),
-		Drag = 5,
-	}):Emit(cantidad)
-end
-
-local function rayoMorado(origen: Vector3, destino: Vector3, impacto: boolean, propio: boolean)
-	local delta = destino - origen
+-- Un rayo completo de `desde` a `hasta` (tres capas y ramas). `escala` = grosor relativo.
+local function dibujarRayo(desde: Vector3, hasta: Vector3, escala: number, colores: Colores, duracion: number)
+	local delta = hasta - desde
 	local largo = delta.Magnitude
 	if largo < 0.3 then
 		return
 	end
-	local tramos = math.clamp(math.floor(largo / 3.2), 4, 16)
-	local desvio = math.min(1.3, 0.25 + largo * 0.035)
-	local puntos = quebrar(origen, destino, tramos, desvio)
-	dibujarQuebrado(puntos, 0.42, COLOR_RAYO_HALO, 0.55) -- halo
-	dibujarQuebrado(puntos, 0.2, COLOR_RAYO, 0.05) -- cuerpo
-	dibujarQuebrado(puntos, 0.08, COLOR_RAYO_NUCLEO, 0) -- nucleo
-	-- Ramas cortas que se abren del rayo principal
+	local tramos = math.clamp(math.floor(largo / 3.4), 5, 18)
+	local desvio = math.min(2.4, 0.4 + largo * 0.045) * (0.7 + 0.3 * escala)
+	local puntos = quebrar(desde, hasta, tramos, desvio)
+	dibujarQuebrado(puntos, 0.6 * escala, colores.halo, 0.55, duracion) -- halo
+	dibujarQuebrado(puntos, 0.28 * escala, colores.cuerpo, 0.05, duracion) -- cuerpo
+	dibujarQuebrado(puntos, 0.11 * escala, colores.nucleo, 0, duracion) -- nucleo
+	-- Ramas que se abren hacia abajo y a los lados
 	local u = delta.Unit
-	for _ = 1, math.min(3, math.floor(tramos / 3)) do
+	for _ = 1, math.random(2, 4) do
 		local base = puntos[math.random(2, #puntos - 1)]
-		local azar = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 1.6
-		local fin = base + (u + azar).Unit * (1.2 + math.random() * 1.8)
-		dibujarQuebrado(quebrar(base, fin, 3, 0.35), 0.1, COLOR_RAYO, 0.2)
+		local azar = Vector3.new(math.random() - 0.5, (math.random() - 0.5) * 0.6, math.random() - 0.5) * 2.2
+		local fin = base + (u + azar).Unit * (2 + math.random() * 4) * (0.6 + 0.4 * escala)
+		dibujarQuebrado(quebrar(base, fin, 3, 0.5), 0.12 * escala, colores.cuerpo, 0.2, duracion)
+	end
+end
+
+local function luzTemporal(padre: BasePart, color: Color3, brillo: number, alcance: number, duracion: number)
+	local luz = Instance.new("PointLight")
+	luz.Color = color
+	luz.Brightness = brillo
+	luz.Range = alcance
+	luz.Shadows = false
+	luz.Parent = padre
+	TweenService:Create(luz, TweenInfo.new(duracion, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = 0 }):Play()
+end
+
+local function chispasMagicas(base: BasePart, colores: Colores, cantidad: number, velocidad: number)
+	emisor(base, {
+		Color = ColorSequence.new(colores.nucleo, colores.cuerpo),
+		LightEmission = 1,
+		LightInfluence = 0,
+		Lifetime = NumberRange.new(0.2, 0.45),
+		Speed = NumberRange.new(velocidad * 0.5, velocidad),
+		SpreadAngle = Vector2.new(180, 180),
+		Acceleration = Vector3.new(0, -25, 0),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new(0, 1),
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Squash = NumberSequence.new(-1),
+		Drag = 4,
+	}):Emit(cantidad)
+end
+
+-- Punto del cielo (o del techo) del que cae el rayo sobre `punto`
+local function origenCielo(punto: Vector3, excluir: { Instance }): Vector3
+	local arriba = Vector3.new((math.random() * 2 - 1) * 5, ALTURA_CIELO, (math.random() * 2 - 1) * 5)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.IgnoreWater = true
+	local salida = punto + Vector3.new(0, 1, 0)
+	local techo = Workspace:Raycast(salida, arriba, params)
+	if techo and (techo.Position - salida).Magnitude > 6 then
+		return techo.Position - arriba.Unit * 0.4
+	elseif techo then
+		return salida + arriba.Unit * 6
+	end
+	return salida + arriba
+end
+
+-- Destello esferico y onda en el suelo del impacto
+local function estallido(punto: Vector3, colores: Colores, fuerte: boolean)
+	local bola = Instance.new("Part")
+	bola.Name = "EstallidoRayo"
+	bola.Shape = Enum.PartType.Ball
+	bola.Anchored, bola.CanCollide, bola.CanQuery, bola.CanTouch, bola.CastShadow = true, false, false, false, false
+	bola.Material = Enum.Material.Neon
+	bola.Color = colores.nucleo
+	bola.Transparency = 0.15
+	bola.Size = Vector3.new(1, 1, 1)
+	bola.CFrame = CFrame.new(punto)
+	bola.Parent = contenedor()
+	local radio = if fuerte then 6 else 4
+	TweenService:Create(bola, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(radio, radio, radio),
+		Transparency = 1,
+		Color = colores.cuerpo,
+	}):Play()
+	Debris:AddItem(bola, 0.3)
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local excluir: { Instance } = { contenedor() }
+	for _, j in ipairs(Players:GetPlayers()) do
+		if j.Character then
+			table.insert(excluir, j.Character)
+		end
+	end
+	params.FilterDescendantsInstances = excluir
+	local suelo = Workspace:Raycast(punto + Vector3.new(0, 2, 0), Vector3.new(0, -12, 0), params)
+	if suelo then
+		local onda = Instance.new("Part")
+		onda.Name = "OndaRayo"
+		onda.Shape = Enum.PartType.Cylinder
+		onda.Anchored, onda.CanCollide, onda.CanQuery, onda.CanTouch, onda.CastShadow = true, false, false, false, false
+		onda.Material = Enum.Material.Neon
+		onda.Color = colores.halo
+		onda.Transparency = 0.2
+		onda.Size = Vector3.new(0.15, 1, 1)
+		-- El eje del cilindro (X) en vertical: disco plano sobre el suelo
+		onda.CFrame = CFrame.new(suelo.Position + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		onda.Parent = contenedor()
+		local diametro = if fuerte then 16 else 10
+		TweenService:Create(onda, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.05, diametro, diametro),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(onda, 0.4)
+	end
+end
+
+-- Nube que se ilumina donde nace el rayo
+local function nubeCielo(desde: Vector3, colores: Colores)
+	local base = soporte(desde, 1.6)
+	luzTemporal(base, colores.cuerpo, 5, 30, DURACION_RAYO + 0.15)
+	emisor(base, {
+		Texture = TEXTURA_NUBE,
+		Color = ColorSequence.new(colores.halo, Color3.fromRGB(60, 40, 90)),
+		LightEmission = 0.6,
+		Lifetime = NumberRange.new(0.6, 1.0),
+		Speed = NumberRange.new(2, 6),
+		SpreadAngle = Vector2.new(180, 25),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 7) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+		Rotation = NumberRange.new(0, 360),
+	}):Emit(8)
+end
+
+-- Pulso de luz en el cristal del baculo al soltar el rayo (queda en la punta: no sale disparado)
+local function pulsoCristal(punta: Vector3, colores: Colores)
+	local orbe = Instance.new("Part")
+	orbe.Name = "PulsoCristal"
+	orbe.Shape = Enum.PartType.Ball
+	orbe.Anchored, orbe.CanCollide, orbe.CanQuery, orbe.CanTouch, orbe.CastShadow = true, false, false, false, false
+	orbe.Material = Enum.Material.Neon
+	orbe.Color = colores.nucleo
+	orbe.Transparency = 0.1
+	orbe.Size = Vector3.new(0.4, 0.4, 0.4)
+	orbe.CFrame = CFrame.new(punta)
+	orbe.Parent = contenedor()
+	TweenService:Create(orbe, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(1.6, 1.6, 1.6),
+		Transparency = 1,
+		Color = colores.cuerpo,
+	}):Play()
+	Debris:AddItem(orbe, 0.26)
+
+	-- Aro de luz alrededor de la punta, mirando a la camara
+	local camara = Workspace.CurrentCamera
+	local aro = Instance.new("Part")
+	aro.Name = "AroCristal"
+	aro.Shape = Enum.PartType.Cylinder
+	aro.Anchored, aro.CanCollide, aro.CanQuery, aro.CanTouch, aro.CastShadow = true, false, false, false, false
+	aro.Material = Enum.Material.Neon
+	aro.Color = colores.halo
+	aro.Transparency = 0.35
+	aro.Size = Vector3.new(0.05, 0.6, 0.6)
+	-- El eje del cilindro (X) apunta a la camara: se ve como un disco que se abre
+	local haciaCamara = if camara then (camara.CFrame.Position - punta) else Vector3.new(0, 0, 1)
+	aro.CFrame = CFrame.lookAt(punta, punta + haciaCamara) * CFrame.Angles(0, math.pi / 2, 0)
+	aro.Parent = contenedor()
+	TweenService:Create(aro, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.02, 3.2, 3.2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(aro, 0.34)
+end
+
+local function rayosDelCielo(punto: Vector3, punta: Vector3?, impacto: boolean, propio: boolean, excluir: { Instance })
+	local principal = PALETA_RAYO[1]
+	local desde = origenCielo(punto, excluir)
+
+	-- Pulso del cristal: el baculo brilla en la punta (esfera que se hincha y se apaga y un aro que se expande),
+	-- sin nada que salga disparado
+	if punta then
+		pulsoCristal(punta, principal)
+		local boca = soporte(punta, 0.8)
+		luzTemporal(boca, principal.cuerpo, 4, 10, 0.3)
+		sonido(boca, SONIDO_RAYO, if propio then 0.5 else 0.35, 0.55 + math.random() * 0.08)
 	end
 
-	-- Luz a lo largo del rayo y destello en la punta del baculo
-	luzTemporal(soporte(origen + delta / 2, DURACION_RAYO + 0.15), 4, math.clamp(largo * 0.6, 10, 24))
-	local boca = soporte(origen, 0.9)
-	luzTemporal(boca, 3, 8)
-	chispasMagicas(boca, 8, 8)
-	sonido(boca, SONIDO_RAYO, if propio then 0.55 else 0.4, 0.5 + math.random() * 0.08)
-	sonido(boca, SONIDO_CHISPAZO, if propio then 0.4 else 0.28, 1.6 + math.random() * 0.2)
+	-- Rayo principal y segundo destello con otra forma
+	nubeCielo(desde, principal)
+	dibujarRayo(desde, punto, 1, principal, DURACION_RAYO)
+	task.delay(0.07, function()
+		dibujarRayo(desde, punto, 0.7, principal, DURACION_RAYO * 0.7)
+	end)
 
-	-- Impacto: chispas, luz y chasquido (mas fuertes si alcanza a un enemigo)
-	local fin = soporte(destino, 1.2)
-	fin.CFrame = CFrame.lookAt(destino, destino - u)
-	luzTemporal(fin, if impacto then 5 else 3, if impacto then 14 else 9)
-	chispasMagicas(fin, if impacto then 24 else 12, if impacto then 18 else 11)
-	sonido(fin, SONIDO_CHISPAZO, if impacto then (if propio then 0.6 else 0.42) else 0.3, 1.15 + math.random() * 0.15)
+	-- Rayos secundarios de colores: nacen del mismo trozo de cielo y caen todos en la misma zona del impacto
+	for i = 1, if impacto then 3 else 2 do
+		local colores = PALETA_RAYO[(i % (#PALETA_RAYO - 1)) + 2]
+		local cerca = punto + Vector3.new((math.random() * 2 - 1) * 0.8, 0, (math.random() * 2 - 1) * 0.8)
+		local arriba = desde + Vector3.new((math.random() * 2 - 1) * 2.5, (math.random() - 0.5) * 2, (math.random() * 2 - 1) * 2.5)
+		task.delay(0.03 + i * 0.045, function()
+			dibujarRayo(arriba, cerca, 0.45, colores, DURACION_RAYO * 0.8)
+		end)
+	end
+
+	-- Impacto
+	local fin = soporte(punto, 1.6)
+	luzTemporal(fin, principal.cuerpo, if impacto then 7 else 4, if impacto then 20 else 12, DURACION_RAYO + 0.15)
+	chispasMagicas(fin, principal, if impacto then 30 else 16, if impacto then 22 else 14)
+	chispasMagicas(fin, PALETA_RAYO[2], if impacto then 14 else 6, 16)
+	estallido(punto, principal, impacto)
+	sonido(fin, SONIDO_CHISPAZO, if propio then 0.6 else 0.42, 1.2 + math.random() * 0.15)
+	sonido(fin, SONIDO_GOLPE_SECO, if propio then 0.5 else 0.32, 0.45 + math.random() * 0.08) -- trueno sordo
 end
 
 local function alRayo(datos: { [string]: any })
-	local origen = datos.origen
 	local punto = datos.punto
-	if typeof(origen) ~= "Vector3" or typeof(punto) ~= "Vector3" then
+	if typeof(punto) ~= "Vector3" or not cerca(punto) then
 		return
 	end
-	if not cerca(origen) and not cerca(punto) then
-		return
+	-- El rayo del cielo no choca con personajes ni con el enemigo alcanzado
+	local excluir: { Instance } = { contenedor() }
+	for _, j in ipairs(Players:GetPlayers()) do
+		if j.Character then
+			table.insert(excluir, j.Character)
+		end
 	end
-	-- Sale de la punta visible del baculo (pose animada en este cliente) si esta donde debe
+	local objetivo = datos.objetivo
+	if typeof(objetivo) == "Instance" and objetivo:IsA("Model") then
+		table.insert(excluir, objetivo)
+	end
+	-- Punta visible del baculo en este cliente (para la chispa que llama al rayo)
+	local punta: Vector3? = nil
 	local lanzador = datos.lanzador
 	if typeof(lanzador) == "Instance" and lanzador:IsA("Model") then
 		local tool = lanzador:FindFirstChild("BaculoAmatista")
-		local punta = tool and tool:FindFirstChild("PuntaMagia", true)
-		if punta and punta:IsA("Attachment") and (punta.WorldPosition - origen).Magnitude <= DISTANCIA_PUNTA then
-			origen = punta.WorldPosition
+		local att = tool and tool:FindFirstChild("PuntaMagia", true)
+		if att and att:IsA("Attachment") then
+			punta = att.WorldPosition
 		end
 	end
-	rayoMorado(origen, punto, datos.impacto == true, datos.atacante == jugador.UserId)
+	if not punta and typeof(datos.origen) == "Vector3" then
+		punta = datos.origen
+	end
+	rayosDelCielo(punto, punta, datos.impacto == true, datos.atacante == jugador.UserId, excluir)
 end
 
 local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, duracion: number)

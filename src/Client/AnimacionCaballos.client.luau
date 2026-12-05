@@ -93,6 +93,13 @@ type Establo = {
 	paso: number, -- fase de la zancada (rad)
 	marcha: number, -- 0 parado .. 1 galope (suavizado)
 	velocidad: number, -- studs/s (suavizada)
+	-- salto (solo monturas, 2026-12-05)
+	aire: boolean, -- en pleno salto o caida
+	bajando: boolean, -- ya paso el punto mas alto
+	tAire: number, -- s en el aire (tope de seguridad)
+	salto: number, -- 0 en el suelo .. 1 pose de salto (suavizado)
+	subida: number, -- -1 cayendo .. +1 subiendo (suavizado)
+	impacto: number, -- 1 al aterrizar .. 0 (amortiguacion de la caida)
 }
 
 local establos: { [Model]: Establo } = {}
@@ -186,6 +193,12 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 		paso = math.random() * math.pi * 2,
 		marcha = 0,
 		velocidad = 0,
+		aire = false,
+		bajando = false,
+		tAire = 0,
+		salto = 0,
+		subida = 0,
+		impacto = 0,
 	}
 	return true
 end
@@ -348,9 +361,95 @@ local function animarEstablo(e: Establo, t: number, dt: number)
 	animarCola(e, t, dt, 0)
 end
 
--- Montura de jugador: patas segun la velocidad horizontal
+-- Salto (2026-12-05): se deduce de la velocidad vertical, que replica la fisica del jinete (ControlMontura le da
+-- VEL_SALTO = 42 hacia arriba). Entra en el aire con mas de UMBRAL_SALTO studs/s hacia arriba (o cayendo de un
+-- desnivel) y sale al volver a apoyarse despues de haber bajado: subir una cuesta al galope (vy < 15) no cuenta.
+local UMBRAL_SALTO = 18
+local SONIDO_CASCOS = "rbxasset://sounds/action_jump_land.mp3"
+local TEXTURA_POLVO = "rbxasset://textures/particles/smoke_main.dds"
+
+-- Al caer: golpe de cascos y polvo bajo el caballo (local a cada cliente)
+local function aterrizaje(e: Establo)
+	local tam = e.malla.Size
+	local base = e.malla.Position - Vector3.new(0, tam.Y * 0.45, 0)
+	local p = Instance.new("Part")
+	p.Name = "PolvoSalto"
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+	p.Transparency = 1
+	p.Size = Vector3.new(1, 1, 1)
+	p.CFrame = CFrame.new(base)
+	local polvo = Instance.new("ParticleEmitter")
+	polvo.Texture = TEXTURA_POLVO
+	polvo.Rate = 0
+	polvo.Lifetime = NumberRange.new(0.5, 0.9)
+	polvo.Speed = NumberRange.new(4, 8)
+	polvo.SpreadAngle = Vector2.new(180, 10)
+	polvo.Drag = 3
+	polvo.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 2.6) })
+	polvo.Transparency = NumberSequence.new(0.4, 1)
+	polvo.Color = ColorSequence.new(Color3.fromRGB(196, 176, 140))
+	polvo.Parent = p
+	local s = Instance.new("Sound")
+	s.SoundId = SONIDO_CASCOS
+	s.Volume = 0.55
+	s.PlaybackSpeed = 0.8 + math.random() * 0.1
+	s.RollOffMaxDistance = 70
+	s.Parent = p
+	p.Parent = workspace.CurrentCamera or workspace
+	polvo:Emit(14)
+	s:Play()
+	task.delay(1.5, function()
+		p:Destroy()
+	end)
+end
+
+local function actualizarSalto(e: Establo, vy: number, dt: number)
+	if not e.aire then
+		if vy > UMBRAL_SALTO or vy < -UMBRAL_SALTO * 1.5 then
+			e.aire, e.bajando, e.tAire = true, vy < 0, 0
+		end
+	else
+		e.tAire += dt
+		if vy < -6 then
+			e.bajando = true
+		end
+		if (e.bajando and vy > -3) or e.tAire > 3 then
+			e.aire = false
+			e.impacto = 1
+			aterrizaje(e)
+		end
+	end
+	e.salto += ((if e.aire then 1 else 0) - e.salto) * math.min(1, dt * (if e.aire then 16 else 12))
+	e.subida += (clamp(vy / 40, -1, 1) - e.subida) * math.min(1, dt * 10)
+	e.impacto = math.max(0, e.impacto - dt * 3)
+end
+
+-- Poses clave del salto (grados). Como un caballo real sobre un obstaculo:
+--   despegue: manos recogidas arriba, pies estirados atras empujando, pecho alto, cabeza arriba;
+--   cima:     "bascula": cuello estirado hacia delante y abajo, manos plegadas, pies siguiendo, cuerpo plano;
+--   bajada:   manos estiradas por delante para recibir el suelo, pies recogidos bajo el cuerpo, pecho bajo y
+--             cabeza que sube para equilibrar.
+-- manos/pies: + adelanta el casco; cuerpo: + levanta el pecho; cuello: + lo baja/estira; cabeza: + hocico abajo.
+type PoseSalto = { manos: number, pies: number, cuerpo: number, cuello: number, cabeza: number, cola: number }
+local DESPEGUE: PoseSalto = { manos = 62, pies = -42, cuerpo = 16, cuello = 4, cabeza = -4, cola = 0.8 }
+local CIMA: PoseSalto = { manos = 48, pies = -18, cuerpo = 0, cuello = 20, cabeza = 6, cola = 1 }
+local BAJADA: PoseSalto = { manos = 22, pies = 18, cuerpo = -10, cuello = 6, cabeza = -10, cola = 0.6 }
+
+-- Valor de la pose segun la subida (-1 cayendo .. 0 cima .. +1 subiendo)
+local function poseSalto(campo: string, sube: number): number
+	local cima = (CIMA :: any)[campo]
+	if sube >= 0 then
+		return cima + ((DESPEGUE :: any)[campo] - cima) * sube
+	end
+	return cima + ((BAJADA :: any)[campo] - cima) * -sube
+end
+
+-- Montura de jugador: patas segun la velocidad horizontal (y pose de salto en el aire)
 local function animarMontura(e: Establo, t: number, dt: number)
 	local v = e.malla.AssemblyLinearVelocity
+	actualizarSalto(e, v.Y, dt)
+	local s0 = e.salto
+	local sube = e.subida
 	local objetivo = Vector3.new(v.X, 0, v.Z).Magnitude
 	e.velocidad += (objetivo - e.velocidad) * math.min(1, dt * 8)
 	local vel = e.velocidad
@@ -372,17 +471,32 @@ local function animarMontura(e: Establo, t: number, dt: number)
 		{ math.pi, math.pi + 0.2 }, -- BL
 		{ 0, math.pi + 0.75 }, -- BR
 	}
+	-- Salto: pose del aire mezclada con la marcha; al caer, impacto que amortigua (manos frenando, pies bajo el
+	-- cuerpo, pecho que cede y cabeza que sube). Patas algo desacompasadas (una mano y un pie van por delante).
+	local imp = suave(e.impacto)
+	local manosAire = rad(poseSalto("manos", sube))
+	local piesAire = rad(poseSalto("pies", sube))
 	for i, pata in ipairs(e.patas) do
 		local d = desfases[i]
 		local desfase = d[1] + (d[2] - d[1]) * galope
 		local ang = amp * sin(fase + desfase)
+		local delantera = i <= 2
+		if s0 > 0.001 then
+			local escalonado = rad(if delantera then 6 else 4) * (if i % 2 == 1 then 1 else -1)
+			local aire = (if delantera then manosAire else piesAire) + escalonado
+			ang = ang * (1 - s0) + aire * s0
+		end
+		if imp > 0.001 then
+			ang += (if delantera then rad(-10) else rad(12)) * imp
+		end
 		poner(pata, pata.lat, e.signoPata * ang)
 	end
-	-- Cuerpo: dos rebotes por zancada
+	-- Cuerpo: dos rebotes por zancada; en el salto el pecho sube al despegar y baja al caer; al aterrizar cede
 	local cuerpo = e.cuerpo
 	if cuerpo then
-		local rebote = 0.012 * largo * m * (0.5 + 0.5 * cos(2 * fase))
-		local cabeceo = rad(2.5) * galope * sin(fase)
+		local rebote = 0.012 * largo * m * (0.5 + 0.5 * cos(2 * fase)) * (1 - s0) - 0.03 * largo * imp
+		local pecho = rad(poseSalto("cuerpo", sube)) * s0 - rad(4) * imp
+		local cabeceo = rad(2.5) * galope * sin(fase) * (1 - s0) - e.signoBajar * pecho
 		cuerpo.hueso.CFrame = cuerpo.reposo * CFrame.new(cuerpo.arriba * rebote) * CFrame.fromAxisAngle(cuerpo.lat, cabeceo)
 	end
 	-- Cabeza y cuello: parado mira a los lados; en marcha cabecea con la zancada
@@ -392,9 +506,14 @@ local function animarMontura(e: Establo, t: number, dt: number)
 	local cuelloAng = rad(2) * sin(t * 1.1 + f) * quieto + (rad(5) * m + rad(6) * galope * sin(fase + 0.6))
 	local cabezaAng = rad(3) * sin(t * 0.7 + f * 2) * quieto - rad(8) * m * (1 - galope) + rad(4) * galope * sin(fase + 1.2)
 	local giroLado = rad(10) * sin(t * 0.35 + f) * quieto
+	-- Salto: cuello y cabeza segun la fase (bascula en la cima); al aterrizar la cabeza sube para equilibrar
+	cuelloAng = cuelloAng * (1 - s0) + rad(poseSalto("cuello", sube)) * s0 - rad(8) * imp
+	cabezaAng = cabezaAng * (1 - s0) + rad(poseSalto("cabeza", sube)) * s0 - rad(6) * imp
+	giroLado *= 1 - s0
 	poner(e.cuello, e.cuello.lat, s * cuelloAng)
 	poner(e.cabeza, e.cabeza.lat, s * cabezaAng, if giroLado ~= 0 then CFrame.fromAxisAngle(e.cabeza.arriba, giroLado) else nil)
-	animarCola(e, t, dt, m)
+	-- Cola: levantada al correr y tendida detras en el aire
+	animarCola(e, t, dt, math.max(m, poseSalto("cola", sube) * s0))
 end
 
 --------------------------------------------------------------------------------

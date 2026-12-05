@@ -44,10 +44,11 @@ AnimacionCombate.DURACION_MAZAZO = 0.98
 AnimacionCombate.FRACCION_IMPACTO_MAZA = 0.6 -- fin de la descarga: aqui el cliente avisa al servidor
 AnimacionCombate.NUM_VARIANTES_MAZA = 2
 
--- Baculo de Amatista (2026-12-05): lanzamiento de rayo. Recoge el baculo junto al hombro y lo adelanta apuntando
--- con el cristal al objetivo (rapido: el rayo sale a FRACCION_LANZAMIENTO). Menor que el enfriamiento (0.75 s).
-AnimacionCombate.DURACION_LANZAMIENTO = 0.55
-AnimacionCombate.FRACCION_LANZAMIENTO = 0.34 -- instante en el que el cristal apunta y sale el rayo
+-- Baculo de Amatista (2026-12-05): invocacion del rayo. Alza el baculo al cielo (el cristal se carga de luz) y lo
+-- baja apuntando al objetivo: en ese instante (FRACCION_LANZAMIENTO) cae el rayo del cielo (SistemaCombate,
+-- RETRASO_RAYO = 0.65 * 0.5). Menor que el enfriamiento (0.75 s).
+AnimacionCombate.DURACION_LANZAMIENTO = 0.65
+AnimacionCombate.FRACCION_LANZAMIENTO = 0.5 -- instante en el que el baculo apunta y cae el rayo
 
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
@@ -139,17 +140,61 @@ local VARIANTES_MAZA: { { Pose } } = {
 -- Fases del mazazo (fraccion de DURACION_MAZAZO): carga larga, descarga corta, remate y recuperacion
 local FASES_MAZA = { preparacion = 0.5, golpe = 0.6, remate = 0.78 }
 
--- Lanzamiento con el baculo: reposo -> recoge (cristal atras, junto al hombro) -> adelanta el brazo inclinando el
--- cristal hacia el objetivo con un medio paso -> sostiene la pose mientras sale el rayo (y vuelta a reposo).
+-- Invocacion con el baculo: reposo -> alza el baculo por encima de la cabeza con el cristal al cielo (cuerpo
+-- arqueado atras, mirada arriba, mano izquierda abierta hacia arriba) -> lo baja de golpe apuntando con el cristal
+-- al objetivo con una zancada -> sostiene la pose mientras cae el rayo (y vuelta a reposo).
 local VARIANTES_BACULO: { { Pose } } = {
 	{
 		REPOSO,
-		pose({ th = 0.75, ph = -0.3, ze = -0.15, co = 0.7, mu = -0.35, yaw = -0.35, pit = -0.08, cab = 0.06, izq = 0.3, flex = 0.25, paso = -0.1, giro = -0.15 }),
-		pose({ th = 0.55, ph = 0.18, ze = 0.05, co = -0.15, mu = 0.95, yaw = 0.25, pit = 0.12, cab = -0.04, izq = -0.35, flex = 0.4, paso = 0.45, giro = 0.12 }),
-		pose({ th = 0.5, ph = 0.2, ze = 0.05, co = -0.1, mu = 0.85, yaw = 0.22, pit = 0.1, cab = -0.04, izq = -0.3, flex = 0.35, paso = 0.4, giro = 0.1 }),
+		pose({ th = 1.75, ph = 0.08, ze = 0, co = 0.12, mu = -0.35, yaw = -0.08, pit = -0.28, cab = 0.3, izq = 1.05, flex = 0.15, paso = -0.15, giro = -0.05 }),
+		pose({ th = 0.35, ph = 0.16, ze = 0.04, co = -0.12, mu = 1.15, yaw = 0.22, pit = 0.24, cab = -0.1, izq = -0.45, flex = 0.6, paso = 0.6, giro = 0.12 }),
+		pose({ th = 0.4, ph = 0.18, ze = 0.04, co = -0.1, mu = 1.05, yaw = 0.2, pit = 0.2, cab = -0.08, izq = -0.4, flex = 0.5, paso = 0.55, giro = 0.1 }),
 	},
 }
-local FASES_BACULO = { preparacion = 0.22, golpe = AnimacionCombate.FRACCION_LANZAMIENTO, remate = 0.7 }
+-- Subida lenta (carga), bajada rapida hasta el rayo y pose sostenida un momento
+local FASES_BACULO = { preparacion = 0.38, golpe = AnimacionCombate.FRACCION_LANZAMIENTO, remate = 0.78 }
+
+-- Carga del cristal (local a cada cliente): mientras el baculo sube, el cristal brilla cada vez mas y atrae
+-- chispas moradas; al bajar suelta un destello. Se busca la PuntaMagia de la Tool que lleva en la mano.
+local function cargaCristal(personaje: Model)
+	local tool = personaje:FindFirstChildOfClass("Tool")
+	local punta = tool and tool:FindFirstChild("PuntaMagia", true)
+	if not punta or not punta:IsA("Attachment") then
+		return
+	end
+	local carga = AnimacionCombate.DURACION_LANZAMIENTO * AnimacionCombate.FRACCION_LANZAMIENTO
+	local luz = Instance.new("PointLight")
+	luz.Name = "CargaRayo"
+	luz.Color = Color3.fromRGB(196, 120, 255)
+	luz.Brightness = 0.5
+	luz.Range = 6
+	luz.Shadows = false
+	luz.Parent = punta
+	local chispas = Instance.new("ParticleEmitter")
+	chispas.Name = "CargaRayo"
+	chispas.Rate = 55
+	chispas.Lifetime = NumberRange.new(0.2, 0.35)
+	-- Chisporroteo alrededor del cristal (en un Attachment el emisor sale de un punto)
+	chispas.SpreadAngle = Vector2.new(180, 180)
+	chispas.Speed = NumberRange.new(1, 3.5)
+	chispas.Drag = 3
+	chispas.LightEmission = 1
+	chispas.LightInfluence = 0
+	chispas.Color = ColorSequence.new(Color3.fromRGB(250, 230, 255), Color3.fromRGB(176, 92, 255))
+	chispas.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 0.16) })
+	chispas.Transparency = NumberSequence.new(0.1, 0.6)
+	chispas.LockedToPart = true
+	chispas.Parent = punta
+	TweenService:Create(luz, TweenInfo.new(carga, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = 6, Range = 14 }):Play()
+	task.delay(carga, function()
+		chispas.Enabled = false -- (sin rafaga al soltar: el pulso del cristal lo dibuja ReaccionesCombate)
+		TweenService:Create(luz, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0, Range = 4 }):Play()
+		task.delay(0.4, function()
+			luz:Destroy()
+			chispas:Destroy()
+		end)
+	end)
+end
 
 -- Atenuacion del giro de cintura y cadera de los tajos
 local GIRO_CINTURA = 0.55
@@ -523,6 +568,7 @@ function AnimacionCombate.lanzamiento(personaje: Model, propio: boolean?)
 	e.sonidoPendiente = true
 	e.impactoPendiente = false
 	e.propio = propio == true
+	cargaCristal(personaje)
 end
 
 -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.

@@ -260,7 +260,7 @@ local DESCRIPCIONES: { [string]: string } = {
 	Hierro = "Mena de hierro de las Minas de Hierro. Fúndela con Carbón en el horno de la Herrería [E].",
 	LingoteHierro = "Lingote de hierro fundido. Con él se forja la armadura de hierro en el yunque de la Herrería [E].",
 	MazaConPinchos = "Botín del Trol de las Cavernas. Golpe seco y pesado: más daño que la espada, pero más lenta.",
-	BaculoAmatista = "Arma principal del Mago Alfredo (hueco 1). Lanza rayos morados a distancia hacia donde apuntas. No se puede eliminar.",
+	BaculoAmatista = "Arma principal del Mago Alfredo (hueco 1). Hace caer rayos del cielo sobre el enemigo al que apuntas (35 studs). No se puede eliminar.",
 	Amatista = "Cristal de amatista picado en las Minas de Amatista. El Mercader lo compra a buen precio.",
 	NucleoAmatista = "OBJETO DE MISIÓN. Geoda que guardaba un Guardián de Amatista: roca por fuera y, por dentro, cuarzo blanco y amatista púrpura alrededor de un corazón que brilla. No se vende.",
 }

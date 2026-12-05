@@ -3,9 +3,10 @@
 -- (Las MASCOTAS acompanantes son otra cosa: ranura AM1, SistemaMascotas / MascotasJugadores.)
 --
 --   * Establo: el ProximityPrompt "HablarJinete" del Caballero Jinete lo atiende SistemaJinete (mision del
---     Jinete y el Mago, 2026-12-05). Solo con Perfil.MisionJineteMago = 4 llama a
+--     Jinete y el Mago, 2026-12-05): tras su ventana de dialogo (o directo con la mision completada) llama a
 --     ServerStorage.EventosMontura.AbrirEstablo (BindableFunction), que abre su menu (AbrirMenuNPC, el mismo
---     menu de NPC que el Mercader y el Herrero). Antes de completar la mision no se abre ni se compra nada.
+--     menu de NPC que el Mercader y el Herrero). Hasta Perfil.MisionJineteMago = 4 el menu se ve con todo
+--     BLOQUEADO y no se compra nada (validado aqui y en SistemaMascotas).
 --     Dos pestanas:
 --       - MONTURA: comprar el caballo (ConfigMontura.PRECIO_CABALLO Oro) -> Perfil.TieneMontura = 1.
 --       - MASCOTAS: invocadores de mascota (ReplicatedStorage.Mascotas); la compra la hace SistemaMascotas
@@ -20,7 +21,9 @@
 --         justa de su cadera y le da la propiedad de red del caballo: lo conduce ControlMontura.
 --       - Montado: lo baja por el lado libre del caballo y guarda el caballo con una nube de polvo y un sonido.
 --     Enfriamiento ConfigMontura.ENFRIAMIENTO entre invocar y guardar (atributo MonturaListaEn del Player).
---     Si salta del caballo (Espacio / boton de saltar), muere o reaparece, el caballo se guarda solo.
+--     Espacio / boton de saltar hacen saltar al caballo (ControlMontura desactiva el estado Jumping del jinete,
+--     asi que ya no le bajan de la silla); para bajar, V. Si aun asi deja la silla, muere o reaparece, el caballo
+--     se guarda solo.
 --   * EstadoMontura (servidor -> cliente): { montado, listaEn, mensaje? } tras cada cambio.
 --   * Atributos del Player: Montado (bool; AnimacionJugadores pone la pose de jinete en los demas
 --     clientes), MonturaListaEn, TieneMontura (lo publica EstadisticasJugador).
@@ -676,6 +679,18 @@ local function cercaDelJinete(player: Player): boolean
 	return (raiz.Position - punto.Position).Magnitude <= ConfigMontura.ALCANCE_JINETE
 end
 
+-- Con la mision sin completar el establo se ve, pero cada articulo sale BLOQUEADO (y el servidor no vende)
+local function bloquearOpcion(opcion: { [string]: any }): { [string]: any }
+	if opcion.estado == "ES TUYO" then
+		return opcion
+	end
+	opcion.estado = "MISIÓN PENDIENTE"
+	opcion.textoBoton = "BLOQUEADO"
+	opcion.habilitado = false
+	opcion.detalleTexto = "Completa la misión del Caballero Jinete para comprarlo"
+	return opcion
+end
+
 local function seccionMontura(player: Player): { [string]: any }
 	local oro = oroDe(player)
 	local precio = ConfigMontura.PRECIO_CABALLO
@@ -740,15 +755,27 @@ local function seccionMascotas(player: Player): { [string]: any }
 end
 
 local function enviarMenu(player: Player)
+	local abierto = establoAbierto(player)
+	local montura = seccionMontura(player)
+	local mascotas = seccionMascotas(player)
+	if not abierto then
+		for _, seccion in ipairs({ montura, mascotas }) do
+			for _, opcion in ipairs(seccion.opciones) do
+				bloquearOpcion(opcion)
+			end
+		end
+	end
 	AbrirMenuNPC:FireClient(player, {
 		tipo = TIPO_MENU,
 		titulo = "ESTABLO · CABALLERO JINETE",
-		resumen = string.format(
-			"Oro: %d   ·   Caballo: %s   ·   Montar o bajar: botón Montura [V]",
-			oroDe(player),
-			if tieneMontura(player) then "sí" else "no"
-		),
-		secciones = { seccionMontura(player), seccionMascotas(player) },
+		resumen = if abierto
+			then string.format(
+				"Oro: %d   ·   Caballo: %s   ·   Montar o bajar: botón Montura [V]",
+				oroDe(player),
+				if tieneMontura(player) then "sí" else "no"
+			)
+			else string.format("Establo cerrado hasta completar la misión del Caballero Jinete   ·   Oro: %d", oroDe(player)),
+		secciones = { montura, mascotas },
 	})
 end
 
@@ -840,15 +867,13 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 	enviarMenu(player)
 end)
 
--- (2026-12-05) El prompt "HablarJinete" lo atiende SistemaJinete (dialogo y mision). Con la mision completada
--- llama aqui para abrir el establo: ServerStorage.EventosMontura.AbrirEstablo(player) -> abierto (bool).
+-- (2026-12-05) El prompt "HablarJinete" lo atiende SistemaJinete (dialogo y mision); tras el dialogo (o directo
+-- con la mision completada) llama aqui: ServerStorage.EventosMontura.AbrirEstablo(player) -> abierto (bool).
+-- Sin la mision completada el menu se abre con todo BLOQUEADO (las compras se rechazan igualmente aqui y en
+-- SistemaMascotas).
 local function abrirEstablo(player: Player): boolean
 	if player:GetAttribute("DatosCargados") ~= true then
 		Aviso:FireClient(player, "Tus datos aun se estan cargando")
-		return false
-	end
-	if not establoAbierto(player) then
-		Aviso:FireClient(player, AVISO_ESTABLO_CERRADO)
 		return false
 	end
 	if not cercaDelJinete(player) then

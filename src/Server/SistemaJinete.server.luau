@@ -16,9 +16,11 @@
 	       Hierro completa de la Herreria) explica que falta; si los cumple, el Jinete pide perdon al Mago Alfredo
 	       por no ayudarle en las Cuevas de Amatista -> 1.
 	  - 1 / 2: recuerda el objetivo (los pasos 1 -> 2 -> 3 los resuelve SistemaMago).
-	  - 3: agradece el perdon del Mago -> 4 y abre el establo.
+	  - 3: agradece el perdon del Mago -> 4.
 	  - 4: abre directamente el establo (SistemaMontura: ServerStorage.EventosMontura.AbrirEstablo).
-	Mientras la mision no este completada el establo no se abre ni vende (SistemaMontura / SistemaMascotas).
+	Los mensajes de la mision van APARTE, en la ventana DialogoNPC (remote AbrirDialogoNPC); al pulsar CONTINUAR
+	(ContinuarDialogoNPC "Jinete", solo si se le mostro un dialogo y sigue cerca) se abre el establo. Mientras la
+	mision no este completada el establo se ve pero no vende nada (SistemaMontura / SistemaMascotas).
 ]]
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -96,15 +98,17 @@ local function asegurarRemote(nombre: string): RemoteEvent
 	return nuevo
 end
 
-local AbrirMenuNPC = asegurarRemote("AbrirMenuNPC")
+-- Dialogo aparte (ventana DialogoNPC): servidor -> cliente y CONTINUAR (cliente -> servidor) abre el establo
+local AbrirDialogoNPC = asegurarRemote("AbrirDialogoNPC")
+local ContinuarDialogoNPC = asegurarRemote("ContinuarDialogoNPC")
 local Aviso = asegurarRemote("Aviso")
 
 local NOMBRE_PROMPT = "HablarJinete"
 local NOMBRES_NPC = { "NPC_Jinete", "CaballeroJinete" }
--- Menu de dialogo: tipo propio para que sus botones no lleguen al establo (AccionMenuNPC "Jinete")
-local TIPO_DIALOGO = "JineteMision"
+local ID_DIALOGO = "Jinete"
 local ALCANCE = 18
 local ENFRIAMIENTO_PROMPT = 0.5
+local VIGENCIA_DIALOGO = 120 -- s que un dialogo abierto sigue dando paso al establo
 
 local CAMPO_MISION = "MisionJineteMago"
 -- 0 = bloqueada / disponible
@@ -175,29 +179,20 @@ local function requisitosPendientes(player: Player): { string }
 	return faltan
 end
 
-local function dialogo(player: Player, resumen: string, nombre: string, frase: string, objetivo: string, estado: string)
-	AbrirMenuNPC:FireClient(player, {
-		tipo = TIPO_DIALOGO,
-		titulo = "ESTABLO · CABALLERO JINETE",
-		resumen = resumen,
-		secciones = {
-			{
-				id = "Mision",
-				nombre = "Misión",
-				opciones = {
-					{
-						id = "Dialogo",
-						nombre = nombre,
-						descripcion = frase,
-						detalleTexto = objetivo,
-						vista = { tipo = "caballo", id = "Caballo" },
-						estado = estado,
-						textoBoton = estado,
-						habilitado = false,
-					},
-				},
-			},
-		},
+-- Dialogo pendiente por jugador: CONTINUAR solo abre el establo si antes se le mostro un dialogo
+local dialogoHasta: { [Player]: number } = {}
+
+-- Ventana de dialogo de la mision (aparte); al pulsar CONTINUAR se abre el establo
+local function dialogo(player: Player, titulo: string, frase: string, objetivo: string, estado: string)
+	dialogoHasta[player] = os.clock() + VIGENCIA_DIALOGO
+	AbrirDialogoNPC:FireClient(player, {
+		id = ID_DIALOGO,
+		npc = "Caballero Jinete",
+		titulo = titulo,
+		frase = frase,
+		objetivo = objetivo,
+		estado = estado,
+		boton = "VER ESTABLO",
 	})
 end
 
@@ -237,21 +232,24 @@ local function hablar(player: Player)
 
 	if mision.Value == VOLVER_JINETE then
 		mision.Value = COMPLETADA
-		Aviso:FireClient(player, "Caballero Jinete: «¡El Mago Alfredo me ha perdonado! Gracias, amigo. Mi establo es tuyo.»")
-		abrirEstablo(player)
+		dialogo(
+			player,
+			"El perdón del Mago",
+			"«¡El Mago Alfredo me ha perdonado! Gracias, amigo. Desde hoy mi establo está abierto para ti: caballos y mascotas.»",
+			"Recompensa: el establo del Caballero Jinete ya vende caballo y mascotas",
+			"MISIÓN COMPLETADA"
+		)
 		return
 	end
 
 	if mision.Value == HABLAR_MAGO or mision.Value == CONSEGUIR_NUCLEO then
-		local objetivo = if mision.Value == HABLAR_MAGO
-			then "Objetivo: habla con el Mago Alfredo en su torre"
-			else "Objetivo: lleva 1 Núcleo de Amatista al Mago Alfredo"
 		dialogo(
 			player,
-			"Misión en curso: el perdón del Mago Alfredo",
 			"El perdón del Mago",
-			"«¿Has hablado ya con el Mago Alfredo? Hasta que me perdone, mi establo seguirá cerrado.»",
-			objetivo,
+			"«¿Has hablado ya con el Mago Alfredo? Hasta que me perdone, no podré venderte nada de mi establo.»",
+			if mision.Value == HABLAR_MAGO
+				then "Objetivo: habla con el Mago Alfredo en su torre"
+				else "Objetivo: lleva 1 Núcleo de Amatista al Mago Alfredo",
 			"EN CURSO"
 		)
 		return
@@ -260,28 +258,23 @@ local function hablar(player: Player)
 	-- Disponible (0): primero los requisitos de la cadena
 	local faltan = requisitosPendientes(player)
 	if #faltan > 0 then
-		local lista = table.concat(faltan, ", ")
-		Aviso:FireClient(player, "Caballero Jinete: «Vuelve cuando estés mejor equipado.» Te falta: " .. lista)
 		dialogo(
 			player,
-			"Establo cerrado: el Caballero Jinete no confía aún en ti",
 			"Aún no confío en ti",
-			"«Un jinete necesita buen equipo. Vuelve con tu pico y armadura de cuarzo y de hierro completas.»",
-			"Te falta: " .. lista,
+			"«Un jinete necesita buen equipo. Vuelve cuando tengas tu pico y las armaduras de cuarzo y de hierro completas, y hablaremos.»",
+			"Te falta: " .. table.concat(faltan, ", "),
 			"BLOQUEADA"
 		)
 		return
 	end
 
 	mision.Value = HABLAR_MAGO
-	Aviso:FireClient(player, "Nueva misión: pide al Mago Alfredo que perdone al Caballero Jinete")
 	dialogo(
 		player,
-		"Nueva misión: el perdón del Mago Alfredo",
 		"El perdón del Mago",
-		"«Le negué mi ayuda al Mago Alfredo cuando buscaba un objeto en las Cuevas de Amatista. Ve a su torre y pídele que me perdone.»",
-		"Objetivo: habla con el Mago Alfredo",
-		"ACEPTADA"
+		"«Le negué mi ayuda al Mago Alfredo cuando buscaba un objeto en las Cuevas de Amatista. Ve a su torre y pídele que me perdone; hasta entonces mi establo seguirá cerrado.»",
+		"Objetivo: habla con el Mago Alfredo en su torre",
+		"NUEVA MISIÓN"
 	)
 end
 
@@ -309,7 +302,29 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	end
 end)
 
+-- CONTINUAR en la ventana de dialogo: abre el establo (bloqueado hasta completar la mision; SistemaMontura)
+ContinuarDialogoNPC.OnServerEvent:Connect(function(player: Player, id: any)
+	if id ~= ID_DIALOGO then
+		return
+	end
+	local vigente = dialogoHasta[player]
+	dialogoHasta[player] = nil
+	if not vigente or os.clock() > vigente or ocupado[player] then
+		return
+	end
+	if not cercaDelJinete(player) then
+		return
+	end
+	ocupado[player] = true
+	local ok, err = pcall(abrirEstablo, player)
+	ocupado[player] = nil
+	if not ok then
+		warn("[SistemaJinete] error al abrir el establo: " .. tostring(err))
+	end
+end)
+
 Players.PlayerRemoving:Connect(function(player)
 	ocupado[player] = nil
 	ultimoPrompt[player] = nil
+	dialogoHasta[player] = nil
 end)
