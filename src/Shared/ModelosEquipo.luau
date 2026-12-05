@@ -2356,5 +2356,190 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	fijarPivoteVisual(visual, handle)
 end
 
+--------------------------------------------------------------------------------
+-- BACULO DE AMATISTA (tienda del Mago Alfredo, 2026-12-05)
+--------------------------------------------------------------------------------
+-- Arma principal a distancia (hueco H1). Mismo contrato que la Espada y la Maza: el Handle (invisible) es el
+-- punto de agarre y la vara va a lo largo de +Y, asi el agarre por defecto la sostiene vertical con el cristal
+-- arriba. Vara de ebano con anillos de plata, empunadura de cuero, contera y engarce de oro con cuatro garras
+-- que abrazan un cristal de amatista Neon (con luz y destellos). Attachment "PuntaMagia" en la punta del
+-- cristal: de ahi sale el rayo morado (ReaccionesCombate). TipoArma = "Baculo" (ControlArma / SistemaCombate).
+
+ModelosEquipo.LARGO_BACULO = 4.6
+ModelosEquipo.COLOR_RAYO = rgb(186, 96, 255)
+
+function ModelosEquipo.aplicarBaculoAmatista(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 1.0, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Báculo de Amatista"
+	herramienta:SetAttribute("TipoArma", "Baculo")
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualBaculo" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") or hijo:IsA("Light") or hijo:IsA("ParticleEmitter") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualBaculo"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local ebano = rgb(38, 26, 22)
+	local ebanoClaro = rgb(58, 40, 32)
+	local cuero = rgb(66, 40, 30)
+	local plata = rgb(200, 204, 214)
+	local oro = rgb(214, 170, 72)
+	local oroOscuro = rgb(150, 112, 44)
+	local amatista = rgb(176, 92, 255)
+	local amatistaOscura = rgb(112, 52, 178)
+	local lila = rgb(224, 190, 255)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), CF(0, y, 0) * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = reflejo,
+		})
+	end
+
+	-- Vara de ebano: de y = -2.55 (contera) a y = 1.75 (engarce). El agarre (Handle) queda en y = 0.
+	local vara = cil("Vara", 4.3, 0.085, -0.4, MAT.Wood, ebano)
+	-- Vetas mas claras a lo largo de la vara (dos tiras finas)
+	for i, ang in ipairs({ 0.4, 2.6 }) do
+		pieza("Veta" .. i, V3(0.02, 3.6, 0.03), CF(math.cos(ang) * 0.083, -0.55, math.sin(ang) * 0.083) * ANG(0, -ang, 0), MAT.Wood, ebanoClaro)
+	end
+	-- Empunadura de cuero con tiras alternas
+	for i, y in ipairs({ -0.36, -0.2, -0.04, 0.12, 0.28 }) do
+		cil("Empunadura" .. i, 0.14, 0.104, y, MAT.Leather, if i % 2 == 0 then cuero else oscurecer(cuero, 0.75))
+	end
+	-- Anillos de plata
+	for i, y in ipairs({ -1.85, -1.1, -0.5, 0.42, 1.05 }) do
+		cil("AnilloPlata" .. i, 0.06, 0.106, y, MAT.Metal, plata, 0.3)
+	end
+	-- Contera de oro
+	cil("Contera", 0.2, 0.1, -2.47, MAT.Metal, oro, 0.2)
+	pieza("ConteraPunta", V3(0.17, 0.17, 0.17), CF(0, -2.6, 0), MAT.Metal, oroOscuro, { forma = Enum.PartType.Ball, reflejo = 0.2 })
+
+	-- Engarce: collar, caliz y cuatro garras de oro que abrazan el cristal
+	cil("Collar", 0.12, 0.13, 1.74, MAT.Metal, oro, 0.25)
+	cil("CollarPlata", 0.05, 0.145, 1.82, MAT.Metal, plata, 0.35)
+	pieza("Caliz", V3(0.34, 0.26, 0.34), CF(0, 1.92, 0), MAT.Metal, oro, { forma = Enum.PartType.Ball, reflejo = 0.25 })
+	for k = 0, 3 do
+		local a = k * PI / 2 + PI / 4
+		local giro = CF(0, 0, 0) * ANG(0, -a, 0)
+		-- tramo inferior: sale hacia fuera; tramo superior: se cierra sobre el cristal
+		pieza("Garra" .. k .. "A", V3(0.05, 0.34, 0.07), CF(0, 2.12, 0) * giro * CF(0.17, 0, 0) * ANG(0, 0, rad(-16)), MAT.Metal, oro, { reflejo = 0.25 })
+		pieza("Garra" .. k .. "B", V3(0.045, 0.3, 0.06), CF(0, 2.4, 0) * giro * CF(0.19, 0, 0) * ANG(0, 0, rad(22)), MAT.Metal, oroOscuro, { reflejo = 0.25 })
+		pieza("GemaPlata" .. k, V3(0.07, 0.07, 0.07), CF(0, 1.92, 0) * giro * CF(0.17, 0, 0), MAT.Neon, lila, { forma = Enum.PartType.Ball })
+	end
+
+	-- Cristal de amatista: cuerpo prismatico (girado 45 grados) y punta en diamante, Neon brillante
+	local cristal = pieza("Cristal", V3(0.28, 0.6, 0.28), CF(0, 2.32, 0) * ANG(0, rad(45), 0), MAT.Neon, amatista)
+	pieza("CristalPunta", V3(0.2, 0.2, 0.2), CF(0, 2.66, 0) * ANG(rad(45), rad(45), 0) * ANG(0, 0, rad(35)), MAT.Neon, lila)
+	-- Cristales menores en la base, inclinados hacia fuera
+	for k = 0, 2 do
+		local a = k * 2 * PI / 3
+		pieza(
+			"CristalMenor" .. k,
+			V3(0.11, 0.3, 0.11),
+			CF(0, 2.08, 0) * ANG(0, -a, 0) * CF(0.12, 0, 0) * ANG(0, rad(45), rad(-24)),
+			MAT.Glass,
+			amatistaOscura,
+			{ transparencia = 0.15, reflejo = 0.2 }
+		)
+	end
+
+	-- Luz y destellos del cristal (MedievalUI.modeloDeTool los quita en los iconos)
+	local luz = Instance.new("PointLight")
+	luz.Name = "LuzCristal"
+	luz.Color = amatista
+	luz.Brightness = 1.6
+	luz.Range = 8
+	luz.Shadows = false
+	luz.Parent = cristal
+	local destellos = Instance.new("ParticleEmitter")
+	destellos.Name = "DestellosCristal"
+	destellos.Rate = 5
+	destellos.Lifetime = NumberRange.new(0.5, 0.9)
+	destellos.Speed = NumberRange.new(0.3, 0.9)
+	destellos.SpreadAngle = Vector2.new(180, 180)
+	destellos.LightEmission = 1
+	destellos.LightInfluence = 0
+	destellos.Color = ColorSequence.new(lila, amatista)
+	destellos.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.09), NumberSequenceKeypoint.new(1, 0) })
+	destellos.Transparency = NumberSequence.new(0.1, 1)
+	destellos.Parent = cristal
+
+	-- Punta de la magia: origen del rayo morado
+	local punta = Instance.new("Attachment")
+	punta.Name = "PuntaMagia"
+	punta.Position = V3(0, 2.78, 0)
+	punta.Parent = handle
+
+	fijarPivoteVisual(visual, handle, vara)
+end
+
+-- Baculo en el costado izquierdo (BaculoEnfundado). Si se pasa la Tool se copia su visual; si no, se construye uno
+-- nuevo en memoria. Devuelve un Model con PrimaryPart = copia del Handle (eje Y = vara, cristal arriba).
+function ModelosEquipo.crearBaculoEnfundado(herramienta: Tool?): Model?
+	local fuente = herramienta
+	local temporal: Tool? = nil
+	if not fuente or not fuente:FindFirstChild("VisualBaculo") then
+		local t = Instance.new("Tool")
+		t.Name = "BaculoAmatista"
+		ModelosEquipo.aplicarBaculoAmatista(t)
+		temporal = t
+		fuente = t
+	end
+	local modelo = crearArmaEnfundada(fuente :: Tool, "VisualBaculo", "BaculoEnfundado")
+	if temporal then
+		temporal:Destroy()
+	end
+	if modelo then
+		-- Enfundado brilla menos: luz tenue y sin destellos
+		for _, d in ipairs(modelo:GetDescendants()) do
+			if d:IsA("PointLight") then
+				d.Brightness = 0.6
+				d.Range = 5
+			elseif d:IsA("ParticleEmitter") then
+				d.Enabled = false
+			end
+		end
+		local visual = modelo:FindFirstChild("VisualBaculo")
+		local raiz = modelo.PrimaryPart
+		local vara = visual and visual:FindFirstChild("Vara")
+		if visual and visual:IsA("Model") and raiz and vara and vara:IsA("BasePart") then
+			fijarPivoteVisual(visual, raiz, vara)
+		end
+	end
+	return modelo
+end
 
 return ModelosEquipo

@@ -6,6 +6,10 @@
 -- antigua mision "Recolectar Tela y Savia" se aceptaba en silencio al pulsar E sobre el Mercader y quedaba como
 -- mision fantasma en el HUD; se ha retirado y la Tela y la Savia se recogen libremente con E. Aqui solo queda
 -- el aviso "+1 Tela (+XP, +Oro)" de cada recogida.
+-- (2026-12-05) Mision de historia Caballero Jinete <-> Mago Alfredo (Perfil.MisionJineteMago, la resuelven
+-- SistemaJinete y SistemaMago): sus pasos 1..3 se anaden a la lista del HUD como una fila mas (mision =
+-- "JineteMago", tipo = "historia", textoCuenta = "Paso N/3"), lista para entregar (dorada) con el Nucleo en el
+-- paso 2 o en el paso 3. Los contratos del Cazador no cambian y los campos "legacy" siguen siendo los suyos.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -89,6 +93,47 @@ end
 
 HunterQuestService:Iniciar()
 
+-- Objetivo activo de la mision del Jinete y el Mago (nil si no esta en curso: 0 o 4)
+local function valorPerfil(player: Player, nombre: string): number
+	local perfil = player:FindFirstChild("Perfil")
+	local v = perfil and perfil:FindFirstChild(nombre)
+	return if v and v:IsA("IntValue") then v.Value else 0
+end
+
+local function misionJineteMago(player: Player): { [string]: any }?
+	local paso = valorPerfil(player, "MisionJineteMago")
+	if paso < 1 or paso > 3 then
+		return nil
+	end
+	local nucleos = valorPerfil(player, "NucleoAmatista")
+	local titulo: string
+	local progreso = 0
+	local lista = false
+	if paso == 1 then
+		titulo = "Jinete: habla con el Mago Alfredo"
+	elseif paso == 2 then
+		lista = nucleos >= 1
+		progreso = math.min(nucleos, 1)
+		titulo = if lista then "Mago: entrega el Núcleo de Amatista" else "Mago: consigue 1 Núcleo de Amatista"
+	else
+		lista = true
+		progreso = 1
+		titulo = "Vuelve con el Caballero Jinete"
+	end
+	return {
+		mision = "JineteMago",
+		tipo = "historia",
+		paso = paso,
+		titulo = titulo,
+		progreso = progreso,
+		meta = 1,
+		textoCuenta = string.format("Paso %d/3", paso),
+		lista = lista,
+		-- Listo para entregar: arriba del todo; si no, tras los contratos listos y antes del resto
+		prioridad = if lista then 0 else 1.5,
+	}
+end
+
 -- Todos los contratos de caza abiertos o listos para entregar (varios a la vez). El HUD los lista en este orden:
 -- primero los listos para entregar, luego el contrato que el jugador tocó por última vez y después el resto.
 local function listarMisiones(player: Player): { { [string]: any } }
@@ -127,6 +172,12 @@ local function listarMisiones(player: Player): { { [string]: any } }
 		agregar(enemigo, 3)
 	end
 
+	-- Mision de historia del Jinete y el Mago (pasos 1..3)
+	local historia = misionJineteMago(player)
+	if historia then
+		table.insert(lista, historia)
+	end
+
 	table.sort(lista, function(a, b)
 		if a.prioridad ~= b.prioridad then
 			return a.prioridad < b.prioridad
@@ -140,8 +191,14 @@ local function enviarProgreso(player: Player, mensaje: string?)
 	sincronizarAtributosMision(player)
 	local misiones = listarMisiones(player)
 
-	-- Campos "legacy" (una sola mision) para lo que aun los lea: la primera de la lista
-	local primera = misiones[1]
+	-- Campos "legacy" (una sola mision) para lo que aun los lea: el primer contrato de caza de la lista
+	local primera: { [string]: any }? = nil
+	for _, m in ipairs(misiones) do
+		if m.tipo == "caza" then
+			primera = m
+			break
+		end
+	end
 	ProgresoActualizado:FireClient(player, {
 		misiones = misiones,
 		mision = if primera then primera.mision else nil,
@@ -200,7 +257,12 @@ end)
 
 local function abrirMenuCazador(player: Player)
 	local secciones = HunterQuestService:ObtenerSeccionesMenu(player)
-	local activos = #listarMisiones(player)
+	local activos = 0
+	for _, m in ipairs(listarMisiones(player)) do
+		if m.tipo == "caza" then
+			activos += 1
+		end
+	end
 	AbrirMenuNPC:FireClient(player, {
 		tipo = "Cazador",
 		titulo = "CONTRATOS DEL CAZADOR",
@@ -268,6 +330,32 @@ local function alEntrarJugador(player: Player)
 	task.delay(1.2, function()
 		if player.Parent then
 			enviarProgreso(player)
+		end
+	end)
+	-- Mision del Jinete y el Mago: el HUD se refresca al avanzar de paso o al conseguir / entregar un Nucleo
+	task.spawn(function()
+		local perfil = player:WaitForChild("Perfil", 30)
+		if not perfil then
+			return
+		end
+		local pendiente = false
+		local function refrescar()
+			if pendiente then
+				return
+			end
+			pendiente = true
+			task.defer(function()
+				pendiente = false
+				if player.Parent then
+					enviarProgreso(player)
+				end
+			end)
+		end
+		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista" }) do
+			local v = perfil:WaitForChild(campo, 10)
+			if v and v:IsA("IntValue") then
+				v.Changed:Connect(refrescar)
+			end
 		end
 	end)
 end

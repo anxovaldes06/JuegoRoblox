@@ -16,9 +16,10 @@
 local ConfigMontura = {
 	ALTURA_CABALLO = 7.4, -- alto de la malla del caballo (studs)
 	ETIQUETA = "MonturaJugador", -- CollectionService: AnimacionCaballos anima sus patas
-	PRECIO_CABALLO = 250, -- Oro (Caballero Jinete)
+	-- (2026-12-05) 1000 Oro; el establo solo abre tras la mision del Jinete y el Mago (Perfil.MisionJineteMago = 4)
+	PRECIO_CABALLO = 1000, -- Oro (Caballero Jinete)
 	ENFRIAMIENTO = 1.75, -- s entre invocar y guardar (antispam)
-	ALCANCE_JINETE = 16, -- studs al Caballero Jinete para usar su menu
+	ALCANCE_JINETE = 18, -- studs al Caballero Jinete para usar su menu (igual que el resto de NPC)
 
 	-- Velocidades (studs/s). El jugador a pie anda a 16: a caballo se va casi al doble al trote (WASD /
 	-- joystick a fondo) y a casi el triple al galope (Shift, L3 o joystick a fondo TIEMPO_GALOPE s).

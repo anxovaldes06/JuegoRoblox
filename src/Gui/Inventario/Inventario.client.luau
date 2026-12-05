@@ -599,7 +599,8 @@ local function esArmaPrincipal(nombre: string?): boolean
 	if not nombre or MedievalUI.esMaterial(nombre) then
 		return false
 	end
-	if nombre == "Espada" then
+	-- (2026-12-05) El Baculo de Amatista es arma principal aunque su Tool aun no haya llegado
+	if nombre == "Espada" or nombre == "BaculoAmatista" then
 		return true
 	end
 	local tool = MedievalUI.buscarTool(player, nombre)
@@ -1115,6 +1116,11 @@ local function pedirConfirmacion(id: string)
 	-- La Espada puede estar guardada en la mochila, pero no se borra (es el arma por defecto).
 	if esFijo(id) or item == "Espada" or item == "Escudo" then
 		mostrarAviso(AVISO_FIJOS)
+		return
+	end
+	-- (2026-12-05) El Baculo de Amatista no se elimina (el servidor tambien lo impide)
+	if item == "BaculoAmatista" then
+		mostrarAviso("El Báculo de Amatista no se puede eliminar")
 		return
 	end
 	if not item then

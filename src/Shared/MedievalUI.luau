@@ -246,6 +246,7 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	CorazaHierro = "Coraza de Hierro",
 	PernerasHierro = "Perneras de Hierro",
 	MazaConPinchos = "Maza con pinchos",
+	BaculoAmatista = "Báculo de Amatista",
 	Amatista = "Amatista",
 	NucleoAmatista = "Núcleo de Amatista",
 }
@@ -259,6 +260,7 @@ local DESCRIPCIONES: { [string]: string } = {
 	Hierro = "Mena de hierro de las Minas de Hierro. Fúndela con Carbón en el horno de la Herrería [E].",
 	LingoteHierro = "Lingote de hierro fundido. Con él se forja la armadura de hierro en el yunque de la Herrería [E].",
 	MazaConPinchos = "Botín del Trol de las Cavernas. Golpe seco y pesado: más daño que la espada, pero más lenta.",
+	BaculoAmatista = "Arma principal del Mago Alfredo (hueco 1). Lanza rayos morados a distancia hacia donde apuntas. No se puede eliminar.",
 	Amatista = "Cristal de amatista picado en las Minas de Amatista. El Mercader lo compra a buen precio.",
 	NucleoAmatista = "OBJETO DE MISIÓN. Geoda que guardaba un Guardián de Amatista: roca por fuera y, por dentro, cuarzo blanco y amatista púrpura alrededor de un corazón que brilla. No se vende.",
 }
@@ -541,6 +543,9 @@ function MedievalUI.giroVista(nombre: string): CFrame
 		return CFrame.Angles(math.rad(12), math.pi + math.rad(giro), 0)
 	elseif nombre == "MazaConPinchos" then
 		return CFrame.Angles(math.rad(-10), math.rad(25), math.rad(-38))
+	elseif nombre == "BaculoAmatista" then
+		-- Vara en diagonal con el cristal arriba a la derecha y un leve 3/4 para ver las garras del engarce
+		return CFrame.Angles(math.rad(-8), math.rad(22), math.rad(-42))
 	elseif Mascotas.es(nombre) then
 		-- Invocador de mascota: el icono ya mira a +Z (la camara); recto, con un leve 3/4 y vista desde arriba
 		return CFrame.Angles(math.rad(10), math.rad(-18), 0)
@@ -557,6 +562,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualFlautaPan")
 		or tool:FindFirstChild("VisualArmadura")
 		or tool:FindFirstChild("VisualMaza")
+		or tool:FindFirstChild("VisualBaculo")
 		or tool:FindFirstChild(Mascotas.VISUAL)
 		or tool:FindFirstChild("Handle")
 	if not visual then

@@ -326,7 +326,8 @@ velo.ZIndex = 5
 velo.Parent = botonPocion
 
 --------------------------------------------------------------------------------
--- Panel de Misiones arriba a la derecha (contratos de caza activos, 300 px de ancho)
+-- Panel de Misiones arriba a la derecha (contratos de caza activos y, desde 2026-12-05, el paso activo de la
+-- mision del Jinete y el Mago Alfredo: tipo = "historia", dorada cuando esta lista para entregar; 300 px de ancho)
 -- (2026-12-02) Vive en su propia ScreenGui "PanelMisionesHUD" con DisplayOrder 25: se ve por ENCIMA de la
 -- Mochila (DisplayOrder 20, que oscurece el resto del HUD) y del Mapa. Se oculta mientras hay abierta una
 -- tienda o el menu de un NPC (su cabecera quedaria tapada). El boton [-]/[+] lo pliega a una sola linea
@@ -544,8 +545,14 @@ local function mostrarMisiones(lista: { { [string]: any } })
 		local meta = math.max(1, tonumber(m.meta) or 1)
 		local listaParaEntregar = m.lista == true
 		local color = if listaParaEntregar then C_ORO else C_TEXTO
-		local cuenta = if listaParaEntregar then "¡ENTREGAR!" else string.format("%d / %d", progreso, meta)
-		crearFilaMision(i, tostring(m.titulo or ""), cuenta, progreso / meta, color)
+		-- Mision de historia (Jinete y Mago Alfredo): muestra su paso ("Paso 2/3") en vez de un contador de bajas
+		local historia = m.tipo == "historia"
+		local cuenta = if listaParaEntregar
+			then "¡ENTREGAR!"
+			elseif historia and type(m.textoCuenta) == "string" then m.textoCuenta
+			else string.format("%d / %d", progreso, meta)
+		local fraccion = if historia and type(m.paso) == "number" then math.clamp((m.paso - 1 + progreso / meta) / 3, 0, 1) else progreso / meta
+		crearFilaMision(i, tostring(m.titulo or ""), cuenta, fraccion, color)
 	end
 	if #lista > visibles then
 		local resto = #lista - visibles
@@ -555,7 +562,7 @@ local function mostrarMisiones(lista: { { [string]: any } })
 		extra.Size = UDim2.new(1, 0, 0, 12)
 		extra.BackgroundTransparency = 1
 		extra.FontFace = FUENTE_MED
-		extra.Text = string.format("y %d mision%s mas (habla con el Cazador)", resto, if resto == 1 then "" else "es")
+		extra.Text = string.format("y %d mision%s mas", resto, if resto == 1 then "" else "es")
 		extra.TextColor3 = C_SUB
 		extra.TextSize = 11
 		extra.TextXAlignment = Enum.TextXAlignment.Center

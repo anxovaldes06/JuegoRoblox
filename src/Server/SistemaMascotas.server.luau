@@ -22,6 +22,10 @@ local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local ENFRIAMIENTO_COMPRA = 0.5
+-- (2026-12-05) El establo solo vende con la mision del Jinete y el Mago completada (Perfil.MisionJineteMago = 4).
+-- El botin (EntregarMascotaBotin) no depende de la mision.
+local CAMPO_MISION = "MisionJineteMago"
+local MISION_COMPLETADA = 4
 
 --------------------------------------------------------------------------------
 -- Plantillas
@@ -80,6 +84,10 @@ local function comprar(player: Player, nombre: string): (boolean, string)
 	local ok, exito, mensaje = pcall(function(): (boolean, string)
 		if player:GetAttribute("DatosCargados") ~= true then
 			return false, "Tus datos aun se estan cargando"
+		end
+		local mision = valorPerfil(player, CAMPO_MISION)
+		if not mision or mision.Value ~= MISION_COMPLETADA then
+			return false, "El establo del Caballero Jinete sigue cerrado: completa su misión primero"
 		end
 		if ObjetosUnicos.sincronizar(player, nombre) then
 			return false, string.format("Ya tienes %s", def.visible)

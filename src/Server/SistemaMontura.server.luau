@@ -2,8 +2,11 @@
 -- SistemaMontura (ServerScriptService, 2026-12-04): autoridad de la MONTURA (el caballo del jugador, tecla V).
 -- (Las MASCOTAS acompanantes son otra cosa: ranura AM1, SistemaMascotas / MascotasJugadores.)
 --
---   * Establo: el ProximityPrompt "HablarJinete" del Caballero Jinete abre su menu (AbrirMenuNPC, el mismo
---     menu de NPC que el Mercader y el Herrero) con dos pestanas:
+--   * Establo: el ProximityPrompt "HablarJinete" del Caballero Jinete lo atiende SistemaJinete (mision del
+--     Jinete y el Mago, 2026-12-05). Solo con Perfil.MisionJineteMago = 4 llama a
+--     ServerStorage.EventosMontura.AbrirEstablo (BindableFunction), que abre su menu (AbrirMenuNPC, el mismo
+--     menu de NPC que el Mercader y el Herrero). Antes de completar la mision no se abre ni se compra nada.
+--     Dos pestanas:
 --       - MONTURA: comprar el caballo (ConfigMontura.PRECIO_CABALLO Oro) -> Perfil.TieneMontura = 1.
 --       - MASCOTAS: invocadores de mascota (ReplicatedStorage.Mascotas); la compra la hace SistemaMascotas
 --         (ServerStorage.EventosMascotas.ComprarMascota).
@@ -28,7 +31,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -60,8 +62,11 @@ local AccionMenuNPC = asegurarRemote("AccionMenuNPC")
 local Aviso = asegurarRemote("Aviso")
 
 local ETIQUETA = ConfigMontura.ETIQUETA
-local NOMBRE_PROMPT_JINETE = "HablarJinete"
 local TIPO_MENU = "Jinete"
+-- (2026-12-05) El establo solo abre con la mision del Jinete y el Mago completada
+local CAMPO_MISION = "MisionJineteMago"
+local MISION_COMPLETADA = 4
+local AVISO_ESTABLO_CERRADO = "El establo del Caballero Jinete sigue cerrado: habla con él para ganarte su confianza"
 local SONIDO_CASCOS = "rbxasset://sounds/action_jump_land.mp3"
 local TEXTURA_POLVO = "rbxasset://textures/particles/smoke_main.dds"
 
@@ -649,6 +654,10 @@ local function perfilValor(player: Player, nombre: string): number
 	return if v and v:IsA("IntValue") then v.Value else 0
 end
 
+local function establoAbierto(player: Player): boolean
+	return perfilValor(player, CAMPO_MISION) == MISION_COMPLETADA
+end
+
 local function jinete(): Instance?
 	return Workspace:FindFirstChild("NPC_Jinete") or Workspace:FindFirstChild("CaballeroJinete")
 end
@@ -744,6 +753,10 @@ local function enviarMenu(player: Player)
 end
 
 local function comprarCaballo(player: Player)
+	if not establoAbierto(player) then
+		Aviso:FireClient(player, AVISO_ESTABLO_CERRADO)
+		return
+	end
 	if tieneMontura(player) then
 		Aviso:FireClient(player, "Ya tienes caballo: llámalo con el botón Montura [V]")
 		return
@@ -805,6 +818,10 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 		Aviso:FireClient(player, "Acercate al Caballero Jinete para usar el establo")
 		return
 	end
+	if not establoAbierto(player) then
+		Aviso:FireClient(player, AVISO_ESTABLO_CERRADO)
+		return
+	end
 	cerrojo[player] = true
 	local ok, err = pcall(function()
 		if idAccion == "Caballo" then
@@ -823,18 +840,25 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 	enviarMenu(player)
 end)
 
--- El prompt lo crea ModeloJinete (y se recrea al preparar el NPC): se escucha por nombre en el servicio
-ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
-	if prompt.Name ~= NOMBRE_PROMPT_JINETE then
-		return
+-- (2026-12-05) El prompt "HablarJinete" lo atiende SistemaJinete (dialogo y mision). Con la mision completada
+-- llama aqui para abrir el establo: ServerStorage.EventosMontura.AbrirEstablo(player) -> abierto (bool).
+local function abrirEstablo(player: Player): boolean
+	if player:GetAttribute("DatosCargados") ~= true then
+		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		return false
 	end
-	local ahora = os.clock()
-	if ahora - (ultimaAccion[player] or 0) < 0.3 then
-		return
+	if not establoAbierto(player) then
+		Aviso:FireClient(player, AVISO_ESTABLO_CERRADO)
+		return false
 	end
-	ultimaAccion[player] = ahora
+	if not cercaDelJinete(player) then
+		Aviso:FireClient(player, "Acercate al Caballero Jinete para usar el establo")
+		return false
+	end
+	ultimaAccion[player] = os.clock()
 	enviarMenu(player)
-end)
+	return true
+end
 
 --------------------------------------------------------------------------------
 -- Ciclo de vida, combate y antitrampas
@@ -842,7 +866,7 @@ end)
 
 local function vigilarJugador(player: Player)
 	-- Tajos, mazazos y volteretas (SistemaCombate los publica): durante un momento no se puede montar
-	for _, atributo in ipairs({ "AnimTajo", "AnimMazazo", "AnimVoltereta" }) do
+	for _, atributo in ipairs({ "AnimTajo", "AnimMazazo", "AnimBaculo", "AnimVoltereta" }) do
 		player:GetAttributeChangedSignal(atributo):Connect(function()
 			ultimoCombate[player] = os.clock()
 		end)
@@ -926,6 +950,23 @@ do
 		if typeof(player) == "Instance" and player:IsA("Player") then
 			alternar(player)
 			return monturas[player] ~= nil
+		end
+		return false
+	end
+
+	-- Apertura del establo (la usa SistemaJinete cuando la mision esta completada)
+	local existenteEstablo = (carpeta :: Instance):FindFirstChild("AbrirEstablo")
+	local establo: BindableFunction
+	if existenteEstablo and existenteEstablo:IsA("BindableFunction") then
+		establo = existenteEstablo
+	else
+		establo = Instance.new("BindableFunction")
+		establo.Name = "AbrirEstablo"
+		establo.Parent = carpeta
+	end
+	establo.OnInvoke = function(player: any): boolean
+		if typeof(player) == "Instance" and player:IsA("Player") then
+			return abrirEstablo(player)
 		end
 		return false
 	end

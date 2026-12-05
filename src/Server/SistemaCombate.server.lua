@@ -12,6 +12,16 @@
 -- 0.45), 14 de estamina (espada 6), golpe contundente que ignora la mitad de la resistencia del enemigo,
 -- empuja mas, aturde 0.55 s y hace tambalear 0.3 s incluso a los pesados (Golems, Trol). Animacion propia
 -- (AnimacionCombate.mazazo) y golpe seco: ReaccionCombate lleva arma = "maza".
+--
+-- Baculo de Amatista (2026-12-05): arma principal a distancia (Tool "BaculoAmatista", la vende el Mago Alfredo en
+-- SistemaMago). El cliente (ControlArma) envia LanzarRayoBaculo(puntoApuntado: Vector3). Aqui se valida: baculo en
+-- la mano, sin guardia, enfriamiento ENFRIAMIENTO_BACULO (0.75 s) y COSTE_ESTAMINA_BACULO (10). Se publica el
+-- atributo AnimBaculo (Vector2 seq, 1) para que los demas clientes animen el lanzamiento y, RETRASO_RAYO despues
+-- (cuando el cristal apunta), se traza el rayo EN EL SERVIDOR desde la punta del baculo (Attachment PuntaMagia)
+-- hasta ALCANCE_BACULO studs: paredes y terreno lo cortan; si no toca a un enemigo se acepta el enemigo vivo mas
+-- cercano a la trayectoria dentro de un pasillo estrecho. Dano magico = Fuerza * MULTIPLICADOR_BACULO +
+-- BASE_BACULO, reducido por la resistencia del enemigo. ReaccionCombate { tipo = "rayo" } a todos los clientes
+-- (ReaccionesCombate dibuja el rayo morado) y { tipo = "golpe", arma = "baculo" } si impacta.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -54,6 +64,8 @@ local ReaccionCombate = asegurarRemote("ReaccionCombate")
 -- Cliente -> servidor (Hotbar, ranura 2): alternar el escudo entre la mano y la espalda.
 -- El estado se publica en el atributo EscudoEnMano del Player (true por defecto).
 local AlternarEscudo = asegurarRemote("AlternarEscudo")
+-- Cliente -> servidor (Baculo de Amatista): punto al que apunta el jugador (Vector3). El servidor traza el rayo.
+local LanzarRayoBaculo = asegurarRemote("LanzarRayoBaculo")
 
 -- Reaccion fisica al espadazo: empujon y micro-aturdimiento (lo respeta IAEnemigos via AturdidoHasta).
 local EMPUJE_GOLPE = 16
@@ -79,6 +91,17 @@ local VARIANTES_MAZAZO = 2
 local RANURA_MAZA = 3
 local PROBABILIDAD_MAZA_TROL = 0.10 -- se puede forzar en pruebas con el atributo ProbabilidadMazaTrol del script
 local TIPO_TROL = "TrolCaverna"
+
+-- Baculo de Amatista: rayos morados a distancia
+local NOMBRE_BACULO = "BaculoAmatista"
+local ENFRIAMIENTO_BACULO = 0.75
+local COSTE_ESTAMINA_BACULO = 10
+local ALCANCE_BACULO = 55 -- studs desde la punta del baculo
+local PASILLO_BACULO = 2.2 -- radio minimo del pasillo de tolerancia alrededor del rayo
+local RETRASO_RAYO = 0.18 -- s desde el aviso hasta que sale el rayo (AnimacionCombate: 0.55 * 0.34)
+local MULTIPLICADOR_BACULO = 1.25 -- sobre la Fuerza
+local BASE_BACULO = 12 -- dano magico base
+local DISTANCIA_PUNTA_MAXIMA = 8 -- la punta del baculo no puede estar mas lejos del jugador (antitrampas)
 
 -- Escudo: bloquea el 100% del dano de UN golpe por uso.
 -- Estamina (2026-11-28): alzar el escudo tiene un coste inicial y, mientras sigue alzado, drena estamina
@@ -131,6 +154,7 @@ type DatosEscudo = {
 	ultimoTajo: number,
 	seqTajo: number,
 	seqMazazo: number,
+	seqBaculo: number,
 	seqBloqueo: number,
 }
 local estadosEscudo: { [Player]: DatosEscudo } = {}
@@ -199,6 +223,7 @@ local function obtenerEstado(player: Player): DatosEscudo
 		ultimoTajo = 0,
 		seqTajo = 0,
 		seqMazazo = 0,
+		seqBaculo = 0,
 		seqBloqueo = 0,
 	}
 	estadosEscudo[player] = e
@@ -295,7 +320,7 @@ local function aplicarDanoConEscudo(player: Player, danoBruto: number): (number,
 	return 0, true, false
 end
 
--- Arma cuerpo a cuerpo en la mano: "espada", "maza" o nil (enfundada / otra herramienta).
+-- Arma principal en la mano: "espada", "maza", "baculo" (a distancia) o nil (enfundada / otra herramienta).
 local function armaEnMano(player: Player): string?
 	local character = player.Character
 	if not character then
@@ -308,6 +333,10 @@ local function armaEnMano(player: Player): string?
 	if maza and maza:IsA("Tool") then
 		return "maza"
 	end
+	local baculo = character:FindFirstChild(NOMBRE_BACULO)
+	if baculo and baculo:IsA("Tool") then
+		return "baculo"
+	end
 	return nil
 end
 
@@ -318,6 +347,9 @@ local function danoDe(player: Player, arma: string?): number
 		-- Mejora de la Maza en la Herrería (Perfil.NivelMaza): +BONO_AFILADO por nivel, antes del x2.2
 		local maza = espada + (math.max(1, valorPerfil(player, "NivelMaza")) - 1) * BONO_AFILADO
 		return math.floor(maza * MULTIPLICADOR_MAZA + 0.5)
+	elseif arma == "baculo" then
+		-- Dano magico: Fuerza escalada + base (el Afilado de la Herreria es de la espada)
+		return math.floor(fuerza * MULTIPLICADOR_BACULO + BASE_BACULO + 0.5)
 	elseif arma == "espada" then
 		return espada
 	end
@@ -416,6 +448,10 @@ local FUNDA_ESPADA_R15 = CFrame.new(-1.05, 0.35, -0.1) * CFrame.Angles(math.rad(
 local FUNDA_ESPADA_R6 = CFrame.new(-1.15, -0.4, -0.05) * CFrame.Angles(math.rad(148), 0, math.rad(12))
 local FUNDA_MAZA_R15 = CFrame.new(-1.02, 0.42, -0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
 local FUNDA_MAZA_R6 = CFrame.new(-1.12, -0.35, 0.02) * CFrame.Angles(math.rad(160), 0, math.rad(26))
+-- Baculo: vara colgada en el costado izquierdo con el cristal arriba, inclinada hacia atras y hacia fuera
+-- (el agarre del Handle queda por encima de la cadera para que la contera no toque el suelo).
+local FUNDA_BACULO_R15 = CFrame.new(-1.0, 0.9, 0.45) * CFrame.Angles(math.rad(14), 0, math.rad(14))
+local FUNDA_BACULO_R6 = CFrame.new(-1.12, 0.05, 0.45) * CFrame.Angles(math.rad(14), 0, math.rad(14))
 
 local function armaDelHueco1(player: Player): string?
 	local datos = player:FindFirstChild("InventarioDatos")
@@ -428,7 +464,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	if not character then
 		return
 	end
-	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada" }) do
+	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada", "BaculoEnfundado" }) do
 		local previa = character:FindFirstChild(nombre)
 		if previa then
 			previa:Destroy()
@@ -445,6 +481,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	for _, datosArma in ipairs({
 		{ nombre = plantillaEspada and plantillaEspada.Name, crear = ModelosEquipo.crearEspadaEnfundada, funda = "FundaEspada", r15 = FUNDA_ESPADA_R15, r6 = FUNDA_ESPADA_R6 },
 		{ nombre = NOMBRE_MAZA, crear = ModelosEquipo.crearMazaEnfundada, funda = "FundaMaza", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
+		{ nombre = NOMBRE_BACULO, crear = ModelosEquipo.crearBaculoEnfundado, funda = "FundaBaculo", r15 = FUNDA_BACULO_R15, r6 = FUNDA_BACULO_R6 },
 	}) do
 		if datosArma.nombre and datosArma.nombre == h1 then
 			local tool = mochila:FindFirstChild(datosArma.nombre)
@@ -1171,8 +1208,8 @@ AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 	-- Con el arma enfundada (en la Backpack) o con otra herramienta en la mano no se hace dano:
 	-- antes Main.client enviaba este remote en cada clic sin arma y el golpe "a punetazos" restaba vida.
 	local arma = armaEnMano(player)
-	if not arma then
-		return
+	if not arma or arma == "baculo" then
+		return -- el baculo no golpea cuerpo a cuerpo: dispara rayos (LanzarRayoBaculo)
 	end
 
 	if typeof(objetivoClick) == "Instance" then
@@ -1196,13 +1233,191 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 		return
 	end
 	local arma = armaEnMano(player)
-	if not arma then
-		return -- arma enfundada: sin dano
+	if not arma or arma == "baculo" then
+		return -- arma enfundada (sin dano) o baculo (solo rayos)
 	end
 	local cercano = buscarEnemigoCercano(raizJugador)
 	if cercano then
 		aplicarGolpeEnemigo(player, cercano, arma)
 	end
+end)
+
+--------------------------------------------------------------------------------
+-- Baculo de Amatista: rayo morado a distancia (validado y trazado en el servidor)
+--------------------------------------------------------------------------------
+
+local rayoReciente: { [Player]: number } = {}
+
+-- Origen del rayo: la punta del cristal (PuntaMagia) si esta donde debe; si no, delante de la cabeza.
+local function puntaBaculo(character: Model, raiz: BasePart): Vector3
+	local tool = character:FindFirstChild(NOMBRE_BACULO)
+	local punta = tool and tool:FindFirstChild("PuntaMagia", true)
+	if punta and punta:IsA("Attachment") then
+		local p = punta.WorldPosition
+		if (p - raiz.Position).Magnitude <= DISTANCIA_PUNTA_MAXIMA then
+			return p
+		end
+	end
+	local cabeza = character:FindFirstChild("Head")
+	if cabeza and cabeza:IsA("BasePart") then
+		return cabeza.Position + raiz.CFrame.LookVector * 1.2
+	end
+	return raiz.Position + Vector3.new(0, 1.5, 0)
+end
+
+-- Enemigo activo al que pertenece una pieza (o nil)
+local function enemigoDe(inst: Instance?): Model?
+	local actual = inst
+	while actual and actual ~= Workspace do
+		if actual:IsA("Model") and enemigosActivos[actual] then
+			return actual
+		end
+		actual = actual.Parent
+	end
+	return nil
+end
+
+-- Traza el rayo: raycast desde `origen` en `direccion` (unitaria) hasta ALCANCE_BACULO. Las piezas solidas
+-- (paredes, terreno) lo cortan. Si no toca a un enemigo directamente se acepta el enemigo vivo mas cercano a la
+-- trayectoria (antes del corte) dentro de un pasillo estrecho, para perdonar la latencia y los modelos finos.
+-- Devuelve (punto de impacto, enemigo alcanzado o nil).
+local function trazarRayo(character: Model, origen: Vector3, direccion: Vector3): (Vector3, Model?)
+	local excluir: { Instance } = { character }
+	local monturas = Workspace:FindFirstChild("Monturas")
+	if monturas then
+		table.insert(excluir, monturas)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.IgnoreWater = true
+	params.RespectCanCollide = true -- zonas invisibles y adornos sin colision no cortan el rayo
+	local resultado = Workspace:Raycast(origen, direccion * ALCANCE_BACULO, params)
+	if resultado then
+		local golpeado = enemigoDe(resultado.Instance)
+		if golpeado and not golpeado:GetAttribute("Muerto") then
+			return resultado.Position, golpeado
+		end
+	end
+	local largo = if resultado then (resultado.Position - origen).Magnitude else ALCANCE_BACULO
+	local mejor: Model? = nil
+	local mejorT = math.huge
+	local mejorPunto = origen + direccion * largo
+	for modelo, activo in pairs(enemigosActivos) do
+		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") then
+			local hum = modelo:FindFirstChildOfClass("Humanoid")
+			local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+			if hum and hum.Health > 0 and raizEnemigo then
+				local t = (raizEnemigo.Position - origen):Dot(direccion)
+				if t > 0 and t <= largo + 1.5 and t < mejorT then
+					local cercano = origen + direccion * t
+					local radio = math.clamp(raizEnemigo.Size.Magnitude * 0.45, PASILLO_BACULO, PASILLO_BACULO * 2)
+					if (raizEnemigo.Position - cercano).Magnitude <= radio then
+						mejor = modelo
+						mejorT = t
+						mejorPunto = cercano:Lerp(raizEnemigo.Position, 0.6)
+					end
+				end
+			end
+		end
+	end
+	return mejorPunto, mejor
+end
+
+-- Dano magico del rayo a un enemigo (respeta su resistencia; sin penetracion)
+local function aplicarRayoEnemigo(player: Player, modelo: Model, raizJugador: BasePart)
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+		return
+	end
+	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
+	local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+	if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
+		return
+	end
+	if (raizEnemigo.Position - raizJugador.Position).Magnitude > ALCANCE_BACULO + DISTANCIA_PUNTA_MAXIMA then
+		return
+	end
+	local dano = danoDe(player, "baculo")
+	local cfg = configDe(modelo)
+	if cfg and cfg.resistencia > 0 then
+		dano = math.max(1, math.floor(dano * (1 - cfg.resistencia) + 0.5))
+	end
+	modelo:SetAttribute("UltimoAtacante", player.UserId)
+	humanoid.Health = math.max(0, humanoid.Health - dano)
+	actualizarBarraVidaEnemigo(modelo, humanoid)
+	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, "baculo")
+end
+
+local function vectorValido(v: any): boolean
+	if typeof(v) ~= "Vector3" then
+		return false
+	end
+	for _, c in ipairs({ v.X, v.Y, v.Z }) do
+		if c ~= c or math.abs(c) > 1e6 then
+			return false
+		end
+	end
+	return true
+end
+
+LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any)
+	if not vectorValido(puntoPedido) then
+		return
+	end
+	local apuntado = puntoPedido :: Vector3
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local raiz = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not hum or hum.Health <= 0 or not raiz or not raiz:IsA("BasePart") then
+		return
+	end
+	if armaEnMano(player) ~= "baculo" then
+		return
+	end
+	local ahora = os.clock()
+	-- Margen de 0.05 s por la latencia (el cliente espera 0.8 s)
+	if ahora - (rayoReciente[player] or -math.huge) < ENFRIAMIENTO_BACULO - 0.05 then
+		return
+	end
+	local estado = obtenerEstado(player)
+	if estado.bloqueando then
+		return -- con el escudo alzado no se lanza
+	end
+	if estado.estamina < COSTE_ESTAMINA_BACULO then
+		Aviso:FireClient(player, "Estamina insuficiente")
+		return
+	end
+	rayoReciente[player] = ahora
+	gastarEstamina(estado, COSTE_ESTAMINA_BACULO)
+	sincronizar(player, nil)
+	-- Los demas clientes animan el lanzamiento (AnimacionJugadores)
+	estado.seqBaculo += 1
+	player:SetAttribute("AnimBaculo", Vector2.new(estado.seqBaculo, 1))
+
+	local personaje: Model = character
+	local humano: Humanoid = hum
+	local raizJugador: BasePart = raiz
+	task.delay(RETRASO_RAYO, function()
+		-- En el instante del rayo tiene que seguir vivo y con el baculo en la mano
+		if not player.Parent or player.Character ~= personaje or humano.Health <= 0 or armaEnMano(player) ~= "baculo" then
+			return
+		end
+		local origen = puntaBaculo(personaje, raizJugador)
+		local delta = apuntado - origen
+		local direccion = if delta.Magnitude > 0.5 then delta.Unit else raizJugador.CFrame.LookVector
+		local punto, objetivo = trazarRayo(personaje, origen, direccion)
+		if objetivo then
+			aplicarRayoEnemigo(player, objetivo, raizJugador)
+		end
+		ReaccionCombate:FireAllClients({
+			tipo = "rayo",
+			lanzador = personaje,
+			atacante = player.UserId,
+			origen = origen,
+			punto = punto,
+			impacto = objetivo ~= nil,
+		})
+	end)
 end)
 
 -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
@@ -1351,7 +1566,8 @@ local function esModeloEnemigo(inst: Instance): boolean
 	if not hum then
 		return false
 	end
-	if inst.Name == "NPC_Mercader" or inst.Name == "NPC_Cazador" or inst.Name == "NPC_Herrero" then
+	if inst.Name == "NPC_Mercader" or inst.Name == "NPC_Cazador" or inst.Name == "NPC_Herrero"
+		or inst.Name == "NPC_Mago" or inst.Name == "NPC_Jinete" then
 		return false
 	end
 	return true
@@ -1566,6 +1782,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	golpeReciente[player] = nil
+	rayoReciente[player] = nil
 	estadosEscudo[player] = nil
 	ultimoAlternarEscudo[player] = nil
 	volteretas[player] = nil

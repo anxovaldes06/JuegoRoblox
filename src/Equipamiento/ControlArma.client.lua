@@ -20,11 +20,18 @@
 -- saltar (ControladorInputs.botonTactil("Atacar")). Mantenerlo pulsado encadena golpes al ritmo del
 -- enfriamiento; su velo muestra el enfriamiento. El golpe tactil no manda el objetivo bajo el dedo (seria lo
 -- que hay detras del boton): el servidor elige el enemigo mas cercano.
+--
+-- (2026-12-05) Baculo de Amatista (TipoArma = "Baculo", SistemaMago clona aqui este script): no golpea cuerpo a
+-- cuerpo, lanza RAYOS MORADOS. Al pulsar se anima el lanzamiento (AnimacionCombate.lanzamiento) y se envia
+-- LanzarRayoBaculo(punto): el punto se obtiene con un raycast desde la camara (alcance ~55 studs mas la distancia
+-- camara-personaje) hacia el raton, o hacia el centro de la pantalla con el boton tactil Atacar / mando. El
+-- servidor (SistemaCombate) valida enfriamiento (0.75 s) y estamina (10) y traza el rayo de verdad.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -35,10 +42,14 @@ local AnimacionCombateRemote = Remotes:WaitForChild("AnimacionCombate") :: Remot
 local AnimacionCombate = require(ReplicatedStorage:WaitForChild("AnimacionCombate"))
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 
-local esMaza = herramienta:GetAttribute("TipoArma") == "Maza" or herramienta.Name == "MazaConPinchos"
+local tipoArma = herramienta:GetAttribute("TipoArma")
+local esMaza = tipoArma == "Maza" or herramienta.Name == "MazaConPinchos"
+local esBaculo = tipoArma == "Baculo" or herramienta.Name == "BaculoAmatista"
+local LanzarRayoBaculo: RemoteEvent? = if esBaculo then Remotes:WaitForChild("LanzarRayoBaculo") :: RemoteEvent else nil
+local ALCANCE_BACULO = 55
 
--- Un poco mayores que los del servidor (espada 0.45, maza 1.05) para no perder golpes por latencia
-local COOLDOWN_ATAQUE = if esMaza then 1.12 else 0.47
+-- Un poco mayores que los del servidor (espada 0.45, maza 1.05, baculo 0.75) para no perder golpes por latencia
+local COOLDOWN_ATAQUE = if esBaculo then 0.8 elseif esMaza then 1.12 else 0.47
 local NUM_VARIANTES = if esMaza then AnimacionCombate.NUM_VARIANTES_MAZA else AnimacionCombate.NUM_VARIANTES
 local DURACION = if esMaza then AnimacionCombate.DURACION_MAZAZO else AnimacionCombate.DURACION_TAJO
 local IMPACTO = if esMaza then AnimacionCombate.FRACCION_IMPACTO_MAZA else AnimacionCombate.FRACCION_IMPACTO
@@ -60,6 +71,46 @@ local function detenerAnimacion()
 	end
 end
 
+-- Punto al que apunta el jugador: raycast desde la camara hacia el raton (o el centro de la pantalla en tactil y
+-- mando). Si no toca nada, el final del rayo. Alcance: ALCANCE_BACULO mas lo que separa la camara del personaje.
+local function puntoApuntado(char: Model, alCentro: boolean): Vector3?
+	local camara = Workspace.CurrentCamera
+	local raiz = char:FindFirstChild("HumanoidRootPart")
+	if not camara or not raiz or not raiz:IsA("BasePart") then
+		return nil
+	end
+	local pantalla = if alCentro or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+		then camara.ViewportSize / 2
+		else UserInputService:GetMouseLocation()
+	local rayo = camara:ViewportPointToRay(pantalla.X, pantalla.Y)
+	local largo = (camara.CFrame.Position - raiz.Position).Magnitude + ALCANCE_BACULO
+	local excluir: { Instance } = { char }
+	local monturas = Workspace:FindFirstChild("Monturas")
+	if monturas then
+		table.insert(excluir, monturas)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.IgnoreWater = true
+	local r = Workspace:Raycast(rayo.Origin, rayo.Direction * largo, params)
+	return if r then r.Position else rayo.Origin + rayo.Direction * largo
+end
+
+local function lanzarRayo(char: Model, porToque: boolean?)
+	local remoto = LanzarRayoBaculo
+	if not remoto then
+		return
+	end
+	local apuntado = puntoApuntado(char, porToque == true or not UserInputService.MouseEnabled)
+	if not apuntado then
+		return
+	end
+	token += 1
+	AnimacionCombate.lanzamiento(char, true)
+	remoto:FireServer(apuntado)
+end
+
 local function atacar(porToque: boolean?)
 	local char = personaje()
 	if not char then
@@ -70,6 +121,10 @@ local function atacar(porToque: boolean?)
 		return
 	end
 	if player:GetAttribute("Bloqueando") == true then
+		return
+	end
+	if esBaculo then
+		lanzarRayo(char, porToque)
 		return
 	end
 
@@ -192,5 +247,6 @@ UserInputService.InputBegan:Connect(function(entradaUsuario: InputObject, proces
 	if procesado or not equipada or not esEntradaAtaque(entradaUsuario) then
 		return
 	end
-	intentarAtaque(false)
+	-- Baculo con mando: apunta al centro de la pantalla (como el boton tactil). Espada y maza, como siempre.
+	intentarAtaque(esBaculo and entradaUsuario.KeyCode == Enum.KeyCode.ButtonR2)
 end)

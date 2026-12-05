@@ -113,6 +113,9 @@
         },
         "EstadoMontura": {
           "$className": "RemoteEvent"
+        },
+        "LanzarRayoBaculo": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -187,6 +190,9 @@
       },
       "SistemaMascotas": {
         "$path": "src/Server/SistemaMascotas.server.luau"
+      },
+      "SistemaMago": {
+        "$path": "src/Server/SistemaMago.server.luau"
       }
     },
     "ServerStorage": {

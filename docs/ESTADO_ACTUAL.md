@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-12-04
+- Ultima actualizacion: 2026-12-05
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (101 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (107 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -23,16 +23,16 @@ src/
     AnimacionCaballos.client.luau         (2026-12-04, come paja con pose resuelta por raycast; patas de las monturas)
     AnimacionCaldero.client.luau          (2026-11-27)
     AnimacionEnemigos.client.luau
-    AnimacionJugadores.client.luau
+    AnimacionJugadores.client.luau        (2026-12-05, replica AnimBaculo)
     AnimacionVelas.client.luau            (2026-12-03, parpadeo de velas del cruceiro y la iglesia)
     ControlMontura.client.luau            (2026-12-04, tecla V / boton tactil y conduccion del caballo)
     Main.client.luau
     MascotasJugadores.client.luau         (2026-12-04, mascotas acompanantes dibujadas en local)
-    ReaccionesCombate.client.luau
+    ReaccionesCombate.client.luau         (2026-12-05, rayo morado del Baculo de Amatista)
     TiendaChozas.client.luau              (2026-11-27)
     Voltereta.client.luau                 (Fase 3)
   Equipamiento/
-    ControlArma.client.lua
+    ControlArma.client.lua                (2026-12-05, tambien dispara el Baculo de Amatista)
     ControlEscudo.client.lua
     UsoFlautaPan.client.luau              (2026-11-27, dentro de la Tool FlautaDePan)
     UsoPico.client.luau                   (2026-11-27, dentro de la Tool Pico)
@@ -42,7 +42,7 @@ src/
     FeedbackDano/FeedbackDano.client.lua
     ForjaHierro/ForjaHierro.client.luau   (2026-12-01, yunque de la Herreria)
     Hotbar/Hotbar.client.luau             (Fase 3)
-    HUDMisionNivel/HUDMisionNivel.client.lua  (2026-12-02, paleta medieval y panel de misiones plegable)
+    HUDMisionNivel/HUDMisionNivel.client.lua  (2026-12-02, paleta medieval y panel de misiones plegable; 2026-12-05 mision de historia)
     Inventario/Inventario.client.luau     (2026-12-02, barra de accesos Mapa/Mochila/Menu)
     MapaMundo/MapaMundo.client.luau       (2026-12-02, mapa [M] en blanco)
     MenuJuego/MenuJuego.client.lua
@@ -52,6 +52,7 @@ src/
     TiendaAlquimista/TiendaAlquimista.client.luau  (Fase 3)
     TiendaPicapedrero/TiendaPicapedrero.client.luau  (2026-11-29)
   Server/
+    BotinEnemigos.luau                    (2026-12-05, botin del Guardian y del Espiritu de Amatista)
     CicloDiaNoche.server.luau             (2026-11-27)
     EstadisticasJugador.server.lua
     HunterQuestService.luau
@@ -60,15 +61,17 @@ src/
     Mineria.luau                          (2026-11-27)
     ObjetosUnicos.luau                    (2026-11-27)
     ProteccionEstructuras.server.luau     (2026-11-26)
+    RescateCaidas.server.luau             (2026-12-05, rescate de caidas al vacio)
     RetratosEnemigos.server.luau          (2026-12-01, retratos 3D del Cazador)
     SistemaAlquimista.server.luau         (Fase 3)
     SistemaCombate.server.lua
     SistemaEconomia.server.lua
     SistemaForjaHierro.server.luau        (2026-12-01, horno y yunque de la Herreria)
     SistemaInventario.server.luau         (2026-11-26; 2026-12-04 ranura MASCOTA AM1)
-    SistemaJinete.server.luau             (2026-12-04, prepara el Caballero Jinete y calibra el establo al arrancar)
+    SistemaJinete.server.luau             (2026-12-04, prepara el Caballero Jinete; 2026-12-05 dialogo y mision del Jinete)
+    SistemaMago.server.luau               (2026-12-05, Mago Alfredo: pasos de la mision y tienda del Baculo)
     SistemaMascotas.server.luau           (2026-12-04, invocadores de mascota)
-    SistemaMisiones.server.lua
+    SistemaMisiones.server.lua            (2026-12-05, mision de historia en el HUD)
     SistemaMontura.server.luau            (2026-12-04, montura del jugador y menu del establo)
     SistemaNPCsChozas.server.luau         (2026-11-27)
     SistemaPicapedrero.server.luau        (2026-11-29)
@@ -86,6 +89,7 @@ src/
       ConstruirMapaMedieval_Completo.lua   (lanzador)
       CrearCalderoBrebaje.lua              (2026-11-27, Command Bar)
       CrearZonaCarbon.lua                  (2026-11-27, Command Bar)
+      CrearZonaMinasAmatista.lua           (2026-12-05, Command Bar)
       CrearZonaMinasHierro.lua             (2026-12-01, Command Bar)
       EscalarEntorno.lua                   (Fase 3, Command Bar)
       IntegrarEstructuras.lua              (2026-12-02, Command Bar)
@@ -105,13 +109,14 @@ src/
       SincronizarVidaEnemigos.lua          (2026-12-04, Command Bar: vida de los enemigos colocados = ConfigEnemigos)
       TorreMagoLucesHumo.lua               (2026-12-02, Command Bar: luces y humo de la torre)
       ZonaCarbon.luau                      (2026-11-27)
+      ZonaMinasAmatista.luau               (2026-12-05, compartido Command Bar: Minas de Amatista)
       ZonaMinasHierro.luau                 (2026-12-01, compartido constructor/Command Bar)
     ModeloAlquimista.luau                  (2026-11-27, compartido servidor/Edit)
     ModeloDemoledor.luau                   (2026-11-27, compartido servidor/Edit)
     ModeloMedicoBrujo.luau                 (2026-11-27, compartido servidor/Edit)
     ModeloPicapedrero.luau                 (2026-11-29, compartido servidor/Edit)
   Shared/
-    AnimacionCombate.luau
+    AnimacionCombate.luau                 (2026-12-05, pose de lanzamiento con el baculo)
     AnimacionesExtra.luau                 (2026-12-04, poses de pipa/pico/flauta/farol a caballo)
     AnimacionJugador.luau                 (2026-12-04, AnimacionJugador.dominar)
     AnimadorEnemigos.luau
@@ -119,12 +124,13 @@ src/
     ArmaduraHierro.luau                   (2026-12-01, definiciones compartidas)
     Comercio.luau                         (2026-12-01, precios de venta del Mercader)
     ConfigEnemigos.luau
-    ConfigMontura.luau                    (2026-12-04, escala y velocidades del caballo del jugador)
+    ConfigMontura.luau                    (2026-12-04, escala y velocidades del caballo; 2026-12-05 caballo a 1000 Oro)
     ControladorInputs.luau                (2026-12-04, entorno movil, menus abiertos y botones tactiles en arco)
     Hello.luau
     Mascotas.luau                         (2026-12-04, invocadores y modelos de las mascotas)
     MedievalUI.luau                       (2026-12-04, iconos 3D con el giro estable)
-    ModelosEquipo.luau                    (2026-12-04, pivote de los visuales anclado al Handle)
+    ModelosAmatista.luau                  (2026-12-05, Nucleo de Amatista y piezas de amatista)
+    ModelosEquipo.luau                    (2026-12-04, pivote anclado al Handle; 2026-12-05 Baculo de Amatista)
 ```
 
 Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/ServerStorage/Shared`, `src/Equipamiento/Espada` y `src/Equipamiento/Escudo` se eliminaron. `src/Server/SistemaRebirth.server.lua` tambien se elimino: no estaba mapeado y su UI ya habia sido retirada. El escudo del servidor se integro en `SistemaCombate`, por lo que `SistemaEscudo.server.lua` dejo de existir.
@@ -134,9 +140,9 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | Servicio | Instancias declaradas |
 |---|---|
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio`, `ConfigMontura`, `Mascotas` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`, `AlternarMontura`, `EstadoMontura`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ModeloJinete`, `SincronizarVidaEnemigos` |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio`, `ModelosAmatista`, `ConfigMontura`, `Mascotas` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`, `AlternarMontura`, `EstadoMontura`, `LanzarRayoBaculo`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria`, `BotinEnemigos` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `RescateCaidas`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas`, `SistemaMago` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ZonaMinasAmatista`, `CrearZonaMinasAmatista`, `ModeloJinete`, `SincronizarVidaEnemigos` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (22), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `MapaMundo` (19), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`), `ForjaHierro` (25, `Enabled = false`) — DisplayOrder entre parentesis |
 | `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos`, `ControlMontura`, `MascotasJugadores` |
 
@@ -166,6 +172,9 @@ Los archivos del Picapedrero (entradas del 2026-11-29) ya estan declarados en `d
 - **Minas de Hierro (2026-12-01)**: `HerramientasMapa.ZonaMinasHierro` (modulo) + `CrearZonaMinasHierro` (Command Bar, idempotente, Ctrl+Z; tambien seccion "ZonaMinasHierro" del constructor completo, despues de la vegetacion) crean `MapaMedieval.ZonaMinasHierro` en la cordillera OESTE, al final de la Calle Oeste. Reescribe con `WriteVoxels` la franja x -856..-392, z -264..264 con una copia exacta del relieve de la cordillera (`alturaOriginal`) mas una ladera nueva (pie de x = -640 a x = -548 frente a la mina, vuelve al pie original en z = +-250) y lomas/vaguada en la pradera: el camino de tierra (pintado sobre el relieve, sin explanada) sale de (-380, 0), sube y baja por las lomas y sube en rampa por la ladera (corte y terraplen, barandilla) hasta un rellano pequeno a y = 16 con la bocamina (arco de sillares, cartel "MINAS DE HIERRO", antorchas). El tunel BAJA (entibado, faroles, via) hasta la caverna (~90 x 120, suelo llano a y = 0, techo hasta ~34, >= 32 studs de roca encima, dos columnas): 10 vetas `VetaHierro_N` (`TipoRecurso = "Hierro"`, Mineria), 3 `TrolCaverna` (plantilla del Trol articulado), guarida con huesos, espeleotemas. Segundo tunel hacia el norte CERRADO (`Decoracion.PasoRestringido`: reja, cadenas, cartel "PASO CERRADO", `BarreraPaso` invisible; atributos `Restringido = true`, `MisionRequerida = ""`, `Destino = "ZonaProfunda"` para la mision futura). El Trol suelto del pueblo se retira (sin duplicados) y `ColocarEnemigosPueblo` ya no lo coloca.
 - **Hierro, fundicion y forja (2026-12-01)**: `Perfil.Hierro` (mena, +1 por golpe de Pico en una veta) y `Perfil.LingoteHierro` son materiales apilables (`SistemaInventario`, `MedievalUI`). `SistemaForjaHierro`: prompt `FundirHierro` [E] en la fragua de la Herreria (`BrasasFragua`): 1 Hierro + 1 Carbon -> 1 Lingote (validado: datos cargados, distancia, enfriamiento 0.5 s, cerrojo, cobro atomico; avisa de lo que falta; llamarada, chispas y lingote incandescente). Prompt `ForjarHierro` [E] en el yunque (`YunqueSuperficie`) -> `AbrirForjaHierro` / ventana `ForjaHierro` / `ForjarHierro(id)`, mismo patron que la forja de cuarzo. Costes y Defensa (`ArmaduraHierro`): **Casco 15 Lingotes (+5), Coraza 25 (+8), Perneras 10 (+3)**, set +16 (cuarzo: 3/5/2). Progresion: cada pieza de hierro exige TENER su pieza de cuarzo equivalente (`requiere`; `REQUIERE_SET_COMPLETO = false`); la ventana la muestra BLOQUEADA. Marcas `TieneCascoHierro` / `TieneCorazaHierro` / `TienePernerasHierro` (compra unica mientras se tenga, recomprable al perderla). Modelos `ModelosEquipo.aplicarArmaduraHierro` / `vestirArmaduraHierro` (mismo diseno medido que el cuarzo con `estilo = "Hierro"`: hierro batido, ribetes ennegrecidos, remaches de laton, puas, umbos y visera ranurada); los viste `SistemaPicapedrero` (unico sistema que toca el personaje y la ropa por capas). API de servidor `ServerStorage.EventosForja` (`FundirHierro(player)`, `AbrirYunque(player)`).
 - **Maza con pinchos (2026-12-01)**: botin del Trol de las Cavernas, 10% al morir para quien dio el ultimo golpe y solo si no la tiene (`SistemaCombate`; el atributo `ProbabilidadMazaTrol` del script lo fuerza en pruebas). Tool `MazaConPinchos` creada en memoria (`ModelosEquipo.aplicarMaza` + copia de `ControlArma`), objeto unico (`TieneMazaPinchos`, hueco 3 si esta libre), se reentrega al reaparecer. Dano `(Fuerza + Afilado*4 + (NivelMaza-1)*4) * 2.2` (espada x1; cada mejora de la Maza en la Herreria suma +4 al dano base antes del x2.2), enfriamiento 1.05 s (espada 0.45), 14 de estamina (espada 6), ignora la mitad de la resistencia, empuja mas y aturde 0.55 s; a los pesados los hace tambalear 0.3 s. Animacion propia (`AnimacionCombate.mazazo`: mazazo vertical y barrido pesado, carga larga y descarga rapida, 0.98 s) replicada con `AnimMazazo`; golpe seco: sonido grave en dos capas, polvo y lascas, onda y sacudida de camara (`ReaccionCombate.arma = "maza"`).
+- **Mision Caballero Jinete <-> Mago Alfredo (2026-12-05)**: `Perfil.MisionJineteMago` (0..4, DataStore, `EstadisticasJugador` la acota a 0..4). `SistemaJinete` atiende ahora el prompt `HablarJinete` (ya no `SistemaMontura`): en 0 exige `TienePico = 1`, armadura de Cuarzo 3/3 y armadura de Hierro 3/3 (marcas de `ObjetosUnicos`) y, si falta algo, lo explica sin abrir nada; si se cumple pasa a 1 (pedir perdon al Mago por no ayudarle en las Cuevas de Amatista). `SistemaMago` (nuevo) adopta `Workspace.NPC_Mago` y su prompt `HablarMago` (lo crea si falta): 1 -> 2 (exige 1 Nucleo de Amatista), 2 -> 3 consumiendo 1 `NucleoAmatista` (si ya lo lleva en el paso 1, pasa directo) y abre su tienda. De vuelta al Jinete: 3 -> 4 y se abre el establo. Los dialogos se muestran en `MenuNPCs` (tipos `JineteMision` y `Mago`, tarjeta informativa) y con `Aviso`. `SistemaMisiones` anade el paso activo (1..3) al panel del HUD (`tipo = "historia"`, "Paso N/3", dorado con el Nucleo en el paso 2 o en el paso 3); los campos legacy siguen siendo los del Cazador. `SistemaPicapedrero` exige ahora `TienePico = 1` para forjar cuarzo.
+- **Establo bloqueado y caballo a 1000 Oro (2026-12-05)**: con `MisionJineteMago < 4` el establo no se abre ni vende (`SistemaMontura`: `AccionMenuNPC` y `comprarCaballo`; `SistemaMascotas.comprar`; el botin `EntregarMascotaBotin` no depende de la mision). `SistemaJinete` abre el establo con `ServerStorage.EventosMontura.AbrirEstablo(player)` (BindableFunction, valida mision, datos cargados y distancia). `ConfigMontura.PRECIO_CABALLO = 1000` y `ALCANCE_JINETE = 18`.
+- **Baculo de Amatista (2026-12-05)**: tienda del Mago Alfredo (abierta con `MisionJineteMago >= 3`): 30 `Perfil.Amatista`, compra unica (`ObjetosUnicos`, marca `TieneBaculoAmatista`), cerrojo, enfriamiento 0.5 s y distancia <= 18; se reentrega al reaparecer. Tool `BaculoAmatista` en memoria (`ModelosEquipo.aplicarBaculoAmatista`: vara de ebano con anillos de plata, empunadura de cuero, contera y engarce de oro con 4 garras y cristal de amatista Neon con luz y destellos; Attachment `PuntaMagia`; `TipoArma = "Baculo"`, `CanBeDropped = false`, `RequiresHandle = true`) con copia de `ControlArma`. Arma principal como la Espada: solo H1 o M1..M30 (`SistemaInventario` e `Inventario`, tambien al cargar), indestructible en la Papelera y, en H1 sin usar, enfundado en el costado izquierdo (`ModelosEquipo.crearBaculoEnfundado`, `BaculoEnfundado`). Disparo: `ControlArma` hace un raycast desde la camara hacia el raton (centro de pantalla con el boton tactil Atacar o R2) y envia `LanzarRayoBaculo(punto)`; `SistemaCombate` valida baculo en la mano, sin guardia, enfriamiento 0.75 s y 10 de estamina, publica `AnimBaculo` y a los 0.18 s traza el rayo en el servidor desde `PuntaMagia` (55 studs, paredes/terreno lo cortan, pasillo de tolerancia hacia enemigos cercanos a la trayectoria). Dano `Fuerza * 1.25 + 12` reducido por la resistencia. `ReaccionCombate` `{ tipo = "rayo" }` (y `golpe` con `arma = "baculo"` si impacta): `ReaccionesCombate` dibuja el rayo morado quebrado (halo magenta, cuerpo violeta y nucleo claro en Neon, ramas, luces, chispas y sonido) que se desvanece en 0.22 s; `AnimacionCombate.lanzamiento` anima al lanzador. El baculo no golpea cuerpo a cuerpo.
 - **Pociones**: `Perfil.Pociones` (DataStore, tope 20). Compra unica (`comprarPocion`, 53 Oro) usada por el catalogo de la Tienda (`MenuJuego`, id `Pocion`; `PocionVida` queda como alias) y por la pestana COMPRAR del Mercader (`MenuNPCs`). `UsarPocion` (RemoteEvent) cura 50% de la vida maxima (minimo 60 HP) con validacion en servidor: vivo, con pociones, vida no llena y cooldown de 2 s. HUD: boton bajo ATRIBUTOS y tecla Q, con velo de enfriamiento, destello, sonido y particulas.
 - **Constructor del mapa (v13)**: el codigo supera el limite de 200.000 caracteres de `Script.Source`, asi que esta en `MapaParte1_BaseYCiudad` (utilidades, terreno, cordillera, rio, cascada, plaza, puestos, puente, calles, parcelas y tablon) y `MapaParte2_ZonasYVegetacion` (enemigos, zonas, calaveras, vegetacion y secuencia). `ConstruirMapaMedieval_Completo` es el lanzador: concatena ambas fuentes y las ejecuta como un unico bloque. Destruye `Workspace.MapaMedieval` y lo reconstruye (unos 8 s); **mueve** (no destruye) a `ServerStorage.MapaAnterior_Backup` los NPC y `EnemigosMision` anteriores. Ejecutar solo de forma intencionada desde el Command Bar en modo Edit:
   `loadstring(game.ServerStorage.HerramientasMapa.ConstruirMapaMedieval_Completo.Source)()`
@@ -482,6 +491,11 @@ Iconos estables y herramientas a caballo (2026-12-04)
 - **Composicion con la pose de jinete**: `AnimacionJugador` multiplicaba todas las fuentes y la pose `montura` (brazos a las riendas, piernas en los estribos) quedaba debajo de la pipa, el pico, la flauta y el farol, cuyas poses se midieron desde el brazo en reposo. Nueva `AnimacionJugador.dominar(personaje, fuente, junta, peso)`: atenua hacia la identidad, con ese peso, las contribuciones de las fuentes ANTERIORES en `ORDEN_FUENTES` (se traslada al reconstruir el rig y se limpia con `limpiarFuente`). `AnimacionesExtra` la aplica con el mismo peso que `anularAnimador` (helper `controlarJuntas`) en los brazos de pipa, pico y flauta, y con peso 1 en el brazo del farol.
 - **A caballo** (`vaMontado`: atributo `Montado` o `Humanoid.SeatPart`): pico y flauta ya no mueven `Raiz`, caderas, rodillas ni tobillos. Con una herramienta que no es arma en la mano derecha, `brazosMontura` usa `brazoHerramienta` (hombro 22 grados adelante y 14 afuera, codo 70, muneca -8) y la rienda derecha no se pone (`equipoMontura` devuelve un tercer valor, `herramienta`). La rienda izquierda se oculta mientras la flauta o el pico llevan esa mano (`riendasVisibles`) y vuelve al terminar. Pico montado: el tronco gira 55 grados y se ladea 16 hacia la derecha y conserva el 55 % del vuelco, para picar por fuera del flanco (antes la punta acababa dentro del cuello del caballo). `UsoLinterna`: montado, ganancia del vaiven 0.005 (a pie 0.018) y rebote al paso; antes la velocidad del caballo lo dejaba siempre inclinado al maximo.
 - **Verificado en Play** (montado salvo donde se indica): pipa, distancia boquilla-boca en las caladas 0.35 studs, igual que a pie (antes no llegaba a la boca); flauta, manos a (+-0.9, -0.4, -0.8) de la cabeza como a pie y pelvis fija en la silla; pico, pies inmoviles, rienda izquierda oculta durante el golpe y repuesta despues, punta del impacto en x = 1.8 (medio ancho del caballo 1.35) a 0.83 del pie, ninguna pieza del pico dentro del caballo en la ultima pasada (en la anterior 2 piezas lo rozaron un instante); farol colgando a la derecha del cuello del caballo. Para probar se pasaron Pipa, Flauta, Linterna y Pico a la Hotbar del jugador de prueba; se devolvieron a sus ranuras (M2 Linterna, M3 Flauta, M4 Pipa, M8 Pico, H3-H5 vacios).
+
+Mision del Jinete y el Mago, tiendas bloqueadas y Baculo de Amatista (2026-12-05; NO probado en Studio)
+- **Archivos**: nuevo `Server/SistemaMago.server.luau` (mapeado en `ServerScriptService.SistemaMago`) y remote nuevo `Remotes.LanzarRayoBaculo` en `default.project.json`. Modificados: `EstadisticasJugador` (`MisionJineteMago`, `TieneBaculoAmatista`), `ObjetosUnicos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas`, `SistemaMisiones`, `SistemaPicapedrero`, `SistemaInventario`, `SistemaCombate`, `ConfigMontura`, `ModelosEquipo`, `MedievalUI`, `AnimacionCombate`, `ControlArma`, `AnimacionJugadores`, `ReaccionesCombate`, `Inventario`, `HUDMisionNivel`. Detalle en "Sistemas".
+- **Verificado**: JSON valido; los 20 archivos compilan con `luau-compile` y `luau-analyze` no encuentra identificadores desconocidos fuera de los globales de Roblox (sin definiciones de tipos de Roblox no hay chequeo de tipos completo).
+- **Pendiente**: reiniciar `argon serve` y aceptar el diff en Studio; probar en Play la cadena completa, la posicion del baculo enfundado (`FUNDA_BACULO_R15/R6`) y la pose de lanzamiento (valores estimados). En la tienda del Mago el icono del baculo sale como sello con la inicial hasta comprarlo (`MenuNPCs.modeloEquipo` no lo construye). La Maza sigue siendo eliminable; solo el Baculo es indestructible.
 
 ## Backups
 

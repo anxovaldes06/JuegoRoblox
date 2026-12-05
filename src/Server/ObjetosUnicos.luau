@@ -42,6 +42,9 @@ local DEFINICIONES: { [string]: Definicion } = {
 	-- Maza con pinchos: botin (10%) del Trol de las Cavernas (SistemaCombate). Arma de la barra (hueco 3 si
 	-- esta libre). Si se elimina o se pierde, el Trol puede volver a soltarla.
 	MazaConPinchos = { nombre = "MazaConPinchos", marca = "TieneMazaPinchos", visible = "Maza con pinchos", ranura = 3 },
+	-- (2026-12-05) Baculo de Amatista: tienda del Mago Alfredo (SistemaMago, 30 Amatista). Arma principal: solo
+	-- H1 o la mochila (SistemaInventario). SistemaMago lo reentrega al reaparecer.
+	BaculoAmatista = { nombre = "BaculoAmatista", marca = "TieneBaculoAmatista", visible = "Báculo de Amatista", ranura = 1 },
 }
 -- Invocadores de mascota (2026-12-04, ReplicatedStorage.Mascotas): se compran en el establo (SistemaMontura),
 -- los entrega SistemaMascotas y van a la ranura MASCOTA (AM1) de la mochila (ranura 0: nunca a la barra).

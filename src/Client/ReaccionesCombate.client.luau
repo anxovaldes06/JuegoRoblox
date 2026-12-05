@@ -2,6 +2,8 @@
 -- ReaccionesCombate: efectos genericos (validos para CUALQUIER enemigo) cuando
 --   * un jugador le da un espadazo  (SistemaCombate -> ReaccionCombate { tipo = "golpe" })
 --   * un jugador bloquea su ataque  (IAEnemigos     -> ReaccionCombate { tipo = "bloqueado" })
+--   * un jugador lanza un rayo con el Baculo de Amatista (SistemaCombate -> { tipo = "rayo" }): rayo morado
+--     quebrado desde la punta del baculo hasta el impacto (y { tipo = "golpe", arma = "baculo" } si alcanza)
 --
 -- Golpe: destello del modelo, tajo luminoso, chispas, fragmentos del color del enemigo (roca para el
 -- Golem, sangre oscura para el resto), numero de dano flotante, sonido de impacto y sacudida del cuerpo
@@ -292,20 +294,23 @@ local function golpeSecoMaza(modelo: Model, punto: Vector3, direccion: Vector3, 
 	end
 end
 
-local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, letal: boolean, propio: boolean, maza: boolean?)
+local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, letal: boolean, propio: boolean, maza: boolean?, magia: boolean?)
 	-- La maza sacude el cuerpo del enemigo mucho mas que la espada
 	AnimadorEnemigos.reaccionar(modelo, direccion, if maza then (if letal then 2.2 else 1.8) elseif letal then 1.5 else 1)
-	destellar(modelo, Color3.fromRGB(255, 255, 255), if maza then 0.3 else 0.22)
+	-- El rayo del baculo deja un destello morado (el tajo luminoso y el sonido los pone el propio rayo)
+	destellar(modelo, if magia then Color3.fromRGB(205, 130, 255) else Color3.fromRGB(255, 255, 255), if maza or magia then 0.3 else 0.22)
 	if maza then
 		golpeSecoMaza(modelo, punto, direccion, propio)
-	else
+	elseif not magia then
 		tajoLuminoso(punto, direccion, letal)
 	end
 
 	local base = soporte(punto, 1.4)
 	local colores = COLOR_FRAGMENTOS[tipoDe(modelo)] or COLOR_FRAGMENTOS_DEFECTO
 	local chispas = emisor(base, {
-		Color = ColorSequence.new(Color3.fromRGB(255, 250, 220), Color3.fromRGB(255, 190, 90)),
+		Color = if magia
+			then ColorSequence.new(Color3.fromRGB(245, 220, 255), Color3.fromRGB(186, 96, 255))
+			else ColorSequence.new(Color3.fromRGB(255, 250, 220), Color3.fromRGB(255, 190, 90)),
 		LightEmission = 1,
 		Lifetime = NumberRange.new(0.12, 0.25),
 		Speed = NumberRange.new(14, 26),
@@ -334,9 +339,160 @@ local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: 
 	fragmentos:Emit(if letal then 20 else 10)
 
 	numeroDano(base, dano, propio, letal)
-	if not maza then
+	if not maza and not magia then
 		sonido(base, SONIDO_IMPACTO, if propio then 0.7 else 0.45, 0.9 + math.random() * 0.2)
 	end
+end
+
+--------------------------------------------------------------------------------
+-- Rayo morado del Baculo de Amatista (SistemaCombate -> { tipo = "rayo", lanzador, atacante, origen, punto,
+-- impacto }). Linea quebrada de segmentos Neon (halo magenta, cuerpo violeta y nucleo casi blanco) con desvios
+-- aleatorios y un par de ramas, luz a lo largo del rayo, destello en la punta del baculo, chispas en el impacto
+-- y chasquido magico. Todo se desvanece en DURACION_RAYO.
+--------------------------------------------------------------------------------
+
+local COLOR_RAYO = Color3.fromRGB(186, 96, 255)
+local COLOR_RAYO_HALO = Color3.fromRGB(226, 70, 255)
+local COLOR_RAYO_NUCLEO = Color3.fromRGB(246, 226, 255)
+local DURACION_RAYO = 0.22
+local SONIDO_RAYO = "rbxasset://sounds/electronicpingshort.wav" -- grave: zumbido magico
+local SONIDO_CHISPAZO = "rbxassetid://9114446277" -- "Fire Whoosh 6 (SFX)" agudo: chasquido del rayo
+local DISTANCIA_PUNTA = 8 -- la punta visible del baculo se usa si esta cerca del origen que manda el servidor
+
+local function segmentoRayo(a: Vector3, b: Vector3, grosor: number, color: Color3, transparencia: number)
+	local largo = (b - a).Magnitude
+	if largo < 0.05 then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = "SegmentoRayo"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = transparencia
+	p.Size = Vector3.new(grosor, grosor, largo + grosor * 0.5) -- un poco de solape para que no se vean juntas
+	p.CFrame = CFrame.lookAt((a + b) / 2, b)
+	p.Parent = contenedor()
+	TweenService:Create(p, TweenInfo.new(DURACION_RAYO, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Transparency = 1,
+		Size = Vector3.new(grosor * 0.3, grosor * 0.3, p.Size.Z),
+	}):Play()
+	Debris:AddItem(p, DURACION_RAYO + 0.05)
+end
+
+-- Puntos de una linea quebrada de `a` a `b`: extremos fijos y desvio aleatorio perpendicular (mayor en el centro)
+local function quebrar(a: Vector3, b: Vector3, tramos: number, desvio: number): { Vector3 }
+	local dir = b - a
+	local u = dir.Unit
+	local lado = u:Cross(Vector3.yAxis)
+	if lado.Magnitude < 0.1 then
+		lado = u:Cross(Vector3.xAxis)
+	end
+	lado = lado.Unit
+	local arriba = lado:Cross(u).Unit
+	local puntos: { Vector3 } = { a }
+	for i = 1, tramos - 1 do
+		local t = i / tramos
+		local d = desvio * math.sin(t * math.pi)
+		local desplazamiento = lado * (math.random() * 2 - 1) * d + arriba * (math.random() * 2 - 1) * d
+		table.insert(puntos, a + dir * t + desplazamiento)
+	end
+	table.insert(puntos, b)
+	return puntos
+end
+
+local function dibujarQuebrado(puntos: { Vector3 }, grosor: number, color: Color3, transparencia: number)
+	for i = 1, #puntos - 1 do
+		segmentoRayo(puntos[i], puntos[i + 1], grosor, color, transparencia)
+	end
+end
+
+local function luzTemporal(padre: BasePart, brillo: number, alcance: number)
+	local luz = Instance.new("PointLight")
+	luz.Color = COLOR_RAYO
+	luz.Brightness = brillo
+	luz.Range = alcance
+	luz.Shadows = false
+	luz.Parent = padre
+	TweenService:Create(luz, TweenInfo.new(DURACION_RAYO + 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = 0 }):Play()
+end
+
+local function chispasMagicas(base: BasePart, cantidad: number, velocidad: number)
+	emisor(base, {
+		Color = ColorSequence.new(COLOR_RAYO_NUCLEO, COLOR_RAYO),
+		LightEmission = 1,
+		LightInfluence = 0,
+		Lifetime = NumberRange.new(0.15, 0.35),
+		Speed = NumberRange.new(velocidad * 0.5, velocidad),
+		SpreadAngle = Vector2.new(180, 180),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new(0, 1),
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Squash = NumberSequence.new(-1),
+		Drag = 5,
+	}):Emit(cantidad)
+end
+
+local function rayoMorado(origen: Vector3, destino: Vector3, impacto: boolean, propio: boolean)
+	local delta = destino - origen
+	local largo = delta.Magnitude
+	if largo < 0.3 then
+		return
+	end
+	local tramos = math.clamp(math.floor(largo / 3.2), 4, 16)
+	local desvio = math.min(1.3, 0.25 + largo * 0.035)
+	local puntos = quebrar(origen, destino, tramos, desvio)
+	dibujarQuebrado(puntos, 0.42, COLOR_RAYO_HALO, 0.55) -- halo
+	dibujarQuebrado(puntos, 0.2, COLOR_RAYO, 0.05) -- cuerpo
+	dibujarQuebrado(puntos, 0.08, COLOR_RAYO_NUCLEO, 0) -- nucleo
+	-- Ramas cortas que se abren del rayo principal
+	local u = delta.Unit
+	for _ = 1, math.min(3, math.floor(tramos / 3)) do
+		local base = puntos[math.random(2, #puntos - 1)]
+		local azar = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 1.6
+		local fin = base + (u + azar).Unit * (1.2 + math.random() * 1.8)
+		dibujarQuebrado(quebrar(base, fin, 3, 0.35), 0.1, COLOR_RAYO, 0.2)
+	end
+
+	-- Luz a lo largo del rayo y destello en la punta del baculo
+	luzTemporal(soporte(origen + delta / 2, DURACION_RAYO + 0.15), 4, math.clamp(largo * 0.6, 10, 24))
+	local boca = soporte(origen, 0.9)
+	luzTemporal(boca, 3, 8)
+	chispasMagicas(boca, 8, 8)
+	sonido(boca, SONIDO_RAYO, if propio then 0.55 else 0.4, 0.5 + math.random() * 0.08)
+	sonido(boca, SONIDO_CHISPAZO, if propio then 0.4 else 0.28, 1.6 + math.random() * 0.2)
+
+	-- Impacto: chispas, luz y chasquido (mas fuertes si alcanza a un enemigo)
+	local fin = soporte(destino, 1.2)
+	fin.CFrame = CFrame.lookAt(destino, destino - u)
+	luzTemporal(fin, if impacto then 5 else 3, if impacto then 14 else 9)
+	chispasMagicas(fin, if impacto then 24 else 12, if impacto then 18 else 11)
+	sonido(fin, SONIDO_CHISPAZO, if impacto then (if propio then 0.6 else 0.42) else 0.3, 1.15 + math.random() * 0.15)
+end
+
+local function alRayo(datos: { [string]: any })
+	local origen = datos.origen
+	local punto = datos.punto
+	if typeof(origen) ~= "Vector3" or typeof(punto) ~= "Vector3" then
+		return
+	end
+	if not cerca(origen) and not cerca(punto) then
+		return
+	end
+	-- Sale de la punta visible del baculo (pose animada en este cliente) si esta donde debe
+	local lanzador = datos.lanzador
+	if typeof(lanzador) == "Instance" and lanzador:IsA("Model") then
+		local tool = lanzador:FindFirstChild("BaculoAmatista")
+		local punta = tool and tool:FindFirstChild("PuntaMagia", true)
+		if punta and punta:IsA("Attachment") and (punta.WorldPosition - origen).Magnitude <= DISTANCIA_PUNTA then
+			origen = punta.WorldPosition
+		end
+	end
+	rayoMorado(origen, punto, datos.impacto == true, datos.atacante == jugador.UserId)
 end
 
 local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, duracion: number)
@@ -524,6 +680,11 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
 		return
 	end
+	-- El rayo del baculo no necesita modelo (puede no alcanzar a nadie)
+	if datos.tipo == "rayo" then
+		alRayo(datos)
+		return
+	end
 	local modelo = datos.modelo
 	if typeof(modelo) ~= "Instance" or not modelo:IsA("Model") or not modelo.Parent then
 		return
@@ -540,7 +701,7 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 
 	if datos.tipo == "golpe" then
 		local dano = if type(datos.dano) == "number" then datos.dano else 0
-		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId, datos.arma == "maza")
+		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId, datos.arma == "maza", datos.arma == "baculo")
 	elseif datos.tipo == "bloqueado" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 1
 		alBloqueado(modelo, punto, direccion, duracion)

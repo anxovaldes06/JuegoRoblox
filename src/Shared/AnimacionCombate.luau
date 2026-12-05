@@ -12,6 +12,9 @@
 -- (VARIANTES_MAZA: mazazo vertical y barrido pesado), duracion (DURACION_MAZAZO, mas del doble que el tajo) y
 -- fases (carga larga, descarga corta con aceleracion cubica) y, en el impacto, el golpe seco (sonido grave,
 -- polvo y lascas en el suelo y sacudida de camara del que golpea).
+-- Baculo de Amatista (2026-12-05): lanzamiento(personaje, propio) usa el mismo canal "espada" con su propia pose
+-- (VARIANTES_BACULO) y duracion (DURACION_LANZAMIENTO); los demas clientes lo reproducen con el atributo
+-- AnimBaculo (Vector2 seq, 1) que publica SistemaCombate. El rayo morado lo dibuja ReaccionesCombate.
 --
 -- Las rotaciones (y traslaciones de la Raiz) se escriben a traves de AnimacionJugador (fuentes "espada"
 -- y "escudo"). El escudo detallado (EscudoEquipado) se mueve con su Motor6D "AgarreEscudo" entre la
@@ -40,6 +43,11 @@ AnimacionCombate.NUM_VARIANTES = 4
 AnimacionCombate.DURACION_MAZAZO = 0.98
 AnimacionCombate.FRACCION_IMPACTO_MAZA = 0.6 -- fin de la descarga: aqui el cliente avisa al servidor
 AnimacionCombate.NUM_VARIANTES_MAZA = 2
+
+-- Baculo de Amatista (2026-12-05): lanzamiento de rayo. Recoge el baculo junto al hombro y lo adelanta apuntando
+-- con el cristal al objetivo (rapido: el rayo sale a FRACCION_LANZAMIENTO). Menor que el enfriamiento (0.75 s).
+AnimacionCombate.DURACION_LANZAMIENTO = 0.55
+AnimacionCombate.FRACCION_LANZAMIENTO = 0.34 -- instante en el que el cristal apunta y sale el rayo
 
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
@@ -130,6 +138,18 @@ local VARIANTES_MAZA: { { Pose } } = {
 }
 -- Fases del mazazo (fraccion de DURACION_MAZAZO): carga larga, descarga corta, remate y recuperacion
 local FASES_MAZA = { preparacion = 0.5, golpe = 0.6, remate = 0.78 }
+
+-- Lanzamiento con el baculo: reposo -> recoge (cristal atras, junto al hombro) -> adelanta el brazo inclinando el
+-- cristal hacia el objetivo con un medio paso -> sostiene la pose mientras sale el rayo (y vuelta a reposo).
+local VARIANTES_BACULO: { { Pose } } = {
+	{
+		REPOSO,
+		pose({ th = 0.75, ph = -0.3, ze = -0.15, co = 0.7, mu = -0.35, yaw = -0.35, pit = -0.08, cab = 0.06, izq = 0.3, flex = 0.25, paso = -0.1, giro = -0.15 }),
+		pose({ th = 0.55, ph = 0.18, ze = 0.05, co = -0.15, mu = 0.95, yaw = 0.25, pit = 0.12, cab = -0.04, izq = -0.35, flex = 0.4, paso = 0.45, giro = 0.12 }),
+		pose({ th = 0.5, ph = 0.2, ze = 0.05, co = -0.1, mu = 0.85, yaw = 0.22, pit = 0.1, cab = -0.04, izq = -0.3, flex = 0.35, paso = 0.4, giro = 0.1 }),
+	},
+}
+local FASES_BACULO = { preparacion = 0.22, golpe = AnimacionCombate.FRACCION_LANZAMIENTO, remate = 0.7 }
 
 -- Atenuacion del giro de cintura y cadera de los tajos
 local GIRO_CINTURA = 0.55
@@ -224,7 +244,7 @@ end
 type Estado = {
 	personaje: Model,
 	-- espada / maza (el mismo canal "espada": no se puede dar un tajo y un mazazo a la vez)
-	arma: string, -- "espada" | "maza"
+	arma: string, -- "espada" | "maza" | "baculo"
 	tajoInicio: number?,
 	tajoVariante: number,
 	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
@@ -493,6 +513,18 @@ function AnimacionCombate.mazazo(personaje: Model, variante: number, conSonido: 
 	e.propio = propio == true
 end
 
+-- Lanza un rayo con el Baculo de Amatista (pose de lanzamiento; el rayo lo dibuja ReaccionesCombate).
+function AnimacionCombate.lanzamiento(personaje: Model, propio: boolean?)
+	local e = obtenerEstado(personaje)
+	e.arma = "baculo"
+	e.tajoVariante = 1
+	e.tajoInicio = os.clock()
+	e.congelado = nil
+	e.sonidoPendiente = true
+	e.impactoPendiente = false
+	e.propio = propio == true
+end
+
 -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
 -- `arma` = "maza" para previsualizar los mazazos.
 function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?, arma: string?)
@@ -526,7 +558,12 @@ end
 
 -- Duracion del golpe en curso (tajo o mazazo)
 local function duracionDe(e: Estado): number
-	return if e.arma == "maza" then AnimacionCombate.DURACION_MAZAZO else AnimacionCombate.DURACION_TAJO
+	if e.arma == "maza" then
+		return AnimacionCombate.DURACION_MAZAZO
+	elseif e.arma == "baculo" then
+		return AnimacionCombate.DURACION_LANZAMIENTO
+	end
+	return AnimacionCombate.DURACION_TAJO
 end
 
 -- Sube (true) o baja (false) la guardia del escudo.
@@ -613,7 +650,8 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		return
 	end
 	local esMaza = e.arma == "maza"
-	local fases: Fases = if esMaza then FASES_MAZA else FASES_ESPADA
+	local esBaculo = e.arma == "baculo"
+	local fases: Fases = if esMaza then FASES_MAZA elseif esBaculo then FASES_BACULO else FASES_ESPADA
 	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
 		e.tajoInicio = nil
@@ -624,8 +662,10 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	end
 	if e.sonidoPendiente and u >= fases.preparacion then
 		e.sonidoPendiente = false
-		-- La maza silba mas grave y pesada que la espada
-		if esMaza then
+		-- La maza silba mas grave y pesada que la espada; el baculo apenas corta el aire (el rayo suena aparte)
+		if esBaculo then
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.22, 1.35 + 0.1 * math.random())
+		elseif esMaza then
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.55 + 0.05 * math.random())
 		else
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
@@ -637,7 +677,10 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	end
 	fijarEstela(e, e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
 
-	local p = if esMaza then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA) else poseEn(VARIANTES[e.tajoVariante], u)
+	local p = if esMaza
+		then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA)
+		elseif esBaculo then poseEn(VARIANTES_BACULO[1], u, FASES_BACULO)
+		else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6
 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))

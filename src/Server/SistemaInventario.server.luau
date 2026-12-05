@@ -53,7 +53,10 @@ local HUECOS_BARRA = { 3, 4, 5 }
 -- ve en el inventario y se conserva al reconectar (antes FIJOS la ocultaba y se perdia su ranura al cargar).
 local FIJOS: { [string]: boolean } = { Escudo = true }
 -- Objetos del juego que nunca se borran desde la Papelera: son el arma y el escudo por defecto.
-local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true }
+-- (2026-12-05) El Baculo de Amatista (Mago Alfredo) tampoco: es un arma principal ganada con la mision.
+local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true, BaculoAmatista = true }
+-- Armas principales reconocidas por nombre (aunque su Tool aun no haya llegado: reaparicion, guardado viejo)
+local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
 -- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
 -- (2026-12-01) Tela y Savia: lo que se recoge con E en el bosque de aranas y el bosque de lobos.
@@ -195,7 +198,7 @@ local function esArmaPrincipal(player: Player, nombre: string?): boolean
 	if not nombre or esMaterial(nombre) then
 		return false
 	end
-	if nombre == "Espada" then
+	if ARMAS_POR_NOMBRE[nombre] then
 		return true
 	end
 	local tool = ObjetosUnicos.buscarTool(player, nombre)
@@ -635,7 +638,8 @@ local function cargar(player: Player): ({ [string]: string }, boolean)
 				-- El Escudo heraldico solo en H2. La Espada, en H1 o en cualquier ranura de la mochila
 				-- (antes se descartaba su ranura al reconectar y desaparecia del inventario).
 				local permitido = not FIJOS[nombre] or (id == "H2" and nombre == "Escudo")
-				if nombre == "Espada" and id ~= "H1" and string.sub(id, 1, 1) ~= "M" then
+				-- (2026-12-05) Igual el Baculo de Amatista: solo H1 o M1..M30
+				if ARMAS_POR_NOMBRE[nombre] and id ~= "H1" and string.sub(id, 1, 1) ~= "M" then
 					permitido = false
 				end
 				if permitido and not MASCOTAS_RETIRADAS[nombre] and not usados[nombre] then
@@ -740,7 +744,12 @@ EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: 
 	end
 	-- (2026-12-04, noche) La Espada puede estar en la mochila, pero no se borra: es el arma por defecto.
 	if INDESTRUCTIBLES[item] then
-		Aviso:FireClient(player, "El arma principal y el escudo no se eliminan: cámbialos por otros")
+		Aviso:FireClient(
+			player,
+			if item == "BaculoAmatista"
+				then "El Báculo de Amatista no se puede eliminar"
+				else "El arma principal y el escudo no se eliminan: cámbialos por otros"
+		)
 		return
 	end
 	if esMaterial(item) then

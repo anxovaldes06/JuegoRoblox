@@ -5,6 +5,7 @@
 -- servidores publican el estado en atributos del Player (se replican a todos):
 --   * AnimTajo      : Vector2(seq, variante)   -> nuevo tajo de espada (SistemaCombate)
 --   * AnimMazazo    : Vector2(seq, variante)   -> mazazo con la Maza con pinchos (SistemaCombate)
+--   * AnimBaculo    : Vector2(seq, 1)          -> lanzamiento de rayo con el Baculo de Amatista (SistemaCombate)
 --   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
 --   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
 --   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
@@ -85,6 +86,16 @@ local function alMazazo(jugador: Player)
 		return
 	end
 	AnimacionCombate.mazazo(char, valor.Y, true, false)
+end
+
+-- Lanzamiento de rayo con el Baculo de Amatista (el rayo lo dibuja ReaccionesCombate)
+local function alLanzarRayo(jugador: Player)
+	local char = personajeValido(jugador)
+	local valor = jugador:GetAttribute("AnimBaculo")
+	if not char or typeof(valor) ~= "Vector2" or not cercano(char) then
+		return
+	end
+	AnimacionCombate.lanzamiento(char, false)
 end
 
 local function alCambiarGuardia(jugador: Player)
@@ -186,6 +197,7 @@ local function vigilar(jugador: Player)
 	conexionesPorJugador[jugador] = {
 		al("AnimTajo", alCambiarTajo),
 		al("AnimMazazo", alMazazo),
+		al("AnimBaculo", alLanzarRayo),
 		al("Bloqueando", alCambiarGuardia),
 		al("AnimBloqueo", alBloquear),
 		al("AnimVoltereta", alVoltereta),

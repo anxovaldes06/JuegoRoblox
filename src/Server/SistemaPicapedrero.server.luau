@@ -233,8 +233,14 @@ local function procesarCompra(player: Player, nombre: string)
 		if not def or not plantilla then
 			return nil
 		end
+		-- (2026-12-05) Sin el Pico del Demoledor no se trabaja el cuarzo (eslabon de la mision del Jinete)
+		local perfil = player:FindFirstChild("Perfil")
+		local pico = perfil and perfil:FindFirstChild("TienePico")
+		local tienePico = pico ~= nil and pico:IsA("IntValue") and pico.Value == 1
 		if player:GetAttribute("DatosCargados") ~= true or not cuarzo or not marca then
 			responder("Tus datos aun se estan cargando", false)
+		elseif not tienePico then
+			responder("Necesitas el Pico de Minero del Demoledor para forjar armadura de cuarzo", false)
 		elseif not cercaDelNPC(player) then
 			responder("Acercate mas al Picapedrero para comerciar", false)
 		elseif ObjetosUnicos.sincronizar(player, nombre) then

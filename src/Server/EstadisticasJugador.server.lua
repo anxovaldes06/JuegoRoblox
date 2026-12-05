@@ -97,6 +97,12 @@ local PERFIL_POR_DEFECTO = {
 	-- (2026-12-05) Amatista Reluciente (Slime Amatista): NO se compra, es botin del 10% del Espiritu
 	-- Amatista (BotinEnemigos). Mismo trato que los demas invocadores (SistemaMascotas lo reentrega).
 	TieneAmatistaReluciente = 0,
+	-- (2026-12-05) Cadena de mision Caballero Jinete <-> Mago Alfredo (SistemaJinete / SistemaMago):
+	--   0 bloqueada/disponible, 1 hablar con el Mago, 2 conseguir un Nucleo de Amatista, 3 volver con el Jinete,
+	--   4 completada (tiendas del Jinete y del Mago abiertas).
+	MisionJineteMago = 0,
+	-- Baculo de Amatista (tienda del Mago Alfredo, 30 Amatista): arma principal unica (ObjetosUnicos), hueco H1.
+	TieneBaculoAmatista = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
@@ -214,6 +220,10 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	local pociones = perfil:FindFirstChild("Pociones") :: IntValue?
 	if pociones then
 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
+	end
+	local misionJinete = perfil:FindFirstChild("MisionJineteMago") :: IntValue?
+	if misionJinete then
+		misionJinete.Value = math.clamp(misionJinete.Value, 0, 4)
 	end
 
 	player:SetAttribute("DatosCargados", ok)
