@@ -81,6 +81,7 @@ ModelosEquipo.aplicarBaculoAmatista(plantillaBaculo) -- Handle, VisualBaculo, Pu
 plantillaBaculo.CanBeDropped = false
 plantillaBaculo.RequiresHandle = true
 plantillaBaculo:SetAttribute("Ranura", 1) -- arma principal: hueco 1 si esta libre (si no, mochila)
+ObjetosUnicos.registrarPlantilla(plantillaBaculo) -- (2026-12-06) para el almacen de Paco
 task.spawn(function()
 	local espada = ServerStorage:WaitForChild("Espada", 30)
 	local control = espada and espada:WaitForChild("ControlArma", 30)

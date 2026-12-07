@@ -122,6 +122,15 @@
         },
         "ContinuarDialogoNPC": {
           "$className": "RemoteEvent"
+        },
+        "AbrirAlmacenPaco": {
+          "$className": "RemoteEvent"
+        },
+        "AccionAlmacenPaco": {
+          "$className": "RemoteEvent"
+        },
+        "ActualizarAlmacenPaco": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -199,6 +208,9 @@
       },
       "SistemaMago": {
         "$path": "src/Server/SistemaMago.server.luau"
+      },
+      "SistemaAlmacen": {
+        "$path": "src/Server/SistemaAlmacen.server.luau"
       }
     },
     "ServerStorage": {
@@ -222,6 +234,9 @@
       },
       "ModeloPicapedrero": {
         "$path": "src/ServerStorage/ModeloPicapedrero.luau"
+      },
+      "ModeloPaco": {
+        "$path": "src/ServerStorage/ModeloPaco.luau"
       },
       "Pico": {
         "$className": "Tool",
@@ -361,6 +376,15 @@
         },
         "SincronizarVidaEnemigos": {
           "$path": "src/ServerStorage/HerramientasMapa/SincronizarVidaEnemigos.lua"
+        },
+        "MejorarAlmacen": {
+          "$path": "src/ServerStorage/HerramientasMapa/MejorarAlmacen.luau"
+        },
+        "IntegrarAssetPackMedieval": {
+          "$path": "src/ServerStorage/HerramientasMapa/IntegrarAssetPackMedieval.luau"
+        },
+        "ReformarMinasAmatista": {
+          "$path": "src/ServerStorage/HerramientasMapa/ReformarMinasAmatista.luau"
         }
       }
     },
@@ -418,6 +442,18 @@
         },
         "DialogoNPC": {
           "$path": "src/Gui/DialogoNPC/DialogoNPC.client.luau"
+        }
+      },
+      "AlmacenPaco": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 24,
+          "ResetOnSpawn": false,
+          "IgnoreGuiInset": true,
+          "Enabled": false
+        },
+        "AlmacenPaco": {
+          "$path": "src/Gui/AlmacenPaco/AlmacenPaco.client.luau"
         }
       },
       "PanelAtributos": {

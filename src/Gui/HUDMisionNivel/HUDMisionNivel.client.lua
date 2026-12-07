@@ -582,6 +582,7 @@ local VENTANAS_QUE_TAPAN: { [string]: boolean } = {
 	TiendaAlquimista = true,
 	TiendaPicapedrero = true,
 	ForjaHierro = true,
+	AlmacenPaco = true, -- (2026-12-06) almacen personal de Paco
 }
 local function refrescarVisibilidadMisiones()
 	local tapado = false

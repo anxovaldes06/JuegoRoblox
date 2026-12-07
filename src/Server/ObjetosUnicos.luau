@@ -15,8 +15,27 @@
 -- se ha PERDIDO (borrado, descartado, destruido...): la marca se pone a 0 y se puede volver a comprar.
 --
 -- Los consumibles (Pociones) NO pasan por aqui: son un contador del Perfil y se compran varias veces.
+--
+-- (2026-12-06) ALMACEN DE PACO (SistemaAlmacen): una marca con valor EN_ALMACEN (-1) significa "lo tiene guardado
+-- en su almacen personal". Es suyo (las tiendas no venden otro: sincronizar devuelve true), pero no esta en la
+-- mochila: entregar NO lo vuelve a dar al reaparecer y SistemaInventario no libera la marca al ver que falta.
+-- Al retirarlo, SistemaAlmacen pone la marca a 1 y lo entrega con la plantilla registrada (registrarPlantilla).
 
 local ObjetosUnicos = {}
+
+ObjetosUnicos.EN_ALMACEN = -1
+
+-- Plantilla (Tool) de cada objeto unico, para poder devolver un objeto guardado aunque su sistema no lo este
+-- entregando ahora. Cada sistema registra las suyas al arrancar; entregar() tambien las registra por si acaso.
+local plantillas: { [string]: Tool } = {}
+
+function ObjetosUnicos.registrarPlantilla(tool: Tool)
+	plantillas[tool.Name] = tool
+end
+
+function ObjetosUnicos.plantilla(nombre: string): Tool?
+	return plantillas[nombre]
+end
 
 export type Definicion = {
 	nombre: string, -- Tool.Name
@@ -151,6 +170,12 @@ function ObjetosUnicos.personajeEstable(player: Player): boolean
 	return os.clock() - (aparecio[player] or 0) >= ObjetosUnicos.GRACIA_REAPARICION
 end
 
+-- true si la marca dice que lo tiene guardado en el almacen de Paco
+function ObjetosUnicos.enAlmacen(player: Player, nombre: string): boolean
+	local marca = DEFINICIONES[nombre] and marcaDe(player, nombre)
+	return marca ~= nil and marca.Value == ObjetosUnicos.EN_ALMACEN
+end
+
 -- true si el jugador tiene ahora mismo el objeto (en mano, en la Backpack o guardado en el inventario).
 function ObjetosUnicos.lleva(player: Player, nombre: string): boolean
 	return ObjetosUnicos.buscarTool(player, nombre) ~= nil or ObjetosUnicos.enInventario(player, nombre)
@@ -164,6 +189,10 @@ function ObjetosUnicos.sincronizar(player: Player, nombre: string): boolean
 		if marca and marca.Value < 1 then
 			marca.Value = 1 -- tiene la Tool (p. ej. de un guardado antiguo): la marca lo refleja
 		end
+		return true
+	end
+	-- Guardado en el almacen de Paco: es suyo aunque no lo lleve encima
+	if marca and marca.Value == ObjetosUnicos.EN_ALMACEN then
 		return true
 	end
 	-- Sin Tool: solo cuenta como suyo si la marca dice que lo compro. (Una ranura del inventario sin
@@ -206,6 +235,14 @@ end
 -- Entrega una copia de la plantilla si no tiene ninguna. Devuelve la Tool (nueva o existente).
 function ObjetosUnicos.entregar(player: Player, plantilla: Tool): Tool?
 	local nombre = plantilla.Name
+	if not plantillas[nombre] then
+		plantillas[nombre] = plantilla
+	end
+	-- Guardado en el almacen de Paco: no se entrega (lo devuelve SistemaAlmacen al retirarlo)
+	local marcaActual = DEFINICIONES[nombre] and marcaDe(player, nombre)
+	if marcaActual and marcaActual.Value == ObjetosUnicos.EN_ALMACEN then
+		return nil
+	end
 	local existente = ObjetosUnicos.buscarTool(player, nombre)
 	if existente then
 		return existente

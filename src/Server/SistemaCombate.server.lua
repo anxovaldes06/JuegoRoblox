@@ -135,6 +135,7 @@ local plantillaMaza: Tool = Instance.new("Tool")
 plantillaMaza.Name = NOMBRE_MAZA
 ModelosEquipo.aplicarMaza(plantillaMaza) -- Handle, VisualMaza, ToolTip, TipoArma = "Maza", CanBeDropped = false
 plantillaMaza:SetAttribute("Ranura", RANURA_MAZA)
+ObjetosUnicos.registrarPlantilla(plantillaMaza) -- (2026-12-06) para el almacen de Paco
 do
 	local control = plantillaEspada and plantillaEspada:FindFirstChild("ControlArma")
 	if control then

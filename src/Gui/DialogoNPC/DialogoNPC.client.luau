@@ -122,6 +122,26 @@ btnContinuar.AnchorPoint = Vector2.new(1, 1)
 local bordeContinuar = btnContinuar:FindFirstChildOfClass("UIStroke")
 MedievalUI.efectoHover(btnContinuar, bordeContinuar)
 
+-- (2026-12-06) Opciones de respuesta (datos.opciones = { { id, texto }, ... }): botones en fila abajo a la derecha
+-- en lugar de CONTINUAR. Se envia ContinuarDialogoNPC(id, opcion.id). La primera opcion responde a [Enter].
+local filaOpciones = Instance.new("Frame")
+filaOpciones.Name = "Opciones"
+filaOpciones.AnchorPoint = Vector2.new(1, 1)
+filaOpciones.Position = UDim2.new(1, 0, 1, 0)
+filaOpciones.Size = UDim2.new(1, 0, 0, 44)
+filaOpciones.BackgroundTransparency = 1
+filaOpciones.Visible = false
+filaOpciones.Parent = panel
+do
+	local lista = Instance.new("UIListLayout")
+	lista.FillDirection = Enum.FillDirection.Horizontal
+	lista.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	lista.VerticalAlignment = Enum.VerticalAlignment.Center
+	lista.SortOrder = Enum.SortOrder.LayoutOrder
+	lista.Padding = UDim.new(0, 10)
+	lista.Parent = filaOpciones
+end
+
 local escala = Instance.new("UIScale")
 escala.Parent = panel
 
@@ -130,6 +150,7 @@ escala.Parent = panel
 --------------------------------------------------------------------------------
 
 local idActual: string? = nil
+local primeraOpcion: string? = nil -- con opciones, [Enter] elige la primera
 local textoCompleto = ""
 local inicioTexto = 0
 local origen: Vector3? = nil
@@ -153,7 +174,7 @@ local function completarTexto()
 	lblFrase.MaxVisibleGraphemes = -1
 end
 
-local function continuar()
+local function continuar(opcion: string?)
 	local id = idActual
 	if not id then
 		return
@@ -164,10 +185,50 @@ local function continuar()
 		return
 	end
 	cerrar()
-	ContinuarDialogoNPC:FireServer(id)
+	ContinuarDialogoNPC:FireServer(id, opcion)
 end
 
-btnContinuar.Activated:Connect(continuar)
+local function ponerOpciones(opciones: { any }?)
+	for _, hijo in ipairs(filaOpciones:GetChildren()) do
+		if hijo:IsA("GuiButton") then
+			hijo:Destroy()
+		end
+	end
+	primeraOpcion = nil
+	local hay = opciones ~= nil and #opciones > 0
+	filaOpciones.Visible = hay
+	btnContinuar.Visible = not hay
+	if not hay then
+		return
+	end
+	for i, op in ipairs(opciones :: { any }) do
+		if type(op) == "table" and type(op.id) == "string" then
+			local textoBoton = MedievalUI.sinTeclas(tostring(op.texto or op.id) .. (if i == 1 then " [Enter]" else ""))
+			local ancho = math.clamp(utf8.len(textoBoton) or #textoBoton, 8, 40) * 8 + 36
+			local b = MedievalUI.botonMedieval(
+				filaOpciones,
+				"Opcion_" .. op.id,
+				textoBoton,
+				UDim2.new(),
+				UDim2.fromOffset(ancho, 44),
+				if i == 1 then Color3.fromRGB(126, 82, 36) else Paleta.MaderaClara
+			)
+			b.LayoutOrder = i
+			MedievalUI.efectoHover(b, b:FindFirstChildOfClass("UIStroke"))
+			local idOpcion: string = op.id
+			b.Activated:Connect(function()
+				continuar(idOpcion)
+			end)
+			if i == 1 then
+				primeraOpcion = idOpcion
+			end
+		end
+	end
+end
+
+btnContinuar.Activated:Connect(function()
+	continuar(nil)
+end)
 btnCerrar.Activated:Connect(cerrar)
 lblFrase.Active = true
 lblFrase.InputBegan:Connect(function(entrada: InputObject)
@@ -181,7 +242,7 @@ UserInputService.InputBegan:Connect(function(entrada: InputObject, procesado: bo
 		return
 	end
 	if entrada.KeyCode == Enum.KeyCode.Return or entrada.KeyCode == Enum.KeyCode.KeypadEnter then
-		continuar()
+		continuar(primeraOpcion)
 	elseif entrada.KeyCode == Enum.KeyCode.Escape or entrada.KeyCode == Enum.KeyCode.ButtonB then
 		cerrar()
 	end
@@ -216,6 +277,9 @@ AbrirDialogoNPC.OnClientEvent:Connect(function(datos: any)
 	chip.Visible = estado ~= ""
 	chip.BackgroundColor3 = COLOR_ESTADO[estado] or Paleta.OroApagado
 	btnContinuar.Text = MedievalUI.sinTeclas(tostring(datos.boton or "CONTINUAR") .. " [Enter]")
+	ponerOpciones(if type(datos.opciones) == "table" then datos.opciones else nil)
+	-- Con opciones, el objetivo (si lo hay) se queda abajo a la izquierda en una columna estrecha
+	lblObjetivo.Size = if filaOpciones.Visible then UDim2.new(0.3, 0, 0, 44) else UDim2.new(1, -190, 0, 44)
 	local r = raiz()
 	origen = if r then r.Position else nil
 

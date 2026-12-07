@@ -84,6 +84,7 @@ pipaTool.Grip = GRIP_PIPA
 pipaTool.CanBeDropped = false
 pipaTool:SetAttribute("Ranura", RANURA_PIPA)
 pipaTool:SetAttribute("DuracionHumo", DURACION_HUMO)
+ObjetosUnicos.registrarPlantilla(pipaTool) -- (2026-12-06) para el almacen de Paco
 
 --------------------------------------------------------------------------------
 -- Utilidades de jugador

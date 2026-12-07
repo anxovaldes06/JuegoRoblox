@@ -32,6 +32,11 @@ local ESTRUCTURAS_FIJAS: { [string]: boolean } = {
 	MedievalHouse_3 = false,
 	MedievalHouse_4 = false,
 	CasaPicapedrero = false, -- 2026-11-29: casa del Picapedrero (si existe; ColocarZonaPicapedrero la ancla en Edit)
+	-- 2026-12-06: almacen importado (41 mallas que llegaron TODAS sin anclar: en Play se desmontaba). Blindaje total:
+	-- no tiene farolillos colgantes. MejorarAlmacen lo deja anclado e Indestructible en Edit.
+	AlmacenMedieval_Roblox = true,
+	-- 2026-12-07: carros con paja, faroles y veletas del Asset Pack (HerramientasMapa.IntegrarAssetPackMedieval).
+	AssetPackIntegrado = true,
 }
 
 -- Piezas de farolillos colgantes: las suelda qPerfectionWeld en Play y cuelgan de una cuerda.

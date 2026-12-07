@@ -282,7 +282,8 @@ local function liberarMarca(player: Player, nombre: string)
 		return
 	end
 	local marca = ObjetosUnicos.marcaDe(player, nombre)
-	if marca and marca.Value ~= 0 then
+	-- (2026-12-06) Guardado en el almacen de Paco (EN_ALMACEN): no se ha perdido, la marca se respeta
+	if marca and marca.Value ~= 0 and marca.Value ~= ObjetosUnicos.EN_ALMACEN then
 		marca.Value = 0
 	end
 end
@@ -953,6 +954,57 @@ end
 Players.PlayerAdded:Connect(alEntrar)
 for _, p in ipairs(Players:GetPlayers()) do
 	task.spawn(alEntrar, p)
+end
+
+-- (2026-12-06) API de servidor para el almacen de Paco (SistemaAlmacen): ServerStorage.EventosInventario
+--   QuitarObjeto(player, nombre) -> bool : vacia YA la ranura del objeto (sin esperar ESPERA_AUSENCIA) cuando su
+--                                          Tool se guarda en el almacen. El hueco 1 vuelve a la Espada y el 2 al
+--                                          Escudo. No toca la marca del Perfil (la pone SistemaAlmacen).
+do
+	local ServerStorage = game:GetService("ServerStorage")
+	local carpeta = ServerStorage:FindFirstChild("EventosInventario")
+	if not carpeta then
+		local nueva = Instance.new("Folder")
+		nueva.Name = "EventosInventario"
+		nueva.Parent = ServerStorage
+		carpeta = nueva
+	end
+	local existente = (carpeta :: Instance):FindFirstChild("QuitarObjeto")
+	local quitar: BindableFunction
+	if existente and existente:IsA("BindableFunction") then
+		quitar = existente
+	else
+		quitar = Instance.new("BindableFunction")
+		quitar.Name = "QuitarObjeto"
+		quitar.Parent = carpeta
+	end
+	quitar.OnInvoke = function(player: any, nombre: any): boolean
+		if typeof(player) ~= "Instance" or not player:IsA("Player") or type(nombre) ~= "string" then
+			return false
+		end
+		local e = estados[player]
+		if not e or not e.cargado then
+			return false
+		end
+		local id = ranuraDe(e, nombre)
+		if not id then
+			return true
+		end
+		local porDefecto = if id == "H1" then "Espada" elseif id == "H2" then "Escudo" else nil
+		if porDefecto then
+			-- La Espada / el Escudo vuelven a su hueco (si estaban en la mochila, se mueven: no se duplican)
+			local donde = ranuraDe(e, porDefecto)
+			if donde then
+				e.ranuras[donde] = nil
+			end
+		end
+		e.ranuras[id] = porDefecto
+		e.ausentes[nombre] = nil
+		e.sucio = true
+		publicar(e)
+		aplicarReglaMano(player, e, false)
+		return true
+	end
 end
 
 Players.PlayerRemoving:Connect(function(player)

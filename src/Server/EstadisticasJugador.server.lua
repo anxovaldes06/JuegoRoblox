@@ -488,3 +488,33 @@ task.spawn(function()
 		end
 	end
 end)
+
+-- (2026-12-06) API de servidor: ServerStorage.EventosEstadisticas.GuardarPerfil(player). La usa el almacen de Paco
+-- (SistemaAlmacen) justo despues de guardar el almacen, para que el Perfil (marcas EN_ALMACEN y materiales) y el
+-- almacen queden guardados casi a la vez.
+do
+	local ServerStorage = game:GetService("ServerStorage")
+	local carpeta = ServerStorage:FindFirstChild("EventosEstadisticas")
+	if not carpeta then
+		local nueva = Instance.new("Folder")
+		nueva.Name = "EventosEstadisticas"
+		nueva.Parent = ServerStorage
+		carpeta = nueva
+	end
+	local existente = (carpeta :: Instance):FindFirstChild("GuardarPerfil")
+	local bindable: BindableFunction
+	if existente and existente:IsA("BindableFunction") then
+		bindable = existente
+	else
+		bindable = Instance.new("BindableFunction")
+		bindable.Name = "GuardarPerfil"
+		bindable.Parent = carpeta
+	end
+	bindable.OnInvoke = function(player: any): boolean
+		if typeof(player) == "Instance" and player:IsA("Player") and player.Parent then
+			guardar(player)
+			return true
+		end
+		return false
+	end
+end

@@ -20,7 +20,8 @@ Piezas:
     Formaciones/  VetaAmatista_N (Model, TipoRecurso = "Amatista"): matriz de roca contra la pared con un racimo
                   de cristales de amatista (Mineral = true) y una luz violeta. Se pican con el Pico EXACTAMENTE
                   igual que las de hierro (Mineria): +1 Perfil.Amatista por golpe, 6 cargas, se regeneran a los 45 s.
-    Decoracion/   portón abierto con cartel, entibado y faroles de la rampa, geodas y racimos gigantes de amatista
+    Decoracion/   portón abierto con cartel, RampaAmatista (pasarela, barandillas, via con vagoneta, entibado y
+                  faroles; ver decorarRampa), geodas y racimos gigantes de amatista
                   que iluminan las salas (luz violeta), cristales colgando del techo, espeleotemas, polvo de amatista.
     Enemigos/     3 GuardianAmatista (ModeloGuardianAmatista) y 3 EspirituAmatista (ModeloEspirituAmatista +
                   ServerStorage.PlantillasEnemigos.EspirituAmatista). IAEnemigos y SistemaCombate los registran y
@@ -57,6 +58,12 @@ ZonaMinasAmatista.TUNEL = {
 	radioBoveda = 8,
 	yBoveda = 9,
 }
+-- Rampa (2026-12-06): un unico plano de pendiente CONSTANTE (~21 grados) tallado en el terreno, de y = 0 en
+-- z = -96 a y = Y_SUELO en z = -138, con pasarela de tablones, barandillas, via de vagonetas y entibado. (Medido en
+-- Studio: la rampa anterior bajaba a saltos -1.6/-3.1/-4.5/-5.9/-7.5/-9.5/-11.4/-15.3 y acababa a ~36 grados.)
+ZonaMinasAmatista.RAMPA = { zArriba = -96, zAbajo = -138, ancho = 9 }
+-- Roca minima entre cualquier hueco de la mina (salas y rampa) y el aire de fuera (pradera, cielo, vacio)
+ZonaMinasAmatista.GROSOR_SELLADO = 20
 -- Salas: centros (x, z) y radio de cada bola de aire (centro a Y_SUELO + ALTO_CENTRO). Medido en Studio: con el
 -- centro a +10 y radios de ~22 el suelo util salia 1.25 veces el de hierro; con el centro a +5 y radios de ~25
 -- cada bola deja ~24 studs de radio de suelo llano. Ninguna bola pasa de x = -698 (muro invisible en x = -700).
@@ -274,6 +281,39 @@ local function excavarTunel()
 	T:FillBlock(cf * CF(0, -6, 0), V3(Tu.ancho, 8, largo + 2), MAT.Ground)
 	-- Empalme con la caverna
 	T:FillBlock(CF(Tu.x, Y + (Tu.altoRecto - 4) / 2, Tu.zAbajo - 4), V3(Tu.ancho, Tu.altoRecto + 4, 10), MAT.Air)
+	ZonaMinasAmatista.tallarRampa()
+end
+
+-- Plano de la rampa: CFrame en el punto a `s` studs desde arriba (a lo largo de la pendiente), con -Z = cuesta
+-- abajo, +Y = normal del plano y +X = este. Devuelve tambien la longitud total.
+local function marcoRampa(s: number): (CFrame, number)
+	local R = ZonaMinasAmatista.RAMPA
+	local x = ZonaMinasAmatista.TUNEL.x
+	local a = V3(x, 0, R.zArriba)
+	local b = V3(x, Y, R.zAbajo)
+	local dir = (b - a).Unit
+	local p = a + dir * s
+	return CFrame.lookAt(p, p + dir), (b - a).Magnitude
+end
+ZonaMinasAmatista.marcoRampa = marcoRampa
+
+-- Talla la rampa en un unico plano: tierra hasta 0.4 por debajo del plano y aire por encima (quita los escalones y
+-- jorobas del terreno anterior sin tocar las paredes, que estan a +-6.1 del eje).
+function ZonaMinasAmatista.tallarRampa()
+	local T = Workspace.Terrain
+	local _, largo = marcoRampa(0)
+	local medio = marcoRampa(largo / 2)
+	-- (la tierra NO pasa del arranque: medido en Studio, alargada 3 studs cuesta arriba levantaba una joroba sobre el
+	-- suelo llano del tunel, donde el plano ya va por encima de y = 0)
+	-- El terreno queda ~2 studs POR DEBAJO de la pasarela (medido: con el voxel de 4 studs la superficie de un plano
+	-- inclinado oscila +-2 y a 0.4 de profundidad tapaba los tablones). La pasarela va elevada sobre largueros y los
+	-- muretes de piedra de los lados tapan el hueco.
+	T:FillBlock(medio * CF(0, -6.2, 0), V3(12, 8, largo), MAT.Ground)
+	T:FillBlock(medio * CF(0, 5.2, 0), V3(11, 14, largo + 8), MAT.Air)
+	-- Rellano de arriba: aire por encima del suelo llano (y = 0) entre la reja y el arranque de la rampa
+	local R = ZonaMinasAmatista.RAMPA
+	local Tu = ZonaMinasAmatista.TUNEL
+	T:FillBlock(CF(Tu.x, 5.6, R.zArriba + 5), V3(11, 10, 10), MAT.Air)
 end
 
 local function excavarCaverna()
@@ -418,6 +458,512 @@ local function reforzarTecho(): (number, number)
 		end
 	end
 	return recrecidos, agujeros
+end
+
+-- SELLADO (2026-12-06). Medido en Studio: la sala del extremo este (bolas en x -582) atravesaba la ladera y salia a
+-- la pradera en (-566, 2, -182): desde dentro se veia el exterior. reforzarTecho solo mira hacia arriba; esto mide
+-- en TODAS las direcciones con voxeles de 4 studs:
+--   * hueco de la mina = aire conectado con el centro de la caverna DENTRO de la mascara de la mina (bolas de las
+--     salas + 2.5 y caja del tunel/rampa);
+--   * cualquier otro aire (pradera, cielo, vacio del borde del mapa, bolsas sueltas) a menos de GROSOR_SELLADO de
+--     un hueco de la mina se rellena de roca (bolas de 3.5: cubren el voxel entero). Asi la montana se recrece POR
+--     FUERA y las salas no pierden suelo. El lado de la Mina de Hierro (z > zReja - 4) no se toca: es la entrada.
+-- Se repite hasta que no queda nada que rellenar (maximo 3 pasadas) y se comprueba que el aire de la mina no
+-- escapa de su caja. Devuelve un informe con el grosor minimo medido y las piezas del mapa que quedan enterradas.
+export type InformeSellado = { rellenos: number, pasadas: number, grosorMinimo: number, fugas: { string }, enterradas: { string } }
+
+local function mascaraMina(p: Vector3): boolean
+	local Tu = ZonaMinasAmatista.TUNEL
+	local R = ZonaMinasAmatista.RAMPA
+	if math.abs(p.X - Tu.x) <= 9 and p.Z <= Tu.zReja and p.Z >= R.zAbajo - 12 and p.Y >= Y - 6 and p.Y <= 20 then
+		return true
+	end
+	for _, sala in pairs(ZonaMinasAmatista.SALAS) do
+		for _, b in ipairs(sala) do
+			local c = V3(b[1], Y + ZonaMinasAmatista.ALTO_CENTRO, b[2])
+			if (p - c).Magnitude <= b[3] + 2.5 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+type Rejilla = {
+	sx: number,
+	sy: number,
+	sz: number,
+	mn: Vector3,
+	solido: { boolean },
+	agua: { boolean },
+}
+
+local function leerRejilla(): Rejilla
+	local C = ZonaMinasAmatista.CAJA
+	local G = ZonaMinasAmatista.GROSOR_SELLADO + 8
+	local region = Region3.new(V3(C.x0 - G, Y - 24, C.z1 - G), V3(C.x1 + G, Y + 64, ZonaMinasAmatista.TUNEL.zReja)):ExpandToGrid(4)
+	local mats, occ = Workspace.Terrain:ReadVoxels(region, 4)
+	local sx, sy, sz = #occ, #occ[1], #occ[1][1]
+	local solido: { boolean } = table.create(sx * sy * sz, false)
+	local agua: { boolean } = table.create(sx * sy * sz, false)
+	for i = 1, sx do
+		for j = 1, sy do
+			for k = 1, sz do
+				local m = mats[i][j][k]
+				local n = i + (j - 1) * sx + (k - 1) * sx * sy
+				solido[n] = occ[i][j][k] >= 0.5 and m ~= MAT.Air and m ~= MAT.Water
+				agua[n] = m == MAT.Water and occ[i][j][k] > 0.2
+			end
+		end
+	end
+	return { sx = sx, sy = sy, sz = sz, mn = region.CFrame.Position - region.Size / 2, solido = solido, agua = agua }
+end
+
+local function centroCelda(g: Rejilla, i: number, j: number, k: number): Vector3
+	return g.mn + V3((i - 0.5) * 4, (j - 0.5) * 4, (k - 0.5) * 4)
+end
+
+-- Hueco de la mina (indices de celda) a partir del centro de la caverna
+local function huecoMina(g: Rejilla): { [number]: boolean }
+	local sx, sy = g.sx, g.sy
+	local c = ZonaMinasAmatista.CENTROS[2] + V3(0, 4, 0)
+	local i0 = math.floor((c.X - g.mn.X) / 4) + 1
+	local j0 = math.floor((c.Y - g.mn.Y) / 4) + 1
+	local k0 = math.floor((c.Z - g.mn.Z) / 4) + 1
+	local hueco: { [number]: boolean } = {}
+	local cola = { { i0, j0, k0 } }
+	hueco[i0 + (j0 - 1) * sx + (k0 - 1) * sx * sy] = true
+	local h = 1
+	while h <= #cola do
+		local q = cola[h]
+		h += 1
+		for _, d in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+			local i, j, k = q[1] + d[1], q[2] + d[2], q[3] + d[3]
+			if i >= 1 and i <= g.sx and j >= 1 and j <= g.sy and k >= 1 and k <= g.sz then
+				local n = i + (j - 1) * sx + (k - 1) * sx * sy
+				if not hueco[n] and not g.solido[n] and mascaraMina(centroCelda(g, i, j, k)) then
+					hueco[n] = true
+					table.insert(cola, { i, j, k })
+				end
+			end
+		end
+	end
+	return hueco
+end
+
+-- Aire ajeno a la mina a menos de GROSOR_SELLADO de su hueco: devuelve las celdas y el grosor minimo encontrado
+local function celdasFinas(g: Rejilla, hueco: { [number]: boolean }): ({ Vector3 }, number)
+	local sx, sy = g.sx, g.sy
+	-- (distancia entre CENTROS de celda = roca + 4: para 20 studs de roca hay que mirar hasta 24)
+	local radio = (ZonaMinasAmatista.GROSOR_SELLADO + 4) / 4
+	local offs: { { number } } = {}
+	local r = math.ceil(radio)
+	for a = -r, r do
+		for b = -r, r do
+			for c = -r, r do
+				local d = math.sqrt(a * a + b * b + c * c)
+				if d > 0 and d < radio then
+					table.insert(offs, { a, b, c, d * 4 })
+				end
+			end
+		end
+	end
+	local zLimite = ZonaMinasAmatista.TUNEL.zReja - 4
+	local marcadas: { [number]: boolean } = {}
+	local lista: { Vector3 } = {}
+	local minimo = math.huge
+	local cuenta = 0
+	for n in pairs(hueco) do
+		local k = (n - 1) // (sx * sy) + 1
+		local resto = (n - 1) % (sx * sy)
+		local j = resto // sx + 1
+		local i = resto % sx + 1
+		-- Solo las celdas del borde del hueco (con algun vecino que no es hueco)
+		local borde = false
+		for _, d in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+			local ii, jj, kk = i + d[1], j + d[2], k + d[3]
+			if ii >= 1 and ii <= sx and jj >= 1 and jj <= sy and kk >= 1 and kk <= g.sz and not hueco[ii + (jj - 1) * sx + (kk - 1) * sx * sy] then
+				borde = true
+				break
+			end
+		end
+		if borde then
+			for _, o in ipairs(offs) do
+				local ii, jj, kk = i + o[1], j + o[2], k + o[3]
+				if ii >= 1 and ii <= sx and jj >= 1 and jj <= sy and kk >= 1 and kk <= g.sz then
+					local m = ii + (jj - 1) * sx + (kk - 1) * sx * sy
+					if not hueco[m] and not g.solido[m] and not g.agua[m] then
+						local p = centroCelda(g, ii, jj, kk)
+						if p.Z <= zLimite then
+							minimo = math.min(minimo, o[4] - 4) -- (roca entre las dos celdas)
+							if not marcadas[m] then
+								marcadas[m] = true
+								table.insert(lista, p)
+							end
+						end
+					end
+				end
+			end
+			cuenta += 1
+			if cuenta % 400 == 0 then
+				task.wait()
+			end
+		end
+	end
+	return lista, minimo
+end
+
+-- Piezas del mapa que quedarian dentro de la roca nueva (arboles, rocas sueltas...): se informan
+local function piezasEnterradas(celdas: { Vector3 }): { string }
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	local mapa = Workspace:FindFirstChild("MapaMedieval")
+	local vistos: { [Instance]: boolean } = {}
+	local lista: { string } = {}
+	for _, p in ipairs(celdas) do
+		for _, parte in ipairs(Workspace:GetPartBoundsInBox(CF(p), V3(3.6, 3.6, 3.6), params)) do
+			-- Sube hasta el hijo directo de la carpeta del mapa (o del Workspace)
+			local a: Instance = parte
+			while a.Parent and a.Parent ~= Workspace and a.Parent ~= mapa and not (a.Parent:IsA("Folder") and a.Parent.Parent == mapa) do
+				a = a.Parent
+			end
+			if not vistos[a] then
+				vistos[a] = true
+				table.insert(lista, a:GetFullName())
+			end
+		end
+	end
+	return lista
+end
+
+-- Aire de la mina que escapa de su caja (comprobacion final): BFS por todo el aire desde el centro
+local function fugasMina(g: Rejilla): { string }
+	local sx, sy = g.sx, g.sy
+	local C = ZonaMinasAmatista.CAJA
+	local c = ZonaMinasAmatista.CENTROS[2] + V3(0, 4, 0)
+	local i0 = math.floor((c.X - g.mn.X) / 4) + 1
+	local j0 = math.floor((c.Y - g.mn.Y) / 4) + 1
+	local k0 = math.floor((c.Z - g.mn.Z) / 4) + 1
+	local visto: { [number]: boolean } = { [i0 + (j0 - 1) * sx + (k0 - 1) * sx * sy] = true }
+	local cola = { { i0, j0, k0 } }
+	local h = 1
+	local fugas: { string } = {}
+	local zLimite = ZonaMinasAmatista.TUNEL.zReja - 2
+	while h <= #cola and #fugas < 5 do
+		local q = cola[h]
+		h += 1
+		local p = centroCelda(g, q[1], q[2], q[3])
+		if p.Z > zLimite then
+			continue -- (hacia la Mina de Hierro: es la entrada)
+		end
+		if p.Y > Y + 50 or p.X < C.x0 - 6 or p.X > C.x1 + 6 or p.Z < C.z1 - 6 then
+			table.insert(fugas, string.format("aire de la mina sale de su caja en (%.0f, %.0f, %.0f)", p.X, p.Y, p.Z))
+			continue
+		end
+		for _, d in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) do
+			local i, j, k = q[1] + d[1], q[2] + d[2], q[3] + d[3]
+			if i >= 1 and i <= sx and j >= 1 and j <= sy and k >= 1 and k <= g.sz then
+				local n = i + (j - 1) * sx + (k - 1) * sx * sy
+				if not visto[n] and not g.solido[n] then
+					visto[n] = true
+					table.insert(cola, { i, j, k })
+				end
+			end
+		end
+	end
+	return fugas
+end
+
+function ZonaMinasAmatista.sellar(): InformeSellado
+	local T = Workspace.Terrain
+	local informe: InformeSellado = { rellenos = 0, pasadas = 0, grosorMinimo = 0, fugas = {}, enterradas = {} }
+	local enterradas: { [string]: boolean } = {}
+	for pasada = 1, 3 do
+		local g = leerRejilla()
+		local hueco = huecoMina(g)
+		local celdas, minimo = celdasFinas(g, hueco)
+		informe.pasadas = pasada
+		informe.grosorMinimo = if minimo == math.huge then ZonaMinasAmatista.GROSOR_SELLADO else minimo
+		if #celdas == 0 then
+			informe.fugas = fugasMina(g)
+			break
+		end
+		for _, n in ipairs(piezasEnterradas(celdas)) do
+			enterradas[n] = true
+		end
+		for i, p in ipairs(celdas) do
+			T:FillBall(p, 3.5, MAT.Rock)
+			if i % 200 == 0 then
+				task.wait()
+			end
+		end
+		informe.rellenos += #celdas
+		task.wait(0.6)
+		if pasada == 3 then
+			local g2 = leerRejilla()
+			local _, m2 = celdasFinas(g2, huecoMina(g2))
+			informe.grosorMinimo = if m2 == math.huge then ZonaMinasAmatista.GROSOR_SELLADO else m2
+			informe.fugas = fugasMina(g2)
+		end
+	end
+	for n in pairs(enterradas) do
+		table.insert(informe.enterradas, n)
+	end
+	table.sort(informe.enterradas)
+	return informe
+end
+
+-- LADERA NATURAL (2026-12-07). La roca que anaden reforzarTecho y sellar son bolas lisas de Rock: por fuera se
+-- veia un bulto gris sin relieve junto a la cordillera (que tiene facetas, tierra y pizarra). Esto trata SOLO lo
+-- anadido (voxeles solidos 2 studs por encima del relieve de diseno ZonaMinasHierro.alturaFinal) que da al AIRE
+-- EXTERIOR (inundado desde arriba, asi nunca se toca el interior de las minas):
+--   * material con la misma regla que la cordillera (materialMontana de ZonaMinasHierro): pizarra/roca en lo
+--     empinado, roca/tierra a media ladera con manchas, hierba al pie;
+--   * relieve: salientes de ruido 3D que solo AGREGAN roca hacia fuera (el grosor de >= 20 studs no baja nunca).
+export type InformeLadera = { pintados: number, salientes: number, pie: number, pinchos: number }
+
+local function materialLadera(x: number, y: number, z: number, pend: number): Enum.Material
+	local n = math.noise(x / 23, z / 23, 8.8)
+	local h = y
+	if h > 3 or pend > 0.9 then
+		if pend > 1.25 then
+			return if n > 0 then MAT.Slate else MAT.Rock
+		end
+		if h > 70 then
+			return if n > 0.2 then MAT.Basalt else MAT.Rock
+		end
+		if h > 22 or pend > 0.75 then
+			return if n > 0.05 then MAT.Rock else MAT.Ground
+		end
+		return if n > 0.25 then MAT.Ground else MAT.Grass
+	end
+	return if math.noise(x / 80, z / 80, 1.1) > 0.3 then MAT.LeafyGrass else MAT.Grass
+end
+
+function ZonaMinasAmatista.naturalizarLadera(): InformeLadera
+	local informe: InformeLadera = { pintados = 0, salientes = 0, pie = 0, pinchos = 0 }
+	-- (mismo cargador que cargarModulo, que se define mas abajo)
+	local h0 = ServerStorage:FindFirstChild("HerramientasMapa")
+	local modH = h0 and h0:FindFirstChild("ZonaMinasHierro")
+	local fnH = modH and modH:IsA("ModuleScript") and loadstring((modH :: ModuleScript).Source, "=ZonaMinasHierro") or nil
+	local Hierro = if fnH then (fnH :: any)() else nil
+	local alturaDiseno: ((number, number) -> number)? = Hierro and Hierro.alturaFinal
+	if not alturaDiseno then
+		return informe
+	end
+	local C = ZonaMinasAmatista.CAJA
+	local G = ZonaMinasAmatista.GROSOR_SELLADO + 12
+	local region = Region3.new(V3(C.x0 - G, -4, C.z1 - G), V3(C.x1 + G, 92, ZonaMinasAmatista.TUNEL.zReja + 8)):ExpandToGrid(4)
+	local T = Workspace.Terrain
+	local mats, occ = T:ReadVoxels(region, 4)
+	local sx, sy, sz = #occ, #occ[1], #occ[1][1]
+	local mn = region.CFrame.Position - region.Size / 2
+	local function solido(i: number, j: number, k: number): boolean
+		local m = mats[i][j][k]
+		return occ[i][j][k] >= 0.5 and m ~= MAT.Air and m ~= MAT.Water
+	end
+	-- Aire exterior: inundado desde la capa de arriba (las minas estan selladas: no se alcanzan)
+	local idx = function(i: number, j: number, k: number): number
+		return i + (j - 1) * sx + (k - 1) * sx * sy
+	end
+	local exterior: { [number]: boolean } = {}
+	local cola: { { number } } = {}
+	for i = 1, sx do
+		for k = 1, sz do
+			if not solido(i, sy, k) then
+				exterior[idx(i, sy, k)] = true
+				table.insert(cola, { i, sy, k })
+			end
+		end
+	end
+	local VEC = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+	local h = 1
+	while h <= #cola do
+		local q = cola[h]
+		h += 1
+		for _, d in ipairs(VEC) do
+			local i, j, k = q[1] + d[1], q[2] + d[2], q[3] + d[3]
+			if i >= 1 and i <= sx and j >= 1 and j <= sy and k >= 1 and k <= sz and not exterior[idx(i, j, k)] and not solido(i, j, k) then
+				exterior[idx(i, j, k)] = true
+				table.insert(cola, { i, j, k })
+			end
+		end
+	end
+	local function o(i: number, j: number, k: number): number
+		if i < 1 or i > sx or j < 1 or j > sy or k < 1 or k > sz then
+			return 0
+		end
+		return occ[i][j][k]
+	end
+	local alturas: { [number]: number } = {}
+	for i = 1, sx do
+		for k = 1, sz do
+			local x = mn.X + (i - 0.5) * 4
+			local z = mn.Z + (k - 0.5) * 4
+			alturas[i * 10000 + k] = (alturaDiseno :: any)(x, z)
+		end
+	end
+
+	-- Quitar pinchos: voxeles anadidos (sobre el relieve de diseno) con 4 o mas caras al aire exterior. Son salientes
+	-- sueltos hacia fuera (de una pasada anterior o de las bolas de roca); quitarlos no toca el lado de la mina.
+	do
+		local quitar: { { number } } = {}
+		for i = 2, sx - 1 do
+			for k = 2, sz - 1 do
+				local base = alturas[i * 10000 + k]
+				for j = 2, sy - 1 do
+					local y = mn.Y + (j - 0.5) * 4
+					if y > base + 2 and solido(i, j, k) then
+						local abiertas = 0
+						for _, d in ipairs(VEC) do
+							if exterior[idx(i + d[1], j + d[2], k + d[3])] then
+								abiertas += 1
+							end
+						end
+						if abiertas >= 4 then
+							table.insert(quitar, { i, j, k })
+						end
+					end
+				end
+			end
+		end
+		for _, q in ipairs(quitar) do
+			occ[q[1]][q[2]][q[3]] = 0
+			mats[q[1]][q[2]][q[3]] = MAT.Air
+			exterior[idx(q[1], q[2], q[3])] = true
+		end
+		informe.pinchos = #quitar
+	end
+
+	-- PIE DE LADERA: medido en Studio, la roca anadida sobresalia 20-30 studs del relieve de diseno y caia a la
+	-- pradera en 8-12 studs (un muro). Se le pone un pie en talud (pendiente PIE, con ruido) que solo RELLENA aire
+	-- exterior, hasta ALCANCE studs hacia fuera.
+	local PIE, ALCANCE = 1.25, 18
+	local function cima(i: number, k: number): number
+		for j = sy, 1, -1 do
+			if occ[i][j][k] > 0 and mats[i][j][k] ~= MAT.Air and mats[i][j][k] ~= MAT.Water then
+				return mn.Y + (j - 1) * 4 + occ[i][j][k] * 4
+			end
+		end
+		return mn.Y
+	end
+	local cimas: { [number]: number } = {}
+	local fuentes: { { number } } = {}
+	for i = 1, sx do
+		for k = 1, sz do
+			local c = cima(i, k)
+			cimas[i * 10000 + k] = c
+			if c - alturas[i * 10000 + k] > 3 then
+				table.insert(fuentes, { i, k, c })
+			end
+		end
+	end
+	local radio = math.ceil(ALCANCE / 4)
+	local objetivo: { [number]: number } = {}
+	for _, f in ipairs(fuentes) do
+		for di = -radio, radio do
+			for dk = -radio, radio do
+				local i, k = f[1] + di, f[2] + dk
+				if i >= 1 and i <= sx and k >= 1 and k <= sz then
+					local dist = math.sqrt(di * di + dk * dk) * 4
+					if dist <= ALCANCE then
+						local x = mn.X + (i - 0.5) * 4
+						local z = mn.Z + (k - 0.5) * 4
+						local t = f[3] - PIE * dist + 1.6 * math.noise(x / 13, z / 13, 6.1)
+						local clave = i * 10000 + k
+						if t > (objetivo[clave] or -math.huge) then
+							objetivo[clave] = t
+						end
+					end
+				end
+			end
+		end
+	end
+	local rellenos = 0
+	local nuevos: { [number]: boolean } = {}
+	for clave, t in pairs(objetivo) do
+		local i, k = clave // 10000, clave % 10000
+		if t > cimas[clave] + 0.5 then
+			for j = 1, sy do
+				local y0 = mn.Y + (j - 1) * 4
+				if y0 < t and exterior[idx(i, j, k)] then
+					local nuevo = math.clamp((t - y0) / 4, 0, 1)
+					if nuevo > occ[i][j][k] then
+						occ[i][j][k] = nuevo
+						mats[i][j][k] = MAT.Ground
+						nuevos[idx(i, j, k)] = true
+						if nuevo >= 0.5 then
+							exterior[idx(i, j, k)] = nil
+						end
+						rellenos += 1
+					end
+				end
+			end
+		end
+	end
+	informe.pie = rellenos
+	local salientes: { { number } } = {}
+	for i = 1, sx do
+		for k = 1, sz do
+			local x = mn.X + (i - 0.5) * 4
+			local z = mn.Z + (k - 0.5) * 4
+			local base = alturas[i * 10000 + k]
+			for j = 1, sy do
+				local y = mn.Y + (j - 0.5) * 4
+				if (y > base + 2 or nuevos[idx(i, j, k)] or (j < sy and nuevos[idx(i, j + 1, k)])) and solido(i, j, k) then
+					local daFuera = false
+					for _, d in ipairs(VEC) do
+						local ii, jj, kk = i + d[1], j + d[2], k + d[3]
+						if ii >= 1 and ii <= sx and jj >= 1 and jj <= sy and kk >= 1 and kk <= sz and exterior[idx(ii, jj, kk)] then
+							daFuera = true
+							break
+						end
+					end
+					if daFuera then
+						-- Normal hacia fuera = -gradiente de ocupacion
+						local nx = o(i - 1, j, k) - o(i + 1, j, k)
+						local ny = o(i, j - 1, k) - o(i, j + 1, k)
+						local nz = o(i, j, k - 1) - o(i, j, k + 1)
+						local horiz = math.sqrt(nx * nx + nz * nz)
+						local pend = horiz / math.max(ny, 0.05)
+						local mat = materialLadera(x, y, z, pend)
+						mats[i][j][k] = mat
+						if j > 1 and solido(i, j - 1, k) then
+							mats[i][j - 1][k] = mat
+						end
+						informe.pintados += 1
+						-- Saliente hacia fuera donde el ruido lo pide (solo en lo empinado: en el pie no, que parecia
+						-- un campo de pinchos)
+						local r = math.noise(x / 9, y / 9, z / 9)
+						if r > 0.32 and pend > 0.9 then
+							local len = math.sqrt(nx * nx + ny * ny + nz * nz)
+							if len > 0.05 then
+								local di = math.round(nx / len)
+								local dj = math.round(ny / len)
+								local dk = math.round(nz / len)
+								table.insert(salientes, { i + di, j + dj, k + dk, math.min(0.8, (r - 0.32) * 2), if pend > 1.25 then 1 else 0 })
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	for _, s in ipairs(salientes) do
+		local i, j, k = s[1], s[2], s[3]
+		if i >= 1 and i <= sx and j >= 1 and j <= sy and k >= 1 and k <= sz and exterior[idx(i, j, k)] then
+			if occ[i][j][k] < s[4] then
+				occ[i][j][k] = s[4]
+				local x = mn.X + (i - 0.5) * 4
+				local z = mn.Z + (k - 0.5) * 4
+				mats[i][j][k] = if s[5] == 1 or math.noise(x / 17, z / 17, 2.2) > 0 then MAT.Slate else MAT.Rock
+				informe.salientes += 1
+			end
+		end
+	end
+	T:WriteVoxels(region, 4, mats, occ)
+	return informe
 end
 
 -- Superficie util del suelo (rejilla de 4 studs con techo encima) entre dos cajas: para comparar con la de hierro
@@ -586,33 +1132,250 @@ local function portonAbierto(padre: Instance)
 	luz(brillo, COL.Luz, 1.2, 16)
 end
 
--- Entibado de la rampa (marcos de madera sobre el suelo inclinado) con faroles y cristales a los lados
-local function entibadoRampa(padre: Instance)
+-- RAMPA (2026-12-06): pasarela de tablones sobre el plano tallado (tallarRampa), con listones antideslizantes,
+-- bordillos de piedra, barandillas, via de vagonetas que sigue por el suelo de la caverna hasta una vagoneta cargada
+-- de amatista, entibado (marcos verticales con tornapuntas), faroles que pasan de luz calida arriba a violeta abajo,
+-- cristales brotando de las paredes de la mitad inferior, cascotes, cajas en el rellano y una rueda de freno.
+-- Lo transitable (tablones, postes, pasamanos, vagoneta) es solido y anclado; lo demas, sin colision ni consultas.
+local function decorarRampa(padre: Instance): Folder
+	local f = carpeta(padre, "RampaAmatista")
+	local R = ZonaMinasAmatista.RAMPA
 	local Tu = ZonaMinasAmatista.TUNEL
-	local f = carpeta(padre, "EntibadoRampa")
-	local arriba = V3(Tu.x, 0, Tu.zLlano + 2)
-	local abajo = V3(Tu.x, Y, Tu.zAbajo)
-	local largo = (abajo - arriba).Magnitude
-	local dirH = V3(0, 0, -1)
-	local k = 0
-	local t = 2
-	while t < largo - 2 do
-		local p = arriba:Lerp(abajo, t / largo)
-		local base = CFrame.lookAt(p, p + dirH)
-		for _, sx in ipairs({ -1, 1 }) do
-			parte(f, "Poste", V3(1.0, 10, 1.0), base * CF(sx * 5.6, 4.8, 0), MAT.Wood, varia(COL.Madera, 6))
-			parte(f, "Zapata", V3(1.4, 0.6, 1.4), base * CF(sx * 5.6, 0.1, 0), MAT.Slate, COL.RocaOscura)
+	local _, largo = marcoRampa(0)
+	local SOBRE = 0.35 -- cara superior de la pasarela sobre el plano
+	local media = R.ancho / 2
+	local sinColision: Extra = { colision = false }
+
+	-- Pasarela: tablones transversales de 1 stud a lo largo de toda la pendiente
+	local pasarela = Instance.new("Model")
+	pasarela.Name = "Pasarela"
+	pasarela.Parent = f
+	local s = 0
+	local i = 0
+	while s < largo - 0.01 do
+		local fondo = math.min(1.0, largo - s)
+		local cf = marcoRampa(s + fondo / 2)
+		i += 1
+		parte(pasarela, "Tablon", V3(R.ancho, 0.3, fondo - 0.04), cf * CF(0, SOBRE - 0.15, 0), MAT.WoodPlanks, varia(COL.Madera, 8))
+		if i % 2 == 0 then
+			-- Liston antideslizante (no colisiona: no frena al subir)
+			parte(pasarela, "Liston", V3(R.ancho - 0.6, 0.12, 0.22), cf * CF(0, SOBRE + 0.06, 0), MAT.Wood, COL.MaderaOscura, sinColision)
 		end
-		parte(f, "Cabezal", V3(12.4, 1.1, 1.2), base * CF(0, 10.3, 0), MAT.Wood, varia(COL.Madera, 6))
+		s += fondo
+	end
+	-- Rellanos llanos arriba y abajo para empalmar con el tunel y la caverna sin escalon
+	local arriba = marcoRampa(0)
+	local abajo = marcoRampa(largo)
+	local planoArriba = CF(arriba.Position.X, arriba.Position.Y, arriba.Position.Z + 2) * CF(0, SOBRE - 0.15, 0)
+	parte(pasarela, "RellanoArriba", V3(R.ancho, 0.3, 4), planoArriba, MAT.WoodPlanks, varia(COL.Madera, 8))
+	parte(pasarela, "RellanoAbajo", V3(R.ancho, 0.3, 3), CF(abajo.Position.X, Y + SOBRE - 0.15, abajo.Position.Z - 1.5), MAT.WoodPlanks, varia(COL.Madera, 8))
+	-- Biseles que suavizan la entrada y salida de la pasarela (cunas de madera)
+	do
+		local w = Instance.new("WedgePart")
+		w.Name = "BiselAbajo"
+		w.Anchored = true
+		w.Size = V3(R.ancho, SOBRE, 1.4)
+		-- (cuna: alta en +Z, junto al rellano; baja en -Z, hacia la caverna)
+		w.CFrame = CF(abajo.Position.X, Y + SOBRE / 2, abajo.Position.Z - 3.7)
+		w.Material = MAT.Wood
+		w.Color = COL.Madera
+		w.CanTouch = false
+		w.Parent = pasarela
+	end
+
+	-- Largueros bajo la pasarela (de canto, hasta el terreno tallado 2 studs mas abajo) y travesanos cada 3 studs
+	for _, sx in ipairs({ -1, 0, 1 }) do
+		parte(pasarela, "Larguero", V3(0.4, 2.2, largo), marcoRampa(largo / 2) * CF(sx * (media - 0.5), SOBRE - 0.3 - 1.1, 0), MAT.Wood, COL.MaderaOscura, sinColision)
+	end
+	-- Murete de piedra a cada lado: del terreno tallado hasta la cara de la pasarela (tapa el hueco de debajo)
+	local bordes = Instance.new("Model")
+	bordes.Name = "Bordillos"
+	bordes.Parent = f
+	s = 0
+	while s < largo - 0.05 do
+		local tramo = math.min(rnd(2.2, 3.2), largo - s)
+		local cf = marcoRampa(s + tramo / 2)
+		for _, sx in ipairs({ -1, 1 }) do
+			parte(bordes, "Murete", V3(0.9, 2.7, tramo - 0.06), cf * CF(sx * (media + 0.45), SOBRE + 0.1 - 1.35, 0), MAT.Slate, varia(COL.RocaOscura, 8), sinColision)
+		end
+		s += tramo
+	end
+	s = 0.6
+	while s < largo - 0.6 do
+		local tramo = math.min(rnd(2.2, 3.2), largo - 0.6 - s)
+		local cf = marcoRampa(s + tramo / 2)
+		for _, sx in ipairs({ -1, 1 }) do
+			parte(bordes, "Bordillo", V3(0.8, rnd(0.25, 0.45), tramo - 0.1), cf * CF(sx * (media + 0.4), SOBRE + 0.2, 0) * ANG(0, rnd(-0.04, 0.04), 0), MAT.Slate, varia(COL.RocaOscura, 8), sinColision)
+			if rng:NextNumber() < 0.55 then
+				local t = rnd(0.5, 1.1)
+				parte(bordes, "Cascote", V3(t, t * 0.7, t * 1.2), cf * CF(sx * (media + 1.15), 0.3, rnd(-0.8, 0.8)) * ANG(rnd(-0.5, 0.5), rnd(0, PI), rnd(-0.5, 0.5)), MAT.Slate, varia(COL.Roca, 10), sinColision)
+			end
+		end
+		s += tramo
+	end
+
+	-- Barandillas: postes verticales cada 3.5 studs y pasamanos paralelo a la pendiente (solidos), cuerda intermedia
+	local baranda = Instance.new("Model")
+	baranda.Name = "Barandillas"
+	baranda.Parent = f
+	local ALTO = 3.0
+	for _, sx in ipairs({ -1, 1 }) do
+		local xLocal = sx * (media - 0.25)
+		local puntos: { Vector3 } = {}
+		s = 0.4
+		while s <= largo - 0.3 do
+			local cf = marcoRampa(s)
+			local pie = (cf * CF(xLocal, SOBRE, 0)).Position
+			parte(baranda, "Poste", V3(0.32, ALTO + 0.2, 0.32), CF(pie + V3(0, (ALTO + 0.2) / 2, 0)), MAT.Wood, varia(COL.MaderaOscura, 6))
+			parte(baranda, "Remate", V3(0.42, 0.14, 0.42), CF(pie + V3(0, ALTO + 0.27, 0)), MAT.Wood, COL.Madera, sinColision)
+			table.insert(puntos, pie)
+			s += 3.5
+		end
+		for k = 1, #puntos - 1 do
+			local a, b = puntos[k] + V3(0, ALTO, 0), puntos[k + 1] + V3(0, ALTO, 0)
+			local medio = (a + b) / 2
+			parte(baranda, "Pasamanos", V3(0.26, 0.2, (b - a).Magnitude + 0.3), CFrame.lookAt(medio, b), MAT.Wood, COL.Madera)
+			local c, d = puntos[k] + V3(0, ALTO * 0.5, 0), puntos[k + 1] + V3(0, ALTO * 0.5, 0)
+			local m2 = (c + d) / 2
+			parte(baranda, "Cuerda", V3(0.1, 0.1, (d - c).Magnitude), CFrame.lookAt(m2, d) * CF(0, -0.12, 0), MAT.Fabric, Color3.fromRGB(150, 122, 84), sinColision)
+		end
+	end
+
+	-- Via de vagonetas (lado este de la pasarela): traviesas y carriles sobre los tablones, y sigue 10 studs por la
+	-- caverna hasta la vagoneta
+	local via = Instance.new("Model")
+	via.Name = "Via"
+	via.Parent = f
+	local xVia = 2.0
+	local ANCHO_VIA = 1.3
+	s = 0.5
+	while s < largo do
+		local cf = marcoRampa(s)
+		parte(via, "Traviesa", V3(ANCHO_VIA + 0.9, 0.1, 0.4), cf * CF(xVia, SOBRE + 0.05, 0), MAT.Wood, COL.MaderaOscura, sinColision)
+		s += 1.4
+	end
+	local zFinal = abajo.Position.Z - 10
+	for zz = abajo.Position.Z - 0.9, zFinal, -1.4 do
+		parte(via, "Traviesa", V3(ANCHO_VIA + 0.9, 0.12, 0.4), CF(Tu.x + xVia, Y + 0.06, zz), MAT.Wood, COL.MaderaOscura, sinColision)
+	end
+	for _, d in ipairs({ -ANCHO_VIA / 2, ANCHO_VIA / 2 }) do
+		local cfRampa = marcoRampa(largo / 2)
+		parte(via, "Carril", V3(0.14, 0.14, largo), cfRampa * CF(xVia + d, SOBRE + 0.17, 0), MAT.Metal, COL.Hierro, { colision = false, reflejo = 0.1 })
+		local zA = abajo.Position.Z
+		parte(via, "CarrilCaverna", V3(0.14, 0.14, zA - zFinal), CF(Tu.x + xVia + d, Y + 0.19, (zA + zFinal) / 2), MAT.Metal, COL.Hierro, { colision = false, reflejo = 0.1 })
+	end
+	-- Tope al final de la via y vagoneta cargada de amatista
+	parte(via, "Tope", V3(ANCHO_VIA + 0.8, 0.8, 0.5), CF(Tu.x + xVia, Y + 0.4, zFinal - 0.2), MAT.Wood, COL.MaderaOscura)
+	do
+		local m = Instance.new("Model")
+		m.Name = "VagonetaAmatista"
+		m.Parent = f
+		local base = CF(Tu.x + xVia, Y, zFinal + 3.2)
+		parte(m, "Caja", V3(2.0, 1.4, 2.9), base * CF(0, 1.05, 0), MAT.WoodPlanks, varia(COL.Madera, 6))
+		for _, zz in ipairs({ -1.2, 0, 1.2 }) do
+			parte(m, "Fleje", V3(2.06, 1.42, 0.12), base * CF(0, 1.05, zz), MAT.Metal, COL.Hierro, sinColision)
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				local p = base * CF(sx * ANCHO_VIA / 2, 0.38, sz * 0.95)
+				local eje = p * ANG(0, 0, 0)
+				parte(m, "Rueda", V3(0.16, 0.72, 0.72), eje, MAT.Metal, COL.Hierro, { colision = false, forma = Enum.PartType.Cylinder })
+			end
+		end
+		-- Carga de cristales (decorativa: no se pica)
+		for k = 1, 7 do
+			local cb = base * CF(rnd(-0.6, 0.6), 1.6, rnd(-1.0, 1.0)) * ANG(rnd(-0.5, 0.5), rnd(0, PI), rnd(-0.5, 0.5))
+			cristal(m, cb, rnd(0.35, 0.55), rnd(0.9, 1.5), if k % 2 == 0 then COL.Media else COL.Clara, sinColision)
+		end
+		local brillo = parte(m, "BrilloCarga", V3(0.3, 0.3, 0.3), base * CF(0, 2.0, 0), MAT.Neon, COL.Lila, { colision = false, transparencia = 0.5, forma = Enum.PartType.Ball })
+		luz(brillo, COL.Luz, 1.0, 12)
+	end
+
+	-- Entibado: marcos verticales cada 7 studs con zapatas, cabezal, tornapuntas y faroles
+	local entibado = Instance.new("Model")
+	entibado.Name = "Entibado"
+	entibado.Parent = f
+	local k = 0
+	s = 3
+	while s < largo - 1 do
+		local cf = marcoRampa(s)
+		local centro = (cf * CF(0, SOBRE, 0)).Position
+		local horizontal = CF(centro) -- marco vertical (sin inclinar)
+		for _, sx in ipairs({ -1, 1 }) do
+			local pie = (cf * CF(sx * 5.75, 0, 0)).Position
+			parte(entibado, "Poste", V3(1.0, 10.4, 1.0), CF(pie + V3(0, 5.0, 0)), MAT.Wood, varia(COL.Madera, 6))
+			parte(entibado, "Zapata", V3(1.4, 0.6, 1.4), CF(pie + V3(0, -0.1, 0)), MAT.Slate, COL.RocaOscura, sinColision)
+			-- Tornapunta del poste al cabezal
+			local a = pie + V3(-sx * 0.4, 8.2, 0)
+			local b = pie + V3(-sx * 2.0, 9.7, 0)
+			local m = (a + b) / 2
+			parte(entibado, "Tornapunta", V3(0.45, 0.45, (b - a).Magnitude + 0.3), CFrame.lookAt(m, b), MAT.Wood, COL.MaderaOscura, sinColision)
+		end
+		parte(entibado, "Cabezal", V3(12.6, 1.1, 1.2), horizontal * CF(0, 10.1 - SOBRE, 0), MAT.Wood, varia(COL.Madera, 6), sinColision)
+		-- Faroles: calidos en la mitad de arriba, violetas (cristal con luz) en la de abajo
+		local t = s / largo
 		if k % 2 == 0 then
-			farolColgante(f, base * CF(0, 9.7, 0))
-		else
-			cristal(f, base * CF(rnd(-4.4, 4.4), 0, 0.8) * ANG(rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3)), 0.5, rnd(1.4, 2.2), COL.Media, { colision = false })
+			if t < 0.55 then
+				farolColgante(entibado, horizontal * CF(0, 9.5 - SOBRE, 0))
+			else
+				local cb = horizontal * CF(0, 9.55 - SOBRE, 0) * ANG(PI, 0, 0)
+				cristal(entibado, cb, 0.6, 1.6, COL.Clara, sinColision)
+				local brillo = parte(entibado, "BrilloFarolAmatista", V3(0.35, 0.35, 0.35), horizontal * CF(0, 8.4 - SOBRE, 0), MAT.Neon, COL.Lila, { colision = false, transparencia = 0.3, forma = Enum.PartType.Ball })
+				luz(brillo, COL.Luz, 1.4, 20)
+			end
 		end
 		k += 1
-		t += 7
+		s += 7
 	end
+
+	-- Cristales que brotan de las paredes en la mitad inferior (cada vez mas a medida que se baja)
+	local cristales = Instance.new("Model")
+	cristales.Name = "CristalesPared"
+	cristales.Parent = f
+	s = largo * 0.4
+	while s < largo - 1 do
+		local cf = marcoRampa(s)
+		for _, sx in ipairs({ -1, 1 }) do
+			if rng:NextNumber() < 0.35 + 0.5 * (s / largo) then
+				local origen = (cf * CF(0, SOBRE + rnd(1.5, 6), 0)).Position
+				local r = Workspace:Raycast(origen, V3(sx * 12, 0, 0), soloTerreno)
+				if r then
+					local base = CFrame.lookAt(r.Position, r.Position + r.Normal) * ANG(-PI / 2, 0, 0) * ANG(rnd(-0.4, 0.4), 0, rnd(-0.4, 0.4))
+					for _ = 1, rng:NextInteger(2, 3) do
+						cristal(cristales, base * CF(rnd(-0.4, 0.4), -0.2, rnd(-0.4, 0.4)) * ANG(rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3)), rnd(0.3, 0.5), rnd(0.9, 1.8), if rng:NextNumber() < 0.5 then COL.Media else COL.Profunda, sinColision)
+					end
+				end
+			end
+		end
+		s += 2.6
+	end
+
+	-- Rellano de arriba: cajas, barril y rueda de freno junto a la pared oeste
+	do
+		local m = Instance.new("Model")
+		m.Name = "RellanoMinero"
+		m.Parent = f
+		local x0 = Tu.x - 5.0
+		parte(m, "Caja", V3(1.6, 1.4, 1.6), CF(x0, 0.7, R.zArriba + 6) * ANG(0, 0.2, 0), MAT.WoodPlanks, varia(COL.Madera, 8))
+		parte(m, "CajaPequena", V3(1.1, 0.9, 1.1), CF(x0 + 0.1, 1.85, R.zArriba + 6.1) * ANG(0, -0.3, 0), MAT.WoodPlanks, varia(COL.Madera, 8), sinColision)
+		parte(m, "Barril", V3(1.8, 1.3, 1.3), CF(x0 + 0.1, 0.9, R.zArriba + 8.4) * ANG(0, 0, PI / 2), MAT.WoodPlanks, varia(COL.MaderaOscura, 6), { forma = Enum.PartType.Cylinder })
+		-- Torno de freno de la via (al lado este, sobre el rellano)
+		local xT = Tu.x + xVia + 2.2
+		parte(m, "Torno", V3(0.5, 1.6, 1.6), CF(xT, 1.6, R.zArriba + 3.5), MAT.Wood, COL.MaderaOscura, { colision = false, forma = Enum.PartType.Cylinder })
+		for _, sz in ipairs({ -0.7, 0.7 }) do
+			parte(m, "PataTorno", V3(0.3, 1.6, 0.3), CF(xT, 0.8, R.zArriba + 3.5 + sz), MAT.Wood, COL.Madera, sinColision)
+		end
+		parte(m, "Manivela", V3(0.15, 0.15, 0.9), CF(xT + 0.35, 1.9, R.zArriba + 3.5), MAT.Metal, COL.Hierro, sinColision)
+	end
+
+	for _, d in ipairs(f:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	return f
 end
+ZonaMinasAmatista.decorarRampa = decorarRampa
 
 --------------------------------------------------------------------------------
 -- Enemigos
@@ -732,6 +1495,18 @@ function ZonaMinasAmatista.construir(mapa: Instance, opciones: Opciones?): Infor
 			mas, agujeros = reforzarTecho()
 			recrecidos += mas
 		end
+		-- Sellado en todas las direcciones (>= GROSOR_SELLADO de roca hasta el exterior)
+		local sellado = ZonaMinasAmatista.sellar()
+		recrecidos += sellado.rellenos
+		table.insert(avisos, string.format("sellado: %d celdas de roca en %d pasadas, grosor minimo %.0f studs", sellado.rellenos, sellado.pasadas, sellado.grosorMinimo))
+		for _, fuga in ipairs(sellado.fugas) do
+			table.insert(avisos, "ATENCION: " .. fuga)
+		end
+		for _, n in ipairs(sellado.enterradas) do
+			table.insert(avisos, "enterrado por la roca nueva: " .. n)
+		end
+		local ladera = ZonaMinasAmatista.naturalizarLadera()
+		table.insert(avisos, string.format("ladera: %d voxeles pintados como la cordillera, %d salientes", ladera.pintados, ladera.salientes))
 	end
 
 	local f = carpeta(mapa, "ZonaMinasAmatista")
@@ -742,11 +1517,11 @@ function ZonaMinasAmatista.construir(mapa: Instance, opciones: Opciones?): Infor
 	local fEnemigos = carpeta(f, "Enemigos")
 	-- Las piezas del porton van con la zona de amatista (las de hierro no lo reconstruyen)
 	portonAbierto(fDeco)
-	entibadoRampa(fDeco)
+	decorarRampa(fDeco)
 
-	-- Reservas: llegada de la rampa, columnas y enemigos
+	-- Reservas: rampa, via con la vagoneta al pie, columnas y enemigos
 	local Tu = ZonaMinasAmatista.TUNEL
-	for z = Tu.zLlano, Tu.zAbajo - 10, -4 do
+	for z = ZonaMinasAmatista.RAMPA.zArriba, ZonaMinasAmatista.RAMPA.zAbajo - 14, -4 do
 		ocupar(Tu.x, z, 7)
 	end
 	for _, c in ipairs(COLUMNAS) do

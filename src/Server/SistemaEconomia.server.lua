@@ -185,7 +185,8 @@ local function forjarEquipo(player: Player, equipoId: any)
 		sumarPerfil(player, "Defensa", 1)
 		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
 	elseif equipoId == "Maza" then
-		if valor(player, "TieneMazaPinchos") < 1 then
+		-- (2026-12-06) 1 = la lleva, -1 = guardada en el almacen de Paco: en los dos casos es suya
+		if valor(player, "TieneMazaPinchos") == 0 then
 			Aviso:FireClient(player, "Necesitas la Maza con pinchos (botín del Trol de las Cavernas)")
 			return
 		end
@@ -819,7 +820,7 @@ local function seccionArmas(player: Player): { [string]: any }
 	local cEsp = precioEspada(player)
 	local cEsc = precioEscudo(player)
 	local cMaza = precioMaza(player)
-	local tieneMaza = valor(player, "TieneMazaPinchos") >= 1
+	local tieneMaza = valor(player, "TieneMazaPinchos") ~= 0 -- 1 o -1 (guardada en el almacen de Paco)
 	return {
 		id = "Armas",
 		nombre = "ARMAS",

@@ -144,10 +144,11 @@ local function valorPerfil(player: Player, nombre: string): IntValue?
 	return if v and v:IsA("IntValue") then v else nil
 end
 
+-- Lo tiene: marca a 1, o guardado en el almacen de Paco (EN_ALMACEN)
 local function marcaUno(player: Player, nombreObjeto: string): boolean
 	local def = ObjetosUnicos.definicion(nombreObjeto)
 	local v = def and valorPerfil(player, def.marca)
-	return v ~= nil and v.Value == 1
+	return v ~= nil and (v.Value == 1 or v.Value == ObjetosUnicos.EN_ALMACEN)
 end
 
 -- Piezas del set que ya tiene (marca del Perfil a 1)
@@ -164,8 +165,7 @@ end
 -- Requisitos de la cadena (Pico -> armadura de Cuarzo -> armadura de Hierro). Devuelve la lista de lo que falta.
 local function requisitosPendientes(player: Player): { string }
 	local faltan: { string } = {}
-	local pico = valorPerfil(player, "TienePico")
-	if not pico or pico.Value ~= 1 then
+	if not marcaUno(player, "Pico") then
 		table.insert(faltan, "el Pico de Minero del Demoledor")
 	end
 	local cuarzo = piezasDe(player, ArmaduraCuarzo.ORDEN)

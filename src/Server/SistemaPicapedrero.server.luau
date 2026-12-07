@@ -73,6 +73,7 @@ for _, nombre in ipairs(ArmaduraCuarzo.ORDEN) do
 	tool:SetAttribute("Defensa", def.defensa)
 	tool:SetAttribute("Material", ArmaduraCuarzo.MATERIAL)
 	PLANTILLAS[nombre] = tool
+	ObjetosUnicos.registrarPlantilla(tool) -- (2026-12-06) para el almacen de Paco
 end
 
 --------------------------------------------------------------------------------
@@ -236,7 +237,7 @@ local function procesarCompra(player: Player, nombre: string)
 		-- (2026-12-05) Sin el Pico del Demoledor no se trabaja el cuarzo (eslabon de la mision del Jinete)
 		local perfil = player:FindFirstChild("Perfil")
 		local pico = perfil and perfil:FindFirstChild("TienePico")
-		local tienePico = pico ~= nil and pico:IsA("IntValue") and pico.Value == 1
+		local tienePico = pico ~= nil and pico:IsA("IntValue") and (pico.Value == 1 or pico.Value == ObjetosUnicos.EN_ALMACEN)
 		if player:GetAttribute("DatosCargados") ~= true or not cuarzo or not marca then
 			responder("Tus datos aun se estan cargando", false)
 		elseif not tienePico then

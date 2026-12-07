@@ -129,6 +129,10 @@ ModelosEquipo.aplicarLinterna(linternaTool) -- fija tambien el Grip del asa
 linternaTool.CanBeDropped = false
 linternaTool:SetAttribute("Ranura", RANURA_LINTERNA)
 linternaTool:SetAttribute("Encendida", true)
+-- (2026-12-06) Plantillas registradas para que el almacen de Paco pueda devolverlas
+ObjetosUnicos.registrarPlantilla(picoTool)
+ObjetosUnicos.registrarPlantilla(flautaTool)
+ObjetosUnicos.registrarPlantilla(linternaTool)
 
 --------------------------------------------------------------------------------
 -- Utilidades de jugador

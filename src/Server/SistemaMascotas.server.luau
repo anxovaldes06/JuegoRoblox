@@ -45,6 +45,7 @@ for _, nombre in ipairs(Mascotas.ORDEN) do
 	local visual = Mascotas.construirIcono(def.nombre)
 	visual.Parent = tool
 	PLANTILLAS[nombre] = tool
+	ObjetosUnicos.registrarPlantilla(tool) -- (2026-12-06) para el almacen de Paco
 end
 
 --------------------------------------------------------------------------------

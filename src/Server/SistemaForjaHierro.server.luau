@@ -82,6 +82,7 @@ for _, nombre in ipairs(ArmaduraHierro.ORDEN) do
 	tool:SetAttribute("Defensa", def.defensa)
 	tool:SetAttribute("Material", ArmaduraHierro.MATERIAL_ARMADURA)
 	PLANTILLAS[nombre] = tool
+	ObjetosUnicos.registrarPlantilla(tool) -- (2026-12-06) para el almacen de Paco
 end
 
 --------------------------------------------------------------------------------
