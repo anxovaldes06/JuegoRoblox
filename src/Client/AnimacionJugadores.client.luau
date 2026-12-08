@@ -6,6 +6,7 @@
 --   * AnimTajo      : Vector2(seq, variante)   -> nuevo tajo de espada (SistemaCombate)
 --   * AnimMazazo    : Vector2(seq, variante)   -> mazazo con la Maza con pinchos (SistemaCombate)
 --   * AnimBaculo    : Vector2(seq, 1)          -> lanzamiento de rayo con el Baculo de Amatista (SistemaCombate)
+--   * AnimArco      : Vector2(seq, 1)          -> disparo con arco (Tools TipoArma = "Arco", SistemaCombate)
 --   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
 --   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
 --   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
@@ -96,6 +97,16 @@ local function alLanzarRayo(jugador: Player)
 		return
 	end
 	AnimacionCombate.lanzamiento(char, false)
+end
+
+-- (2026-12-07) Disparo con arco: apuntado lateral, tensado y suelta (Tools con TipoArma = "Arco")
+local function alDispararArco(jugador: Player)
+	local char = personajeValido(jugador)
+	local valor = jugador:GetAttribute("AnimArco")
+	if not char or typeof(valor) ~= "Vector2" or not cercano(char) then
+		return
+	end
+	AnimacionCombate.disparoArco(char, false)
 end
 
 local function alCambiarGuardia(jugador: Player)
@@ -198,6 +209,7 @@ local function vigilar(jugador: Player)
 		al("AnimTajo", alCambiarTajo),
 		al("AnimMazazo", alMazazo),
 		al("AnimBaculo", alLanzarRayo),
+		al("AnimArco", alDispararArco),
 		al("Bloqueando", alCambiarGuardia),
 		al("AnimBloqueo", alBloquear),
 		al("AnimVoltereta", alVoltereta),

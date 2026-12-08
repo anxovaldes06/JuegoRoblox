@@ -134,6 +134,33 @@ local function misionJineteMago(player: Player): { [string]: any }?
 	}
 end
 
+-- (2026-12-07) Mision del Cura (SistemaCura): con Perfil.MisionCura = 1, derrotar los 5 esqueletos del Cementerio
+-- (bits de Perfil.EsqueletosCementerio). Con los 5, lista para entregar al Cura.
+local TOTAL_ESQUELETOS_CURA = 5
+local function misionCura(player: Player): { [string]: any }?
+	if valorPerfil(player, "MisionCura") ~= 1 then
+		return nil
+	end
+	local mascara = valorPerfil(player, "EsqueletosCementerio")
+	local hechos = 0
+	for i = 0, TOTAL_ESQUELETOS_CURA - 1 do
+		if bit32.btest(mascara, bit32.lshift(1, i)) then
+			hechos += 1
+		end
+	end
+	local lista = hechos >= TOTAL_ESQUELETOS_CURA
+	return {
+		mision = "Cura",
+		tipo = "historia",
+		titulo = if lista then "Vuelve con el Cura de la iglesia" else "Cura: derrota a los esqueletos del Cementerio",
+		progreso = hechos,
+		meta = TOTAL_ESQUELETOS_CURA,
+		textoCuenta = string.format("%d/%d", hechos, TOTAL_ESQUELETOS_CURA),
+		lista = lista,
+		prioridad = if lista then 0 else 1.6,
+	}
+end
+
 -- Todos los contratos de caza abiertos o listos para entregar (varios a la vez). El HUD los lista en este orden:
 -- primero los listos para entregar, luego el contrato que el jugador tocó por última vez y después el resto.
 local function listarMisiones(player: Player): { { [string]: any } }
@@ -176,6 +203,10 @@ local function listarMisiones(player: Player): { { [string]: any } }
 	local historia = misionJineteMago(player)
 	if historia then
 		table.insert(lista, historia)
+	end
+	local cura = misionCura(player)
+	if cura then
+		table.insert(lista, cura)
 	end
 
 	table.sort(lista, function(a, b)
@@ -351,11 +382,13 @@ local function alEntrarJugador(player: Player)
 				end
 			end)
 		end
-		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista" }) do
-			local v = perfil:WaitForChild(campo, 10)
-			if v and v:IsA("IntValue") then
-				v.Changed:Connect(refrescar)
-			end
+		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista", "MisionCura", "EsqueletosCementerio" }) do
+			task.spawn(function()
+				local v = perfil:WaitForChild(campo, 10)
+				if v and v:IsA("IntValue") then
+					v.Changed:Connect(refrescar)
+				end
+			end)
 		end
 	end)
 end

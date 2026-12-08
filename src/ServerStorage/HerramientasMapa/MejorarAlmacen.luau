@@ -322,8 +322,12 @@ end
 -- mas). El tamano y la posicion originales se guardan en atributos: cada ejecucion parte de ellos.
 -- (0.1 como los postes de MedievalHouse_1, medidos a 0.05-0.10 del enlucido)
 local RELIEVE = 0.1
+-- (2026-12-07) La malla del entramado traia aspas y diagonales irregulares que se cruzaban con los postes nuevos:
+-- se mete 0.08 POR DETRAS del enlucido (el muro de la malla sigue detras de cada viga, medido) y el entramado
+-- visible es solo el de EntramadoUniforme. Dentro del edificio sus vigas siguen viendose.
+local RELIEVE_MALLA = -0.08
 
-local function relieveFachada(ent: BasePart, par: BasePart, nombre: string): number?
+local function relieveFachada(ent: BasePart, par: BasePart, nombre: string): (number?, number?)
 	local mn, mx = cajaMundo(par)
 	local pe = RaycastParams.new()
 	pe.FilterType = Enum.RaycastFilterType.Include
@@ -332,6 +336,7 @@ local function relieveFachada(ent: BasePart, par: BasePart, nombre: string): num
 	pp.FilterType = Enum.RaycastFilterType.Include
 	pp.FilterDescendantsInstances = { par }
 	local minimo: number? = nil
+	local maximo: number? = nil
 	local function muestra(o: Vector3, dir: Vector3)
 		local re = Workspace:Raycast(o, dir * 60, pe)
 		local rp = Workspace:Raycast(o, dir * 60, pp)
@@ -339,6 +344,7 @@ local function relieveFachada(ent: BasePart, par: BasePart, nombre: string): num
 			local d = (rp.Position - re.Position):Dot(dir)
 			if d > 0.005 and d < 2 then
 				minimo = if minimo then math.min(minimo, d) else d
+				maximo = if maximo then math.max(maximo, d) else d
 			end
 		end
 	end
@@ -361,7 +367,7 @@ local function relieveFachada(ent: BasePart, par: BasePart, nombre: string): num
 			end
 		end
 	end
-	return minimo
+	return minimo, maximo
 end
 
 local function enrasarVigas(informe: Informe)
@@ -381,8 +387,9 @@ local function enrasarVigas(informe: Informe)
 	local d: { [string]: number } = {}
 	local textos: { string } = {}
 	for _, n in ipairs({ "Oeste", "Este", "Sur", "Norte" }) do
-		local r = relieveFachada(ent, par, n)
-		d[n] = if r then math.max(0, r - RELIEVE) else 0
+		-- (se esconde la viga MAS saliente de cada fachada: medido 0.40 y 0.80 en la este)
+		local r, rMax = relieveFachada(ent, par, n)
+		d[n] = if rMax then math.max(0, rMax - RELIEVE_MALLA) else 0
 		table.insert(textos, string.format("%s %.2f", n, r or -1))
 	end
 	-- Tamano del mundo -> tamano local de la malla (giros de 90 grados)
@@ -422,7 +429,7 @@ local function enrasarVigas(informe: Informe)
 	-- Comprobacion tras encoger
 	local despues: { string } = {}
 	for _, n in ipairs({ "Oeste", "Este", "Sur", "Norte" }) do
-		table.insert(despues, string.format("%s %.2f", n, relieveFachada(ent, par, n) or -1))
+		table.insert(despues, string.format("%s %.2f", n, (relieveFachada(ent, par, n)) or -1))
 	end
 	informe.relieveVigas = "antes: " .. table.concat(textos, ", ") .. " | despues: " .. table.concat(despues, ", ")
 end
@@ -825,48 +832,59 @@ end
 -- 3b. Entramado uniforme (como las casas del pueblo)
 --------------------------------------------------------------------------------
 
--- (2026-12-07) Las fachadas sur y este tenian pocas vigas, finas y algunas cortadas a media pared. Como en
--- MedievalHouse_1 (postes de 0.95 a 0.05-0.1 del enlucido y banda de forjado de 1.3 a 0.23), cada fachada lleva:
---   * durmiente abajo (0.2-0.9) y banda de forjado a la altura del piso alto (10.05-11.35);
---   * postes cada <= 6 studs en cada planta, colocados ENCIMA de las vigas verticales de la malla si las hay (las
---     tapan) y desplazados para no pisar ventanas, contraventanas, puertas ni huecos.
+-- (2026-12-07, v2) Entramado como el de las casas del pueblo: SIMETRICO y sin que las vigas se corten. La malla
+-- importada (aspas y diagonales irregulares) queda escondida tras el enlucido (RELIEVE_MALLA) y cada fachada lleva:
+--   * bandas horizontales CONTINUAS: durmiente (0.2-0.9), forjado del piso alto (10.05-11.35) y tirante del
+--     hastial (21.0-22.3), donde hay muro o tapando los huecos que la malla de paredes tiene a esas alturas
+--     (WoodPlanks 90,65,50 a 0.15-0.2 del enlucido);
+--   * postes de 0.95 (86,66,54 a RELIEVE) que nunca atraviesan una banda ni otra viga ni quedan sueltos: en la
+--     planta baja van del durmiente al forjado (solo donde existen los dos) y en la alta del forjado al alero o al
+--     hastial. En cada planta el muro se parte en tramos libres (sin ventanas con sus contraventanas, puertas ni
+--     huecos); cada tramo lleva un poste a cada lado del hueco que lo limita y los demas repartidos a partes iguales
+--     (<= VANO_MAXIMO), descartando los que quedan a menos de SEPARACION_MINIMA de otro;
+--   * sin diagonales.
 -- Todo se mide con rayos contra la malla de paredes (solo donde hay muro de verdad).
-local Y_DURMIENTE = { 0.2, 0.9 }
-local Y_FORJADO = { 10.05, 11.35 }
+local BANDAS = {
+	{ v0 = 0.2, v1 = 0.9, relieve = 0.15, nombre = "Durmiente" },
+	{ v0 = 10.05, v1 = 11.35, relieve = 0.2, nombre = "Forjado" },
+	-- (la malla de paredes tambien tiene un hueco en 21.0-22.3: la viga del arranque del hastial)
+	{ v0 = 21.0, v1 = 22.3, relieve = 0.2, nombre = "Tirante" },
+}
+local CARA_POSTE = 0.95
+-- (v3, 2026-12-07: con 5.5 salian 62 postes, demasiados; y ningun poste queda suelto: cada uno apoya en una banda
+-- abajo y llega a otra banda o al alero/hastial arriba)
+local VANO_MAXIMO = 8
+local SEPARACION_MINIMA = 3.2
 
 local function entramadoUniforme(informe: Informe)
 	local _, paredes = nodo("Paredes")
-	local _, entramado = nodo("Entramado")
-	if not paredes or not entramado then
+	if not paredes then
 		return
 	end
 	local pmin, pmax = cajaMundo(paredes)
 	local soloPared = RaycastParams.new()
 	soloPared.FilterType = Enum.RaycastFilterType.Include
 	soloPared.FilterDescendantsInstances = { paredes }
-	local soloViga = RaycastParams.new()
-	soloViga.FilterType = Enum.RaycastFilterType.Include
-	soloViga.FilterDescendantsInstances = { entramado }
 	local datos = almacen:FindFirstChild("DatosVentanas")
 	local ventanas: { Ventana } = if datos and datos:IsA("StringValue") then HttpService:JSONDecode(datos.Value) else {}
-	-- La puerta del balcon cuenta como hueco
+	-- Huecos que un poste no puede pisar: ventanas (con jambas y contraventanas abiertas) y la puerta del balcon
 	local huecos: { { fachada: string, u0: number, u1: number, v0: number, v1: number } } = {}
 	for _, w in ipairs(ventanas) do
-		local extra = 0.35 + (w.alas or 0) + 0.2
-		table.insert(huecos, { fachada = w.fachada, u0 = w.u0 - extra, u1 = w.u1 + extra, v0 = w.v0 - 0.5, v1 = w.v1 + 0.5 })
+		local extra = 0.3 + (w.alas or 0) + 0.12
+		table.insert(huecos, { fachada = w.fachada, u0 = w.u0 - extra, u1 = w.u1 + extra, v0 = w.v0 - 0.45, v1 = w.v1 + 0.45 })
 	end
 	local _, puerta = nodo("Puerta_Balcon")
 	if puerta then
 		local mn, mx = cajaMundo(puerta)
-		table.insert(huecos, { fachada = "Oeste", u0 = mn.Z - 0.6, u1 = mx.Z + 0.6, v0 = mn.Y - 0.3, v1 = mx.Y + 0.6 })
+		table.insert(huecos, { fachada = "Oeste", u0 = mn.Z - 0.3, u1 = mx.Z + 0.3, v0 = mn.Y - 0.3, v1 = mx.Y + 0.4 })
 	end
 
 	local destino = carpeta(almacen, "EntramadoUniforme", true)
 	local nPostes, nBandas = 0, 0
 	for _, f0 in ipairs(fachadas(pmin, pmax)) do
 		-- Plano real del muro (mediana de varios rayos)
-		local planos: { number } = {}
 		local ejeN = V3(math.abs(f0.N.X), 0, math.abs(f0.N.Z))
+		local planos: { number } = {}
 		for k = 1, 9 do
 			local u = f0.umin + (f0.umax - f0.umin) * k / 10
 			for _, v in ipairs({ 3, 8, 14 }) do
@@ -876,147 +894,183 @@ local function entramadoUniforme(informe: Informe)
 				end
 			end
 		end
-		table.sort(planos, function(a: number, b: number): boolean
-			return (a * f0.N:Dot(ejeN)) > (b * f0.N:Dot(ejeN)) -- primero los mas exteriores
-		end)
+		table.sort(planos)
 		local plano = if #planos > 0 then planos[math.ceil(#planos / 2)] else f0.plano
 		local f: Fachada = { nombre = f0.nombre, U = f0.U, N = f0.N, plano = plano, umin = f0.umin, umax = f0.umax }
 		local function hayMuro(u: number, v: number): boolean
 			local r = rayoFachada(f, u, v, soloPared)
 			return r ~= nil and math.abs((r.Position - puntoFachada(f, u, v, 0)):Dot(f.N)) < 0.8
 		end
-		local function hayViga(u: number, v: number): boolean
-			local r = rayoFachada(f, u, v, soloViga)
-			return r ~= nil and math.abs((r.Position - puntoFachada(f, u, v, 0)):Dot(f.N)) < 1.0
+		local function caja(nombre: string, u0: number, u1: number, v0: number, v1: number, relieve: number, color: Color3)
+			local FONDO = 0.6
+			pieza(destino, nombre, V3(u1 - u0, v1 - v0, FONDO), marcoFachada(f, (u0 + u1) / 2, (v0 + v1) / 2, relieve - FONDO / 2), MAT.WoodPlanks, color)
 		end
-		local function libreDeHuecos(u0: number, u1: number, v0: number, v1: number): boolean
-			for _, h in ipairs(huecos) do
-				if h.fachada == f.nombre and h.u0 < u1 and h.u1 > u0 and h.v0 < v1 and h.v1 > v0 then
-					return false
-				end
-			end
-			return true
-		end
-		-- Muro continuo en un tramo vertical (cada 0.75 studs)
-		local function muroVertical(u: number, v0: number, v1: number): boolean
-			local v = v0 + 0.1
-			while v < v1 - 0.05 do
-				if not hayMuro(u - 0.4, v) or not hayMuro(u + 0.4, v) then
-					return false
-				end
-				v += 0.75
-			end
-			return hayMuro(u, v1 - 0.1)
-		end
-		local function caja(nombre: string, u0: number, u1: number, v0: number, v1: number, relieve: number, fondo: number, color: Color3)
-			local cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
-			pieza(destino, nombre, V3(u1 - u0, v1 - v0, fondo), marcoFachada(f, cu, cv, relieve - fondo / 2), MAT.WoodPlanks, color)
-		end
-		local u0, u1 = f.umin + 0.85, f.umax - 0.85 -- (las esquinas ya llevan su poste)
+		-- Las esquinas ya llevan su poste (PostesEsquina, cara 0.95): bandas y tramos empiezan en su cara interior
+		local E0, E1 = f.umin + CARA_POSTE - RELIEVE, f.umax - CARA_POSTE + RELIEVE
 
-		-- Bandas horizontales: tramos con muro arriba y abajo y sin huecos
-		for _, banda in ipairs({ { Y_DURMIENTE, 0.15, "Durmiente" }, { Y_FORJADO, 0.2, "Forjado" } }) do
-			local vb = banda[1] :: { number }
-			local relieve = banda[2] :: number
+		-- Bandas horizontales continuas (se apuntan sus tramos: un poste solo va donde tiene banda)
+		local tramosBanda: { [string]: { { number } } } = { Durmiente = {}, Forjado = {}, Tirante = {} }
+		local function hayBanda(nombre: string, u: number): boolean
+			for _, s in ipairs(tramosBanda[nombre]) do
+				if u - CARA_POSTE / 2 >= s[1] - 0.05 and u + CARA_POSTE / 2 <= s[2] + 0.05 then
+					return true
+				end
+			end
+			return false
+		end
+		for _, b in ipairs(BANDAS) do
 			local desde: number? = nil
-			local u = u0
-			while u <= u1 + 1e-6 do
-				local ok = hayMuro(u, vb[1] + 0.12) and hayMuro(u, vb[2] - 0.12) and libreDeHuecos(u - 0.25, u + 0.25, vb[1], vb[2])
-				if ok and not desde then
-					desde = u
-				elseif not ok and desde then
-					if u - 0.25 - desde >= 1.2 then
-						caja(banda[3] :: string, desde - 0.25, u - 0.25, vb[1], vb[2], relieve, 0.6, rgb(90, 65, 50))
-						nBandas += 1
+			local u = E0
+			local function cerrar(hasta: number)
+				if desde and hasta - desde >= 1.2 then
+					caja(b.nombre, desde, hasta, b.v0, b.v1, b.relieve, rgb(90, 65, 50))
+					table.insert(tramosBanda[b.nombre], { desde :: number, hasta })
+					nBandas += 1
+				end
+				desde = nil
+			end
+			while u <= E1 + 1e-6 do
+				-- (la malla de paredes tiene un hueco a la altura del forjado en las fachadas norte y oeste, donde iba la
+				-- viga de la malla: medido 10.2-11.6; la banda lo tapa si hay muro justo debajo y justo encima)
+				-- (fachada principal, medido: el durmiente cae en un hueco de la malla a ras de suelo y el forjado pasa
+				-- sobre la abertura de la tienda; ambos van si hay muro justo encima. El tirante necesita muro arriba y
+				-- abajo para no quedar flotando delante del alero.)
+				local hay = (hayMuro(u, b.v0 + 0.12) and hayMuro(u, b.v1 - 0.12))
+					or (hayMuro(u, b.v0 - 0.35) and hayMuro(u, b.v1 + 0.35))
+					or (b.nombre ~= "Tirante" and hayMuro(u, b.v1 + 0.35))
+				local libre = true
+				for _, h in ipairs(huecos) do
+					if h.fachada == f.nombre and h.u0 < u + 0.15 and h.u1 > u - 0.15 and h.v0 < b.v1 and h.v1 > b.v0 then
+						libre = false
 					end
-					desde = nil
+				end
+				if hay and libre then
+					desde = desde or math.max(E0, u - 0.125)
+				else
+					cerrar(u - 0.125)
 				end
 				u += 0.25
 			end
-			if desde and u1 + 0.25 - desde >= 1.2 then
-				caja(banda[3] :: string, desde - 0.25, u1 + 0.25, vb[1], vb[2], relieve, 0.6, rgb(90, 65, 50))
-				nBandas += 1
-			end
+			cerrar(E1)
 		end
 
-		-- Postes por planta
-		local plantas = { { Y_DURMIENTE[2], Y_FORJADO[1] }, { Y_FORJADO[2], pmax.Y } }
+		-- Plantas entre bandas
+		-- Planta baja: del durmiente al forjado. Planta alta: del forjado al alero o al hastial (bajo el tejado).
+		local plantas: { { any } } = { { BANDAS[1].v1, BANDAS[2].v0, "Durmiente", "Forjado" }, { BANDAS[2].v1, pmax.Y, "Forjado", false } }
 		for _, pl in ipairs(plantas) do
-			local va = pl[1]
-			-- Alto del muro en cada u (para la planta alta: hasta el alero o el hastial)
+			local va, vb = pl[1] :: number, pl[2] :: number
+			local bandaAbajo: string, bandaArriba: string? = pl[3], (if pl[4] then pl[4] else nil)
+			-- Alto del muro en u dentro de esta planta (en los hastiales acaba en pendiente)
 			local function techo(u: number): number
-				local v = va + 0.2
 				local ultimo = va
-				while v < pl[2] do
+				local v = va + 0.25
+				while v <= vb do
 					if hayMuro(u, v) then
 						ultimo = v
-					elseif v > ultimo + 1.5 then
+					elseif v > ultimo + 1.0 then
 						break
 					end
-					v += 0.5
+					v += 0.25
 				end
-				return ultimo
+				return if ultimo >= vb - 0.3 then vb else ultimo
 			end
-			-- Vigas verticales de la malla a media planta (aparecen a la misma u en tres alturas)
-			local existentes: { number } = {}
-			local u = u0
-			local enViga: number? = nil
-			while u <= u1 do
-				local vm = va + 2.5
-				local es = hayViga(u, vm) and hayViga(u, vm + 1.5) and hayViga(u, vm + 3)
-				if es and not enViga then
-					enViga = u
-				elseif not es and enViga then
-					if u - enViga <= 1.6 then
-						table.insert(existentes, (enViga + u - 0.1) / 2)
+			-- Tramos bloqueados: huecos de esta planta y zonas sin muro al pie de la planta (aberturas)
+			local bloqueado: { { number } } = {}
+			for _, h in ipairs(huecos) do
+				if h.fachada == f.nombre and h.v0 < vb and h.v1 > va then
+					table.insert(bloqueado, { h.u0, h.u1 })
+				end
+			end
+			do
+				local u = E0
+				local desde: number? = nil
+				while u <= E1 + 1e-6 do
+					local sinMuro = not hayMuro(u, va + 0.5)
+					if sinMuro and not desde then
+						desde = u - 0.125
+					elseif not sinMuro and desde then
+						table.insert(bloqueado, { desde :: number, u - 0.125 })
+						desde = nil
 					end
-					enViga = nil
+					u += 0.25
 				end
-				u += 0.1
+				if desde then
+					table.insert(bloqueado, { desde :: number, E1 + 1 })
+				end
 			end
-			-- Candidatos: las vigas de la malla y, en los tramos de mas de 6 studs, posiciones intermedias
+			table.sort(bloqueado, function(a: { number }, b: { number }): boolean
+				return a[1] < b[1]
+			end)
+			-- Tramos libres = [E0, E1] menos lo bloqueado
+			local libres: { { number } } = {}
+			local cursor = E0
+			for _, bl in ipairs(bloqueado) do
+				if bl[1] > cursor then
+					table.insert(libres, { cursor, math.min(bl[1], E1) })
+				end
+				cursor = math.max(cursor, bl[2])
+			end
+			if cursor < E1 then
+				table.insert(libres, { cursor, E1 })
+			end
 			local candidatos: { number } = {}
-			local anclas = { f.umin + 0.475 }
-			for _, e in ipairs(existentes) do
-				table.insert(anclas, e)
-			end
-			table.insert(anclas, f.umax - 0.475)
-			table.sort(anclas)
-			for k = 1, #anclas do
-				if k > 1 and k < #anclas then
-					table.insert(candidatos, anclas[k])
-				end
-				if k < #anclas then
-					local tramo = anclas[k + 1] - anclas[k]
-					local n = math.floor(tramo / 6)
-					for j = 1, n do
-						table.insert(candidatos, anclas[k] + tramo * j / (n + 1))
+			for _, tr in ipairs(libres) do
+				local a, b = tr[1], tr[2]
+				if b - a >= CARA_POSTE then
+					-- Centros de los postes de los extremos: el de la esquina ya existe (no se repite)
+					local L = if a <= E0 + 1e-3 then f.umin + CARA_POSTE / 2 - RELIEVE else a + CARA_POSTE / 2
+					local R = if b >= E1 - 1e-3 then f.umax - CARA_POSTE / 2 + RELIEVE else b - CARA_POSTE / 2
+					local posiciones: { number } = {}
+					if a > E0 + 1e-3 then
+						table.insert(posiciones, L)
+					end
+					if R - L > CARA_POSTE * 1.2 then
+						if b < E1 - 1e-3 then
+							table.insert(posiciones, R)
+						end
+						local n = math.ceil((R - L) / VANO_MAXIMO)
+						for k = 1, n - 1 do
+							table.insert(posiciones, L + (R - L) * k / n)
+						end
+					end
+					for _, uc in ipairs(posiciones) do
+						table.insert(candidatos, uc)
 					end
 				end
 			end
-			local puestos: { number } = {}
-			for _, c in ipairs(candidatos) do
-				-- Busca el sitio libre mas cercano (hasta 1.5 studs) con muro continuo y sin huecos
-				for _, d in ipairs({ 0, 0.5, -0.5, 1, -1, 1.5, -1.5 }) do
-					local uc = c + d
-					if uc > u0 and uc < u1 then
-						-- (el lado mas bajo del poste manda: en los hastiales el muro acaba en pendiente)
-						local vt = math.min(techo(uc - 0.45), techo(uc), techo(uc + 0.45))
-						if pl[2] == Y_FORJADO[1] and vt >= pl[2] - 0.75 then
-							vt = pl[2] -- la planta baja llega hasta la banda del forjado
+			-- Menos postes: se descartan los que quedan a menos de SEPARACION_MINIMA de otro ya puesto (o de los de
+			-- esquina). Primero entran los que flanquean ventanas (van primero en cada tramo).
+			local puestos: { number } = { f.umin + CARA_POSTE / 2 - RELIEVE, f.umax - CARA_POSTE / 2 + RELIEVE }
+			for _, uc in ipairs(candidatos) do
+				local cerca = false
+				for _, p in ipairs(puestos) do
+					if math.abs(p - uc) < SEPARACION_MINIMA then
+						cerca = true
+						break
+					end
+				end
+				-- Apoyos: banda debajo y, en la planta baja, forjado encima (si no, quedaria suelto)
+				local apoyado = hayBanda(bandaAbajo, uc) and (bandaArriba == nil or hayBanda(bandaArriba :: string, uc))
+				if not cerca and apoyado then
+					-- Planta baja: hasta el forjado. Planta alta: hasta el alero o el hastial; el lado mas alto del
+					-- poste toca el tejado (el otro queda bajo el alero), asi ninguno acaba a media pared.
+					-- (en la planta alta, si hay tirante encima el poste acaba en el; el hastial de encima queda liso)
+					local vt: number
+					if bandaArriba then
+						vt = vb
+					elseif hayBanda("Tirante", uc) then
+						vt = BANDAS[3].v0
+					else
+						-- (+0.4: se mete bajo el alero, asi toca el tejado)
+						vt = math.max(techo(uc - 0.45), techo(uc), techo(uc + 0.45)) + 0.4
+						if hayMuro(uc, BANDAS[3].v1 + 0.35) then
+							vt = -math.huge -- el hastial sigue encima sin tirante: el poste quedaria suelto en el hueco
 						end
-						local cerca = false
-						for _, p in ipairs(puestos) do
-							if math.abs(p - uc) < 2.5 then
-								cerca = true
-							end
-						end
-						if not cerca and vt - va > 2.5 and libreDeHuecos(uc - 0.5, uc + 0.5, va, vt) and muroVertical(uc, va, vt) then
-							caja("Poste", uc - 0.475, uc + 0.475, va, vt, 0.12, 0.6, COLOR.poste)
-							table.insert(puestos, uc)
-							nPostes += 1
-							break
-						end
+					end
+					if vt - va >= 1.5 then
+						caja("Poste", uc - CARA_POSTE / 2, uc + CARA_POSTE / 2, va, vt, RELIEVE, COLOR.poste)
+						table.insert(puestos, uc)
+						nPostes += 1
 					end
 				end
 			end
@@ -1229,15 +1283,29 @@ local function rehacerCartel(informe: Informe)
 		gui.Parent = tabla
 		dibujarCartel(gui)
 	end
-	-- Cadenas que cuelgan la tabla del brazo
-	local arriba = cf.UpVector * (tam.Y / 2)
-	local lado = (if ejeGrosor == "X" then cf.LookVector * (tam.Z / 2 - 0.4) else cf.RightVector * (tam.X / 2 - 0.4))
-	for _, s in ipairs({ -1, 1 }) do
-		local p = cf.Position + arriba + lado * s
-		cilindro(c, "Cadena", p, p + V3(0, 0.75, 0), 0.05, MAT.Metal, COLOR.hierro)
+	-- Soporte (2026-12-07): el importado (Cartel_Soporte) llevaba brazo, barra vertical contra la pared y tirantes
+	-- diagonales; se sustituye por lo justo: placa en el muro, UN brazo de hierro horizontal y DOS varillas que bajan
+	-- a la tabla desde arriba.
+	local _, paredes = nodo("Paredes")
+	local tmn, tmx = cajaMundo(tabla)
+	local muro = if paredes then (cajaMundo(paredes)).X else tmx.X + 0.5 -- fachada oeste (x minimo de las paredes)
+	local zc = (tmn.Z + tmx.Z) / 2
+	local yBrazo = tmx.Y + 1.05
+	local xFin = tmn.X - 0.35
+	pieza(c, "PlacaMuro", V3(0.12, 1.3, 0.62), CF(muro - 0.06, yBrazo, zc), MAT.Metal, COLOR.hierro)
+	for _, dy in ipairs({ -0.42, 0.42 }) do
+		pieza(c, "ClavoPlaca", V3(0.1, 0.14, 0.14), CF(muro - 0.14, yBrazo + dy, zc), MAT.Metal, COLOR.laton)
+	end
+	pieza(c, "Brazo", V3(muro - xFin, 0.22, 0.22), CF((muro + xFin) / 2, yBrazo, zc), MAT.Metal, COLOR.hierro)
+	pieza(c, "Remate", V3(0.3, 0.3, 0.3), CF(xFin - 0.1, yBrazo, zc), MAT.Metal, COLOR.hierro)
+	for _, x in ipairs({ tmn.X + 0.45, tmx.X - 0.45 }) do
+		cilindro(c, "Varilla", V3(x, tmx.Y, zc), V3(x, yBrazo - 0.11, zc), 0.05, MAT.Metal, COLOR.hierro)
+		pieza(c, "Argolla", V3(0.18, 0.12, 0.18), CF(x, tmx.Y + 0.06, zc), MAT.Metal, COLOR.hierro)
+		pieza(c, "Gancho", V3(0.16, 0.16, 0.26), CF(x, yBrazo - 0.14, zc), MAT.Metal, COLOR.hierro)
 	end
 	retirar("Cartel_Tabla")
 	retirar("Cartel_Simbolo")
+	retirar("Cartel_Soporte")
 	informe.cartel = true
 end
 

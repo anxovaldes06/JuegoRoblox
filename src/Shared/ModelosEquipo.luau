@@ -2542,4 +2542,142 @@ function ModelosEquipo.crearBaculoEnfundado(herramienta: Tool?): Model?
 	return modelo
 end
 
+--------------------------------------------------------------------------------
+-- LIBRO DE LOS MUERTOS (recompensa del Cura, 2026-12-07)
+--------------------------------------------------------------------------------
+-- Grimorio oscuro: tapas de cuero granate casi negro, gastadas (bordes mas claros), cantos de paginas amarillentas,
+-- lomo redondo con nervios, esquineras y broche de hierro viejo, y en la tapa una placa redonda de hierro con una
+-- calavera de hueso sobre dos tibias cruzadas (simbolo funerario) con las cuencas de un rojo apagado. El Handle es
+-- el agarre (canto inferior del libro); la tapa mira a -Z y el lomo queda a la izquierda (-X).
+
+function ModelosEquipo.aplicarLibroDeLosMuertos(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 0.3, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Libro de los Muertos"
+	herramienta:SetAttribute("TipoObjeto", "Mision")
+	-- Se sostiene con el libro de pie delante de la mano, la tapa hacia fuera
+	herramienta.Grip = CF(0, -0.15, 0.1)
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualLibro" then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualLibro"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local cuero = rgb(46, 20, 24)
+	local cueroGastado = rgb(78, 44, 40)
+	local papel = rgb(206, 186, 140)
+	local papelSucio = rgb(164, 140, 98)
+	local hierro = rgb(86, 84, 82)
+	local hierroOscuro = rgb(52, 50, 50)
+	local hueso = rgb(222, 212, 184)
+	local rojo = rgb(150, 20, 18)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+
+	-- Medidas: ancho 1.0 (X), alto 1.3 (Y), grueso 0.36 (Z); el libro va de y = 0 a y = 1.3 sobre el agarre
+	local ANCHO, ALTO, GRUESO = 1.0, 1.3, 0.36
+	local yc = ALTO / 2
+	-- Tapas (con un borde gastado mas claro asomando por debajo)
+	local tapa = pieza("TapaFrontal", V3(ANCHO + 0.04, ALTO + 0.04, 0.06), CF(0, yc, -GRUESO / 2 + 0.03), MAT.Leather, cuero)
+	pieza("BordeFrontal", V3(ANCHO + 0.06, ALTO + 0.06, 0.04), CF(0, yc, -GRUESO / 2 + 0.05), MAT.Leather, cueroGastado)
+	pieza("TapaTrasera", V3(ANCHO + 0.04, ALTO + 0.04, 0.06), CF(0, yc, GRUESO / 2 - 0.03), MAT.Leather, cuero)
+	pieza("BordeTrasero", V3(ANCHO + 0.06, ALTO + 0.06, 0.04), CF(0, yc, GRUESO / 2 - 0.05), MAT.Leather, cueroGastado)
+	-- Bloque de paginas (algo hundido respecto a las tapas) con hojas sueltas mas sucias en el canto
+	-- (el lomo va en +X: mirando la tapa de frente queda a la izquierda, como en un libro de verdad; el canto de las
+	-- hojas y el broche, a la derecha)
+	local L = 1
+	pieza("Paginas", V3(ANCHO - 0.06, ALTO - 0.06, GRUESO - 0.1), CF(-L * 0.02, yc, 0), MAT.Fabric, papel)
+	for i, z in ipairs({ -0.07, 0.0, 0.07 }) do
+		pieza("Hoja" .. i, V3(0.02, ALTO - 0.1, 0.03), CF(-L * (ANCHO / 2 - 0.03), yc + (i - 2) * 0.01, z), MAT.Fabric, papelSucio)
+	end
+	-- Lomo redondo con tres nervios
+	pieza("Lomo", V3(ALTO + 0.04, GRUESO, GRUESO), CF(L * ANCHO / 2, yc, 0) * ANG(0, 0, PI / 2), MAT.Leather, cuero, { forma = Enum.PartType.Cylinder })
+	for i, y in ipairs({ 0.3, 0.65, 1.0 }) do
+		pieza("Nervio" .. i, V3(0.06, GRUESO + 0.04, GRUESO + 0.04), CF(L * ANCHO / 2, y, 0) * ANG(0, 0, PI / 2), MAT.Leather, cueroGastado, {
+			forma = Enum.PartType.Cylinder,
+		})
+	end
+	-- Esquineras de hierro en las cuatro esquinas de cada tapa
+	for _, z in ipairs({ -GRUESO / 2 - 0.005, GRUESO / 2 + 0.005 }) do
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sy in ipairs({ -1, 1 }) do
+				local x = sx * (ANCHO / 2 - 0.06)
+				local y = yc + sy * (ALTO / 2 - 0.06)
+				pieza("Esquinera", V3(0.2, 0.2, 0.05), CF(x, y, z) * ANG(0, 0, PI / 4), MAT.Metal, hierro, { reflejo = 0.05 })
+				pieza("Remache", V3(0.05, 0.05, 0.05), CF(x - sx * 0.03, y - sy * 0.03, z + (if z < 0 then -0.02 else 0.02)), MAT.Metal, hierroOscuro, {
+					forma = Enum.PartType.Ball,
+				})
+			end
+		end
+	end
+	-- Broche: tira de cuero que sale de la tapa trasera, rodea el canto y se cierra con una hebilla en la frontal
+	pieza("Correa", V3(0.06, 0.2, GRUESO + 0.1), CF(-L * (ANCHO / 2 + 0.04), yc, 0), MAT.Leather, cueroGastado)
+	pieza("CorreaFrente", V3(0.16, 0.2, 0.03), CF(-L * (ANCHO / 2 - 0.05), yc, -GRUESO / 2 - 0.02), MAT.Leather, cueroGastado)
+	pieza("Hebilla", V3(0.12, 0.24, 0.04), CF(-L * (ANCHO / 2 - 0.12), yc, -GRUESO / 2 - 0.035), MAT.Metal, hierro, { reflejo = 0.08 })
+	pieza("HebillaPasador", V3(0.035, 0.18, 0.05), CF(-L * (ANCHO / 2 - 0.12), yc, -GRUESO / 2 - 0.045), MAT.Metal, hierroOscuro)
+
+	-- Simbolo funerario: placa redonda de hierro, tibias cruzadas y calavera (algo hacia el lomo, lejos del broche)
+	local zFrente = -GRUESO / 2 - 0.02
+	local yS = yc + 0.08
+	local xS = L * 0.06
+	pieza("Placa", V3(0.03, 0.56, 0.56), CF(xS, yS, zFrente) * ANG(0, PI / 2, 0), MAT.Metal, hierroOscuro, {
+		forma = Enum.PartType.Cylinder,
+		reflejo = 0.05,
+	})
+	pieza("PlacaAro", V3(0.02, 0.62, 0.62), CF(xS, yS, zFrente + 0.012) * ANG(0, PI / 2, 0), MAT.Metal, hierro, {
+		forma = Enum.PartType.Cylinder,
+	})
+	for i, a in ipairs({ PI / 4, -PI / 4 }) do
+		pieza("Tibia" .. i, V3(0.07, 0.48, 0.035), CF(xS, yS - 0.04, zFrente - 0.03) * ANG(0, 0, a), MAT.SmoothPlastic, hueso)
+		for _, s in ipairs({ -1, 1 }) do
+			local extremo = CF(xS, yS - 0.04, zFrente - 0.03) * ANG(0, 0, a) * CF(0, s * 0.24, 0)
+			pieza("TibiaNudo" .. i, V3(0.08, 0.08, 0.05), extremo, MAT.SmoothPlastic, hueso, { forma = Enum.PartType.Ball })
+		end
+	end
+	pieza("Calavera", V3(0.26, 0.24, 0.12), CF(xS, yS + 0.04, zFrente - 0.07), MAT.SmoothPlastic, hueso, { forma = Enum.PartType.Ball })
+	pieza("Mandibula", V3(0.15, 0.08, 0.08), CF(xS, yS - 0.07, zFrente - 0.07), MAT.SmoothPlastic, oscurecer(hueso, 0.9))
+	for i, sx in ipairs({ -0.055, 0.055 }) do
+		pieza("Cuenca" .. i, V3(0.065, 0.065, 0.03), CF(xS + sx, yS + 0.05, zFrente - 0.125), MAT.Neon, rojo, { forma = Enum.PartType.Ball })
+	end
+	pieza("Nariz", V3(0.035, 0.045, 0.02), CF(xS, yS, zFrente - 0.125), MAT.SmoothPlastic, hierroOscuro)
+
+	-- Brillo apagado de las cuencas (MedievalUI.modeloDeTool lo quita en los iconos)
+	local luz = Instance.new("PointLight")
+	luz.Name = "LuzCuencas"
+	luz.Color = rojo
+	luz.Brightness = 0.5
+	luz.Range = 3
+	luz.Shadows = false
+	luz.Parent = tapa
+
+	fijarPivoteVisual(visual, handle, tapa)
+end
+
 return ModelosEquipo

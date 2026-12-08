@@ -27,6 +27,11 @@
 -- camara-personaje) hacia el raton, o hacia el centro de la pantalla con el boton tactil Atacar / mando. El
 -- servidor (SistemaCombate) valida enfriamiento (0.75 s) y estamina (10), elige el objetivo y hace caer el rayo
 -- del cielo sobre el.
+--
+-- (2026-12-07) Arcos (TipoArma = "Arco"): al pulsar se reproduce el disparo (AnimacionCombate.disparoArco: apuntado
+-- lateral, tensado hasta la mejilla y suelta) y se avisa AnimacionCombate("Arco", 1) para que SistemaCombate lo
+-- publique en AnimArco y el resto de clientes lo vean. En FRACCION_SUELTA se dispara el BindableEvent "Disparo"
+-- de la propia Tool (si existe) con el punto apuntado, para el arco jugable que lance la flecha.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -46,11 +51,15 @@ local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInp
 local tipoArma = herramienta:GetAttribute("TipoArma")
 local esMaza = tipoArma == "Maza" or herramienta.Name == "MazaConPinchos"
 local esBaculo = tipoArma == "Baculo" or herramienta.Name == "BaculoAmatista"
+local esArco = tipoArma == "Arco"
 local LanzarRayoBaculo: RemoteEvent? = if esBaculo then Remotes:WaitForChild("LanzarRayoBaculo") :: RemoteEvent else nil
 local ALCANCE_BACULO = 35 -- igual que SistemaCombate
 
 -- Un poco mayores que los del servidor (espada 0.45, maza 1.05, baculo 0.75) para no perder golpes por latencia
-local COOLDOWN_ATAQUE = if esBaculo then 0.8 elseif esMaza then 1.12 else 0.47
+local COOLDOWN_ATAQUE = if esArco then AnimacionCombate.DURACION_DISPARO_ARCO + 0.05
+	elseif esBaculo then 0.8
+	elseif esMaza then 1.12
+	else 0.47
 local NUM_VARIANTES = if esMaza then AnimacionCombate.NUM_VARIANTES_MAZA else AnimacionCombate.NUM_VARIANTES
 local DURACION = if esMaza then AnimacionCombate.DURACION_MAZAZO else AnimacionCombate.DURACION_TAJO
 local IMPACTO = if esMaza then AnimacionCombate.FRACCION_IMPACTO_MAZA else AnimacionCombate.FRACCION_IMPACTO
@@ -126,6 +135,19 @@ local function atacar(porToque: boolean?)
 	end
 	if esBaculo then
 		lanzarRayo(char, porToque)
+		return
+	end
+	if esArco then
+		token += 1
+		local miToken = token
+		AnimacionCombate.disparoArco(char, true)
+		AnimacionCombateRemote:FireServer("Arco", 1)
+		task.delay(AnimacionCombate.DURACION_DISPARO_ARCO * AnimacionCombate.FRACCION_SUELTA, function()
+			local disparo = herramienta:FindFirstChild("Disparo")
+			if miToken == token and equipada and disparo and disparo:IsA("BindableEvent") then
+				disparo:Fire(puntoApuntado(char, porToque == true or not UserInputService.MouseEnabled))
+			end
+		end)
 		return
 	end
 
@@ -249,5 +271,5 @@ UserInputService.InputBegan:Connect(function(entradaUsuario: InputObject, proces
 		return
 	end
 	-- Baculo con mando: apunta al centro de la pantalla (como el boton tactil). Espada y maza, como siempre.
-	intentarAtaque(esBaculo and entradaUsuario.KeyCode == Enum.KeyCode.ButtonR2)
+	intentarAtaque((esBaculo or esArco) and entradaUsuario.KeyCode == Enum.KeyCode.ButtonR2)
 end)

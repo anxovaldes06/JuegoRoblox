@@ -1123,6 +1123,11 @@ local function pedirConfirmacion(id: string)
 		mostrarAviso("El Báculo de Amatista no se puede eliminar")
 		return
 	end
+	-- (2026-12-07) El Libro de los Muertos es objeto de mision (el servidor tambien lo impide)
+	if item == "LibroDeLosMuertos" then
+		mostrarAviso("El Libro de los Muertos no se puede eliminar")
+		return
+	end
 	if not item then
 		return
 	end

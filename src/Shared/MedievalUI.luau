@@ -249,6 +249,7 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	BaculoAmatista = "Báculo de Amatista",
 	Amatista = "Amatista",
 	NucleoAmatista = "Núcleo de Amatista",
+	LibroDeLosMuertos = "Libro de los Muertos",
 }
 
 -- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
@@ -263,6 +264,7 @@ local DESCRIPCIONES: { [string]: string } = {
 	BaculoAmatista = "Arma principal del Mago Alfredo (hueco 1). Hace caer rayos del cielo sobre el enemigo al que apuntas (35 studs). No se puede eliminar.",
 	Amatista = "Cristal de amatista picado en las Minas de Amatista. El Mercader lo compra a buen precio.",
 	NucleoAmatista = "OBJETO DE MISIÓN. Geoda que guardaba un Guardián de Amatista: roca por fuera y, por dentro, cuarzo blanco y amatista púrpura alrededor de un corazón que brilla. No se vende.",
+	LibroDeLosMuertos = "Grimorio antiguo entregado por el Cura. Úsalo de noche en el altar de la cruz y la rosa negra del cementerio. No se puede eliminar.",
 }
 
 -- Objetos especiales de MISION (borde y etiqueta propios en la mochila; el Mercader no los compra)
@@ -546,6 +548,9 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "BaculoAmatista" then
 		-- Vara en diagonal con el cristal arriba a la derecha y un leve 3/4 para ver las garras del engarce
 		return CFrame.Angles(math.rad(-8), math.rad(22), math.rad(-42))
+	elseif nombre == "LibroDeLosMuertos" then
+		-- Grimorio de pie con la tapa (cara -Z) hacia la camara en 3/4 y un poco desde arriba
+		return CFrame.Angles(math.rad(10), math.pi + math.rad(24), 0)
 	elseif Mascotas.es(nombre) then
 		-- Invocador de mascota: el icono ya mira a +Z (la camara); recto, con un leve 3/4 y vista desde arriba
 		return CFrame.Angles(math.rad(10), math.rad(-18), 0)
@@ -563,6 +568,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualArmadura")
 		or tool:FindFirstChild("VisualMaza")
 		or tool:FindFirstChild("VisualBaculo")
+		or tool:FindFirstChild("VisualLibro")
 		or tool:FindFirstChild(Mascotas.VISUAL)
 		or tool:FindFirstChild("Handle")
 	if not visual then

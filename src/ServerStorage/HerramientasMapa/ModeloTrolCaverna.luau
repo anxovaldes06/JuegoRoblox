@@ -112,12 +112,20 @@ function ModeloTrolCaverna.esPlantilla(modelo: Instance): boolean
 	if not modelo:IsA("Model") or modelo:FindFirstChildWhichIsA("Humanoid", true) then
 		return false
 	end
+	-- (2026-12-07) Pivote_Torso solo no basta: los esqueletos (ModeloEsqueleto) tambien lo traen. El Trol se
+	-- distingue por su Maza articulada.
+	local torso, maza = false, false
 	for _, d in ipairs(modelo:GetDescendants()) do
-		if d:IsA("BasePart") and limpio(d.Name) == "Pivote_Torso" then
-			return true
+		if d:IsA("BasePart") then
+			local n = limpio(d.Name)
+			if n == "Pivote_Torso" then
+				torso = true
+			elseif n == "Pivote_Maza" or n == "Maza" then
+				maza = true
+			end
 		end
 	end
-	return false
+	return torso and maza
 end
 
 export type Informe = { piezas: number, pivotes: number, soldadas: number }

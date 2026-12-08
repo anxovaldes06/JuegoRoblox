@@ -64,6 +64,9 @@ local DEFINICIONES: { [string]: Definicion } = {
 	-- (2026-12-05) Baculo de Amatista: tienda del Mago Alfredo (SistemaMago, 30 Amatista). Arma principal: solo
 	-- H1 o la mochila (SistemaInventario). SistemaMago lo reentrega al reaparecer.
 	BaculoAmatista = { nombre = "BaculoAmatista", marca = "TieneBaculoAmatista", visible = "Báculo de Amatista", ranura = 1 },
+	-- (2026-12-07) Libro de los Muertos: recompensa de la mision del Cura (SistemaCura). Objeto de mision: va a
+	-- la mochila (ranura 0), no se puede eliminar (SistemaInventario) y SistemaCura lo reentrega si falta.
+	LibroDeLosMuertos = { nombre = "LibroDeLosMuertos", marca = "TieneLibroDeLosMuertos", visible = "Libro de los Muertos", ranura = 0 },
 }
 -- Invocadores de mascota (2026-12-04, ReplicatedStorage.Mascotas): se compran en el establo (SistemaMontura),
 -- los entrega SistemaMascotas y van a la ranura MASCOTA (AM1) de la mochila (ranura 0: nunca a la barra).

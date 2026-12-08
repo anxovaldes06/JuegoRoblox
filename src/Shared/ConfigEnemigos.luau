@@ -57,6 +57,7 @@ export type ConfigTipo = {
 	rodar: ConfigRodar?, -- si existe, puede hacer una embestida rodante
 	proyectil: ConfigProyectil?, -- si existe, el golpe es un proyectil magico (ataque a distancia)
 	distanciaMinima: number?, -- si el objetivo esta mas cerca, retrocede (magos)
+	guardia: ConfigGuardia?, -- si existe, se cubre con el escudo (Esqueleto Guerrero)
 }
 
 export type ConfigProyectil = {
@@ -65,6 +66,18 @@ export type ConfigProyectil = {
 	tamano: number, -- diametro visible
 	alcanceMax: number, -- distancia maxima que recorre antes de disiparse
 	guiado: number, -- cuanto corrige la direccion hacia el objetivo (por segundo, 0 = recto)
+	estilo: string?, -- (2026-12-07) "orbe" (por defecto, orbe de amatista) o "flecha" (flecha con estela y parabola)
+	gravedad: number?, -- caida en studs/s^2 (flechas: trayectoria en parabola; se apunta compensandola)
+}
+
+-- (2026-12-07) Guardia con escudo (Esqueleto Guerrero): alza el escudo un rato; mientras tanto los golpes que
+-- le llegan por delante (dentro de `angulo` grados de su frente) pierden `reduccion` del dano y suenan a metal.
+export type ConfigGuardia = {
+	reduccion: number, -- fraccion del dano frontal que absorbe (1 = lo para entero)
+	angulo: number, -- semiangulo del cono frontal en grados
+	duracion: number, -- segundos con el escudo alzado
+	enfriamiento: number, -- segundos minimos entre dos guardias
+	probabilidad: number, -- probabilidad de alzarla (por tick) cuando el jugador ataca de cerca
 }
 
 export type ConfigRodar = {
@@ -92,6 +105,8 @@ ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lej
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
 -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
 ConfigEnemigos.ORDEN = {
+	"EsqueletoGuerrero",
+	"EsqueletoArquero",
 	"GuardianAmatista",
 	"EspirituAmatista",
 	"TrolCaverna",
@@ -113,6 +128,8 @@ ConfigEnemigos.ORDEN_DIFICULTAD = {
 	"EspirituAmatista",
 	"GuardianAmatista",
 	"TrolCaverna",
+	"EsqueletoArquero",
+	"EsqueletoGuerrero",
 }
 
 -- Otros nombres que identifican a un tipo (en minusculas).
@@ -373,6 +390,76 @@ local TIPOS: { [string]: ConfigTipo } = {
 		danoRespaldo = 125,
 		aggro = 32,
 		pesado = true,
+	},
+	-- Nv 8 (tras la mision del Jinete y el Mago y el Establo): no muertos del Cementerio (mision del Cura).
+	-- Esqueleto vikingo con escudo redondo y hacha: se cubre con el escudo (los golpes de frente apenas le hacen
+	-- dano y suenan a metal; hay que rodearlo o esperar a que baje la guardia) y descarga hachazos en diagonal.
+	EsqueletoGuerrero = {
+		nivel = 8,
+		nombreMostrar = "Esqueleto Guerrero",
+		vidaMaxima = 2300,
+		dano = 115,
+		resistencia = 0.15,
+		xp = 760,
+		oro = 360,
+		velocidad = 14,
+		alcance = 6.5,
+		cooldown = 1.75,
+		duracionAtaque = 1.05,
+		impacto = 0.62,
+		embestida = 16,
+		duracionEmbestida = 0.2,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 44,
+		knockbackVertical = 18,
+		sacudida = 0.9,
+		radianesPorStud = 0.7,
+		danoRespaldo = 115,
+		aggro = 36,
+		guardia = {
+			reduccion = 0.85,
+			angulo = 70,
+			duracion = 1.6,
+			enfriamiento = 3.2,
+			probabilidad = 0.35,
+		},
+	},
+	-- Nv 8: esqueleto arquero. Mantiene la distancia (retrocede si te acercas), tensa el arco y dispara flechas en
+	-- parabola con estela; se bloquean con el escudo o se esquivan rodando.
+	EsqueletoArquero = {
+		nivel = 8,
+		nombreMostrar = "Esqueleto Arquero",
+		vidaMaxima = 1500,
+		dano = 80,
+		resistencia = 0.05,
+		xp = 700,
+		oro = 330,
+		velocidad = 14,
+		alcance = 30, -- distancia de disparo
+		cooldown = 2.3,
+		duracionAtaque = 1.8, -- (2026-12-08) incluye la recarga: la mano va al carcaj a por otra flecha
+		impacto = 0.9, -- momento en que suelta la flecha
+		embestida = 0,
+		duracionEmbestida = 0,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 26,
+		knockbackVertical = 10,
+		sacudida = 0.5,
+		radianesPorStud = 0.7,
+		danoRespaldo = 80,
+		aggro = 40,
+		distanciaMinima = 13,
+		proyectil = {
+			velocidad = 80,
+			radio = 1.9,
+			tamano = 0.25,
+			alcanceMax = 62,
+			guiado = 0,
+			estilo = "flecha",
+			gravedad = 30,
+		},
 	},
 }
 ConfigEnemigos.TIPOS = TIPOS

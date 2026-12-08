@@ -103,6 +103,14 @@ local PERFIL_POR_DEFECTO = {
 	MisionJineteMago = 0,
 	-- Baculo de Amatista (tienda del Mago Alfredo, 30 Amatista): arma principal unica (ObjetosUnicos), hueco H1.
 	TieneBaculoAmatista = 0,
+	-- (2026-12-07) Mision del Cura (SistemaCura), disponible con MisionJineteMago = 4:
+	--   0 sin aceptar, 1 aceptada (matar los 5 esqueletos del Cementerio), 2 completada (Libro de los Muertos).
+	MisionCura = 0,
+	-- Esqueletos de la mision ya derrotados por este jugador (mascara de bits 0..31, uno por esqueleto): los que
+	-- tienen su bit no vuelven a aparecer para el.
+	EsqueletosCementerio = 0,
+	-- Libro de los Muertos (recompensa del Cura): objeto unico (ObjetosUnicos) que habilita el altar del Cementerio.
+	TieneLibroDeLosMuertos = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
@@ -224,6 +232,18 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	local misionJinete = perfil:FindFirstChild("MisionJineteMago") :: IntValue?
 	if misionJinete then
 		misionJinete.Value = math.clamp(misionJinete.Value, 0, 4)
+	end
+	local misionCura = perfil:FindFirstChild("MisionCura") :: IntValue?
+	if misionCura then
+		misionCura.Value = math.clamp(misionCura.Value, 0, 2)
+	end
+	local esqueletos = perfil:FindFirstChild("EsqueletosCementerio") :: IntValue?
+	if esqueletos then
+		esqueletos.Value = math.clamp(esqueletos.Value, 0, 31)
+	end
+	local libro = perfil:FindFirstChild("TieneLibroDeLosMuertos") :: IntValue?
+	if libro then
+		libro.Value = math.clamp(libro.Value, 0, 1)
 	end
 
 	player:SetAttribute("DatosCargados", ok)

@@ -20,6 +20,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
@@ -827,6 +828,11 @@ type Enemigo = {
 	desvioHasta: number,
 	ladoDesvio: number, -- 1 / -1
 	conexiones: { RBXScriptConnection },
+	-- (2026-12-07) Guardia con escudo (cfg.guardia) y retirada de los arqueros
+	guardiaHasta: number,
+	proximaGuardia: number,
+	seqJugadorVisto: number, -- ultimo AnimTajo/AnimMazazo visto del objetivo (para reaccionar a sus golpes)
+	inicioRetirada: number?, -- desde cuando retrocede sin parar (si se atasca, dispara igualmente)
 }
 
 local enemigos: { [Model]: Enemigo } = {}
@@ -1165,9 +1171,201 @@ local function crearOrbe(tamano: number, pos: Vector3): BasePart
 	return bola
 end
 
+--------------------------------------------------------------------------------
+-- (2026-12-07) Flecha (Esqueleto Arquero, cfg.proyectil.estilo = "flecha"): astil de madera con punta de hierro
+-- y plumas, estela clara, trayectoria en parabola (cfg.proyectil.gravedad) apuntada para caer sobre el jugador
+-- con media prediccion de su movimiento (rodando se esquiva). Al tocar a un jugador pasa por SistemaCombate
+-- (el escudo la para); al tocar el suelo o una pared se queda clavada unos segundos.
+--------------------------------------------------------------------------------
+
+local SONIDO_CUERDA = "rbxasset://sounds/swordslash.wav"
+local COLOR_ASTIL = Color3.fromRGB(128, 96, 62)
+local COLOR_PUNTA = Color3.fromRGB(70, 70, 74)
+local COLOR_PLUMAS = Color3.fromRGB(92, 30, 30)
+local PREDICCION_FLECHA = 0.5 -- fraccion de la velocidad del jugador que se adelanta al apuntar
+
+local function piezaFlecha(nombre: string, tam: Vector3, color: Color3, material: Enum.Material): BasePart
+	local p = Instance.new("Part")
+	p.Name = nombre
+	p.Size = tam
+	p.Color = color
+	p.Material = material
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
+-- Devuelve las piezas de la flecha y su desplazamiento respecto al centro del astil (frente = -Z)
+local function crearFlecha(grosor: number): ({ BasePart }, { CFrame }, Model)
+	local modelo = Instance.new("Model")
+	modelo.Name = "FlechaEsqueleto"
+	local astil = piezaFlecha("Astil", Vector3.new(grosor, grosor, 2.8), COLOR_ASTIL, Enum.Material.Wood)
+	local punta = piezaFlecha("Punta", Vector3.new(0.3, 0.3, 0.5), COLOR_PUNTA, Enum.Material.Metal)
+	local plumaA = piezaFlecha("PlumaA", Vector3.new(0.03, 0.36, 0.62), COLOR_PLUMAS, Enum.Material.Fabric)
+	local plumaB = piezaFlecha("PlumaB", Vector3.new(0.36, 0.03, 0.62), COLOR_PLUMAS, Enum.Material.Fabric)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0.1, 1.2)
+	a0.Parent = astil
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.1, 1.2)
+	a1.Parent = astil
+	local estela = Instance.new("Trail")
+	estela.Name = "Estela"
+	estela.Attachment0 = a0
+	estela.Attachment1 = a1
+	estela.Lifetime = 0.3
+	estela.FaceCamera = true
+	estela.LightEmission = 0.3
+	estela.Color = ColorSequence.new(Color3.fromRGB(235, 235, 225), Color3.fromRGB(170, 170, 165))
+	estela.Transparency = NumberSequence.new(0.35, 1)
+	estela.WidthScale = NumberSequence.new(1, 0.2)
+	estela.Parent = astil
+	local piezas = { astil, punta, plumaA, plumaB }
+	local desplazamientos = {
+		CFrame.identity,
+		CFrame.new(0, 0, -1.6) * CFrame.Angles(0, 0, math.rad(45)),
+		CFrame.new(0, 0, 1.1),
+		CFrame.new(0, 0, 1.1),
+	}
+	for _, p in ipairs(piezas) do
+		p.Parent = modelo
+	end
+	modelo.PrimaryPart = astil
+	modelo.Parent = contenedorProyectiles()
+	return piezas, desplazamientos, modelo
+end
+
+-- Direccion de tiro para que un proyectil de velocidad v y gravedad g caiga en `destino` (tiro tenso)
+local function direccionBalistica(origen: Vector3, destino: Vector3, v: number, g: number): Vector3
+	local delta = destino - origen
+	local horizontal = Vector3.new(delta.X, 0, delta.Z)
+	local d = horizontal.Magnitude
+	if d < 0.5 or g <= 0 then
+		return if delta.Magnitude > 0.05 then delta.Unit else Vector3.new(0, 0, -1)
+	end
+	local v2 = v * v
+	local disc = v2 * v2 - g * (g * d * d + 2 * delta.Y * v2)
+	local angulo = if disc < 0 then math.rad(40) else math.atan((v2 - math.sqrt(disc)) / (g * d))
+	return horizontal.Unit * math.cos(angulo) + Vector3.yAxis * math.sin(angulo)
+end
+
+local function sonarCuerda(e: Enemigo)
+	local s = Instance.new("Sound")
+	s.SoundId = SONIDO_CUERDA
+	s.Volume = 0.55
+	s.PlaybackSpeed = 1.75
+	s.RollOffMaxDistance = 90
+	s.Parent = e.raiz
+	s:Play()
+	Debris:AddItem(s, 2)
+end
+
+local function lanzarFlecha(e: Enemigo, objetivo: Player, p: ConfigEnemigos.ConfigProyectil)
+	local origen = puntoMagia(e)
+	local g = p.gravedad or 0
+	local r = raizValida(objetivo)
+	local dir: Vector3
+	if r then
+		local vuelo = (r.Position - origen).Magnitude / p.velocidad
+		local v = r.AssemblyLinearVelocity
+		local destino = r.Position + Vector3.new(v.X, 0, v.Z) * vuelo * PREDICCION_FLECHA
+		dir = direccionBalistica(origen, destino, p.velocidad, g)
+	else
+		dir = frente(e)
+	end
+	local velocidad = dir * p.velocidad
+	local piezas, desplazamientos, modelo = crearFlecha(p.tamano)
+	sonarCuerda(e)
+
+	local excluir: { Instance } = { e.modelo, contenedorProyectiles() }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			table.insert(excluir, plr.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.RespectCanCollide = true
+
+	local cframes = table.create(#piezas)
+	local function colocar(pos: Vector3, haciaDonde: Vector3)
+		local base = CFrame.lookAt(pos, pos + haciaDonde)
+		for i, off in ipairs(desplazamientos) do
+			cframes[i] = base * off
+		end
+		Workspace:BulkMoveTo(piezas, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	local pos = origen
+	colocar(pos, velocidad)
+
+	local recorrido = 0
+	local terminado = false
+	local conexion: RBXScriptConnection? = nil
+	local function acabar(clavada: Vector3?)
+		if terminado then
+			return
+		end
+		terminado = true
+		if conexion then
+			conexion:Disconnect()
+		end
+		if clavada and velocidad.Magnitude > 0.1 then
+			-- Clavada: la punta entra un poco en la superficie y la flecha se queda unos segundos
+			local estela = piezas[1]:FindFirstChild("Estela")
+			if estela then
+				estela:Destroy()
+			end
+			colocar(clavada - velocidad.Unit * 0.9, velocidad)
+			Debris:AddItem(modelo, 6)
+		else
+			modelo:Destroy()
+		end
+	end
+	conexion = RunService.Heartbeat:Connect(function(dt: number)
+		if terminado then
+			return
+		end
+		velocidad -= Vector3.new(0, g * dt, 0)
+		local paso = velocidad * dt
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local rp = raizValida(plr)
+			if rp and distanciaSegmento(rp.Position, pos, pos + paso) <= p.radio then
+				local dano, bloqueado, roto = aplicarDano(plr, e)
+				if dano ~= nil then
+					enviarFeedback(plr, e, rp.Position - pos, dano, bloqueado, roto)
+				end
+				acabar(nil)
+				return
+			end
+		end
+		local choque = Workspace:Raycast(pos, paso, params)
+		if choque then
+			acabar(choque.Position)
+			return
+		end
+		pos += paso
+		recorrido += paso.Magnitude
+		colocar(pos, velocidad)
+		if recorrido >= p.alcanceMax then
+			acabar(nil)
+		end
+	end)
+	task.delay(p.alcanceMax / p.velocidad + 2, function()
+		acabar(nil) -- seguridad: nunca queda una flecha volando
+	end)
+end
+
 local function lanzarProyectil(e: Enemigo, objetivo: Player)
 	local p = e.cfg.proyectil
 	if not p then
+		return
+	end
+	if p.estilo == "flecha" then
+		lanzarFlecha(e, objetivo, p)
 		return
 	end
 	local origen = puntoMagia(e)
@@ -1288,7 +1486,8 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	detener(e)
 
 	-- Conjuro (magos): los clientes muestran el orbe cargandose en el punto de magia hasta que sale
-	if cfg.proyectil then
+	-- (los arqueros no: su tensado es la propia pose de ataque)
+	if cfg.proyectil and cfg.proyectil.estilo ~= "flecha" then
 		ReaccionCombate:FireAllClients({
 			tipo = "conjuro",
 			modelo = e.modelo,
@@ -1442,6 +1641,60 @@ local function comprobarAtasco(e: Enemigo, ahora: number, pos: Vector3, haciaObj
 	end
 end
 
+--------------------------------------------------------------------------------
+-- (2026-12-07) Guardia con escudo (Esqueleto Guerrero, cfg.guardia): alza el escudo (EstadoIA "Guardia" para la
+-- pose de AnimadorEnemigos y atributo Guardia = true para SistemaCombate, que reduce el dano frontal). Suele
+-- hacerlo justo cuando el jugador lanza un golpe de cerca. Con la guardia alzada gira despacio (se le puede
+-- rodear) y al bajarla contraataca enseguida.
+--------------------------------------------------------------------------------
+
+local GIRO_GUARDIA = math.rad(110) -- rad/s con el escudo alzado
+local RETIRADA_MAXIMA = 2.5 -- segundos retrocediendo antes de disparar igualmente (arquero acorralado)
+
+-- Suma de las secuencias de golpe que SistemaCombate publica en el Player (cambia con cada ataque)
+local function seqGolpesJugador(player: Player): number
+	local s = 0
+	for _, nombre in ipairs({ "AnimTajo", "AnimMazazo", "AnimBaculo", "AnimArco" }) do
+		local v = player:GetAttribute(nombre)
+		if typeof(v) == "Vector2" then
+			s += v.X
+		end
+	end
+	return s
+end
+
+local function terminarGuardia(e: Enemigo)
+	e.guardiaHasta = 0
+	if e.modelo:GetAttribute("Guardia") ~= nil then
+		e.modelo:SetAttribute("Guardia", nil)
+	end
+end
+
+local function iniciarGuardia(e: Enemigo, ahora: number, guardia: ConfigEnemigos.ConfigGuardia)
+	fijarEstado(e, "Guardia")
+	e.modelo:SetAttribute("Guardia", true)
+	e.guardiaHasta = ahora + guardia.duracion
+	e.proximaGuardia = ahora + guardia.duracion + guardia.enfriamiento
+	-- contraataque al bajar el escudo
+	e.proximoAtaque = math.max(e.proximoAtaque, ahora + guardia.duracion + 0.1)
+	detener(e)
+end
+
+-- Gira hacia `direccion` como mucho `velocidad` rad/s
+local function mirarLento(e: Enemigo, direccion: Vector3, velocidad: number)
+	local d = plano(direccion)
+	if d.Magnitude < 0.05 then
+		return
+	end
+	local actual = frente(e)
+	local angActual = math.atan2(-actual.X, -actual.Z)
+	local angDeseado = math.atan2(-d.X, -d.Z)
+	local diferencia = (angDeseado - angActual + math.pi) % (2 * math.pi) - math.pi
+	local maximo = velocidad * TICK_IA
+	local nuevo = angActual + math.clamp(diferencia, -maximo, maximo)
+	mirar(e, Vector3.new(-math.sin(nuevo), 0, -math.cos(nuevo)))
+end
+
 local function actualizarEnemigo(e: Enemigo, ahora: number)
 	local cfg = e.cfg
 	local hum = e.humanoid
@@ -1451,6 +1704,9 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 	-- Un ataque ya iniciado sigue su curso (su impacto esta programado).
 	local aturdidoHasta = e.modelo:GetAttribute("AturdidoHasta")
 	if type(aturdidoHasta) == "number" and ahora < aturdidoHasta then
+		if e.guardiaHasta > 0 then
+			terminarGuardia(e) -- un golpe por la espalda le hace bajar el escudo
+		end
 		if e.estado ~= "Atacar" or ahora >= e.finAtaque then
 			hum:Move(Vector3.zero) -- cancela el MoveTo sin frenar el empujon fisico
 			fijarEstado(e, "Aturdido")
@@ -1479,6 +1735,14 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			return
 		end
 		e.modelo:SetAttribute("Rodando", nil)
+		fijarEstado(e, "Perseguir")
+	elseif e.estado == "Guardia" then
+		local r = raizValida(e.objetivo)
+		if ahora < e.guardiaHasta and r then
+			mirarLento(e, r.Position - pos, GIRO_GUARDIA)
+			return
+		end
+		terminarGuardia(e)
 		fijarEstado(e, "Perseguir")
 	end
 
@@ -1516,10 +1780,33 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			iniciarRodada(e, objetivo, ahora)
 			return
 		end
+		local guardia = cfg.guardia
+		if guardia then
+			local seqJugador = seqGolpesJugador(objetivo)
+			local golpeo = e.seqJugadorVisto >= 0 and seqJugador ~= e.seqJugadorVisto
+			e.seqJugadorVisto = seqJugador
+			if ahora >= e.proximaGuardia and dist <= cfg.alcance + 4 and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
+				local probabilidad = if golpeo then math.min(0.9, guardia.probabilidad * 2) else guardia.probabilidad * 0.06
+				if math.random() < probabilidad then
+					iniciarGuardia(e, ahora, guardia)
+					return
+				end
+			end
+		end
 		if dist <= cfg.alcance and math.abs(delta.Y) <= ALTURA_MAXIMA_ATAQUE then
 			local minima = cfg.distanciaMinima
-			if minima and dist < minima and ahora < e.proximoAtaque then
-				-- Mago demasiado cerca del jugador: retrocede sin dejar de mirarle mientras recarga
+			local arquero = cfg.proyectil ~= nil and cfg.proyectil.estilo == "flecha"
+			local retroceder = minima ~= nil and dist < minima and (ahora < e.proximoAtaque or (arquero and dist < minima * 0.6))
+			if retroceder and arquero then
+				-- Arquero: retrocede aunque tenga la flecha lista si estas encima; acorralado, dispara igualmente
+				local inicio = e.inicioRetirada or ahora
+				e.inicioRetirada = inicio
+				if ahora - inicio > RETIRADA_MAXIMA and ahora >= e.proximoAtaque then
+					retroceder = false
+				end
+			end
+			if retroceder then
+				-- Mago / arquero demasiado cerca del jugador: retrocede sin dejar de mirarle mientras recarga
 				local atras = -plano(delta)
 				atras = if atras.Magnitude > 0.05 then atras.Unit else -frente(e)
 				hum.WalkSpeed = cfg.velocidad
@@ -1527,6 +1814,7 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 				fijarEstado(e, "Perseguir")
 				return
 			end
+			e.inicioRetirada = nil
 			detener(e)
 			fijarEstado(e, "Perseguir")
 			if ahora >= e.proximoAtaque and mirandoA(e, delta, 0.5) then
@@ -1727,8 +2015,13 @@ local function prepararEnemigo(modelo: Model)
 		desvioHasta = 0,
 		ladoDesvio = if math.random() < 0.5 then 1 else -1,
 		conexiones = {},
+		guardiaHasta = 0,
+		proximaGuardia = ahora + 1.5,
+		seqJugadorVisto = -1,
+		inicioRetirada = nil,
 	}
 	modelo:SetAttribute("Rodando", nil)
+	modelo:SetAttribute("Guardia", nil)
 	enemigos[modelo] = e
 
 	-- 3) Soltar el modelo (todas las piezas ya estan unidas al HRP)

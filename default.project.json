@@ -211,6 +211,9 @@
       },
       "SistemaAlmacen": {
         "$path": "src/Server/SistemaAlmacen.server.luau"
+      },
+      "SistemaCura": {
+        "$path": "src/Server/SistemaCura.server.luau"
       }
     },
     "ServerStorage": {
@@ -385,6 +388,18 @@
         },
         "ReformarMinasAmatista": {
           "$path": "src/ServerStorage/HerramientasMapa/ReformarMinasAmatista.luau"
+        },
+        "IluminacionCementerio": {
+          "$path": "src/ServerStorage/HerramientasMapa/IluminacionCementerio.lua"
+        },
+        "ModeloEsqueleto": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloEsqueleto.luau"
+        },
+        "ZonaCementerio": {
+          "$path": "src/ServerStorage/HerramientasMapa/ZonaCementerio.luau"
+        },
+        "RetocarCasas": {
+          "$path": "src/ServerStorage/HerramientasMapa/RetocarCasas.luau"
         }
       }
     },

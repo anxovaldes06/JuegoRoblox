@@ -83,6 +83,7 @@ local VARIANTES_TAJO = 4
 local NOMBRE_MAZA = "MazaConPinchos"
 local MULTIPLICADOR_MAZA = 2.2 -- sobre el dano de la espada (Fuerza + Afilado * BONO_AFILADO)
 local ENFRIAMIENTO_MAZA = 1.05 -- espada 0.45
+local ENFRIAMIENTO_ARCO = 1.05 -- disparo con arco (la animacion dura 1.15 s)
 local COSTE_ESTAMINA_MAZA = 14
 local PENETRACION_MAZA = 0.5 -- ignora la mitad de la resistencia del enemigo (golpe contundente)
 local EMPUJE_MAZA = 26
@@ -156,6 +157,7 @@ type DatosEscudo = {
 	ultimoTajo: number,
 	seqTajo: number,
 	seqMazazo: number,
+	seqArco: number,
 	seqBaculo: number,
 	seqBloqueo: number,
 }
@@ -225,6 +227,7 @@ local function obtenerEstado(player: Player): DatosEscudo
 		ultimoTajo = 0,
 		seqTajo = 0,
 		seqMazazo = 0,
+		seqArco = 0,
 		seqBaculo = 0,
 		seqBloqueo = 0,
 	}
@@ -873,6 +876,48 @@ local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: Bas
 	end
 end
 
+-- (2026-12-07) Guardia con escudo (Esqueleto Guerrero, ConfigEnemigos.guardia): mientras IAEnemigos tiene el
+-- atributo Guardia = true, un golpe que llega por delante (dentro del cono `angulo`) pierde `reduccion` del dano.
+-- Devuelve la fraccion que absorbe (0 si no la para).
+local function reduccionGuardia(modelo: Model, raizEnemigo: BasePart, desde: Vector3): number
+	if modelo:GetAttribute("Guardia") ~= true then
+		return 0
+	end
+	local cfg = configDe(modelo)
+	local guardia = cfg and cfg.guardia
+	if not guardia then
+		return 0
+	end
+	local g = modelo:GetAttribute("GiroFrontal")
+	local giro = if type(g) == "number" then math.rad(g) else 0
+	local f = (raizEnemigo.CFrame * CFrame.Angles(0, giro, 0)).LookVector
+	local frente = Vector3.new(f.X, 0, f.Z)
+	local hacia = Vector3.new(desde.X - raizEnemigo.Position.X, 0, desde.Z - raizEnemigo.Position.Z)
+	if frente.Magnitude < 0.05 or hacia.Magnitude < 0.05 then
+		return guardia.reduccion
+	end
+	if frente.Unit:Dot(hacia.Unit) >= math.cos(math.rad(guardia.angulo)) then
+		return guardia.reduccion
+	end
+	return 0
+end
+
+-- Golpe parado por el escudo de un enemigo: chispas y "clang" en todos los clientes, sin empujon ni aturdimiento
+local function reaccionarAlEscudo(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number)
+	local delta = raizEnemigo.Position - raizJugador.Position
+	local plano = Vector3.new(delta.X, 0, delta.Z)
+	local dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
+	ReaccionCombate:FireAllClients({
+		tipo = "golpe",
+		escudo = true,
+		modelo = modelo,
+		direccion = dir,
+		punto = raizEnemigo.Position - dir * 1.6 + Vector3.new(0, 0.6, 0),
+		dano = dano,
+		atacante = player.UserId,
+	})
+end
+
 local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
 		return
@@ -924,9 +969,17 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA) else cfg.resistencia
 		dano = math.max(1, math.floor(dano * (1 - resistencia) + 0.5))
 	end
+	local parado = reduccionGuardia(modelo, raizEnemigo, raizJugador.Position)
+	if parado > 0 then
+		dano = math.max(1, math.floor(dano * (1 - parado) + 0.5))
+	end
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
+	if parado > 0 and humanoid.Health > 0 then
+		reaccionarAlEscudo(player, modelo, raizEnemigo, raizJugador, dano)
+		return
+	end
 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, arma)
 end
 
@@ -1068,8 +1121,11 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 	modelo:SetAttribute("Muerto", false)
 	aplicarBalance(modelo, humanoid)
 
+	-- (2026-12-07) SinReaparicion = true (esqueletos de la mision del Cura, SistemaCura): al morir no vuelve ni se
+	-- guarda prototipo; quien lo crea decide si reaparece (por jugador, segun su progreso guardado).
+	local sinReaparicion = modelo:GetAttribute("SinReaparicion") == true
 	local protoId = modelo:GetAttribute("PrototipoId")
-	if type(protoId) ~= "string" then
+	if type(protoId) ~= "string" and not sinReaparicion then
 		contadorPrototipos += 1
 		protoId = modelo.Name .. "_" .. tostring(contadorPrototipos)
 		modelo:SetAttribute("PrototipoId", protoId)
@@ -1146,6 +1202,13 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 		end
 
 		ocultarEnemigo(modelo)
+
+		if sinReaparicion then
+			task.delay(ESPERA_REAPARICION, function()
+				modelo:Destroy()
+			end)
+			return
+		end
 
 		task.delay(ESPERA_REAPARICION, function()
 			local proto = prototipos:FindFirstChild(protoId :: string)
@@ -1535,7 +1598,7 @@ end
 -- "Voltereta" admite un tercer argumento: false si el cliente usa una AnimationTrack propia (el Animator
 -- ya la replica y solo hay que cobrar la estamina).
 AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any, procedural: any)
-	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Voltereta") or type(variante) ~= "number" or variante ~= variante then
+	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Voltereta" and accion ~= "Arco") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
 	local character = player.Character
@@ -1545,6 +1608,22 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 	end
 	if accion == "Voltereta" then
 		registrarVoltereta(player, variante, procedural ~= false)
+		return
+	end
+	if accion == "Arco" then
+		-- (2026-12-07) Disparo con arco: solo con una Tool TipoArma = "Arco" en la mano; se publica en AnimArco
+		local arco = character:FindFirstChildOfClass("Tool")
+		if not arco or arco:GetAttribute("TipoArma") ~= "Arco" then
+			return
+		end
+		local e = obtenerEstado(player)
+		local ahora = os.clock()
+		if e.bloqueando or ahora - e.ultimoTajo < ENFRIAMIENTO_ARCO then
+			return
+		end
+		e.ultimoTajo = ahora
+		e.seqArco += 1
+		player:SetAttribute("AnimArco", Vector2.new(e.seqArco, 1))
 		return
 	end
 	-- El arma de la mano tiene que ser la de la animacion

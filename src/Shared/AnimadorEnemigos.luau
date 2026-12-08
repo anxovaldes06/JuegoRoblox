@@ -37,6 +37,9 @@ type Contexto = {
 	giro: number, -- angulo acumulado de la rodada (radianes)
 	temblor: number, -- 0..1 encogiendose antes de rodar (tiembla y echa brasas)
 	orbita: number, -- angulo acumulado de los cristales que orbitan (Espiritu Amatista)
+	guardia: number, -- 0..1 escudo alzado (EstadoIA "Guardia", Esqueleto Guerrero)
+	recarga: number, -- 0..1..0 tras el impacto (Esqueleto Arquero: la mano va al carcaj a por otra flecha)
+	suelta: number, -- 0 hasta el instante del impacto, 1 desde el (Esqueleto Arquero: la cuerda suelta la flecha)
 }
 
 export type Estado = {
@@ -62,6 +65,10 @@ export type Estado = {
 	aturdidoHasta: number,
 	rodar: number,
 	giroRodada: number,
+	guardia: number,
+	-- (2026-12-08) Flecha montada en el arco (pieza "Flecha" del Esqueleto Arquero): se oculta al soltar
+	flecha: { BasePart },
+	flechaOculta: boolean,
 }
 
 type FuncionPose = (j: Junta, c: Contexto) -> CFrame
@@ -426,6 +433,177 @@ POSES.TrolCaverna = {
 	end,
 }
 
+-- (2026-12-07) Esqueletos vikingos (ModeloEsqueleto + generar_esqueletos_vikingos.py). Juntas: Cuerpo (cintura),
+-- Cabeza (cuello), Brazo (hombro), Antebrazo (codo), Muneca (hacha, solo Guerrero) y Pierna (cadera). Angulos
+-- tomados de las previews de Blender (rx > 0 = al frente / arriba; rz = lado * x con x > 0 hacia fuera).
+-- Andar de esqueleto: zancada algo rigida, el craneo cabecea y el cuerpo se balancea un poco.
+local function cuerpoEsqueleto(c: Contexto): (number, number, number)
+	local w = c.peso
+	local rx = 0.04 * w + sin(c.tiempo * 1.4) * 0.02 * (1 - w)
+	local ry = sin(c.fase) * 0.08 * w
+	local rz = sin(c.fase) * 0.05 * w
+	return rx, ry, rz
+end
+
+local function piernaEsqueleto(j: Junta, c: Contexto, adelanteIzq: number): CFrame
+	local w = c.peso
+	local ph = c.fase + (if j.lado > 0 then PI else 0)
+	local rx = sin(ph) * 0.55 * w
+	-- postura de combate: pierna izquierda adelantada y derecha atras
+	rx += (if j.lado < 0 then 1 else -0.8) * adelanteIzq
+	return ANG(rx, 0, j.lado * 0.04 * (1 - w))
+end
+
+local function cabezaEsqueleto(c: Contexto, extra: number): CFrame
+	local w = c.peso
+	local rx = sin(c.fase * 2) * 0.05 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w) + extra
+	local ry = sin(c.tiempo * 0.5) * 0.3 * (1 - w) * (1 - c.alerta)
+	-- de vez en cuando la mandibula del craneo "tiembla" (cabeceo nervioso)
+	local tic = if sin(c.tiempo * 0.7) > 0.96 then sin(c.tiempo * 40) * 0.05 else 0
+	return ANG(rx + tic, ry, 0)
+end
+
+-- Mezcla ponderada: base con peso (1 - suma de los demas) + cada {valor, peso}. Pesos ya recortados a 0..1.
+local function mezcla(base: number, ...: { number }): number
+	local suma, acumulado = 0, 0
+	for _, par in ipairs({ ... }) do
+		suma += par[2]
+		acumulado += par[1] * par[2]
+	end
+	return base * math.max(0, 1 - suma) + acumulado
+end
+
+-- Pesos de las fases del guerrero: guardia manda sobre el ataque; "listo" (persiguiendo) solo sin atacar.
+local function pesosGuerrero(c: Contexto): (number, number, number, number)
+	local g = c.guardia
+	local p = c.prep * (1 - g)
+	local h = c.golpe * (1 - g)
+	local a = c.alerta * math.max(0, 1 - g - p - h) * 0.85
+	return g, p, h, a
+end
+
+-- (2026-12-08) Guerrero v2 (hacha con el mango hacia arriba y el filo al frente, ver generar_esqueletos_vikingos.py:
+-- los angulos son los de las poses de prueba de Blender, comprobadas en preview_EsqueletoGuerrero.png).
+--   listo (persiguiendo): escudo medio alzado al frente, hacha algo adelantada con el filo por delante.
+--   guardia: escudo cruzado firme delante del pecho (hombro 1.15 hacia dentro, codo 1.0), torso inclinado y
+--            zancada abierta; el hacha recogida al hombro.
+--   preparacion: brazo derecho alzado (2.7) y el hacha cae DETRAS del hombro (muneca -0.8); el torso gira a la
+--                derecha y el escudo se abre para equilibrar.
+--   descarga: tajo diagonal al frente y abajo (brazo 1.05 hacia dentro, muneca -2.35: el filo va por delante y
+--             termina mirando al suelo), torso que se inclina y gira a la izquierda y paso al frente.
+--   recuperacion: la descarga se desvanece hacia "listo" (filo al frente, escudo cubriendo el pecho).
+POSES.EsqueletoGuerrero = {
+	Cuerpo = function(_j, c)
+		local g, p, h, a = pesosGuerrero(c)
+		local rx, ry, rz = cuerpoEsqueleto(c)
+		rx += 0.2 * g - 0.1 * p + 0.3 * h + 0.06 * a
+		ry += -0.32 * p + 0.34 * h
+		return ANG(rx, ry, rz)
+	end,
+	Cabeza = function(_j, c)
+		local g, p, h, _a = pesosGuerrero(c)
+		-- la cabeza compensa el giro del torso para no perder de vista al jugador
+		local mira = ANG(0, 0.32 * p * 0.7 - 0.34 * h * 0.7, 0)
+		return mira * cabezaEsqueleto(c, -0.12 * g + 0.08 * p - 0.1 * h)
+	end,
+	Pierna = function(j, c)
+		local g, p, h, a = pesosGuerrero(c)
+		return piernaEsqueleto(j, c, 0.24 * g + 0.12 * p + 0.34 * h + 0.1 * a)
+	end,
+	Brazo = function(j, c)
+		local w = c.peso
+		local g, p, h, a = pesosGuerrero(c)
+		if j.arma then
+			local andar = 0.08 - sin(c.fase) * 0.3 * w + sin(c.tiempo * 1.2) * 0.03 * (1 - w)
+			local rx = mezcla(andar, { 0.45, g }, { 2.7, p }, { 1.05, h }, { 0.3, a })
+			local fuera = mezcla(0.06, { 0.2, g }, { 0.21, p }, { -0.39, h }, { 0.1, a })
+			return ANG(rx, 0, j.lado * fuera)
+		end
+		-- brazo del escudo
+		local andar = 0.12 - sin(c.fase + PI) * 0.28 * w
+		local rx = mezcla(andar, { 1.15, g }, { 0.72, p }, { 0.42, h }, { 0.62, a })
+		local fuera = mezcla(0.05, { -0.55, g }, { 0.15, p }, { -0.2, h }, { -0.3, a })
+		return ANG(rx, 0, j.lado * fuera)
+	end,
+	Antebrazo = function(j, c)
+		local w = c.peso
+		local g, p, h, a = pesosGuerrero(c)
+		if j.arma then
+			return ANG(mezcla(0.2 + 0.2 * w, { 0.6, g }, { 0.7, p }, { 0.15, h }, { 0.45, a }), 0, 0)
+		end
+		return ANG(mezcla(0.35 + 0.15 * w, { 1.0, g }, { 0.8, p }, { 0.8, h }, { 0.85, a }), 0, 0)
+	end,
+	Muneca = function(_j, c)
+		local w = c.peso
+		local g, p, h, a = pesosGuerrero(c)
+		local reposo = sin(c.fase) * 0.08 * w + sin(c.tiempo * 1.3) * 0.04 * (1 - w)
+		return ANG(mezcla(reposo, { -0.5, g }, { -0.8, p }, { -2.35, h }, { -0.45, a }), 0, 0)
+	end,
+}
+
+-- (2026-12-08) Arquero v2: arco en la mano izquierda (ConArma) y flecha montada (pieza "Flecha", la oculta
+-- actualizar() desde la suelta hasta que la mano vuelve del carcaj).
+--   apuntado: el cuerpo se ladea (gira a la derecha: hombro izquierdo hacia el blanco) y los dos brazos lo
+--             compensan, asi el arco (vertical) y la flecha apuntan AL FRENTE; la cabeza mira al blanco.
+--   tensado (prep): la mano derecha lleva la cuerda hasta la mejilla con tension progresiva.
+--   suelta (golpe): la mano sale despedida atras y el arco retrocede un poco.
+--   recarga (recarga): baja el arco y la mano derecha busca una flecha en el carcaj, por encima del hombro derecho.
+local GIRO_ARQUERO = 0.3
+POSES.EsqueletoArquero = {
+	Cuerpo = function(_j, c)
+		local rx, ry, rz = cuerpoEsqueleto(c)
+		local apuntar = math.min(1, c.prep + c.golpe * (1 - c.recarga))
+		rx += 0.05 * c.prep - 0.06 * c.golpe + 0.05 * c.recarga
+		ry += -GIRO_ARQUERO * apuntar - 0.12 * c.recarga
+		return ANG(rx, ry, rz)
+	end,
+	Cabeza = function(_j, c)
+		local apuntar = math.min(1, c.prep + c.golpe * (1 - c.recarga))
+		return ANG(0, GIRO_ARQUERO * 0.9 * apuntar, 0) * cabezaEsqueleto(c, 0.04 * c.prep)
+	end,
+	Pierna = function(j, c)
+		return piernaEsqueleto(j, c, 0.2 * c.prep + 0.24 * c.golpe + 0.1 * c.recarga)
+	end,
+	Brazo = function(j, c)
+		local w = c.peso
+		local apuntar = math.min(1, c.prep + c.golpe * (1 - c.recarga))
+		local giro = ANG(0, GIRO_ARQUERO * apuntar, 0) -- compensa el ladeo del cuerpo
+		if j.arma then
+			-- brazo del arco: al frente y firme; retrocede al soltar y baja durante la recarga
+			local andar = 0.1 - sin(c.fase + PI) * 0.25 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w)
+			local rx = mezcla(andar, { 1.57, apuntar }, { 0.5, c.recarga * (1 - apuntar) }) - 0.14 * c.golpe * (1 - c.recarga)
+			return giro * ANG(rx, 0, j.lado * (0.05 * (1 - apuntar) - 0.15 * apuntar))
+		end
+		-- mano de la cuerda
+		local andar = 0.08 - sin(c.fase) * 0.3 * w
+		local suelta = c.golpe * (1 - c.recarga)
+		local rx = mezcla(andar, { 1.45, c.prep }, { 1.2, suelta }, { 2.75, c.recarga })
+		local fuera = mezcla(0.06, { 0.55, c.prep }, { 0.9, suelta }, { 0.25, c.recarga })
+		return giro * ANG(rx, 0, j.lado * fuera)
+	end,
+	Antebrazo = function(j, c)
+		local w = c.peso
+		local apuntar = math.min(1, c.prep + c.golpe * (1 - c.recarga))
+		if j.arma then
+			return ANG((0.2 + 0.15 * w) * (1 - apuntar) + 0.05 * c.prep, 0, 0)
+		end
+		local suelta = c.golpe * (1 - c.recarga)
+		return ANG(mezcla(0.25 + 0.15 * w, { 2.1, c.prep }, { 1.2, suelta }, { 1.9, c.recarga }), 0, 0)
+	end,
+	-- (2026-12-08) Flecha montada: la mano tira de ella hacia atras mientras tensa (la cuerda dinamica, Beams de
+	-- ModeloEsqueleto, va al culatin y forma la V) y al soltar vuelve de golpe. En reposo la flecha apunta al suelo,
+	-- asi que "atras" (hacia el culatin) es +Y en el marco de la junta.
+	-- Tensa a la vez que sube el arco, aguanta (apurando un poco mas) durante el apunte y, en el instante de la
+	-- suelta (c.suelta, el mismo en que el servidor dispara), vuelve de golpe con la cuerda recta.
+	Flecha = function(_j, c)
+		if c.suelta > 0 then
+			return IDENTIDAD
+		end
+		local tension = if c.golpe > 0 then 1 + 0.08 * c.golpe else c.prep * c.prep * (3 - 2 * c.prep)
+		return CFrame.new(0, 1.5 * tension, 0)
+	end,
+}
+
 local AnimadorEnemigos = {}
 
 -- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
@@ -483,14 +661,22 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		ataqueSeq = if type(seq) == "number" then seq else 0,
 		ataqueInicio = nil,
 		variante = 0,
-		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0, rodar = 0, giro = 0, temblor = 0, orbita = math.random() * PI * 2 },
+		ctx = { fase = 0, tiempo = 0, peso = 0, prep = 0, golpe = 0, variante = 0, alerta = 0, rodar = 0, giro = 0, temblor = 0, orbita = math.random() * PI * 2, guardia = 0, recarga = 0, suelta = 0 },
 		reaccion = 0,
 		velReaccion = 0,
 		dirReaccion = Vector3.zero,
 		aturdidoHasta = 0,
 		rodar = 0,
 		giroRodada = 0,
+		guardia = 0,
+		flecha = {},
+		flechaOculta = false,
 	}
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name == "Flecha" then
+			table.insert(estado.flecha, d)
+		end
+	end
 	porModelo[modelo] = estado
 	return estado
 end
@@ -570,13 +756,29 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 		e.variante = seq % 2
 	end
 	local prep, golpe, enAtaque = 0, 0, false
+	local recarga, flechaOculta, suelta = 0, false, 0
 	if e.ataqueInicio then
 		local progreso = (e.tiempo - (e.ataqueInicio :: number)) / e.cfg.duracionAtaque
 		if progreso >= 1 then
 			e.ataqueInicio = nil
 		else
-			prep, golpe = fasesAtaque(progreso, e.cfg.impacto / e.cfg.duracionAtaque)
+			local fi = e.cfg.impacto / e.cfg.duracionAtaque
+			prep, golpe = fasesAtaque(progreso, fi)
 			enAtaque = true
+			-- (2026-12-08) Tras el impacto: recarga (la mano al carcaj y vuelta). La flecha montada no se ve desde
+			-- la suelta hasta que la mano vuelve del carcaj con otra.
+			if progreso >= fi then
+				local tras = (progreso - fi) / math.max(0.001, 1 - fi)
+				recarga = math.sin(math.pi * math.clamp((tras - 0.12) / 0.8, 0, 1))
+				flechaOculta = tras < 0.55
+				suelta = 1
+			end
+		end
+	end
+	if #e.flecha > 0 and flechaOculta ~= e.flechaOculta then
+		e.flechaOculta = flechaOculta
+		for _, p in ipairs(e.flecha) do
+			p.LocalTransparencyModifier = if flechaOculta then 1 else 0
 		end
 	end
 
@@ -588,8 +790,11 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	e.fase = (e.fase + dt * e.velocidad * e.cfg.radianesPorStud) % (PI * 2)
 
 	local estadoIA = e.modelo:GetAttribute("EstadoIA")
-	local alertaObjetivo = if estadoIA == "Perseguir" or estadoIA == "Atacar" then 1 else 0
+	local alertaObjetivo = if estadoIA == "Perseguir" or estadoIA == "Atacar" or estadoIA == "Guardia" then 1 else 0
 	e.alerta += (alertaObjetivo - e.alerta) * math.min(1, dt * 3)
+	-- Guardia (escudo alzado): sube rapido y baja algo mas despacio
+	local guardiaObjetivo = if estadoIA == "Guardia" then 1 else 0
+	e.guardia += (guardiaObjetivo - e.guardia) * math.min(1, dt * (if guardiaObjetivo > 0 then 14 else 7))
 
 	-- Rodada (Golem de Carbon): "prep" se encoge y tiembla, "rueda" gira segun la velocidad real
 	local rodando = e.modelo:GetAttribute("Rodando")
@@ -613,6 +818,9 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	c.giro = e.giroRodada
 	c.temblor = if rodando == "prep" then 1 else 0
 	c.orbita = (c.orbita + dt * (0.7 + 1.6 * e.alerta + 2.5 * prep + 7 * golpe)) % (PI * 2)
+	c.guardia = e.guardia
+	c.recarga = recarga
+	c.suelta = suelta
 
 	-- Muelle de la reaccion a golpes (rapido, con un pequeno rebote)
 	local acel = -170 * e.reaccion - 15 * e.velReaccion

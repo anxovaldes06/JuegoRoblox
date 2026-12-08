@@ -172,7 +172,13 @@ local ZONAS = {
 	Golems = { x = 520, z = -520, radio = 58 }, -- golems y vetas de cuarzo (NE)
 	Goblins = { x = -525, z = 525, radio = 52 }, -- campamento goblin (SO)
 	Bandidos = { x = 525, z = 525, radio = 52 }, -- campamento bandido (SE)
-	Tela = { x = 562, z = 30, radio = 52 }, -- bosque de aranas (E)
+	-- (2026-12-07) Bosque de aranas junto al Cementerio, al sur de su muro (antes en x = 562, z = 30). En un mapa
+	-- ya construido lo traslada HerramientasMapa.ZonaCementerio (mismo centro).
+	Tela = { x = 455, z = -262, radio = 52 }, -- bosque de aranas (E, al sur del Cementerio)
+	-- (2026-12-07) Cementerio (modelo importado Cementerio_ZonaJefe, lo integra HerramientasMapa.ZonaCementerio):
+	-- llano y sin vegetacion suelta.
+	-- (2026-12-08) x1.5: recinto de 222 x 160 studs (x 334..556, z -180..-20)
+	Cementerio = { x = 445, z = -100, radio = 112 },
 	-- Minas de carbon y Golems de Carbon (S). La construye HerramientasMapa.ZonaCarbon (mismo centro).
 	Carbon = { x = -100, z = 520, radio = 52 },
 	-- Minas de Hierro (O): pie de la rampa que sube a la boca, en la cordillera oeste al final de la Calle Oeste.
@@ -214,7 +220,10 @@ local CAMINOS = {
 	{ ax = 94, az = 0, bx = 250, bz = 0 }, -- desde el puente
 	{ ax = 250, az = 0, bx = 340, bz = -210 }, { ax = 340, az = -210, bx = 478, bz = -478 }, -- golems
 	{ ax = 250, az = 0, bx = 340, bz = 210 }, { ax = 340, az = 210, bx = 484, bz = 484 }, -- bandidos
-	{ ax = 250, az = 0, bx = 514, bz = 22 }, -- aranas
+	-- (2026-12-08) Cementerio (x1.5): ramal del camino de los golems hasta el porton, y desvio del mismo camino al
+	-- bosque de aranas, al sur del recinto (= HerramientasMapa.ZonaCementerio.CAMINOS)
+	{ ax = 291, az = -95, bx = 331, bz = -100 }, -- cementerio
+	{ ax = 338, az = -205, bx = 412, bz = -250 }, -- aranas
 	{ ax = -160, az = -220, bx = -60, bz = -420 }, { ax = -60, az = -420, bx = 2, bz = -598 }, -- mirador cascada
 	{ ax = -160, az = 220, bx = -130, bz = 400 }, { ax = -130, az = 400, bx = -108, bz = 466 }, -- minas de carbon (= ZonaCarbon.CAMINO)
 	-- (Minas de Hierro: su camino NO va aqui. Sube y baja por lomas y por una rampa en la ladera, asi que lo

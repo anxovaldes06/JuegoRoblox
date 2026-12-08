@@ -50,6 +50,13 @@ AnimacionCombate.NUM_VARIANTES_MAZA = 2
 AnimacionCombate.DURACION_LANZAMIENTO = 0.65
 AnimacionCombate.FRACCION_LANZAMIENTO = 0.5 -- instante en el que el baculo apunta y cae el rayo
 
+-- (2026-12-07) Arco (Tools con TipoArma = "Arco", ControlArma): postura de apuntado lateral con el brazo izquierdo
+-- extendido sujetando el arco, el derecho tensa la cuerda hasta la mejilla y en FRACCION_SUELTA la suelta (la
+-- mano sale despedida atras y el arco retrocede). Los demas clientes lo reproducen con el atributo AnimArco
+-- (Vector2 seq, 1) que publica SistemaCombate.
+AnimacionCombate.DURACION_DISPARO_ARCO = 1.15
+AnimacionCombate.FRACCION_SUELTA = 0.72 -- instante en el que sale la flecha
+
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
 local SONIDO_GOLPE_SECO = "rbxassetid://9118612665" -- "Rock Impact 7" (grave = golpe seco contra el suelo)
@@ -63,6 +70,8 @@ local SONIDO_GOLPE_SECO = "rbxassetid://9118612665" -- "Rock Impact 7" (grave = 
 -- Cuerpo: yaw/pit giro e inclinacion de la cintura, cab cabeza, izq brazo izquierdo (contrapeso),
 --   flex flexion de piernas (0..1, baja el cuerpo), paso zancada (+ adelanta el cuerpo y la pierna
 --   derecha), giro rotacion de cadera (Raiz).
+-- (2026-12-07) Brazo izquierdo completo para el arco: iph barrido horizontal del hombro izquierdo (+ hacia el
+--   centro del cuerpo), ico flexion del codo izquierdo. Solo se aplican con el arco (las demas armas no lo tocan).
 type Pose = {
 	th: number,
 	ph: number,
@@ -76,9 +85,11 @@ type Pose = {
 	flex: number,
 	paso: number,
 	giro: number,
+	iph: number,
+	ico: number,
 }
 
-local CAMPOS = { "th", "ph", "ze", "co", "mu", "yaw", "pit", "cab", "izq", "flex", "paso", "giro" }
+local CAMPOS = { "th", "ph", "ze", "co", "mu", "yaw", "pit", "cab", "izq", "flex", "paso", "giro", "iph", "ico" }
 
 local function pose(valores: { [string]: number }): Pose
 	local p: any = {}
@@ -153,6 +164,30 @@ local VARIANTES_BACULO: { { Pose } } = {
 }
 -- Subida lenta (carga), bajada rapida hasta el rayo y pose sostenida un momento
 local FASES_BACULO = { preparacion = 0.38, golpe = AnimacionCombate.FRACCION_LANZAMIENTO, remate = 0.78 }
+
+-- Disparo con arco: reposo -> apuntado lateral (cuerpo de perfil, brazo izquierdo extendido al frente con el arco y
+-- la mano derecha en la cuerda) -> tensado (el codo derecho se cierra y la mano llega a la mejilla, el pecho se
+-- abre) -> suelta (la mano derecha sale despedida atras, el arco retrocede y el cuerpo acompana) y vuelta a reposo.
+-- Con el arco los campos se aplican SIN la atenuacion de giro de las otras armas (aplicarArco):
+--   yaw / giro: giro de cintura / cadera (negativo = el pecho gira a la derecha y el hombro izquierdo apunta al blanco)
+--   izq: elevacion al frente del brazo izquierdo; iph: barrido hacia fuera (+ = a la izquierda) para que, con el
+--        pecho girado, el brazo del arco apunte al blanco; ico: codo izquierdo casi recto
+--   ze: abduccion del brazo derecho (+ = hacia fuera, horizontal ~1.5); ph: barrido (+ = al frente, - = atras);
+--   co: codo derecho (el antebrazo se pliega en horizontal hacia la cara); mu: muneca derecha
+--   cab: cabeceo del cuello (la cabeza compensa el giro entero y mira al blanco)
+local VARIANTES_ARCO: { { Pose } } = {
+	{
+		REPOSO,
+		-- apuntado: arco al frente, la mano derecha engancha la cuerda delante del pecho
+		pose({ ze = 1.35, ph = 1.7, co = 0.95, mu = 0.1, yaw = -0.72, giro = -0.38, pit = -0.03, cab = 0.04, izq = 1.6, iph = 1.1, ico = 0.14, flex = 0.3, paso = -0.18 }),
+		-- tensado: codo derecho atras y alto, mano en la mejilla, pecho abierto
+		pose({ ze = 1.68, ph = -0.62, co = 2.6, mu = 0.3, yaw = -0.8, giro = -0.42, pit = -0.06, cab = 0.06, izq = 1.62, iph = 1.22, ico = 0.04, flex = 0.38, paso = -0.22 }),
+		-- suelta: la mano sale despedida atras, el arco retrocede y baja un poco
+		pose({ ze = 1.52, ph = -1.05, co = 1.25, mu = -0.35, yaw = -0.86, giro = -0.42, pit = -0.1, cab = 0.02, izq = 1.48, iph = 1.12, ico = 0.22, flex = 0.36, paso = -0.28 }),
+	},
+}
+-- Alzar y apuntar, tensado lento hasta la suelta, retroceso rapido y vuelta
+local FASES_ARCO = { preparacion = 0.3, golpe = AnimacionCombate.FRACCION_SUELTA, remate = 0.82 }
 
 -- Carga del cristal (local a cada cliente): mientras el baculo sube, el cristal brilla cada vez mas y atrae
 -- chispas moradas; al bajar suelta un destello. Se busca la PuntaMagia de la Tool que lleva en la mano.
@@ -289,7 +324,7 @@ end
 type Estado = {
 	personaje: Model,
 	-- espada / maza (el mismo canal "espada": no se puede dar un tajo y un mazazo a la vez)
-	arma: string, -- "espada" | "maza" | "baculo"
+	arma: string, -- "espada" | "maza" | "baculo" | "arco"
 	tajoInicio: number?,
 	tajoVariante: number,
 	congelado: number?, -- previsualizacion: fija el progreso del tajo (0..1)
@@ -571,13 +606,25 @@ function AnimacionCombate.lanzamiento(personaje: Model, propio: boolean?)
 	cargaCristal(personaje)
 end
 
+-- Disparo con arco: apuntado, tensado y suelta (TipoArma = "Arco"). `propio` = es el jugador local.
+function AnimacionCombate.disparoArco(personaje: Model, propio: boolean?)
+	local e = obtenerEstado(personaje)
+	e.arma = "arco"
+	e.tajoVariante = 1
+	e.tajoInicio = os.clock()
+	e.congelado = nil
+	e.sonidoPendiente = true
+	e.impactoPendiente = true -- la suelta (chasquido de la cuerda)
+	e.propio = propio == true
+end
+
 -- Herramienta de ajuste: congela el tajo `variante` en el progreso `u` (0..1). Con nil lo suelta.
--- `arma` = "maza" para previsualizar los mazazos.
+-- `arma` = "maza" para previsualizar los mazazos, "arco" para el disparo con arco.
 function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?, arma: string?)
 	local e = obtenerEstado(personaje)
 	if variante and u then
-		e.arma = if arma == "maza" then "maza" else "espada"
-		e.tajoVariante = math.clamp(math.floor(variante), 1, if e.arma == "maza" then #VARIANTES_MAZA else #VARIANTES)
+		e.arma = if arma == "maza" then "maza" elseif arma == "arco" then "arco" else "espada"
+		e.tajoVariante = math.clamp(math.floor(variante), 1, if e.arma == "maza" then #VARIANTES_MAZA elseif e.arma == "arco" then 1 else #VARIANTES)
 		e.tajoInicio = os.clock()
 		e.congelado = math.clamp(u, 0, 0.999)
 		e.sonidoPendiente = false
@@ -608,6 +655,8 @@ local function duracionDe(e: Estado): number
 		return AnimacionCombate.DURACION_MAZAZO
 	elseif e.arma == "baculo" then
 		return AnimacionCombate.DURACION_LANZAMIENTO
+	elseif e.arma == "arco" then
+		return AnimacionCombate.DURACION_DISPARO_ARCO
 	end
 	return AnimacionCombate.DURACION_TAJO
 end
@@ -685,6 +734,24 @@ local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: n
 	end
 end
 
+-- Postura del arco (ver VARIANTES_ARCO): giro completo de cintura y cadera, la cabeza lo compensa entero para mirar
+-- al blanco, brazo izquierdo extendido hacia fuera y brazo derecho abducido con el codo atras.
+local function aplicarArco(char: Model, p: Pose, r15: boolean)
+	local f = if r15 then 1 else 0.6
+	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(0, 0, p.ze))
+	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(0, p.iph, 0) * CFrame.Angles(p.izq, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "CodoIzq", CFrame.Angles(p.ico, 0, 0))
+	local giroCadera = if r15 then p.giro else 0
+	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, p.yaw * f, 0))
+	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -(p.yaw * f + giroCadera), 0))
+	if r15 then
+		AnimacionJugador.establecer(char, "espada", "Raiz", CFrame.new(0, -0.22 * p.flex, -0.2 * p.paso) * CFrame.Angles(0, p.giro, 0))
+	end
+	aplicarPiernas(char, "espada", p.flex, p.paso, r15)
+end
+
 local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local inicio = e.tajoInicio
 	if not inicio then
@@ -697,7 +764,8 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	end
 	local esMaza = e.arma == "maza"
 	local esBaculo = e.arma == "baculo"
-	local fases: Fases = if esMaza then FASES_MAZA elseif esBaculo then FASES_BACULO else FASES_ESPADA
+	local esArco = e.arma == "arco"
+	local fases: Fases = if esMaza then FASES_MAZA elseif esBaculo then FASES_BACULO elseif esArco then FASES_ARCO else FASES_ESPADA
 	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
 		e.tajoInicio = nil
@@ -709,7 +777,10 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	if e.sonidoPendiente and u >= fases.preparacion then
 		e.sonidoPendiente = false
 		-- La maza silba mas grave y pesada que la espada; el baculo apenas corta el aire (el rayo suena aparte)
-		if esBaculo then
+		if esArco then
+			-- crujido de la madera al empezar a tensar
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.12, 0.45)
+		elseif esBaculo then
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.22, 1.35 + 0.1 * math.random())
 		elseif esMaza then
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.55 + 0.05 * math.random())
@@ -720,15 +791,25 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	if esMaza and e.impactoPendiente and u >= fases.golpe then
 		e.impactoPendiente = false
 		golpeSeco(e)
+	elseif esArco and e.impactoPendiente and u >= fases.golpe then
+		e.impactoPendiente = false
+		-- chasquido de la cuerda al soltar
+		reproducirSonido(e.personaje, SONIDO_TAJO, 0.5, 1.9 + 0.1 * math.random())
 	end
-	fijarEstela(e, e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
+	fijarEstela(e, not esArco and e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
 
 	local p = if esMaza
 		then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA)
 		elseif esBaculo then poseEn(VARIANTES_BACULO[1], u, FASES_BACULO)
+		elseif esArco then poseEn(VARIANTES_ARCO[1], u, FASES_ARCO)
 		else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6
+	if esArco then
+		aplicarArco(char, p, rig.r15)
+		e.espadaActiva = true
+		return
+	end
 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
 	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))

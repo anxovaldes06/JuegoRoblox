@@ -667,6 +667,40 @@ local function alRayo(datos: { [string]: any })
 	rayosDelCielo(punto, punta, datos.impacto == true, datos.atacante == jugador.UserId, excluir)
 end
 
+-- (2026-12-07) Golpe al escudo alzado de un enemigo (Esqueleto Guerrero en guardia): apenas se mueve, chispas
+-- blancas y naranjas en el escudo y un "clang" metalico; el numero de dano (pequeno) sigue saliendo.
+local SONIDO_ESCUDO_ENEMIGO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
+local function alGolpeEscudo(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, propio: boolean)
+	AnimadorEnemigos.reaccionar(modelo, direccion, 0.35)
+	local base = soporte(punto, 1.2)
+	base.CFrame = CFrame.lookAt(punto, punto - direccion) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local chispas = emisor(base, {
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 240), Color3.fromRGB(255, 160, 60)),
+		LightEmission = 1,
+		Lifetime = NumberRange.new(0.15, 0.35),
+		Speed = NumberRange.new(16, 30),
+		SpreadAngle = Vector2.new(70, 70),
+		Acceleration = Vector3.new(0, -40, 0),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new(0, 1),
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Squash = NumberSequence.new(-1.2),
+		Drag = 3,
+	})
+	chispas:Emit(24)
+	local luz = Instance.new("PointLight")
+	luz.Color = Color3.fromRGB(255, 210, 140)
+	luz.Brightness = 3
+	luz.Range = 8
+	luz.Shadows = false
+	luz.Parent = base
+	task.delay(0.12, function()
+		luz:Destroy()
+	end)
+	numeroDano(base, dano, propio, false)
+	sonido(base, SONIDO_ESCUDO_ENEMIGO, if propio then 0.8 else 0.5, 0.92 + math.random() * 0.16)
+end
+
 local function alBloqueado(modelo: Model, punto: Vector3, direccion: Vector3, duracion: number)
 	AnimadorEnemigos.reaccionar(modelo, direccion, 1.9, duracion)
 	destellar(modelo, Color3.fromRGB(255, 220, 120), 0.35)
@@ -871,7 +905,11 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 	end
 	direccion = direccion.Unit
 
-	if datos.tipo == "golpe" then
+	if datos.tipo == "golpe" and datos.escudo == true then
+		-- (2026-12-07) Golpe parado por el escudo del Esqueleto Guerrero: chispas y sonido metalico
+		local dano = if type(datos.dano) == "number" then datos.dano else 0
+		alGolpeEscudo(modelo, punto, direccion, dano, datos.atacante == jugador.UserId)
+	elseif datos.tipo == "golpe" then
 		local dano = if type(datos.dano) == "number" then datos.dano else 0
 		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId, datos.arma == "maza", datos.arma == "baculo")
 	elseif datos.tipo == "bloqueado" then

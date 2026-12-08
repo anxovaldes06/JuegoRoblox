@@ -258,45 +258,14 @@ function ModeloPaco.construir(cfSuelo: CFrame): Model
 	end
 	local paginaDer = libro * CF(PAG_ANCHO / 2 + 0.05, yPag, 0) * CFrame.Angles(0, 0, rad(3))
 
-	-- Dedo articulado: tramos rectos entre puntos (en el marco `marco`) con un nudillo en cada union, para que no
-	-- queden huecos al doblarse. (2026-12-07: las manos eran un bloque con dos dedos; ahora cinco dedos por mano.)
-	local pielDedo = oscurecer(c.piel, 0.95)
-	local function dedo(nombre: string, marco: CFrame, puntos: { Vector3 }, grosor: number, col: Color3)
-		for k = 1, #puntos - 1 do
-			local a = marco:PointToWorldSpace(puntos[k])
-			local b = marco:PointToWorldSpace(puntos[k + 1])
-			-- Referencia para orientar la seccion cuadrada (que no sea paralela al tramo)
-			local lado = if math.abs((b - a).Unit:Dot(marco.UpVector)) < 0.9 then marco.UpVector else marco.RightVector
-			local g = grosor * (1 - 0.08 * (k - 1)) -- cada falange un poco mas fina
-			segmento(nombre .. k, a, b, g, g, MAT.SmoothPlastic, col, lado)
-			if k > 1 then
-				P(nombre .. "Nudillo" .. k, V3(g, g, g), CFrame.new(a) * (marco - marco.Position), MAT.SmoothPlastic, col)
-			end
-		end
-		-- Una pizca de una de las yemas para que no acabe en un corte seco
-		local ultimo = marco:PointToWorldSpace(puntos[#puntos])
-		P(nombre .. "Yema", V3(grosor * 0.84, grosor * 0.84, grosor * 0.84), CFrame.new(ultimo) * (marco - marco.Position), MAT.SmoothPlastic, col)
-	end
-
-	-- Mano IZQUIERDA bajo el cuaderno: palma arriba (cara superior a 0.012 de la tapa), cuatro dedos separados por
-	-- debajo que no pasan del canto delantero (z -0.49) y el pulgar que sube por fuera del canto izquierdo y se
-	-- apoya sobre el borde de la pagina (0.014 por encima del papel).
+	-- Mano IZQUIERDA (2026-12-07, como los demas NPC del pueblo: un PUNO cuadrado, sin dedos). El cuaderno descansa
+	-- sobre el: su cara de arriba queda a 0.012 de la tapa. La muneca sale por detras (hacia el cuerpo) y algo mas
+	-- baja, para que el antebrazo (0.5 de grueso) pase por debajo del borde trasero del cuaderno sin rozarlo.
 	local yBajoTapa = -(GROSOR_TAPA / 2 + 0.012)
-	local PALMA_I = V3(0.5, 0.2, 0.56)
-	local manoI = libro * CF(-0.42, yBajoTapa - PALMA_I.Y / 2, 0.12)
-	P("ManoIzq", PALMA_I, manoI, MAT.SmoothPlastic, c.piel)
-	P("ManoIzqTalon", V3(0.46, 0.14, 0.16), manoI * CF(0, -0.07, 0.3), MAT.SmoothPlastic, oscurecer(c.piel, 0.97))
-	for i, dx in ipairs({ -0.18, -0.06, 0.06, 0.18 }) do
-		local largo = ({ 0.24, 0.29, 0.28, 0.22 })[i]
-		local y = yBajoTapa - 0.06
-		dedo("DedoIzq" .. i, libro, { V3(-0.42 + dx, y, -0.14), V3(-0.42 + dx * 1.08, y, -0.14 - largo * 0.6), V3(-0.42 + dx * 1.1, y - 0.015, -0.14 - largo) }, 0.11, pielDedo)
-	end
-	local xFuera = -ANCHO_TAPA / 2 - 0.02 - 0.06 -- centro del pulgar por fuera del canto (0.02 de holgura)
-	local yPulgar = yPag + PAG_GROSOR / 2 + 0.02 + 0.014 + 0.06 -- sobre el borde (algo alzado) de la pagina izquierda
-	dedo("PulgarIzq", libro, { V3(-0.6, yBajoTapa - 0.1, 0.22), V3(xFuera, yBajoTapa - 0.04, 0.14), V3(xFuera, yPulgar, 0.1), V3(-0.71, yPulgar, 0.08) }, 0.12, pielDedo)
-	-- Muneca izquierda: detras de la mano (hacia el cuerpo) y algo mas baja, para que el antebrazo (0.5 de grueso)
-	-- llegue por debajo del borde trasero del cuaderno sin rozarlo
-	local munecaI = (manoI * CF(0, -0.17, 0.56)).Position
+	local PUNO_I = V3(0.62, 0.5, 0.6)
+	local manoI = libro * CF(-0.42, yBajoTapa - PUNO_I.Y / 2, 0.1)
+	P("ManoIzq", PUNO_I, manoI, MAT.SmoothPlastic, c.piel)
+	local munecaI = (manoI * CF(0, -0.06, PUNO_I.Z / 2 + 0.05)).Position
 
 	----------------------------------------------------------------------------
 	-- PLUMA en la mano derecha, con el plumin a 0.015 de la pagina derecha
@@ -318,31 +287,17 @@ function ModeloPaco.construir(cfSuelo: CFrame): Model
 		P("PlumaBarbas", V3(0.12, 0.3, 0.015), ejeY(centro, ejePluma, ladoPluma:Cross(ejePluma)), MAT.SmoothPlastic, c.pluma)
 	end
 
-	-- Mano DERECHA en postura de escritura: la pluma pasa entre el indice (delante) y el pulgar (detras), con el
-	-- corazon de apoyo debajo y la palma al lado; holgura de 0.03 alrededor del canon (radio 0.03). (Medido con
-	-- ModeloPaco.verificar: agarrando a 0.42 del plumin la esquina de la palma se hundia en la pagina y con 0.01 de
-	-- holgura GetPartsInPart ya contaba choque con los dedos.)
+	-- Mano DERECHA (2026-12-07): PUNO cuadrado como los demas NPC, con la pluma cerrada dentro (el canon entra por
+	-- arriba y sale por abajo hacia el papel; ModeloPaco.verificar no cuenta ese agarre como choque). El antebrazo
+	-- sale del costado exterior del puno, lejos del canon.
 	local agarre = punta + ejePluma * 0.7
-	-- Marco de la mano: Y = eje de la pluma, X = lado (hacia fuera, donde va la palma), Z = delante/detras
+	-- Marco de la mano: Y = eje de la pluma, X = lado (hacia fuera), Z = delante/detras
 	local fuera = (tb.RightVector - ejePluma * tb.RightVector:Dot(ejePluma)).Unit
 	local frente = ejePluma:Cross(fuera).Unit
 	local marcoMano = CFrame.fromMatrix(agarre, fuera, ejePluma, -frente)
-	local HUECO = 0.03 + 0.03 -- radio del canon + holgura
-	-- Agarre de tripode (2026-12-07): el indice baja POR DELANTE del canon hasta cerca del plumin, el pulgar lo pinza
-	-- por detras, el corazon lo sostiene por el lado de la palma y anular y menique van recogidos bajo la palma. Las
-	-- yemas quedan a ~0.3 del plumin (antes la mano entera iba 0.7 por encima y parecia flotar).
-	local H = HUECO
-	local PALMA = V3(0.36, 0.46, 0.32)
-	P("ManoDer", PALMA, marcoMano * CF(H + 0.04 + PALMA.X / 2, 0.14, 0), MAT.SmoothPlastic, c.piel)
-	P("ManoDerNudillos", V3(0.1, 0.12, 0.3), marcoMano * CF(H + 0.07, -0.04, 0), MAT.SmoothPlastic, oscurecer(c.piel, 0.97))
-	dedo("IndiceDer", marcoMano, { V3(H + 0.1, 0.22, -0.14), V3(H + 0.06, -0.06, -(H + 0.05)), V3(H + 0.045, -0.36, -(H + 0.05)) }, 0.11, pielDedo)
-	dedo("PulgarDer", marcoMano, { V3(H + 0.3, -0.02, 0.16), V3(H + 0.08, -0.16, H + 0.07), V3(H + 0.035, -0.3, H + 0.055) }, 0.12, pielDedo)
-	dedo("CorazonDer", marcoMano, { V3(H + 0.3, -0.07, -0.02), V3(H + 0.1, -0.28, -0.01), V3(H + 0.06, -0.42, 0) }, 0.11, oscurecer(c.piel, 0.93))
-	dedo("AnularDer", marcoMano, { V3(H + 0.36, -0.08, 0.05), V3(H + 0.3, -0.25, 0.06), V3(H + 0.2, -0.3, 0.08) }, 0.1, oscurecer(c.piel, 0.93))
-	dedo("MeniqueDer", marcoMano, { V3(H + 0.4, -0.05, 0.13), V3(H + 0.36, -0.19, 0.14), V3(H + 0.27, -0.24, 0.15) }, 0.09, oscurecer(c.piel, 0.93))
-	-- Muneca por encima de la palma (por fuera del canon): el antebrazo (0.5 de grueso) arranca de aqui
-	P("MunecaDer", V3(0.36, 0.2, 0.3), marcoMano * CF(H + 0.04 + PALMA.X / 2, 0.42, 0.01), MAT.SmoothPlastic, c.piel)
-	local munecaD = (marcoMano * CF(H + 0.3, 0.48, 0.02)).Position
+	local PUNO_D = V3(0.5, 0.6, 0.5)
+	P("ManoDer", PUNO_D, marcoMano, MAT.SmoothPlastic, c.piel)
+	local munecaD = (marcoMano * CF(PUNO_D.X / 2 + 0.12, 0.04, 0)).Position
 
 	----------------------------------------------------------------------------
 	-- BRAZOS: hombros cuadrados a ras del torso y codo por cinematica inversa
@@ -417,7 +372,10 @@ function ModeloPaco.verificar(modelo: Model): { string }
 	local choques: { string } = {}
 	for _, o in ipairs(objetos) do
 		for _, otra in ipairs(Workspace:GetPartsInPart(o, params)) do
-			table.insert(choques, o.Name .. " x " .. otra.Name)
+			-- (el canon de la pluma va CERRADO dentro del puno derecho: es el agarre, no un choque)
+			if not (o.Name == "PlumaCanon" and otra.Name == "ManoDer") then
+				table.insert(choques, o.Name .. " x " .. otra.Name)
+			end
 		end
 	end
 	for p, v in pairs(antes) do
