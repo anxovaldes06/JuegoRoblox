@@ -23,6 +23,14 @@
 --     responde de noche (Lighting.ClockTime >= 20:00 o < 05:30) y con el Libro de los Muertos. Si se cumplen ambas,
 --     dispara ServerStorage.EventosCementerio.InvocarJefe (BindableEvent: player, altar) -- gancho para el jefe --
 --     con efectos en la cruz y la rosa.
+--   * (2026-12-09) MODO FARMEO: en cuanto se dispara InvocarJefe (lo dispare el altar o el futuro sistema del jefe),
+--     el Cementerio pasa a modo farmeo PARA ESTE SERVIDOR (atributo ModoFarmeo = true en
+--     ServerStorage.EventosCementerio) y se guarda en el Perfil de quien lo invoco (JefeCementerioInvocado = 1): cuando
+--     ese jugador entra en cualquier servidor, ese servidor tambien pasa a modo farmeo. En modo farmeo aparecen los 5
+--     esqueletos (aunque nadie tenga la mision) SIN SinReaparicion, asi que SistemaCombate los reaparece con normalidad
+--     (prototipo y ESPERA_REAPARICION = 12 s, como cualquier enemigo) y se pueden farmear para su botin (BotinEnemigos).
+--     Los que ya estaban vivos con SinReaparicion los reaparece este script con la misma espera. La mision no cambia:
+--     cada muerte sigue marcando los bits de EsqueletosCementerio de quien la tenga aceptada.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -78,6 +86,10 @@ local TOTAL = 5 -- bits 0..4 de Perfil.EsqueletosCementerio (todos = 31)
 local TIPO_POR_ID = { "EsqueletoGuerrero", "EsqueletoGuerrero", "EsqueletoGuerrero", "EsqueletoArquero", "EsqueletoArquero" }
 local RADIO_COMPANEROS = 90 -- studs: jugadores con la mision a esta distancia tambien cuentan la baja
 local INTERVALO_REVISION = 5
+-- (2026-12-09) Modo farmeo (tras invocar al jefe): reaparicion normal de los esqueletos
+local CAMPO_JEFE = "JefeCementerioInvocado"
+local ESPERA_REAPARICION = 12 -- igual que SistemaCombate.ESPERA_REAPARICION
+local MARGEN_REAPARICION = 8 -- si SistemaCombate no lo ha devuelto en ESPERA + MARGEN, lo crea este script
 
 -- Altar
 local NOCHE_DESDE = 20
@@ -339,6 +351,18 @@ end
 local vivos: { [number]: Model } = {}
 local creando: { [number]: boolean } = {}
 local revisar: () -> ()
+-- (2026-12-09) Modo farmeo del servidor y reapariciones en curso (id -> os.clock() de la muerte)
+local modoFarmeo = false
+local pendientes: { [number]: number } = {}
+
+local function puntoPorId(id: number): Punto?
+	for _, p in ipairs(puntosEsqueletos()) do
+		if p.id == id then
+			return p
+		end
+	end
+	return nil
+end
 
 local function plantillaDe(tipo: string): Model?
 	local carpeta = ServerStorage:FindFirstChild("PlantillasEnemigos")
@@ -356,9 +380,30 @@ local function necesitado(id: number): boolean
 	return false
 end
 
+local crearEsqueleto: (punto: Punto) -> ()
+
 local function alMorir(id: number, modelo: Model)
 	if vivos[id] == modelo then
 		vivos[id] = nil
+	end
+	-- (2026-12-09) Modo farmeo: vuelve a aparecer. Sin SinReaparicion lo devuelve SistemaCombate (ESPERA_REAPARICION)
+	-- y aqui solo se vigila; con SinReaparicion (creado antes de invocar al jefe) lo crea este script.
+	if modoFarmeo then
+		local sinReaparicion = modelo:GetAttribute("SinReaparicion") == true
+		local marca = os.clock()
+		pendientes[id] = marca
+		task.delay(if sinReaparicion then ESPERA_REAPARICION else ESPERA_REAPARICION + MARGEN_REAPARICION, function()
+			if pendientes[id] ~= marca then
+				return -- ya reaparecio (o volvio a morir y hay otra espera en curso)
+			end
+			pendientes[id] = nil
+			if modoFarmeo and not vivos[id] then
+				local punto = puntoPorId(id)
+				if punto then
+					crearEsqueleto(punto)
+				end
+			end
+		end)
 	end
 	local raiz = modelo.PrimaryPart
 	local pos = if raiz then raiz.Position else modelo:GetPivot().Position
@@ -388,7 +433,24 @@ local function alMorir(id: number, modelo: Model)
 	task.delay(1, revisar)
 end
 
-local function crearEsqueleto(punto: Punto)
+-- Sigue a un esqueleto del Cementerio vivo (creado aqui o devuelto por la reaparicion de SistemaCombate)
+local function seguirEsqueleto(id: number, modelo: Model)
+	vivos[id] = modelo
+	pendientes[id] = nil
+	local hum = modelo:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Died:Connect(function()
+			alMorir(id, modelo)
+		end)
+	end
+	modelo.AncestryChanged:Connect(function()
+		if not modelo:IsDescendantOf(Workspace) and vivos[id] == modelo then
+			vivos[id] = nil
+		end
+	end)
+end
+
+crearEsqueleto = function(punto: Punto)
 	if not ModeloEsqueleto or creando[punto.id] or vivos[punto.id] then
 		return
 	end
@@ -411,7 +473,8 @@ local function crearEsqueleto(punto: Punto)
 		end
 		modelo.Name = punto.tipo
 		modelo:SetAttribute("TipoEnemigo", punto.tipo)
-		modelo:SetAttribute("SinReaparicion", true)
+		-- (2026-12-09) En modo farmeo SistemaCombate lo reaparece con normalidad (sin SinReaparicion)
+		modelo:SetAttribute("SinReaparicion", if modoFarmeo then nil else true)
 		modelo:SetAttribute("EsqueletoCementerio", punto.id)
 		modelo.Parent = Workspace
 		almacen:Destroy()
@@ -422,20 +485,29 @@ local function crearEsqueleto(punto: Punto)
 		warn("[SistemaCura] no se pudo crear el esqueleto " .. punto.id .. ": " .. tostring(resultado))
 		return
 	end
-	local modelo = resultado
-	vivos[punto.id] = modelo
-	local hum = modelo:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.Died:Connect(function()
-			alMorir(punto.id, modelo)
-		end)
-	end
-	modelo.AncestryChanged:Connect(function()
-		if not modelo:IsDescendantOf(Workspace) and vivos[punto.id] == modelo then
-			vivos[punto.id] = nil
-		end
-	end)
+	seguirEsqueleto(punto.id, resultado)
 end
+
+-- (2026-12-09) Reaparicion de SistemaCombate (modo farmeo): el clon nuevo llega a Workspace con el mismo
+-- EsqueletoCementerio; se adopta para seguir contando las bajas de la mision y no duplicarlo.
+Workspace.ChildAdded:Connect(function(hijo)
+	if not hijo:IsA("Model") then
+		return
+	end
+	local id = hijo:GetAttribute("EsqueletoCementerio")
+	if type(id) ~= "number" or creando[id] or vivos[id] == hijo then
+		return
+	end
+	local anterior = vivos[id]
+	if anterior and anterior.Parent and anterior:GetAttribute("Muerto") ~= true then
+		-- Ya hay uno vivo en ese punto (no deberia pasar): se retira el clon sobrante
+		task.defer(function()
+			hijo:Destroy()
+		end)
+		return
+	end
+	seguirEsqueleto(id, hijo)
+end)
 
 -- Nadie cerca del esqueleto (para retirarlo sin que desaparezca delante de alguien)
 local function nadieCerca(modelo: Model, radio: number): boolean
@@ -457,7 +529,8 @@ local function aparecerPara(player: Player)
 	end
 	local mascara = cantidad(player, CAMPO_ESQUELETOS)
 	for _, punto in ipairs(puntosEsqueletos()) do
-		if not bit32.btest(mascara, bitDe(punto.id)) and not vivos[punto.id] then
+		-- (2026-12-09) Tampoco si ya esta reapareciendo (modo farmeo)
+		if not bit32.btest(mascara, bitDe(punto.id)) and not vivos[punto.id] and not pendientes[punto.id] then
 			crearEsqueleto(punto)
 		end
 	end
@@ -465,6 +538,9 @@ end
 
 -- Revision periodica: solo RETIRA los esqueletos vivos que ya nadie necesita (mision completada o el jugador se fue)
 revisar = function()
+	if modoFarmeo then
+		return -- (2026-12-09) tras invocar al jefe se quedan siempre (se farmean)
+	end
 	for id, vivo in pairs(vivos) do
 		if not necesitado(id) and vivo.Parent and vivo:GetAttribute("Muerto") ~= true and nadieCerca(vivo, 60) then
 			-- Ya nadie lo necesita (la mision se completo o el jugador se fue): se retira
@@ -661,6 +737,38 @@ if not InvocarJefe then
 	b.Name = "InvocarJefe"
 	b.Parent = eventos
 	InvocarJefe = b
+end
+
+-- (2026-12-09) Modo farmeo del Cementerio para este servidor: aparecen los esqueletos que falten y, desde ahora,
+-- reaparecen con normalidad. Idempotente.
+local function activarFarmeo(motivo: string)
+	if modoFarmeo then
+		return
+	end
+	modoFarmeo = true
+	;(eventos :: Instance):SetAttribute("ModoFarmeo", true)
+	print("[SistemaCura] Cementerio en modo farmeo (" .. motivo .. "): los esqueletos reaparecen con normalidad")
+	for _, punto in ipairs(puntosEsqueletos()) do
+		if not vivos[punto.id] and not pendientes[punto.id] then
+			crearEsqueleto(punto)
+		end
+	end
+end
+
+-- Al invocar al jefe (altar o futuro sistema del jefe): se guarda en el Perfil de quien lo invoca y el servidor
+-- pasa a modo farmeo
+if InvocarJefe then
+	InvocarJefe.Event:Connect(function(player: any)
+		if typeof(player) == "Instance" and player:IsA("Player") then
+			local marca = valorPerfil(player, CAMPO_JEFE)
+			if marca and marca.Value < 1 then
+				marca.Value = 1
+			end
+			activarFarmeo("jefe invocado por " .. player.Name)
+		else
+			activarFarmeo("jefe invocado")
+		end
+	end)
 end
 
 local function esDeNoche(): boolean
@@ -876,6 +984,10 @@ local function alEntrar(player: Player)
 	end
 	-- Vuelve con la mision a medias: aparecen solo los esqueletos que aun no ha derrotado
 	task.defer(aparecerPara, player)
+	-- (2026-12-09) Ya invoco al jefe alguna vez: este servidor pasa a modo farmeo
+	if player:GetAttribute("DatosCargados") == true and cantidad(player, CAMPO_JEFE) >= 1 then
+		task.defer(activarFarmeo, "entra " .. player.Name .. ", que ya invoco al jefe")
+	end
 end
 
 Players.PlayerAdded:Connect(alEntrar)

@@ -18,15 +18,19 @@ export type MaterialVenta = {
 
 local Comercio = {}
 
+-- Rebalanceo (2026-12-09): recolectar (E, 18 s por nodo) y picar vetas (6 golpes, 45 s) rendia mas Oro por
+-- minuto que combatir en tu tramo. Los precios bajan ~30-35% y el lingote sigue pagando la fundicion
+-- (28 + 18 = 46 de material -> 60).
+-- Antes: Tela 35, Savia 30, Cuarzo 45, Carbon 25, Hierro 40, Lingote 85, Amatista 70.
 Comercio.VENTA = {
-	{ id = "Tela", nombre = "Telaraña", precio = 35, orden = 1, descripcion = "Capullos de la Zona de Tela." },
-	{ id = "Savia", nombre = "Savia", precio = 30, orden = 2, descripcion = "Resina de los árboles del bosque." },
-	{ id = "Cuarzo", nombre = "Cuarzo", precio = 45, orden = 3, descripcion = "Cristal de las vetas de cuarzo." },
-	{ id = "Carbon", nombre = "Carbón", precio = 25, orden = 4, descripcion = "Combustible del horno de la Herrería." },
-	{ id = "Hierro", nombre = "Mena de Hierro", precio = 40, orden = 5, descripcion = "Se funde con Carbón en el horno [E]." },
-	{ id = "LingoteHierro", nombre = "Lingote de Hierro", precio = 85, orden = 6, descripcion = "1 Hierro + 1 Carbón en el horno [E]." },
+	{ id = "Tela", nombre = "Telaraña", precio = 22, orden = 1, descripcion = "Capullos de la Zona de Tela." },
+	{ id = "Savia", nombre = "Savia", precio = 20, orden = 2, descripcion = "Resina de los árboles del bosque." },
+	{ id = "Cuarzo", nombre = "Cuarzo", precio = 30, orden = 3, descripcion = "Cristal de las vetas de cuarzo." },
+	{ id = "Carbon", nombre = "Carbón", precio = 18, orden = 4, descripcion = "Combustible del horno de la Herrería." },
+	{ id = "Hierro", nombre = "Mena de Hierro", precio = 28, orden = 5, descripcion = "Se funde con Carbón en el horno [E]." },
+	{ id = "LingoteHierro", nombre = "Lingote de Hierro", precio = 60, orden = 6, descripcion = "1 Hierro + 1 Carbón en el horno [E]." },
 	-- (2026-12-05) Amatista de las Minas de Amatista (detras de la Mina de Hierro, zona de enemigos Nv 7)
-	{ id = "Amatista", nombre = "Amatista", precio = 70, orden = 7, descripcion = "Cristal púrpura de las Minas de Amatista." },
+	{ id = "Amatista", nombre = "Amatista", precio = 48, orden = 7, descripcion = "Cristal púrpura de las Minas de Amatista." },
 } :: { MaterialVenta }
 
 local POR_ID: { [string]: MaterialVenta } = {}

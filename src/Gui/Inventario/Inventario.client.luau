@@ -600,7 +600,8 @@ local function esArmaPrincipal(nombre: string?): boolean
 		return false
 	end
 	-- (2026-12-05) El Baculo de Amatista es arma principal aunque su Tool aun no haya llegado
-	if nombre == "Espada" or nombre == "BaculoAmatista" then
+	-- (2026-12-09) Igual el Hacha Vikinga y el Arco Esqueleto (SistemaInventario.ARMAS_POR_NOMBRE)
+	if nombre == "Espada" or nombre == "BaculoAmatista" or nombre == "HachaVikinga" or nombre == "ArcoEsqueleto" then
 		return true
 	end
 	local tool = MedievalUI.buscarTool(player, nombre)

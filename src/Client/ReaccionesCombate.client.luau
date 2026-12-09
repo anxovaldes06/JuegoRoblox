@@ -4,6 +4,9 @@
 --   * un jugador bloquea su ataque  (IAEnemigos     -> ReaccionCombate { tipo = "bloqueado" })
 --   * un jugador lanza un rayo con el Baculo de Amatista (SistemaCombate -> { tipo = "rayo" }): varios rayos de
 --     colores caen del cielo sobre el objetivo (y { tipo = "golpe", arma = "baculo" } si alcanza a un enemigo)
+--   * (2026-12-09) hachazo del Hacha Vikinga ({ tipo = "golpe", arma = "hacha" }: tajo grande y golpe seco), flecha del
+--     Arco Esqueleto que alcanza a un enemigo ({ tipo = "golpe", arma = "arco" }) o que se clava ({ tipo = "flecha",
+--     punto, direccion }: polvo y golpe de madera)
 --
 -- Golpe: destello del modelo, tajo luminoso, chispas, fragmentos del color del enemigo (roca para el
 -- Golem, sangre oscura para el resto), numero de dano flotante, sonido de impacto y sacudida del cuerpo
@@ -294,15 +297,58 @@ local function golpeSecoMaza(modelo: Model, punto: Vector3, direccion: Vector3, 
 	end
 end
 
-local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: number, letal: boolean, propio: boolean, maza: boolean?, magia: boolean?)
-	-- La maza sacude el cuerpo del enemigo mucho mas que la espada
-	AnimadorEnemigos.reaccionar(modelo, direccion, if maza then (if letal then 2.2 else 1.8) elseif letal then 1.5 else 1)
+-- (2026-12-09) Flecha clavada en el suelo o en una pared: polvo pequeno y golpe seco de madera
+local function alFlechaClavada(punto: Vector3, direccion: Vector3)
+	local base = soporte(punto, 1.2)
+	base.CFrame = CFrame.lookAt(punto, punto - direccion) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local polvo = emisor(base, {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(150, 138, 120), Color3.fromRGB(100, 92, 82)),
+		LightInfluence = 0.8,
+		Lifetime = NumberRange.new(0.3, 0.6),
+		Speed = NumberRange.new(2, 5),
+		SpreadAngle = Vector2.new(40, 40),
+		Drag = 4,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0.9) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) }),
+	})
+	polvo:Emit(6)
+	sonido(base, SONIDO_IMPACTO, 0.25, 1.6 + math.random() * 0.2)
+end
+
+local function alGolpe(
+	modelo: Model,
+	punto: Vector3,
+	direccion: Vector3,
+	dano: number,
+	letal: boolean,
+	propio: boolean,
+	maza: boolean?,
+	magia: boolean?,
+	hacha: boolean?,
+	flecha: boolean?
+)
+	-- La maza sacude el cuerpo del enemigo mucho mas que la espada (el hacha algo mas; la flecha, poco)
+	AnimadorEnemigos.reaccionar(
+		modelo,
+		direccion,
+		if maza then (if letal then 2.2 else 1.8) elseif hacha then (if letal then 1.8 else 1.35) elseif flecha then (if letal then 1.3 else 0.7) elseif letal then 1.5 else 1
+	)
 	-- El rayo del baculo deja un destello morado (el tajo luminoso y el sonido los pone el propio rayo)
-	destellar(modelo, if magia then Color3.fromRGB(205, 130, 255) else Color3.fromRGB(255, 255, 255), if maza or magia then 0.3 else 0.22)
+	destellar(modelo, if magia then Color3.fromRGB(205, 130, 255) else Color3.fromRGB(255, 255, 255), if maza or magia or hacha then 0.3 else 0.22)
 	if maza then
 		golpeSecoMaza(modelo, punto, direccion, propio)
-	elseif not magia then
-		tajoLuminoso(punto, direccion, letal)
+	elseif not magia and not flecha then
+		tajoLuminoso(punto, direccion, letal or hacha == true)
+	end
+	if hacha then
+		-- (2026-12-09) Hachazo: el tajo luminoso grande y un golpe seco mas agudo que el de la maza
+		local golpeHacha = soporte(punto, 1.2)
+		sonido(golpeHacha, SONIDO_GOLPE_SECO, if propio then 0.55 else 0.35, 0.95 + math.random() * 0.1)
+	elseif flecha then
+		-- (2026-12-09) Flecha: impacto seco y corto
+		local golpeFlecha = soporte(punto, 1.2)
+		sonido(golpeFlecha, SONIDO_IMPACTO, if propio then 0.5 else 0.3, 1.35 + math.random() * 0.15)
 	end
 
 	local base = soporte(punto, 1.4)
@@ -339,7 +385,7 @@ local function alGolpe(modelo: Model, punto: Vector3, direccion: Vector3, dano: 
 	fragmentos:Emit(if letal then 20 else 10)
 
 	numeroDano(base, dano, propio, letal)
-	if not maza and not magia then
+	if not maza and not magia and not flecha then
 		sonido(base, SONIDO_IMPACTO, if propio then 0.7 else 0.45, 0.9 + math.random() * 0.2)
 	end
 end
@@ -891,6 +937,14 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 		alRayo(datos)
 		return
 	end
+	-- (2026-12-09) Flecha del Arco Esqueleto clavada en el suelo o en una pared (sin modelo)
+	if datos.tipo == "flecha" then
+		local p, d = datos.punto, datos.direccion
+		if typeof(p) == "Vector3" and typeof(d) == "Vector3" and d.Magnitude > 0.01 and cerca(p) then
+			alFlechaClavada(p, d.Unit)
+		end
+		return
+	end
 	local modelo = datos.modelo
 	if typeof(modelo) ~= "Instance" or not modelo:IsA("Model") or not modelo.Parent then
 		return
@@ -911,7 +965,18 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 		alGolpeEscudo(modelo, punto, direccion, dano, datos.atacante == jugador.UserId)
 	elseif datos.tipo == "golpe" then
 		local dano = if type(datos.dano) == "number" then datos.dano else 0
-		alGolpe(modelo, punto, direccion, dano, datos.letal == true, datos.atacante == jugador.UserId, datos.arma == "maza", datos.arma == "baculo")
+		alGolpe(
+			modelo,
+			punto,
+			direccion,
+			dano,
+			datos.letal == true,
+			datos.atacante == jugador.UserId,
+			datos.arma == "maza",
+			datos.arma == "baculo",
+			datos.arma == "hacha",
+			datos.arma == "arco"
+		)
 	elseif datos.tipo == "bloqueado" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 1
 		alBloqueado(modelo, punto, direccion, duracion)

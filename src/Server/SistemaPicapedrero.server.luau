@@ -16,7 +16,8 @@
 --   * Armadura visible: las piezas puestas en su ranura se visten en el personaje
 --     (ModelosEquipo.vestirArmaduraCuarzo / vestirArmaduraHierro, Weld a cada parte del cuerpo) y se ven en
 --     todos los clientes. Este script viste TAMBIEN el set de hierro de la Herreria (SistemaForjaHierro solo lo
---     forja y lo reentrega), para que un unico sistema gestione el personaje y la ropa por capas;
+--     forja y lo reentrega), para que un unico sistema gestione el personaje y la ropa por capas (2026-12-09:
+--     tambien el Casco Vikingo, botin del Esqueleto Guerrero que entrega BotinEnemigos);
 --     con el Casco puesto se ocultan los sombreros y el pelo (Accessory Hat/Hair) para que no lo atraviesen;
 --     con la Coraza y las Perneras se RETIRA (y se devuelve al quitarlas) la ropa por capas que las tapaba
 --     (ver TAPADOS: hacerla transparente borraba tambien los brazos/piernas que cubria).
@@ -419,10 +420,16 @@ local vistiendo: { [Player]: boolean } = {}
 -- Estilos de armadura que se visten aqui (2026-12-01: tambien el set de hierro de la Herreria, que forja
 -- SistemaForjaHierro). Un unico sitio viste el personaje y gestiona la ropa por capas, asi dos sistemas no se
 -- pelean por ocultar/devolver la misma tunica.
-local ESTILOS = { "Cuarzo", "Hierro" }
+-- (2026-12-09) Tambien el Casco Vikingo (botin del Esqueleto Guerrero, BotinEnemigos): estilo "Vikingo".
+local ESTILOS = { "Cuarzo", "Hierro", "Vikingo" }
+local PIEZAS_VIKINGAS: { [string]: string } = { CascoVikingo = "Casco" }
 
--- Estilo ("Cuarzo" | "Hierro") y TipoArmadura de una pieza, o nil si no es armadura conocida.
+-- Estilo ("Cuarzo" | "Hierro" | "Vikingo") y TipoArmadura de una pieza, o nil si no es armadura conocida.
 local function piezaArmadura(nombre: string): (string?, string?)
+	local vikinga = PIEZAS_VIKINGAS[nombre]
+	if vikinga then
+		return "Vikingo", vikinga
+	end
 	local c = ArmaduraCuarzo.definicion(nombre)
 	if c then
 		return "Cuarzo", c.tipo
@@ -435,6 +442,9 @@ local function piezaArmadura(nombre: string): (string?, string?)
 end
 
 local function vestirEstilo(character: Model, estilo: string, tipo: string): Model?
+	if estilo == "Vikingo" then
+		return if tipo == "Casco" then ModelosEquipo.vestirCascoVikingo(character) else nil
+	end
 	if estilo == "Hierro" then
 		return ModelosEquipo.vestirArmaduraHierro(character, tipo)
 	end

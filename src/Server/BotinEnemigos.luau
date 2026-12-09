@@ -10,24 +10,43 @@
 --
 -- Al soltarse, el objeto cae girando desde el enemigo hasta el suelo con un destello (solo decorativo: ya esta
 -- en el inventario). Probabilidad forzable en pruebas con el atributo ProbabilidadBotin (0..1) de este modulo.
+--
+-- (2026-12-09) ESQUELETOS VIKINGOS del Cementerio (15 % INDEPENDIENTE por objeto, para quien dio el ultimo golpe):
+--   * Esqueleto Guerrero -> CASCO VIKINGO (Tool de armadura TipoArmadura = "Casco", ranura A1, Defensa 6; lo viste
+--                           SistemaPicapedrero) y HACHA VIKINGA (arma principal TipoArma = "Hacha": H1 o mochila).
+--   * Esqueleto Arquero  -> ARCO ESQUELETO (arma principal TipoArma = "Arco", se sujeta con la mano izquierda;
+--                           dispara flechas reales del servidor, remote DispararArco de SistemaCombate).
+--   Son OBJETOS UNICOS (ObjetosUnicos, marcas Perfil.TieneCascoVikingo / TieneHachaVikinga / TieneArcoEsqueleto;
+--   -1 = guardado en el almacen de Paco): no se duplican si ya los tiene, se reentregan al reaparecer y se pueden
+--   guardar en el almacen (plantillas registradas). Las Tools se crean en memoria aqui (las armas llevan una copia
+--   del LocalScript ControlArma de ServerStorage.Espada).
+--   Este modulo tambien suelda el Arco a la mano izquierda al equiparlo (ModelosEquipo.agarrarArco).
+--   API de servidor (pruebas / entregas): ServerStorage.EventosBotin.EntregarObjetoUnico (BindableFunction)
+--     :Invoke(player: Player, id: "CascoVikingo" | "HachaVikinga" | "ArcoEsqueleto") -> (ok: boolean, motivo: string)
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local ModelosAmatista = require(ReplicatedStorage:WaitForChild("ModelosAmatista"))
 local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
+local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
+local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
 local BotinEnemigos = {}
 
 BotinEnemigos.PROBABILIDAD = 0.10
+BotinEnemigos.PROBABILIDAD_VIKINGA = 0.15 -- por objeto, independiente
+BotinEnemigos.DEFENSA_CASCO_VIKINGO = 6 -- (Casco de Cuarzo 3, Casco de Hierro 5)
 BotinEnemigos.NUCLEO = "NucleoAmatista" -- IntValue del Perfil
 BotinEnemigos.INVOCADOR = "AmatistaReluciente" -- Tool (Mascotas)
 
 export type Botin = {
 	tipoEnemigo: string,
-	clase: "material" | "mascota",
+	clase: "material" | "mascota" | "unico",
 	id: string,
 	nombre: string,
 }
@@ -38,12 +57,19 @@ BotinEnemigos.TABLA = {
 	EspirituAmatista = { tipoEnemigo = "EspirituAmatista", clase = "mascota", id = "AmatistaReluciente", nombre = "Amatista Reluciente" },
 } :: { [string]: Botin }
 
-local function probabilidad(): number
+-- (2026-12-09) Objetos unicos que suelta cada esqueleto vikingo (cada uno con su propia tirada)
+BotinEnemigos.UNICOS_POR_ENEMIGO = {
+	EsqueletoGuerrero = { "CascoVikingo", "HachaVikinga" },
+	EsqueletoArquero = { "ArcoEsqueleto" },
+} :: { [string]: { string } }
+
+-- Probabilidad de un botin: la forzada con el atributo ProbabilidadBotin (pruebas) o la base del objeto
+local function probabilidad(base: number?): number
 	local forzada = script:GetAttribute("ProbabilidadBotin")
 	if type(forzada) == "number" then
 		return math.clamp(forzada, 0, 1)
 	end
-	return BotinEnemigos.PROBABILIDAD
+	return base or BotinEnemigos.PROBABILIDAD
 end
 
 local function aviso(player: Player, texto: string)
@@ -63,7 +89,7 @@ local function raizDe(modelo: Model): BasePart?
 end
 
 -- Objeto que cae girando desde `origen` hasta el suelo, brilla un momento y desaparece (solo visual).
-local function caer(modelo: Model, origen: Vector3)
+local function caer(modelo: Model, origen: Vector3, colorA: Color3?, colorB: Color3?)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { Workspace.Terrain }
@@ -88,11 +114,11 @@ local function caer(modelo: Model, origen: Vector3)
 	e.Speed = NumberRange.new(2, 5)
 	e.SpreadAngle = Vector2.new(180, 180)
 	e.LightEmission = 1
-	e.Color = ColorSequence.new(ModelosAmatista.COLORES.Lila, ModelosAmatista.COLORES.Brillo)
+	e.Color = ColorSequence.new(colorA or ModelosAmatista.COLORES.Lila, colorB or ModelosAmatista.COLORES.Brillo)
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) })
 	e.Parent = brillo
 	local luz = Instance.new("PointLight")
-	luz.Color = ModelosAmatista.COLORES.Brillo
+	luz.Color = colorB or ModelosAmatista.COLORES.Brillo
 	luz.Brightness = 2
 	luz.Range = 12
 	luz.Parent = brillo
@@ -151,14 +177,265 @@ local function entregarInvocador(player: Player): (boolean, boolean)
 	return entregado == true, yaLoTenia == true
 end
 
--- Llamado por SistemaCombate al morir un enemigo. Devuelve el botin soltado (o nil).
-function BotinEnemigos.alDerrotar(player: Player, modelo: Model, tipo: string?): Botin?
-	local botin = if tipo then BotinEnemigos.TABLA[tipo] else nil
-	if not botin or not player.Parent then
+--------------------------------------------------------------------------------
+-- (2026-12-09) Botin de los esqueletos vikingos: plantillas (en memoria), entrega y reentrega
+--------------------------------------------------------------------------------
+
+local plantillaEspada = ServerStorage:FindFirstChild("Espada")
+local controlArma = plantillaEspada and plantillaEspada:FindFirstChild("ControlArma")
+if not controlArma then
+	warn("[BotinEnemigos] ServerStorage.Espada no tiene ControlArma: el Hacha Vikinga y el Arco Esqueleto no podran atacar")
+end
+
+local PLANTILLAS: { [string]: Tool } = {}
+do
+	local casco = Instance.new("Tool")
+	casco.Name = "CascoVikingo"
+	casco.ToolTip = "Casco Vikingo"
+	ModelosEquipo.aplicarCascoVikingo(casco) -- VisualArmadura, RequiresHandle = false, TipoArmadura = "Casco"
+	casco:SetAttribute("TipoArmadura", "Casco")
+	casco:SetAttribute("Defensa", BotinEnemigos.DEFENSA_CASCO_VIKINGO)
+	casco:SetAttribute("Material", "Vikingo")
+	PLANTILLAS.CascoVikingo = casco
+
+	local hacha = Instance.new("Tool")
+	hacha.Name = "HachaVikinga"
+	ModelosEquipo.aplicarHachaVikinga(hacha) -- Handle, VisualHacha, TipoArma = "Hacha"
+	hacha:SetAttribute("Ranura", 1)
+	PLANTILLAS.HachaVikinga = hacha
+
+	local arco = Instance.new("Tool")
+	arco.Name = "ArcoEsqueleto"
+	ModelosEquipo.aplicarArcoEsqueleto(arco) -- sin Handle, VisualArco, TipoArma = "Arco", ManoIzquierda
+	arco:SetAttribute("Ranura", 1)
+	PLANTILLAS.ArcoEsqueleto = arco
+
+	for _, t in ipairs({ hacha, arco }) do
+		if controlArma then
+			controlArma:Clone().Parent = t
+		end
+	end
+	for _, t in pairs(PLANTILLAS) do
+		t.CanBeDropped = false
+		ObjetosUnicos.registrarPlantilla(t) -- almacen de Paco
+	end
+end
+BotinEnemigos.PLANTILLAS = PLANTILLAS
+
+local NOMBRES_UNICOS: { [string]: string } = {
+	CascoVikingo = "Casco Vikingo",
+	HachaVikinga = "Hacha Vikinga",
+	ArcoEsqueleto = "Arco Esqueleto",
+}
+local DONDE_VA: { [string]: string } = {
+	CascoVikingo = "Ya está en tu ranura de Casco (o en la mochila) [B]",
+	HachaVikinga = "Arma principal: ponla en el hueco 1 desde la mochila [B]",
+	ArcoEsqueleto = "Arma principal: ponlo en el hueco 1 desde la mochila [B]",
+}
+local VISUAL_DE: { [string]: string } = {
+	CascoVikingo = "VisualArmadura",
+	HachaVikinga = "VisualHacha",
+	ArcoEsqueleto = "VisualArco",
+}
+
+-- Copia decorativa (anclada, sin colision, sin efectos) del modelo de una plantilla, para verla caer
+local function visualSuelto(id: string): Model?
+	local plantilla = PLANTILLAS[id]
+	local visual = plantilla and plantilla:FindFirstChild(VISUAL_DE[id] or "")
+	if not visual or not visual:IsA("Model") then
 		return nil
 	end
-	if player:GetAttribute("DatosCargados") ~= true then
+	local copia = visual:Clone() :: Model
+	for _, d in ipairs(copia:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		elseif d:IsA("JointInstance") or d:IsA("WeldConstraint") or d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("BaseScript") then
+			d:Destroy()
+		end
+	end
+	return copia
+end
+
+-- Entrega el objeto unico `id` a `player` (marca del Perfil a 1 y Tool en la mochila). No duplica: si ya lo tiene
+-- (en la mochila, puesto o guardado en el almacen de Paco) no hace nada. Devuelve (entregado, motivo).
+local function entregarUnico(player: Player, id: string): (boolean, string)
+	local plantilla = PLANTILLAS[id]
+	if not plantilla then
+		return false, "objeto desconocido"
+	end
+	if not player.Parent or player:GetAttribute("DatosCargados") ~= true then
+		return false, "datos del jugador sin cargar"
+	end
+	if ObjetosUnicos.sincronizar(player, id) then
+		return false, if ObjetosUnicos.enAlmacen(player, id) then "ya lo tiene (guardado en el almacen de Paco)" else "ya lo tiene"
+	end
+	local marca = ObjetosUnicos.marcaDe(player, id)
+	if not marca then
+		return false, "sin Perfil"
+	end
+	marca.Value = 1
+	local tool = ObjetosUnicos.entregar(player, plantilla)
+	if not tool then
+		marca.Value = 0
+		return false, "no se pudo entregar (sin Backpack o entrega en curso)"
+	end
+	return true, "entregado"
+end
+BotinEnemigos.entregarUnico = entregarUnico
+
+-- Botin de un esqueleto: tirada ya superada. Avisa, deja caer el objeto y lo entrega.
+local function soltarUnico(player: Player, modelo: Model, tipo: string, id: string): Botin?
+	local nombre = NOMBRES_UNICOS[id] or id
+	local enemigo = if tipo == "EsqueletoArquero" then "El Esqueleto Arquero" else "El Esqueleto Guerrero"
+	local entregado, motivo = entregarUnico(player, id)
+	if not entregado then
+		if string.sub(motivo, 1, 9) == "ya lo tie" then
+			aviso(player, string.format("%s dejó otro %s, pero ya tienes el tuyo", enemigo, nombre))
+		end
 		return nil
+	end
+	local raiz = raizDe(modelo)
+	local origen = if raiz then raiz.Position else modelo:GetPivot().Position
+	local visual = visualSuelto(id)
+	if visual then
+		caer(visual, origen, Color3.fromRGB(255, 226, 150), Color3.fromRGB(230, 216, 180))
+	end
+	aviso(player, string.format("¡%s ha soltado: %s! %s", enemigo, nombre, DONDE_VA[id] or "Mochila [B]"))
+	return { tipoEnemigo = tipo, clase = "unico", id = id, nombre = nombre }
+end
+
+-- Reentrega al reaparecer (solo lo que la marca dice que tiene; nunca lo guardado en el almacen)
+local function reponer(player: Player)
+	if player:GetAttribute("DatosCargados") ~= true then
+		return
+	end
+	for id, plantilla in pairs(PLANTILLAS) do
+		local marca = ObjetosUnicos.marcaDe(player, id)
+		if marca and marca.Value >= 1 then
+			ObjetosUnicos.entregar(player, plantilla)
+		end
+		ObjetosUnicos.quitarDuplicados(player, id)
+	end
+end
+
+-- Arco: al equiparlo se suelda a la mano izquierda (lo replica el servidor para todos los clientes)
+local function vigilarArco(character: Model)
+	local function revisar(hijo: Instance)
+		if hijo:IsA("Tool") and hijo:GetAttribute("ManoIzquierda") == true then
+			task.defer(function()
+				if hijo.Parent == character then
+					ModelosEquipo.agarrarArco(hijo, character)
+				end
+			end)
+		end
+	end
+	character.ChildAdded:Connect(revisar)
+	for _, hijo in ipairs(character:GetChildren()) do
+		revisar(hijo)
+	end
+end
+
+local function alEntrar(player: Player)
+	for _ = 1, 100 do
+		if player:GetAttribute("DatosCargados") == true or not player.Parent then
+			break
+		end
+		task.wait(0.1)
+	end
+	local function alAparecer(character: Model)
+		vigilarArco(character)
+		-- Durante la gracia de reaparicion la Backpack puede sustituirse: se repone cada 0.5 s
+		local fin = os.clock() + ObjetosUnicos.GRACIA_REAPARICION
+		while os.clock() < fin do
+			if player.Character ~= character or not character.Parent or not player.Parent then
+				return
+			end
+			pcall(reponer, player)
+			task.wait(0.5)
+		end
+	end
+	player.CharacterAdded:Connect(function(character)
+		task.spawn(alAparecer, character)
+	end)
+	player.CharacterAppearanceLoaded:Connect(function()
+		task.defer(reponer, player)
+	end)
+	player.ChildAdded:Connect(function(hijo)
+		if hijo:IsA("Backpack") then
+			task.defer(reponer, player)
+		end
+	end)
+	if player.Character then
+		task.spawn(alAparecer, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(alEntrar)
+for _, p in ipairs(Players:GetPlayers()) do
+	task.spawn(alEntrar, p)
+end
+
+-- API de servidor: ServerStorage.EventosBotin.EntregarObjetoUnico(player, id) -> (ok, motivo)
+do
+	local carpeta = ServerStorage:FindFirstChild("EventosBotin")
+	if not carpeta then
+		local f = Instance.new("Folder")
+		f.Name = "EventosBotin"
+		f.Parent = ServerStorage
+		carpeta = f
+	end
+	local existente = (carpeta :: Instance):FindFirstChild("EntregarObjetoUnico")
+	local funcion: BindableFunction
+	if existente and existente:IsA("BindableFunction") then
+		funcion = existente
+	else
+		funcion = Instance.new("BindableFunction")
+		funcion.Name = "EntregarObjetoUnico"
+		funcion.Parent = carpeta
+	end
+	funcion.OnInvoke = function(player: any, id: any): (boolean, string)
+		if typeof(player) ~= "Instance" or not player:IsA("Player") then
+			return false, "player no valido"
+		end
+		if type(id) ~= "string" or not PLANTILLAS[id] then
+			return false, "id no valido (CascoVikingo, HachaVikinga o ArcoEsqueleto)"
+		end
+		local ok, entregado, motivo = pcall(entregarUnico, player, id)
+		if not ok then
+			return false, "error: " .. tostring(entregado)
+		end
+		if entregado then
+			aviso(player, string.format("Has recibido: %s. %s", NOMBRES_UNICOS[id] or id, DONDE_VA[id] or "Mochila [B]"))
+		end
+		return entregado == true, tostring(motivo)
+	end
+end
+
+-- Llamado por SistemaCombate al morir un enemigo. Devuelve el botin soltado (o nil).
+function BotinEnemigos.alDerrotar(player: Player, modelo: Model, tipo: string?): Botin?
+	if not tipo or not player.Parent or player:GetAttribute("DatosCargados") ~= true then
+		return nil
+	end
+	-- (2026-12-09) Esqueletos vikingos: una tirada independiente por objeto
+	local soltado: Botin? = nil
+	local unicos = BotinEnemigos.UNICOS_POR_ENEMIGO[tipo]
+	if unicos then
+		for _, id in ipairs(unicos) do
+			if math.random() < probabilidad(BotinEnemigos.PROBABILIDAD_VIKINGA) then
+				local ok, b = pcall(soltarUnico, player, modelo, tipo, id)
+				if not ok then
+					warn("[BotinEnemigos] botin " .. id .. ": " .. tostring(b))
+				elseif b then
+					soltado = soltado or b
+				end
+			end
+		end
+	end
+	local botin = BotinEnemigos.TABLA[tipo]
+	if not botin then
+		return soltado
 	end
 	if math.random() >= probabilidad() then
 		return nil

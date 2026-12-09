@@ -56,7 +56,7 @@ local ALCANCE_TIENDA = 18
 local ENFRIAMIENTO_PROMPT = 0.6 -- un mismo jugador no reabre la tienda mas rapido que esto
 
 local NOMBRE_PICO = AnimacionesExtra.NOMBRE_PICO
-local PRECIO_PICO = 180 -- antes 120; todos los precios de compra x1.5
+local PRECIO_PICO = 150 -- (2026-12-09) antes 180: el Pico abre la mineria y la mision del Jinete; se abarata para no frenar la progresion temprana
 local RANURA_PICO = 4
 -- Agarre recto (mango casi vertical): no atraviesa el brazo. Durante el golpe AnimacionesExtra lo lleva en
 -- cada cliente al agarre con el que se midieron las poses (GRIP_PICO_GOLPE).
@@ -66,7 +66,7 @@ local IMPACTO_PICO = AnimacionesExtra.IMPACTO_PICO -- fraccion de la animacion e
 local ENFRIAMIENTO_PICO = DURACION_PICO + 0.1
 
 local NOMBRE_FLAUTA = AnimacionesExtra.NOMBRE_FLAUTA
-local PRECIO_FLAUTA = 225 -- antes 150
+local PRECIO_FLAUTA = 200 -- (2026-12-09) antes 225 (objeto estetico)
 local RANURA_FLAUTA = 5
 local GRIP_FLAUTA = CFrame.new(0, -0.05, 0.1) * CFrame.Angles(math.rad(-90), 0, 0)
 local DURACION_FLAUTA = AnimacionesExtra.DURACION_FLAUTA
@@ -74,7 +74,7 @@ local ENFRIAMIENTO_FLAUTA = DURACION_FLAUTA + 0.5
 local CURACION_FLAUTA = 10 -- Vida recuperada al completar una melodia
 
 local NOMBRE_LINTERNA = "Linterna"
-local PRECIO_LINTERNA = 135 -- antes 90
+local PRECIO_LINTERNA = 120 -- (2026-12-09) antes 135: util en minas y cementerio de noche
 -- H4 si esta libre; si no, SistemaInventario la coloca en la primera ranura libre de Hotbar/Mochila.
 local RANURA_LINTERNA = 4
 local ENFRIAMIENTO_LINTERNA = 0.25

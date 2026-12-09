@@ -1,5 +1,6 @@
 --!strict
--- Voltereta / esquiva (tecla Q o boton B del mando) con enfriamiento de 1.5 s.
+-- Voltereta / esquiva (tecla LeftShift, solo a pie, o boton B del mando) con enfriamiento de 1.5 s.
+-- (2026-12-09: antes Q; Q cambia ahora el hueco de pocion activo y R bebe la del hueco.)
 --
 -- La direccion sale de Humanoid.MoveDirection comparada con la camara: Adelante, Atras, Izquierda o
 -- Derecha (quieto = Adelante). Durante la voltereta el personaje mira hacia donde mira la camara, de
@@ -216,16 +217,65 @@ local function rodar()
 	end)
 end
 
+-- A caballo (atributo Montado o sentado en la silla) Shift es el GALOPE de ControlMontura: la voltereta no
+-- se dispara y la tecla se deja pasar (ControlMontura lee IsKeyDown, que no depende de CAS).
+local function vaMontado(): boolean
+	if player:GetAttribute("Montado") == true then
+		return true
+	end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and (hum.Sit or hum.SeatPart ~= nil)
+end
+
 local function manejar(_: string, estado: Enum.UserInputState, _: InputObject): Enum.ContextActionResult
+	if vaMontado() or ControladorInputs.hayMenuAbierto() then
+		return Enum.ContextActionResult.Pass
+	end
 	if estado == Enum.UserInputState.Begin then
 		rodar()
 	end
 	return Enum.ContextActionResult.Sink
 end
 
+-- (2026-12-09) La voltereta pasa de Q a LeftShift (Q cambia el hueco de pocion activo; ver BarraPociones).
 -- ContextActionService no dispara la accion mientras se escribe en el chat. Sin boton tactil de CAS: en
--- movil se usa el boton propio del arco (abajo).
-ContextActionService:BindAction(ACCION, manejar, false, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
+-- movil se usa el boton propio del arco (abajo). Prioridad alta para ganar al Shift-Lock de Roblox, que
+-- ademas se mueve a LeftControl / RightShift (abajo).
+ContextActionService:BindActionAtPriority(
+	ACCION,
+	manejar,
+	false,
+	Enum.ContextActionPriority.High.Value,
+	Enum.KeyCode.LeftShift,
+	Enum.KeyCode.ButtonB
+)
+
+-- El Shift-Lock de Roblox (MouseLockController del PlayerModule) usa LeftShift por defecto. Se reasigna a
+-- LeftControl y RightShift con su StringValue "BoundKeys" (el modulo escucha sus cambios), asi LeftShift
+-- queda solo para rodar y el bloqueo de camara sigue disponible.
+task.spawn(function()
+	local scripts = player:WaitForChild("PlayerScripts", 20)
+	local modulo = scripts and scripts:WaitForChild("PlayerModule", 20)
+	local camara = modulo and modulo:WaitForChild("CameraModule", 20)
+	local bloqueo = camara and camara:WaitForChild("MouseLockController", 20)
+	if not bloqueo then
+		return
+	end
+	local teclas = bloqueo:FindFirstChild("BoundKeys")
+	if not teclas then
+		teclas = bloqueo:WaitForChild("BoundKeys", 10)
+	end
+	if not teclas then
+		local nuevo = Instance.new("StringValue")
+		nuevo.Name = "BoundKeys"
+		nuevo.Parent = bloqueo
+		teclas = nuevo
+	end
+	if teclas and teclas:IsA("StringValue") then
+		teclas.Value = "LeftControl,RightShift"
+	end
+end)
 
 player.CharacterAdded:Connect(function()
 	pistas = {}

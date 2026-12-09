@@ -67,6 +67,12 @@ local DEFINICIONES: { [string]: Definicion } = {
 	-- (2026-12-07) Libro de los Muertos: recompensa de la mision del Cura (SistemaCura). Objeto de mision: va a
 	-- la mochila (ranura 0), no se puede eliminar (SistemaInventario) y SistemaCura lo reentrega si falta.
 	LibroDeLosMuertos = { nombre = "LibroDeLosMuertos", marca = "TieneLibroDeLosMuertos", visible = "Libro de los Muertos", ranura = 0 },
+	-- (2026-12-09) Botin de los Esqueletos Vikingos del Cementerio (BotinEnemigos, 15% cada uno). El Casco va a su
+	-- ranura A1; el Hacha y el Arco son armas principales (solo H1 o la mochila). BotinEnemigos los reentrega al
+	-- reaparecer; si se eliminan o se pierden, los esqueletos pueden volver a soltarlos.
+	CascoVikingo = { nombre = "CascoVikingo", marca = "TieneCascoVikingo", visible = "Casco Vikingo", ranura = 0 },
+	HachaVikinga = { nombre = "HachaVikinga", marca = "TieneHachaVikinga", visible = "Hacha Vikinga", ranura = 1 },
+	ArcoEsqueleto = { nombre = "ArcoEsqueleto", marca = "TieneArcoEsqueleto", visible = "Arco Esqueleto", ranura = 1 },
 }
 -- Invocadores de mascota (2026-12-04, ReplicatedStorage.Mascotas): se compran en el establo (SistemaMontura),
 -- los entrega SistemaMascotas y van a la ranura MASCOTA (AM1) de la mochila (ranura 0: nunca a la barra).

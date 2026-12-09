@@ -57,6 +57,12 @@
       "Mascotas": {
         "$path": "src/Shared/Mascotas.luau"
       },
+      "Pociones": {
+        "$path": "src/Shared/Pociones.luau"
+      },
+      "Progresion": {
+        "$path": "src/Shared/Progresion.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -130,6 +136,12 @@
           "$className": "RemoteEvent"
         },
         "ActualizarAlmacenPaco": {
+          "$className": "RemoteEvent"
+        },
+        "ConfigurarPociones": {
+          "$className": "RemoteEvent"
+        },
+        "DispararArco": {
           "$className": "RemoteEvent"
         }
       }
@@ -214,6 +226,9 @@
       },
       "SistemaCura": {
         "$path": "src/Server/SistemaCura.server.luau"
+      },
+      "SistemaComercianteClandestino": {
+        "$path": "src/Server/SistemaComercianteClandestino.server.luau"
       }
     },
     "ServerStorage": {
@@ -240,6 +255,9 @@
       },
       "ModeloPaco": {
         "$path": "src/ServerStorage/ModeloPaco.luau"
+      },
+      "ModeloComercianteClandestino": {
+        "$path": "src/ServerStorage/ModeloComercianteClandestino.luau"
       },
       "Pico": {
         "$className": "Tool",
@@ -400,6 +418,9 @@
         },
         "RetocarCasas": {
           "$path": "src/ServerStorage/HerramientasMapa/RetocarCasas.luau"
+        },
+        "ColocarComercianteClandestino": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarComercianteClandestino.luau"
         }
       }
     },
@@ -480,6 +501,17 @@
         },
         "PanelAtributos": {
           "$path": "src/Gui/PanelAtributos/PanelAtributos.client.lua"
+        }
+      },
+      "BarraPociones": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "DisplayOrder": 6,
+          "ResetOnSpawn": false,
+          "ZIndexBehavior": "Sibling"
+        },
+        "BarraPociones": {
+          "$path": "src/Gui/BarraPociones/BarraPociones.client.luau"
         }
       },
       "Hotbar": {

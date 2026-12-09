@@ -18,7 +18,8 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+-- :Clone() para no quedarse con una version en cache del modulo si se acaba de actualizar en Edit
+local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"):Clone() :: any)
 
 local SincronizarVidaEnemigos = {}
 
@@ -42,11 +43,8 @@ function SincronizarVidaEnemigos.aplicar(): { [string]: number }
 			end
 			hum.MaxHealth = cfg.vidaMaxima
 			hum.Health = cfg.vidaMaxima
-			for _, d in ipairs(modelo:GetDescendants()) do
-				if d:IsA("TextLabel") and d.Name == "TextoVida" then
-					d.Text = string.format("%d / %d", cfg.vidaMaxima, cfg.vidaMaxima)
-				end
-			end
+			-- (2026-12-09) Barra unica de nombre / nivel / vida (la misma que pone el servidor al registrarlo)
+			ConfigEnemigos.asegurarBarraVida(modelo, hum)
 			cuenta[tipo] = (cuenta[tipo] or 0) + 1
 		end
 	end)

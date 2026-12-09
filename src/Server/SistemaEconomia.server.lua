@@ -41,9 +41,11 @@ local ALCANCE_RECOLECCION = 14
 local ALCANCE_HERRERO = 18
 
 -- Recoleccion: Oro x0.7; la XP por recurso se mantiene (solo sube en contratos y pase).
+-- (2026-12-09) Recolectar ya da el material (que se vende al Mercader): el Oro directo baja para que recolectar
+-- no rinda mas que combatir (antes 11 / 14 Oro y la Tela se vendia a 35).
 local RECOMPENSA_RECURSO: { [string]: { xp: number, oro: number } } = {
-	Tela = { xp = 20, oro = 11 },
-	Savia = { xp = 25, oro = 14 },
+	Tela = { xp = 20, oro = 6 },
+	Savia = { xp = 25, oro = 8 },
 }
 
 --------------------------------------------------------------------------------
@@ -86,12 +88,14 @@ end
 -- Herreria (Mejora de Espada y Escudo a cambio de Oro)
 --------------------------------------------------------------------------------
 
+-- (2026-12-09) Rebalanceo: las mejoras de la Herreria suben algo mas por nivel (la curva de Oro por baja es
+-- ahora mas plana arriba) para que cada nivel cueste ~3-4 bajas de tu tramo. Antes 85 + 65 por nivel.
 local function precioEspada(player: Player): number
-	return 85 + (valor(player, "Afilado") - 1) * 65
+	return 90 + (valor(player, "Afilado") - 1) * 75
 end
 
 local function precioEscudo(player: Player): number
-	return 85 + (valor(player, "NivelEscudo") - 1) * 65
+	return 90 + (valor(player, "NivelEscudo") - 1) * 75
 end
 
 -- Mejora de la Maza con pinchos (solo si se tiene el botin del Trol) y refuerzo de cada ranura de armadura.
@@ -105,7 +109,7 @@ local MEJORA_ARMADURA: { [string]: { campo: string, pieza: string } } = {
 }
 
 local function precioMaza(player: Player): number
-	return 120 + (math.max(1, valor(player, "NivelMaza")) - 1) * 90
+	return 140 + (math.max(1, valor(player, "NivelMaza")) - 1) * 100 -- antes 120 + 90
 end
 
 local function nivelMejoraArmadura(player: Player, tipo: string): number
@@ -114,7 +118,7 @@ local function nivelMejoraArmadura(player: Player, tipo: string): number
 end
 
 local function precioMejoraArmadura(player: Player, tipo: string): number
-	return 113 + nivelMejoraArmadura(player, tipo) * 75
+	return 120 + nivelMejoraArmadura(player, tipo) * 85 -- antes 113 + 75
 end
 
 local function generarHerreria(player: Player)
@@ -250,20 +254,29 @@ PedirHerreria.OnServerEvent:Connect(function(player: Player)
 end)
 
 --------------------------------------------------------------------------------
--- Pociones de Curacion
--- Una sola logica de compra para el catalogo de la Tienda (MenuJuego) y el menu del Mercader
--- (MenuNPCs). El uso se pide con el RemoteEvent UsarPocion (tecla R o boton del HUD).
+-- Pociones (2026-12-09): consumo UNIFICADO por tipo (ReplicatedStorage.Pociones)
+--   * Curacion (Mercader): cura al instante. Compra unica en comprarPocion (catalogo de MenuJuego, id
+--     "Pocion"/"PocionVida", y pestana COMPRAR del Mercader).
+--   * Estamina / Fuerza / Defensa (Comerciante Clandestino, SistemaComercianteClandestino): buffs temporales.
+--     El servidor publica el atributo del Player `def.atributo` = fin del buff (Workspace:GetServerTimeNow())
+--     y SistemaCombate aplica el efecto mientras siga vigente.
+--   * UsarPocion(hueco 1..4 | tipo | nil = Curacion): todo se valida aqui (datos cargados, vivo, cantidad,
+--     enfriamiento por tipo, vida no llena para la curacion). El cliente no decide nada.
+--   * ConfigurarPociones("asignar", hueco, tipo|"") / ("activo", hueco): los 4 huecos de la barra de pociones
+--     (Perfil.HuecoPocion1..4 y HuecoPocionActivo, guardados en el DataStore por EstadisticasJugador).
 --------------------------------------------------------------------------------
 
--- Precios de compra x1.5. Afilado y NivelEscudo se dejan igual (85 + (nivel-1)*65).
-local PRECIO_POCION = 53
-local MAX_POCIONES = 20 -- debe coincidir con EstadisticasJugador
-local FRACCION_CURACION = 0.5 -- 50% de la vida maxima...
-local CURACION_MINIMA = 60 -- ...con un minimo de +60 HP
-local COOLDOWN_POCION = 2
+local ServerStorage = game:GetService("ServerStorage")
+local Pociones = require(ReplicatedStorage:WaitForChild("Pociones"))
+local ConfigurarPociones = asegurarRemote("ConfigurarPociones")
+
+local DEF_CURACION = Pociones.DEF.Curacion
+local MAX_POCIONES = DEF_CURACION.maximo -- debe coincidir con EstadisticasJugador
+local FRACCION_CURACION = 0.45 -- 45% de la vida maxima...
+local CURACION_MINIMA = 70 -- ...con un minimo de +70 HP
 
 local function precioPocion(): number
-	return PRECIO_POCION
+	return DEF_CURACION.precio
 end
 
 local function curacionPocion(humanoid: Humanoid): number
@@ -288,12 +301,13 @@ local function comprarPocion(player: Player): boolean
 	end
 	sumarStat(player, "Oro", -costo)
 	sumarPerfil(player, "Pociones", 1)
-	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Usala desde el frasco del HUD [R]", costo))
+	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Bebela desde la barra de pociones [R]", costo))
 	return true
 end
 
-local cooldownPocion: { [Player]: number } = {}
+local ultimoUso: { [Player]: { [string]: number } } = {}
 local ultimoAvisoPocion: { [Player]: number } = {}
+local ultimaConfig: { [Player]: number } = {}
 
 -- Los avisos de rechazo se limitan para que mantener R pulsada no inunde el HUD
 local function avisoPocion(player: Player, texto: string)
@@ -305,51 +319,282 @@ local function avisoPocion(player: Player, texto: string)
 	Aviso:FireClient(player, texto)
 end
 
--- Validacion estricta en servidor: vivo, con pociones, sin la vida al 100% y fuera de cooldown.
--- El cliente no envia ningun dato: la cantidad curada y el descuento los decide solo el servidor.
-UsarPocion.OnServerEvent:Connect(function(player: Player)
+-- Aura de color alrededor del personaje mientras dura el buff (la ven todos los jugadores)
+local function auraBuff(player: Player, def: Pociones.Definicion, duracion: number)
+	local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not raiz or not raiz:IsA("BasePart") then
+		return
+	end
+	local nombre = "AuraPocion_" .. def.id
+	local previa = raiz:FindFirstChild(nombre)
+	if previa then
+		previa:Destroy()
+	end
+	local e = Instance.new("ParticleEmitter")
+	e.Name = nombre
+	e.Rate = 7
+	e.Lifetime = NumberRange.new(0.8, 1.3)
+	e.Speed = NumberRange.new(0.6, 1.6)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Acceleration = Vector3.new(0, 2.5, 0)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.32), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	e.Color = ColorSequence.new(def.color, def.color:Lerp(Color3.new(1, 1, 1), 0.45))
+	e.LightEmission = 0.7
+	e.Parent = raiz
+	e:Emit(18) -- estallido al beberla
+	task.delay(duracion, function()
+		if e.Parent then
+			e:Destroy()
+		end
+	end)
+end
+
+local function quitarBuffs(player: Player)
+	for _, tipo in ipairs(Pociones.ORDEN) do
+		local def = Pociones.DEF[tipo]
+		if def.atributo then
+			player:SetAttribute(def.atributo, nil)
+		end
+		local raiz = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local aura = raiz and raiz:FindFirstChild("AuraPocion_" .. tipo)
+		if aura then
+			aura:Destroy()
+		end
+	end
+end
+
+-- Activa (o renueva entera) la duracion del buff. Devuelve el instante de fin en tiempo de servidor.
+local function aplicarBuff(player: Player, def: Pociones.Definicion): number
+	local duracion = def.duracion or 0
+	local fin = Workspace:GetServerTimeNow() + duracion
+	player:SetAttribute(def.atributo :: string, fin)
+	auraBuff(player, def, duracion)
+	task.delay(duracion + 0.05, function()
+		-- Caduca solo si nadie lo ha renovado mientras tanto
+		if player.Parent and player:GetAttribute(def.atributo :: string) == fin then
+			player:SetAttribute(def.atributo :: string, nil)
+		end
+	end)
+	return fin
+end
+
+-- Bebe una pocion del tipo pedido. Toda la validacion es del servidor.
+local function usarPocion(player: Player, tipo: string, hueco: number?)
+	local def = Pociones.definicion(tipo)
+	if not def then
+		return
+	end
+	if player:GetAttribute("DatosCargados") ~= true then
+		avisoPocion(player, "Tus datos aun se estan cargando")
+		return
+	end
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
 		return
 	end
-	if os.clock() - (cooldownPocion[player] or 0) < COOLDOWN_POCION then
-		avisoPocion(player, "Pocion en enfriamiento")
+	local usos = ultimoUso[player] or {}
+	ultimoUso[player] = usos
+	local ahora = os.clock()
+	local listo = (usos[def.id] or -math.huge) + def.enfriamiento
+	if ahora < listo then
+		avisoPocion(player, string.format("%s en enfriamiento (%.1fs)", def.corto, listo - ahora))
 		return
 	end
-	if valor(player, "Pociones") <= 0 then
-		avisoPocion(player, "No tienes pociones (comprala al Mercader)")
-		return
-	end
-	if hum.Health >= hum.MaxHealth then
-		avisoPocion(player, "Ya tienes la vida al maximo")
+	if valor(player, def.campo) <= 0 then
+		local donde = if def.tienda == "Mercader" then "el Mercader" else "el Comerciante Clandestino"
+		avisoPocion(player, string.format("No te quedan: %s (la vende %s)", def.nombre, donde))
 		return
 	end
 
-	cooldownPocion[player] = os.clock()
-	sumarPerfil(player, "Pociones", -1)
-	local antes = hum.Health
-	hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
-	local curado = math.floor(hum.Health - antes + 0.5)
-	local restantes = valor(player, "Pociones")
-	Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", curado, restantes))
-	UsarPocion:FireClient(player, { curado = curado, restantes = restantes })
+	local datos: { [string]: any } = {
+		tipo = def.id,
+		hueco = hueco,
+		enfriamiento = def.enfriamiento,
+	}
+	if def.id == "Curacion" then
+		if hum.Health >= hum.MaxHealth then
+			avisoPocion(player, "Ya tienes la vida al maximo")
+			return
+		end
+		usos[def.id] = ahora
+		sumarPerfil(player, def.campo, -1)
+		local antes = hum.Health
+		hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
+		datos.curado = math.floor(hum.Health - antes + 0.5)
+		datos.restantes = valor(player, def.campo)
+		Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", datos.curado, datos.restantes))
+	else
+		usos[def.id] = ahora
+		local renovada = Pociones.activo(player, def.id)
+		sumarPerfil(player, def.campo, -1)
+		datos.fin = aplicarBuff(player, def)
+		datos.duracion = def.duracion
+		datos.restantes = valor(player, def.campo)
+		Aviso:FireClient(
+			player,
+			string.format(
+				"%s: %s%s (quedan %d)",
+				def.nombre,
+				def.efectoTexto,
+				if renovada then " · duración renovada" else "",
+				datos.restantes
+			)
+		)
+	end
+	UsarPocion:FireClient(player, datos)
+end
+
+-- UsarPocion(hueco 1..4) desde la barra; UsarPocion("Fuerza") por tipo; UsarPocion() = Curacion (compatibilidad)
+UsarPocion.OnServerEvent:Connect(function(player: Player, arg: any)
+	if arg == nil then
+		usarPocion(player, "Curacion", nil)
+	elseif type(arg) == "number" and arg == arg then
+		local hueco = math.floor(arg)
+		if hueco < 1 or hueco > Pociones.HUECOS then
+			return
+		end
+		local tipo = Pociones.tipoDeHueco(player, hueco)
+		if not tipo then
+			avisoPocion(player, "Ese hueco está vacío: asígnale una poción")
+			return
+		end
+		usarPocion(player, tipo, hueco)
+	elseif type(arg) == "string" then
+		usarPocion(player, arg, nil)
+	end
 end)
+
+-- Huecos de la barra de pociones. Asignar un tipo que ya esta en otro hueco los INTERCAMBIA (no hay dos
+-- huecos con la misma pocion); "" vacia el hueco.
+ConfigurarPociones.OnServerEvent:Connect(function(player: Player, accion: any, a: any, b: any)
+	local ahora = os.clock()
+	if ahora - (ultimaConfig[player] or 0) < 0.12 then
+		return
+	end
+	ultimaConfig[player] = ahora
+	if player:GetAttribute("DatosCargados") ~= true then
+		return
+	end
+	local p = perfil(player)
+	if not p or type(a) ~= "number" or a ~= a then
+		return
+	end
+	local hueco = math.floor(a)
+	if hueco < 1 or hueco > Pociones.HUECOS then
+		return
+	end
+	if accion == "activo" then
+		local v = p:FindFirstChild(Pociones.CAMPO_ACTIVO)
+		if v and v:IsA("IntValue") then
+			v.Value = hueco
+		end
+	elseif accion == "asignar" then
+		if type(b) ~= "string" then
+			return
+		end
+		local codigo = 0
+		if b ~= "" then
+			local def = Pociones.definicion(b)
+			if not def then
+				return
+			end
+			codigo = def.codigo
+		end
+		local destino = p:FindFirstChild(Pociones.CAMPOS_HUECO[hueco])
+		if not destino or not destino:IsA("IntValue") then
+			return
+		end
+		if codigo ~= 0 then
+			for i, campo in ipairs(Pociones.CAMPOS_HUECO) do
+				local otro = p:FindFirstChild(campo)
+				if i ~= hueco and otro and otro:IsA("IntValue") and otro.Value == codigo then
+					otro.Value = destino.Value -- intercambio
+				end
+			end
+		end
+		destino.Value = codigo
+	end
+end)
+
+-- Los buffs no sobreviven a la muerte
+local function vigilarMuerte(player: Player, character: Model)
+	local hum = character:WaitForChild("Humanoid", 10)
+	if hum and hum:IsA("Humanoid") then
+		hum.Died:Connect(function()
+			quitarBuffs(player)
+		end)
+	end
+end
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(character)
+		vigilarMuerte(player, character)
+	end)
+end)
+for _, player in ipairs(Players:GetPlayers()) do
+	player.CharacterAdded:Connect(function(character)
+		vigilarMuerte(player, character)
+	end)
+	if player.Character then
+		task.spawn(vigilarMuerte, player, player.Character)
+	end
+end
+
+-- API de servidor (pruebas, botin y recompensas): ServerStorage.EventosPociones.DarPociones(player, tipo, n)
+-- suma n pociones de ese tipo respetando el tope. Devuelve (ok, cantidadFinal | motivo).
+do
+	local carpeta = ServerStorage:FindFirstChild("EventosPociones")
+	if not carpeta then
+		local nueva = Instance.new("Folder")
+		nueva.Name = "EventosPociones"
+		nueva.Parent = ServerStorage
+		carpeta = nueva
+	end
+	local existente = (carpeta :: Instance):FindFirstChild("DarPociones")
+	local bindable: BindableFunction
+	if existente and existente:IsA("BindableFunction") then
+		bindable = existente
+	else
+		bindable = Instance.new("BindableFunction")
+		bindable.Name = "DarPociones"
+		bindable.Parent = carpeta
+	end
+	bindable.OnInvoke = function(player: any, tipo: any, n: any): (boolean, any)
+		if typeof(player) ~= "Instance" or not player:IsA("Player") then
+			return false, "jugador no valido"
+		end
+		local def = Pociones.definicion(tipo)
+		if not def then
+			return false, "tipo de pocion no valido"
+		end
+		local p = perfil(player)
+		local v = p and p:FindFirstChild(def.campo)
+		if not v or not v:IsA("IntValue") then
+			return false, "perfil sin cargar"
+		end
+		local cantidad = if type(n) == "number" then math.floor(n) else 1
+		v.Value = math.clamp(v.Value + cantidad, 0, def.maximo)
+		return true, v.Value
+	end
+end
 
 --------------------------------------------------------------------------------
 -- Tienda (objetos y mejoras con Oro)
 --------------------------------------------------------------------------------
 
+-- (2026-12-09) Mejoras permanentes con Oro: +5 Fuerza o +1 Defensa por Oro eran mas rentables que un punto de
+-- atributo; ahora escalan mas deprisa. Antes: Estamina 90 + 68, Fuerza 135 + 83 por tramo, Defensa 113 + 75.
 local function precioEstamina(player: Player): number
-	return 90 + (valor(player, "Estamina") - 1) * 68
+	return 100 + (valor(player, "Estamina") - 1) * 75
 end
 
 local function precioFuerza(player: Player): number
-	return 135 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 83
+	return 160 + math.max(0, math.floor((valorStat(player, "Fuerza") - 10) / 3)) * 100
 end
 
 local function precioDefensa(player: Player): number
-	return 113 + (valor(player, "Defensa") - 1) * 75
+	return 150 + (valor(player, "Defensa") - 1) * 100
 end
 
 local function generarCatalogo(player: Player)
@@ -358,7 +603,7 @@ local function generarCatalogo(player: Player)
 		{
 			id = "Pocion",
 			nombre = "Pocion de Curacion",
-			detalle = string.format("Cura el 50%% de la vida (min. %d HP). Tienes %d [R]", CURACION_MINIMA, valor(player, "Pociones")),
+			detalle = string.format("Cura el %d%% de la vida (min. %d HP). Tienes %d [R]", math.floor(FRACCION_CURACION * 100 + 0.5), CURACION_MINIMA, valor(player, "Pociones")),
 			costoOro = precioPocion(),
 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
 		},
@@ -766,7 +1011,11 @@ local function seccionComprar(player: Player): { [string]: any }
 			{
 				id = "Pocion",
 				nombre = "Poción de Curación",
-				descripcion = string.format("Cura el 50%% de tu vida (mín. %d HP). Se usa desde el frasco del HUD [R].", CURACION_MINIMA),
+				descripcion = string.format(
+					"Cura el %d%% de tu vida (mín. %d PV). Asígnala a un hueco de la barra de pociones y bébela con [R].",
+					math.floor(FRACCION_CURACION * 100 + 0.5),
+					CURACION_MINIMA
+				),
 				detalleTexto = string.format("Llevas %d de %d", pociones, MAX_POCIONES),
 				vista = iconoMaterial("PocionCuracion"),
 				costeTexto = string.format("%d Oro", cPocion),
@@ -1030,6 +1279,7 @@ conectarMenuPrompt("NPC_Mercader", "HablarMercader", "Mercader")
 Players.PlayerRemoving:Connect(function(player)
 	cooldownCompra[player] = nil
 	cooldownForja[player] = nil
-	cooldownPocion[player] = nil
+	ultimoUso[player] = nil
 	ultimoAvisoPocion[player] = nil
+	ultimaConfig[player] = nil
 end)

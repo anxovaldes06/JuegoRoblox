@@ -287,6 +287,11 @@ export type ColumnaHUD = {
 	yAtributos: number,
 	yPocion: number,
 	compacta: boolean, -- táctil: sin la línea de controles de teclado
+	-- (2026-12-09) Barra de 4 huecos de pociones (BarraPociones) en yPocion y, debajo, la fila de buffs activos
+	-- del HUD. En táctil la barra NO se escala (huecos de 46 px, mínimo cómodo para el dedo).
+	escalaPociones: number,
+	altoPociones: number, -- alto en pantalla (ya escalado)
+	yBuffs: number,
 }
 
 function ControladorInputs.columnaHUD(): ColumnaHUD
@@ -298,7 +303,21 @@ function ControladorInputs.columnaHUD(): ColumnaHUD
 	local alto = if tactil then 156 else 174
 	local yAtributos = yPanel + math.floor(alto * k + 0.5) + math.floor(6 * k + 0.5)
 	local yPocion = yAtributos + math.floor(28 * k + 0.5) + math.floor(6 * k + 0.5)
-	return { escala = k, x = x, yPanel = yPanel, altoPanel = alto, yAtributos = yAtributos, yPocion = yPocion, compacta = tactil }
+	local escalaPociones = if tactil then 1 else k
+	local altoPociones = if tactil then 68 else math.floor(64 * k + 0.5)
+	local yBuffs = yPocion + altoPociones + math.floor(6 * k + 0.5)
+	return {
+		escala = k,
+		x = x,
+		yPanel = yPanel,
+		altoPanel = alto,
+		yAtributos = yAtributos,
+		yPocion = yPocion,
+		compacta = tactil,
+		escalaPociones = escalaPociones,
+		altoPociones = altoPociones,
+		yBuffs = yBuffs,
+	}
 end
 
 -- Barra de accesos de arriba a la derecha (Mapa, Mochila, Menú) y panel de misiones que cuelga de ella.

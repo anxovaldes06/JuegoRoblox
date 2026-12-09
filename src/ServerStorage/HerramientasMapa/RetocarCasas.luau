@@ -5,14 +5,20 @@
 	MedievalHouse_6
 		- Sin interior: muebles, escaleras, entreplanta, vigas y suelo del piso de arriba, luces y lena fuera
 		  (se quedan el suelo de la planta baja, el tejado y los hastiales).
-		- Fachada rehecha y simetrica: muros macizos (ladrillo abajo, enlucido crema arriba), puerta en arco de
-		  piedra al centro delante y detras, y las mismas ventanas amarillas con rejilla de rombos repartidas por
-		  las cuatro caras. Entramado del piso alto ligero: esquineros, solera, carrera, antepecho y montantes.
+		- Fachada rehecha: muros macizos (ladrillo abajo, enlucido crema arriba), puerta en arco de piedra al
+		  centro de la fachada delantera (la de la puerta original) y ventanas amarillas con rejilla de rombos en
+		  la delantera y los laterales. La fachada trasera queda lisa (sin puerta ni ventanas), con el mismo
+		  entramado ligero continuo. Entramado del piso alto: esquineros, solera, carrera, antepecho y montantes.
+		- Columnas de piedra (pilastras con basa y capitel) en las cuatro esquinas de la planta baja, desde el
+		  suelo hasta la viga del voladizo del piso alto.
 	MedievalHouseWithStore
 		- Paredes de enlucido crema, vigas marron, ventanas amarillas con barrotes oscuros.
 		- Tenderete: lona roja y blanca mas viva, dintel entre los postes, sin el suelo de piedra y con un puesto
 		  de mercado (mostrador con fruta, pan, quesos y tinajas, toneles y sacos). La cenefa de banderines cuelga
 		  de una cuerda que sigue el borde inferior real de la lona (faldones en 45 grados y punta del frente).
+		- El mostrador y el genero de encima estan a escala 0.8 alrededor de la base (se ve mejor al tendero).
+		- Part invisible "PuntoComercianteClandestino" detras del mostrador (pies del NPC, LookVector a la calle)
+		  para ModeloComercianteClandestino.punto(tienda).
 
 	Idempotente: la primera vez guarda una copia intacta de cada casa en ServerStorage.RespaldoCasas; las
 	siguientes ejecuciones sustituyen la casa por esa copia y vuelven a aplicar los retoques.
@@ -35,6 +41,8 @@ local TRANSPARENCIA_VENTANA = 0.2
 local PIEDRA = Color3.fromRGB(176, 176, 164)
 local MADERA_PUERTA = Color3.fromRGB(96, 66, 44)
 local HIERRO = Color3.fromRGB(46, 46, 50)
+local PIEDRA_COLUMNA = Color3.fromRGB(124, 124, 118)
+local PIEDRA_MOLDURA = Color3.fromRGB(146, 146, 139)
 -- Tenderete
 local ROJO = Color3.fromRGB(178, 30, 34)
 local BLANCO = Color3.fromRGB(240, 234, 220)
@@ -274,7 +282,9 @@ end
 
 -- Entramado del piso alto, sin recargar: esquineros, solera, carrera, antepecho bajo las ventanas, montantes
 -- a los lados de cada ventana (y uno central si no hay ventana en medio) y un jabalcon en cada pano extremo.
-local function entramado(padre: Instance, c: Cara, ventanasU: { number }, w: number, h: number, vVentana: number)
+-- Un muro sin ventanas pasa montantesU (montantes repartidos a intervalos iguales) y conserva el antepecho a la
+-- misma altura que las demas caras, para que el entramado siga continuo.
+local function entramado(padre: Instance, c: Cara, ventanasU: { number }, w: number, h: number, vVentana: number, montantesU: { number }?)
 	local L, H = c.largo, c.alto
 	local d = 0.17
 	local function viga(nombre: string, u: number, v: number, ancho: number, alto: number)
@@ -296,12 +306,50 @@ local function entramado(padre: Instance, c: Cara, ventanasU: { number }, w: num
 		extremo = math.max(extremo, math.abs(uw) + w / 2 + 0.55)
 		hayCentral = hayCentral or math.abs(uw) < 0.01
 	end
-	if not hayCentral then
+	if montantesU then
+		for _, um in ipairs(montantesU) do
+			viga("Montante", um, H / 2, 0.5, H - 1.2)
+			extremo = math.max(extremo, math.abs(um))
+		end
+	elseif not hayCentral then
 		viga("Montante", 0, H / 2, 0.5, H - 1.2)
 	end
 	for _, s in ipairs({ -1, 1 }) do
 		barraCara(padre, "Jabalcon", c, s * (L / 2 - 0.6), vAntepecho + 0.2, s * (extremo + 0.25), H - 0.6, d, 0.42, 0.3, VIGA, Enum.Material.WoodPlanks)
 	end
+end
+
+-- Esquina (en planta, y = 0) donde se cortan los planos exteriores de dos muros perpendiculares
+local function esquinaDeCaras(a: Cara, b: Cara): Vector3?
+	local den = a.r:Dot(b.n)
+	if math.abs(den) < 0.5 then
+		return nil
+	end
+	local t = (b.origen - a.origen):Dot(b.n) / den
+	local p = a.origen + a.r * t
+	return Vector3.new(p.X, 0, p.Z)
+end
+
+-- Pilastra de piedra en una esquina de la planta baja: plinto y toro (basa), fuste de mamposteria y collarino
+-- y abaco (capitel). Seccion cuadrada; el fuste sobresale SAL de cada cara y el resto queda empotrado en el
+-- muro. Devuelve el centro del fuste en planta y la mitad del ancho mayor (plinto/abaco).
+local COLUMNA_ANCHO, COLUMNA_SAL, COLUMNA_VUELO = 1.5, 0.3, 0.5
+local function pilastra(padre: Instance, esquina: Vector3, nA: Vector3, nB: Vector3, y0: number, y1: number): (Vector3, number)
+	local m = Instance.new("Model")
+	m.Name = "Columna"
+	m.Parent = padre
+	local S = COLUMNA_ANCHO
+	local eje = esquina - (nA + nB) * (S / 2 - COLUMNA_SAL)
+	local function tramo(nombre: string, ancho: number, ya: number, yb: number, color: Color3, material: Enum.Material)
+		local centro = Vector3.new(eje.X, (ya + yb) / 2, eje.Z)
+		bloque(m, nombre, Vector3.new(ancho, yb - ya, ancho), CFrame.lookAt(centro, centro + nA), color, material, true)
+	end
+	tramo("Plinto", S + COLUMNA_VUELO, y0 - 0.1, y0 + 0.45, PIEDRA_MOLDURA, Enum.Material.Slate)
+	tramo("Toro", S + 0.26, y0 + 0.45, y0 + 0.75, PIEDRA_MOLDURA, Enum.Material.Slate)
+	tramo("Fuste", S, y0 + 0.75, y1 - 0.75, PIEDRA_COLUMNA, Enum.Material.Cobblestone)
+	tramo("Collarino", S + 0.26, y1 - 0.75, y1 - 0.45, PIEDRA_MOLDURA, Enum.Material.Slate)
+	tramo("Abaco", S + COLUMNA_VUELO, y1 - 0.45, y1, PIEDRA_MOLDURA, Enum.Material.Slate)
+	return eje, (S + COLUMNA_VUELO) / 2
 end
 
 local function retocarCasa6(informe)
@@ -323,6 +371,12 @@ local function retocarCasa6(informe)
 	end
 	local centroCasa = (mnM + mxM) / 2
 	local x0, x1, z0, z1 = mnM.X + 1, mxM.X - 1, mnM.Z + 1, mxM.Z - 1
+	-- La puerta original marca la fachada delantera (la de enfrente es la trasera)
+	local refDelante: Vector3? = nil
+	if puerta then
+		local a, b = cajaMundo(puerta)
+		refDelante = (a + b) / 2
+	end
 
 	-- 1) Interior fuera (se conservan el tejado, por encima de y 25, y el suelo de la planta baja)
 	local quitadas = 0
@@ -352,6 +406,7 @@ local function retocarCasa6(informe)
 	local hastiales = {}
 	local murosBajos, murosAltos = {}, {}
 	local fuera = 0
+	local yViga = math.huge -- cara inferior de las vigas del voladizo (tope de las columnas)
 	for _, h in ipairs(casa:GetChildren()) do
 		if not (h:IsA("BasePart") or h:IsA("Model")) then
 			continue
@@ -363,6 +418,9 @@ local function retocarCasa6(informe)
 		local esHastial = h:IsA("Model") and c.Y > 25 and t.Y > 12 and math.min(t.X, t.Z) < 1.5
 		local esVoladizo = h:IsA("BasePart") and math.abs(c.Y - 13.7) < 0.7 and math.max(t.X, t.Z) > 25 and t.Y >= 1.2
 		local esMuro = h:IsA("UnionOperation") and t.Y > 9
+		if esVoladizo then
+			yViga = math.min(yViga, a.Y)
+		end
 		if esHastial then
 			table.insert(hastiales, { modelo = h, mn = a, mx = b })
 		elseif esMuro then
@@ -393,33 +451,121 @@ local function retocarCasa6(informe)
 		table.insert(carasAltas, caraDeMuro(macizo(u, Enum.Material.Concrete, CREMA), centroCasa))
 	end
 
-	-- 4) Composicion simetrica. Delante y detras (muros en Z): puerta en arco al centro y dos ventanas en la
-	-- planta baja, tres ventanas arriba. Laterales: dos ventanas abajo y dos arriba.
-	local W, Hv = 3.0, 4.0
-	local nV, nP = 0, 0
-	for _, c in ipairs(carasBajas) do
-		local vV = 6.4
-		if c.frontal then
-			nP += puertaArco(fachadas, c, 0)
-			for _, s in ipairs({ -1, 1 }) do
-				nV += ventana(fachadas, c, s * 7.2, vV, W, Hv, true)
-			end
-		else
-			for _, s in ipairs({ -1, 1 }) do
-				nV += ventana(fachadas, c, s * 6.5, vV, W, Hv, true)
-			end
+	-- 4) Composicion. Delantera (muro en Z con la puerta original): puerta en arco al centro y dos ventanas en
+	-- la planta baja, tres ventanas arriba. Laterales: dos ventanas abajo y dos arriba. Trasera: muro liso (sin
+	-- puerta ni ventanas) con el entramado continuo arriba.
+	local function esTrasera(c: Cara): boolean
+		if not c.frontal then
+			return false
 		end
+		if refDelante then
+			return (refDelante - centroCasa):Dot(c.n) < 0
+		end
+		return c.n.Z > 0 -- sin puerta de referencia: la original estaba en la cara -Z
+	end
+	local function nombreCara(c: Cara): string
+		if c.frontal then
+			return if esTrasera(c) then "trasera" else "delantera"
+		end
+		return if c.n.X > 0 then "lateral +X" else "lateral -X"
+	end
+	local W, Hv = 3.0, 4.0
+	local nV, nP, nPuertas = 0, 0, 0
+	local porCara: { [string]: { number } } = {}
+	local huecos: { [Cara]: { { number } } } = {} -- tramos [u0, u1] ocupados por puertas y ventanas (planta baja)
+	for _, c in ipairs(carasBajas) do
+		local nombre = nombreCara(c)
+		porCara[nombre] = porCara[nombre] or { 0, 0 }
+		huecos[c] = {}
+		local vV = 6.4
+		local us = {}
+		if c.frontal and not esTrasera(c) then
+			nP += puertaArco(fachadas, c, 0)
+			nPuertas += 1
+			table.insert(huecos[c], { -3.4, 3.4 }) -- escalon (el elemento mas ancho de la puerta)
+			us = { -7.2, 7.2 }
+		elseif not c.frontal then
+			us = { -6.5, 6.5 }
+		end
+		for _, uw in ipairs(us) do
+			nV += ventana(fachadas, c, uw, vV, W, Hv, true)
+			table.insert(huecos[c], { uw - (W + 1.1) / 2, uw + (W + 1.1) / 2 }) -- alfeizar y dintel
+		end
+		porCara[nombre][1] += #us
 	end
 	for _, c in ipairs(carasAltas) do
+		local nombre = nombreCara(c)
+		porCara[nombre] = porCara[nombre] or { 0, 0 }
 		local vV = c.alto / 2 + 0.35
-		local us = if c.frontal then { -7, 0, 7 } else { -6.5, 6.5 }
-		for _, uw in ipairs(us) do
-			nV += ventana(fachadas, c, uw, vV, W, Hv, false)
+		if esTrasera(c) then
+			local paso = (c.largo / 2 - 0.3) / 3
+			entramado(fachadas, c, {}, W, Hv, vV, { -2 * paso, -paso, 0, paso, 2 * paso })
+		else
+			local us = if c.frontal then { -7, 0, 7 } else { -6.5, 6.5 }
+			for _, uw in ipairs(us) do
+				nV += ventana(fachadas, c, uw, vV, W, Hv, false)
+			end
+			porCara[nombre][2] += #us
+			entramado(fachadas, c, us, W, Hv, vV)
 		end
-		entramado(fachadas, c, us, W, Hv, vV)
 	end
-	informe.casa6Ventanas = 2 * (2 + 3) + 2 * (2 + 2)
+	local total = 0
+	local textos = {}
+	for _, nombre in ipairs({ "delantera", "trasera", "lateral -X", "lateral +X" }) do
+		local v = porCara[nombre] or { 0, 0 }
+		total += v[1] + v[2]
+		table.insert(textos, string.format("%s %d (%d abajo + %d arriba)", nombre, v[1] + v[2], v[1], v[2]))
+	end
+	informe.casa6Ventanas = total
+	informe.casa6VentanasPorFachada = table.concat(textos, ", ")
+	informe.casa6Puertas = nPuertas
 	informe.casa6PiezasVentanasPuertas = nV + nP
+
+	-- 4b) Columnas de piedra en las esquinas de la planta baja: desde el suelo hasta la viga del voladizo
+	local columnas = Instance.new("Model")
+	columnas.Name = "Columnas"
+	columnas.Parent = casa
+	local rpSuelo = RaycastParams.new()
+	rpSuelo.FilterType = Enum.RaycastFilterType.Include
+	rpSuelo.FilterDescendantsInstances = { workspace.Terrain }
+	local nCol, holgura = 0, math.huge
+	local yCol0, yCol1 = math.huge, -math.huge
+	for _, a in ipairs(carasBajas) do
+		if not a.frontal then
+			continue
+		end
+		for _, b in ipairs(carasBajas) do
+			if b.frontal then
+				continue
+			end
+			local esq = esquinaDeCaras(a, b)
+			if not esq then
+				continue
+			end
+			local yMuro = math.min(a.origen.Y, b.origen.Y)
+			local afuera = esq + (a.n + b.n) * 0.4
+			local r = workspace:Raycast(Vector3.new(afuera.X, yMuro + 20, afuera.Z), Vector3.new(0, -60, 0), rpSuelo)
+			local y0 = math.min(yMuro, if r then r.Position.Y else yMuro)
+			local topeMuro = math.min(a.origen.Y + a.alto, b.origen.Y + b.alto)
+			local y1 = if yViga < topeMuro + 0.5 and yViga > y0 + 6 then yViga else topeMuro
+			local eje, mitad = pilastra(columnas, esq, a.n, b.n, y0, y1)
+			nCol += 1
+			yCol0, yCol1 = math.min(yCol0, y0), math.max(yCol1, y1)
+			for _, c in ipairs({ a, b }) do
+				local uc = (eje - c.origen):Dot(c.r)
+				for _, h in ipairs(huecos[c]) do
+					holgura = math.min(holgura, math.max(h[1] - (uc + mitad), (uc - mitad) - h[2]))
+				end
+			end
+		end
+	end
+	if holgura < 0.3 then
+		warn(string.format("[RetocarCasas] MedievalHouse_6: una columna queda a %.2f studs de una puerta/ventana", holgura))
+	end
+	informe.casa6Columnas = nCol
+	informe.casa6PiezasColumnas = contarPartes(columnas)
+	informe.casa6ColumnasAltura = string.format("y %.2f -> %.2f", yCol0, yCol1)
+	informe.casa6ColumnasHolgura = holgura
 
 	-- 5) Hastiales (triangulos de los extremos bajo el tejado): enlucido crema con pendolon, puente y jabalcones
 	local vigasHastial = Instance.new("Model")
@@ -670,8 +816,10 @@ local function retocarTienda(informe)
 		return marco:PointToWorldSpace(Vector3.new(x, y, z))
 	end
 
-	-- Mostrador
+	-- Mostrador. Se construye con las medidas de siempre y despues se escala (con el genero de encima) alrededor
+	-- del centro de su base, a ras de suelo: la base sigue en el suelo y el genero queda sobre el tablero nuevo.
 	local LARGO, ALTO, FONDO = 18, 3.2, 2.8
+	local ESCALA_MOSTRADOR = 0.8
 	local mostrador = Instance.new("Model")
 	mostrador.Name = "Mostrador"
 	mostrador.Parent = puesto
@@ -727,20 +875,53 @@ local function retocarTienda(informe)
 		cilindro(genero, "Tapon", 0.14, 0.4, P(x, yTab + alto, if i % 2 == 0 then 0.35 else -0.25), Color3.fromRGB(120, 88, 60), Enum.Material.Wood)
 	end
 
-	-- Toneles a los lados del mostrador
+	-- Escala 0.8 del mostrador y su genero alrededor del centro de la base (marco, a la cota del suelo)
+	local function escalar(modelo: Model, pivote: CFrame, k: number)
+		for _, d in ipairs(modelo:GetDescendants()) do
+			if d:IsA("BasePart") then
+				local rel = pivote:ToObjectSpace(d.CFrame)
+				d.Size *= k
+				d.CFrame = pivote * (rel.Rotation + rel.Position * k)
+			end
+		end
+		modelo.WorldPivot = pivote
+	end
+	escalar(mostrador, marco, ESCALA_MOSTRADOR)
+	escalar(genero, marco, ESCALA_MOSTRADOR)
+	local largoM, fondoM = LARGO * ESCALA_MOSTRADOR, FONDO * ESCALA_MOSTRADOR
+	local tableroY = (ALTO + 0.175) * ESCALA_MOSTRADOR -- cara de arriba del tablero sobre el suelo
+	local mnMo = cajaMundo(mostrador)
+	local tablero = mostrador:FindFirstChild("Tablero") :: BasePart
+	local topeTablero = tablero.Position.Y + tablero.Size.Y / 2
+	local mnGe = Vector3.one * math.huge
+	for _, d in ipairs(genero:GetChildren()) do
+		if d:IsA("BasePart") and (d.Name:sub(1, 4) == "Caja" or d.Name == "Cesta" or d.Name == "Queso" or d.Name == "Tinaja") then
+			mnGe = mnGe:Min((cajaMundo(d))) -- piezas que apoyan directamente en el tablero
+		end
+	end
+	informe.mostrador = string.format(
+		"escala %.2f (largo %.2f, alto del tablero %.2f, fondo %.2f; antes %.0f / %.2f / %.2f); base a %+.3f del suelo; genero apoyado a %+.3f del tablero",
+		ESCALA_MOSTRADOR, largoM, tableroY, fondoM, LARGO, ALTO + 0.175, FONDO, mnMo.Y - suelo, mnGe.Y - topeTablero
+	)
+
+	-- Toneles a los lados del mostrador (tamano de siempre, arrimados a los extremos del mostrador escalado)
 	local TONEL = Color3.fromRGB(122, 84, 52)
 	local ARO = Color3.fromRGB(58, 56, 56)
+	local xTonel = largoM / 2 + 1.35
 	for _, s in ipairs({ -1, 1 }) do
-		local base = P(s * (LARGO / 2 + 1.35), 0, 0.2)
+		local base = P(s * xTonel, 0, 0.2)
 		cilindro(puesto, "Tonel", 2.6, 1.9, base, TONEL, Enum.Material.WoodPlanks, true)
 		for _, y in ipairs({ 0.45, 2.0 }) do
 			cilindro(puesto, "Aro", 0.16, 1.98, base + Vector3.new(0, y, 0), ARO, Enum.Material.Metal)
 		end
 		cilindro(puesto, "Tapa", 0.08, 1.7, base + Vector3.new(0, 2.6, 0), TONEL:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.WoodPlanks)
 	end
-	-- manzanas sobre un tonel
+	-- manzanas sobre un tonel (fuera del modelo escalado: el tonel no cambia de tamano)
+	local generoTonel = Instance.new("Model")
+	generoTonel.Name = "GeneroTonel"
+	generoTonel.Parent = puesto
 	for i = 0, 3 do
-		bola(genero, "Manzana", 0.55, P(-(LARGO / 2 + 1.35) + (i % 2 - 0.5) * 0.6, 2.95, (math.floor(i / 2) - 0.5) * 0.6 + 0.2), Color3.fromRGB(176, 28, 30))
+		bola(generoTonel, "Manzana", 0.55, P(-xTonel + (i % 2 - 0.5) * 0.6, 2.95, (math.floor(i / 2) - 0.5) * 0.6 + 0.2), Color3.fromRGB(176, 28, 30))
 	end
 
 	-- Sacos de grano detras del mostrador y cajas apiladas junto a la pared
@@ -753,8 +934,89 @@ local function retocarTienda(informe)
 	local fondoLibre = math.abs(zFondo - cz) - 1.6 -- hasta la pared de la casa
 	bloque(puesto, "CajaApilada", Vector3.new(2.2, 1.6, 2.0), L(7.2, 0.8, -fondoLibre), MADERA_CAJA, Enum.Material.WoodPlanks, true)
 	bloque(puesto, "CajaApilada", Vector3.new(1.9, 1.4, 1.8), L(7.0, 2.3, -fondoLibre) * CFrame.Angles(0, 0.25, 0), MADERA_CAJA:Lerp(Color3.new(0, 0, 0), 0.1), Enum.Material.WoodPlanks, true)
-	-- taburete del tendero
-	cilindro(puesto, "Taburete", 1.9, 1.1, P(0, 0, -2.4), MADERA_PUESTO, Enum.Material.WoodPlanks, true)
+	-- taburete del tendero (a un lado: el centro, detras del mostrador, es el sitio del NPC)
+	cilindro(puesto, "Taburete", 1.9, 1.1, P(3.0, 0, -2.5), MADERA_PUESTO, Enum.Material.WoodPlanks, true)
+
+	-- Punto del Comerciante Clandestino: detras del mostrador (lado de la casa), centrado, a DIST_NPC del borde
+	-- trasero del tablero; Y = suelo donde pisa y LookVector (-Z) hacia la calle.
+	-- Lo lee ModeloComercianteClandestino.punto(tienda) (FindFirstChild recursivo).
+	local NPC_ANCHO, NPC_FONDO, NPC_ALTO = 2.2, 1.4, 5.4
+	local DIST_NPC = 1.8
+	local bordeTrasero = fondoM / 2
+	local zNPC = -(bordeTrasero + DIST_NPC)
+	local pNPC = P(0, 0, zNPC)
+	local rNPC = workspace:Raycast(Vector3.new(pNPC.X, suelo + 30, pNPC.Z), Vector3.new(0, -60, 0), rp)
+	local sueloNPC = if rNPC then rNPC.Position.Y else suelo
+	local posNPC = Vector3.new(pNPC.X, sueloNPC, pNPC.Z)
+	local alCalle = marco:VectorToWorldSpace(Vector3.zAxis) -- +Z local del puesto = calle
+	local haciaCasa = -alCalle
+	local marca = bloque(puesto, "PuntoComercianteClandestino", Vector3.one, CFrame.lookAt(posNPC, posNPC + alCalle), BLANCO, Enum.Material.SmoothPlastic)
+	marca.Transparency = 1
+	marca.CanCollide = false
+	marca.CanQuery = false
+	marca.CanTouch = false
+	marca.CastShadow = false
+
+	-- Comprobacion con numeros: hueco entre el mostrador y el muro de la casa, holgura del NPC y obstaculos
+	local sinPuesto = { puesto, workspace.Terrain } :: { Instance }
+	for _, t in ipairs(telas) do
+		table.insert(sinPuesto, t)
+	end
+	local rpMuro = RaycastParams.new()
+	rpMuro.FilterType = Enum.RaycastFilterType.Exclude
+	rpMuro.FilterDescendantsInstances = sinPuesto
+	local distMuro = math.huge
+	for _, x in ipairs({ -NPC_ANCHO / 2, 0, NPC_ANCHO / 2 }) do
+		for _, y in ipairs({ 0.5, 2.5, 4.5 }) do
+			local o = P(x, y, -bordeTrasero)
+			local rMuro = workspace:Raycast(o, haciaCasa * 40, rpMuro)
+			distMuro = math.min(distMuro, if rMuro then rMuro.Distance else 40)
+		end
+	end
+	local hueco = distMuro -- del borde trasero del tablero al muro de la casa
+	local libreDelante = DIST_NPC - NPC_FONDO / 2
+	local libreDetras = hueco - DIST_NPC - NPC_FONDO / 2
+	-- a los lados: rayos desde el centro del NPC contra todo lo que no sea suelo ni la propia marca
+	local rpLado = RaycastParams.new()
+	rpLado.FilterType = Enum.RaycastFilterType.Exclude
+	rpLado.FilterDescendantsInstances = { workspace.Terrain, marca }
+	local lados = {}
+	for i, s in ipairs({ -1, 1 }) do
+		local d = 10
+		for _, y in ipairs({ 0.3, 1.0, 2.5, 4.5 }) do
+			local rLado = workspace:Raycast(posNPC + Vector3.new(0, y, 0), marco.RightVector * s * 10, rpLado)
+			if rLado then
+				d = math.min(d, rLado.Distance)
+			end
+		end
+		lados[i] = d - NPC_ANCHO / 2
+	end
+	-- caja del NPC (2.2 x 5.4 x 1.4 desde 0.2 sobre el suelo): no debe tocar nada con CanQuery
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Exclude
+	op.FilterDescendantsInstances = { workspace.Terrain, marca }
+	local solapes = {}
+	local cajaNPC = marca.CFrame + Vector3.new(0, 0.2 + NPC_ALTO / 2, 0)
+	for _, p in ipairs(workspace:GetPartBoundsInBox(cajaNPC, Vector3.new(NPC_ANCHO, NPC_ALTO, NPC_FONDO), op)) do
+		table.insert(solapes, p.Name)
+	end
+	-- el mismo rayo que usa ModeloComercianteClandestino.sueloEn (desde 6 studs por encima, sin la marca)
+	local rpEn = RaycastParams.new()
+	rpEn.FilterType = Enum.RaycastFilterType.Exclude
+	rpEn.FilterDescendantsInstances = { marca }
+	local rEn = workspace:Raycast(posNPC + Vector3.new(0, 6, 0), Vector3.new(0, -40, 0), rpEn)
+	local cabe = libreDelante > 0.3 and libreDetras > 0.3 and lados[1] > 0.2 and lados[2] > 0.2 and #solapes == 0
+	informe.npc = string.format(
+		"PuntoComercianteClandestino en (%.2f, %.2f, %.2f), LookVector (%.2f, %.2f, %.2f) hacia la calle; hueco tablero-muro %.2f studs; NPC %.1f x %.1f a %.1f del tablero: libre %.2f delante, %.2f detras, %.2f / %.2f a los lados; solapes: %s; sueloEn -> %s a %+.3f; %s",
+		posNPC.X, posNPC.Y, posNPC.Z, alCalle.X, alCalle.Y, alCalle.Z, hueco, NPC_ANCHO, NPC_FONDO, DIST_NPC,
+		libreDelante, libreDetras, lados[1], lados[2],
+		if #solapes == 0 then "ninguno" else table.concat(solapes, ", "),
+		if rEn then rEn.Instance.Name else "nada", (if rEn then rEn.Position.Y else posNPC.Y) - sueloNPC,
+		if cabe then "CABE" else "NO CABE"
+	)
+	if not cabe then
+		warn("[RetocarCasas] El NPC no cabe bien detras del mostrador: " .. informe.npc)
+	end
 
 	informe.puestoPartes = contarPartes(puesto)
 end
@@ -772,6 +1034,16 @@ function RetocarCasas.aplicar()
 	if not ok then
 		error("[RetocarCasas] " .. tostring(err), 0)
 	end
+	local i = informe
+	print("[RetocarCasas] ---------------- Resumen ----------------")
+	print(string.format("MedievalHouse_6: %d piezas (interior quitado %d, fachada vieja quitada %d, %d hastiales; %d piezas en puertas y ventanas)", i.casa6Partes, i.casa6Interior, i.casa6FachadaVieja, i.casa6Hastiales, i.casa6PiezasVentanasPuertas))
+	print(string.format("  Ventanas: %d -> %s", i.casa6Ventanas, i.casa6VentanasPorFachada))
+	print(string.format("  Puertas: %d (arco de piedra en la delantera); fachada trasera lisa, sin puerta ni ventanas", i.casa6Puertas))
+	print(string.format("  Columnas de piedra: %d (%d piezas), %s, holgura minima con puertas/ventanas %.2f studs", i.casa6Columnas, i.casa6PiezasColumnas, i.casa6ColumnasAltura, i.casa6ColumnasHolgura))
+	print("MedievalHouseWithStore: " .. i.tienda)
+	print("  Mostrador: " .. i.mostrador)
+	print(string.format("  Puesto: %d piezas, %d banderines, %d tramos de cuerda", i.puestoPartes, i.banderines, i.cuerda))
+	print("  NPC: " .. i.npc)
 	return informe
 end
 

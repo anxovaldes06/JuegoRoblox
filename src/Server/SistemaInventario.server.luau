@@ -56,7 +56,8 @@ local FIJOS: { [string]: boolean } = { Escudo = true }
 -- (2026-12-05) El Baculo de Amatista (Mago Alfredo) tampoco: es un arma principal ganada con la mision.
 local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true, BaculoAmatista = true, LibroDeLosMuertos = true }
 -- Armas principales reconocidas por nombre (aunque su Tool aun no haya llegado: reaparicion, guardado viejo)
-local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true }
+-- (2026-12-09) Hacha Vikinga y Arco Esqueleto (botin de los esqueletos vikingos): solo H1 o M1..M30, tambien al cargar
+local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true, HachaVikinga = true, ArcoEsqueleto = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
 -- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
 -- (2026-12-01) Tela y Savia: lo que se recoge con E en el bosque de aranas y el bosque de lobos.
@@ -363,8 +364,9 @@ local function defensaArmadura(e: Estado): number
 			elseif ArmaduraHierro.es(nombre) then
 				total += ArmaduraHierro.defensaEn(nombre, requerido)
 			else
-				-- Otra pieza de armadura: su Tool declara TipoArmadura y Defensa
-				local tool = ObjetosUnicos.buscarTool(e.player, nombre)
+				-- Otra pieza de armadura: su Tool declara TipoArmadura y Defensa. (2026-12-09) Si la Tool aun no ha
+				-- llegado (reaparicion) se lee de su plantilla registrada (Casco Vikingo, BotinEnemigos).
+				local tool = ObjetosUnicos.buscarTool(e.player, nombre) or ObjetosUnicos.plantilla(nombre)
 				local d = tool and tool:GetAttribute("Defensa")
 				if tool and tool:GetAttribute("TipoArmadura") == requerido and type(d) == "number" then
 					total += math.max(0, d)

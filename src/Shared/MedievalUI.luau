@@ -237,6 +237,9 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	Tela = "Telaraña",
 	Savia = "Savia",
 	PocionCuracion = "Poción de Curación",
+	PocionEstamina = "Poción de Reducción de Estamina",
+	PocionFuerza = "Poción de Aumento de Fuerza",
+	PocionDefensa = "Poción de Aumento de Defensa",
 	CascoCuarzo = "Casco de Cuarzo",
 	CorazaCuarzo = "Coraza de Cuarzo",
 	PernerasCuarzo = "Perneras de Cuarzo",
@@ -250,6 +253,10 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	Amatista = "Amatista",
 	NucleoAmatista = "Núcleo de Amatista",
 	LibroDeLosMuertos = "Libro de los Muertos",
+	-- (2026-12-09) Botin de los Esqueletos Vikingos
+	CascoVikingo = "Casco Vikingo",
+	HachaVikinga = "Hacha Vikinga",
+	ArcoEsqueleto = "Arco Esqueleto",
 }
 
 -- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
@@ -265,6 +272,8 @@ local DESCRIPCIONES: { [string]: string } = {
 	Amatista = "Cristal de amatista picado en las Minas de Amatista. El Mercader lo compra a buen precio.",
 	NucleoAmatista = "OBJETO DE MISIÓN. Geoda que guardaba un Guardián de Amatista: roca por fuera y, por dentro, cuarzo blanco y amatista púrpura alrededor de un corazón que brilla. No se vende.",
 	LibroDeLosMuertos = "Grimorio antiguo entregado por el Cura. Úsalo de noche en el altar de la cruz y la rosa negra del cementerio. No se puede eliminar.",
+	HachaVikinga = "Botín del Esqueleto Guerrero. Arma principal (hueco 1): hachazos más fuertes que la espada y más rápidos que la maza.",
+	ArcoEsqueleto = "Botín del Esqueleto Arquero. Arma principal (hueco 1): dispara flechas reales hacia donde apuntas (hasta 70 studs).",
 }
 
 -- Objetos especiales de MISION (borde y etiqueta propios en la mochila; el Mercader no los compra)
@@ -388,6 +397,78 @@ function MedievalUI.modeloMaterial(nombre: string): Model
 		pieza(Vector3.new(0.14, 0.4, 0.06), CFrame.new(0.06, -0.36, 0.72) * CFrame.Angles(0, 0, math.rad(-25)), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
 		pieza(Vector3.new(0.3, 0.1, 0.06), CFrame.new(0, -0.52, 0.72), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
 		pieza(Vector3.new(0.14, 0.4, 0.06), CFrame.new(-0.06, -0.68, 0.72) * CFrame.Angles(0, 0, math.rad(-25)), Enum.Material.Neon, Color3.fromRGB(255, 196, 40))
+	elseif nombre == "PocionEstamina" then
+		-- (2026-12-09) Reduccion de Estamina: frasco ancho y achatado (cantimplora de cristal) con liquido
+		-- turquesa, correa de cuero, tapon de laton y una PLUMA (ligereza) en la etiqueta.
+		local vidrio = Color3.fromRGB(214, 244, 240)
+		local turquesa = Color3.fromRGB(46, 196, 180)
+		local laton = Color3.fromRGB(214, 168, 72)
+		local cuerpo = pieza(Vector3.new(1.9, 1.9, 1.9), CFrame.new(0, -0.3, 0), Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Ball)
+		cuerpo.Transparency = 0.6
+		local m1 = Instance.new("SpecialMesh")
+		m1.MeshType = Enum.MeshType.Sphere
+		m1.Scale = Vector3.new(1, 1, 0.62)
+		m1.Parent = cuerpo
+		local liquido = pieza(Vector3.new(1.62, 1.62, 1.62), CFrame.new(0, -0.38, 0), Enum.Material.SmoothPlastic, turquesa, Enum.PartType.Ball)
+		local m2 = Instance.new("SpecialMesh")
+		m2.MeshType = Enum.MeshType.Sphere
+		m2.Scale = Vector3.new(1, 1, 0.6)
+		m2.Parent = liquido
+		pieza(Vector3.new(0.4, 0.4, 0.4), CFrame.new(-0.4, -0.05, 0.42), Enum.Material.Neon, Color3.fromRGB(170, 255, 240), Enum.PartType.Ball)
+		pieza(Vector3.new(0.46, 0.6, 0.46), CFrame.new(0, 0.86, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.45
+		pieza(Vector3.new(0.56, 0.14, 0.56), CFrame.new(0, 0.6, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(0.5, 0.3, 0.5), CFrame.new(0, 1.28, 0), Enum.Material.Metal, laton)
+		pieza(Vector3.new(0.24, 0.24, 0.24), CFrame.new(0, 1.5, 0), Enum.Material.Metal, laton, Enum.PartType.Ball)
+		-- Correa de cuero alrededor del frasco
+		pieza(Vector3.new(2.0, 0.16, 1.3), CFrame.new(0, -0.3, 0), Enum.Material.Leather, Color3.fromRGB(110, 70, 40))
+		-- Etiqueta con pluma
+		pieza(Vector3.new(0.86, 0.7, 0.08), CFrame.new(0, -0.32, 0.6), Enum.Material.SmoothPlastic, Color3.fromRGB(236, 220, 180))
+		pieza(Vector3.new(0.12, 0.6, 0.06), CFrame.new(0, -0.32, 0.66) * CFrame.Angles(0, 0, math.rad(-32)), Enum.Material.SmoothPlastic, Color3.fromRGB(40, 120, 112))
+		pieza(Vector3.new(0.26, 0.44, 0.05), CFrame.new(0.05, -0.24, 0.67) * CFrame.Angles(0, 0, math.rad(-32)), Enum.Material.SmoothPlastic, Color3.fromRGB(60, 170, 156))
+	elseif nombre == "PocionFuerza" then
+		-- (2026-12-09) Aumento de Fuerza: botella cuadrada y robusta de liquido naranja ardiente, tapon de hierro
+		-- con remaches y dos espadas cruzadas en la etiqueta.
+		local vidrio = Color3.fromRGB(250, 226, 206)
+		local naranja = Color3.fromRGB(244, 108, 30)
+		local hierro = Color3.fromRGB(72, 70, 76)
+		pieza(Vector3.new(1.45, 1.75, 1.1), CFrame.new(0, -0.35, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.6
+		pieza(Vector3.new(1.25, 1.45, 0.9), CFrame.new(0, -0.45, 0), Enum.Material.SmoothPlastic, naranja)
+		pieza(Vector3.new(0.3, 1.2, 0.3), CFrame.new(-0.42, -0.4, 0.38), Enum.Material.Neon, Color3.fromRGB(255, 190, 90)).Transparency = 0.35
+		pieza(Vector3.new(0.9, 0.3, 0.8), CFrame.new(0, 0.62, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.5
+		pieza(Vector3.new(0.42, 0.5, 0.42), CFrame.new(0, 0.98, 0), Enum.Material.SmoothPlastic, vidrio).Transparency = 0.45
+		pieza(Vector3.new(0.6, 0.36, 0.6), CFrame.new(0, 1.36, 0), Enum.Material.Metal, hierro)
+		for _, x in ipairs({ -0.2, 0.2 }) do
+			pieza(Vector3.new(0.1, 0.1, 0.1), CFrame.new(x, 1.36, 0.31), Enum.Material.Metal, Color3.fromRGB(200, 160, 70), Enum.PartType.Ball)
+		end
+		-- Etiqueta con espadas cruzadas
+		pieza(Vector3.new(0.9, 0.82, 0.08), CFrame.new(0, -0.38, 0.56), Enum.Material.SmoothPlastic, Color3.fromRGB(236, 220, 180))
+		for _, ang in ipairs({ 40, -40 }) do
+			local giro = CFrame.new(0, -0.38, 0.62) * CFrame.Angles(0, 0, math.rad(ang))
+			pieza(Vector3.new(0.08, 0.66, 0.05), giro, Enum.Material.SmoothPlastic, Color3.fromRGB(120, 124, 134))
+			pieza(Vector3.new(0.26, 0.06, 0.05), giro * CFrame.new(0, -0.2, 0), Enum.Material.SmoothPlastic, Color3.fromRGB(150, 40, 30))
+		end
+	elseif nombre == "PocionDefensa" then
+		-- (2026-12-09) Aumento de Defensa: vial alto de liquido azul acero con anillas de hierro y un escudo en
+		-- la etiqueta.
+		local vidrio = Color3.fromRGB(214, 228, 250)
+		local azul = Color3.fromRGB(56, 116, 236)
+		local acero = Color3.fromRGB(150, 158, 172)
+		local vertical = CFrame.Angles(0, 0, math.rad(90)) -- el eje de un Cylinder es X
+		pieza(Vector3.new(2.2, 1.15, 1.15), CFrame.new(0, -0.35, 0) * vertical, Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Cylinder).Transparency = 0.6
+		pieza(Vector3.new(1.85, 0.95, 0.95), CFrame.new(0, -0.48, 0) * vertical, Enum.Material.SmoothPlastic, azul, Enum.PartType.Cylinder)
+		for _, y in ipairs({ -1.3, 0.6 }) do
+			pieza(Vector3.new(0.14, 1.24, 1.24), CFrame.new(0, y, 0) * vertical, Enum.Material.Metal, acero, Enum.PartType.Cylinder)
+		end
+		pieza(Vector3.new(0.28, 1.4, 0.28), CFrame.new(-0.32, -0.4, 0.4), Enum.Material.Neon, Color3.fromRGB(150, 200, 255)).Transparency = 0.35
+		pieza(Vector3.new(0.5, 0.36, 0.36), CFrame.new(0, 0.96, 0) * vertical, Enum.Material.SmoothPlastic, vidrio, Enum.PartType.Cylinder).Transparency = 0.45
+		pieza(Vector3.new(0.34, 0.52, 0.52), CFrame.new(0, 1.3, 0) * vertical, Enum.Material.Metal, acero, Enum.PartType.Cylinder)
+		pieza(Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 1.55, 0), Enum.Material.Metal, acero, Enum.PartType.Ball)
+		-- Etiqueta con escudo
+		pieza(Vector3.new(0.78, 0.84, 0.08), CFrame.new(0, -0.4, 0.56), Enum.Material.SmoothPlastic, Color3.fromRGB(236, 220, 180))
+		pieza(Vector3.new(0.46, 0.36, 0.05), CFrame.new(0, -0.3, 0.62), Enum.Material.SmoothPlastic, Color3.fromRGB(40, 80, 170))
+		-- Punta del escudo: cuadrado girado 45 grados bajo el rectangulo
+		pieza(Vector3.new(0.33, 0.33, 0.05), CFrame.new(0, -0.47, 0.62) * CFrame.Angles(0, 0, math.rad(45)), Enum.Material.SmoothPlastic, Color3.fromRGB(40, 80, 170))
+		pieza(Vector3.new(0.06, 0.5, 0.055), CFrame.new(0, -0.38, 0.63), Enum.Material.SmoothPlastic, Color3.fromRGB(230, 196, 90))
 	elseif nombre == "Hierro" then
 		-- Mena: roca parda con nodulos de hematites rojiza y destellos metalicos
 		local roca = Color3.fromRGB(96, 86, 80)
@@ -538,7 +619,7 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
 	elseif nombre == "CascoCuarzo" or nombre == "CorazaCuarzo" or nombre == "PernerasCuarzo"
-		or nombre == "CascoHierro" or nombre == "CorazaHierro" or nombre == "PernerasHierro" then
+		or nombre == "CascoHierro" or nombre == "CorazaHierro" or nombre == "PernerasHierro" or nombre == "CascoVikingo" then
 		-- Armadura (cuarzo o hierro): su frente es -Z (como el personaje) y la camara mira desde +Z, asi que se
 		-- gira media vuelta mas un poco (vista 3/4) y se inclina hacia la camara para ver tambien la parte de arriba.
 		local giro = if nombre == "PernerasCuarzo" or nombre == "PernerasHierro" then 20 else 28
@@ -551,6 +632,12 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "LibroDeLosMuertos" then
 		-- Grimorio de pie con la tapa (cara -Z) hacia la camara en 3/4 y un poco desde arriba
 		return CFrame.Angles(math.rad(10), math.pi + math.rad(24), 0)
+	elseif nombre == "HachaVikinga" then
+		-- (2026-12-09) Hoja de perfil (su plano YZ hacia la camara), mango en diagonal y la cabeza arriba a la derecha
+		return CFrame.Angles(0, 0, math.rad(-40)) * CFrame.Angles(0, math.rad(-75), 0)
+	elseif nombre == "ArcoEsqueleto" then
+		-- (2026-12-09) Arco de perfil (se ve la curva de las palas y la cuerda), algo inclinado
+		return CFrame.Angles(0, 0, math.rad(-30)) * CFrame.Angles(0, math.rad(-80), 0)
 	elseif Mascotas.es(nombre) then
 		-- Invocador de mascota: el icono ya mira a +Z (la camara); recto, con un leve 3/4 y vista desde arriba
 		return CFrame.Angles(math.rad(10), math.rad(-18), 0)
@@ -569,6 +656,8 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualMaza")
 		or tool:FindFirstChild("VisualBaculo")
 		or tool:FindFirstChild("VisualLibro")
+		or tool:FindFirstChild("VisualHacha")
+		or tool:FindFirstChild("VisualArco")
 		or tool:FindFirstChild(Mascotas.VISUAL)
 		or tool:FindFirstChild("Handle")
 	if not visual then

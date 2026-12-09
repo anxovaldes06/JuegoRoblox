@@ -237,7 +237,7 @@ ControladorInputs.alCambiarPantalla(function()
 	aplicarDisposicion()
 end)
 
--- Indicador compacto de Voltereta (Q) a la derecha de la hotbar (en PC)
+-- Indicador compacto de Voltereta (SHIFT) a la derecha de la hotbar (en PC)
 local indicadorRodar = Instance.new("Frame")
 indicadorRodar.Name = "IndicadorVoltereta"
 indicadorRodar.AnchorPoint = Vector2.new(0, 1)
@@ -262,7 +262,8 @@ veloRodar.BorderSizePixel = 0
 veloRodar.ZIndex = 3
 veloRodar.Parent = indicadorRodar
 
-MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "[Q]", UDim2.fromScale(0.1, 0.12), UDim2.fromScale(0.8, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
+-- (2026-12-09) La voltereta pasa de Q a LeftShift (Q cambia de hueco de pocion; ver BarraPociones)
+MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "SHIFT", UDim2.fromScale(0.06, 0.12), UDim2.fromScale(0.88, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
 local lblSubRodar = MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
 
 -- ============================================================================

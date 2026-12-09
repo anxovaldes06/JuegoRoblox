@@ -17,7 +17,9 @@ local ConfigMontura = {
 	ALTURA_CABALLO = 7.4, -- alto de la malla del caballo (studs)
 	ETIQUETA = "MonturaJugador", -- CollectionService: AnimacionCaballos anima sus patas
 	-- (2026-12-05) 1000 Oro; el establo solo abre tras la mision del Jinete y el Mago (Perfil.MisionJineteMago = 4)
-	PRECIO_CABALLO = 1000, -- Oro (Caballero Jinete)
+	-- (2026-12-09) Rebalanceo: 900 Oro (el Oro por baja de los enemigos Nv 6-7 baja ~30%; sigue costando ~4 bajas
+	-- de Trol / Guardian mas lo ahorrado durante la mision)
+	PRECIO_CABALLO = 900, -- Oro (Caballero Jinete)
 	ENFRIAMIENTO = 1.75, -- s entre invocar y guardar (antispam)
 	ALCANCE_JINETE = 18, -- studs al Caballero Jinete para usar su menu (igual que el resto de NPC)
 

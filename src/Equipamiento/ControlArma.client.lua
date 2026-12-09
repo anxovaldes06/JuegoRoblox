@@ -32,6 +32,14 @@
 -- lateral, tensado hasta la mejilla y suelta) y se avisa AnimacionCombate("Arco", 1) para que SistemaCombate lo
 -- publique en AnimArco y el resto de clientes lo vean. En FRACCION_SUELTA se dispara el BindableEvent "Disparo"
 -- de la propia Tool (si existe) con el punto apuntado, para el arco jugable que lance la flecha.
+--
+-- (2026-12-09) Botin de los esqueletos vikingos (BotinEnemigos clona aqui este script):
+--   * Hacha Vikinga (TipoArma = "Hacha"): 2 hachazos alternos (AnimacionCombate.hachazo), enfriamiento 0.78 s, remote
+--     AnimacionCombate("Hachazo") y AtacarEnemigo en el impacto, como la Maza.
+--   * Arco Esqueleto (TipoArma = "Arco"): al pulsar se anima el disparo y se envia DispararArco(punto): el punto sale
+--     del mismo raycast camara -> raton que el Baculo (centro de la pantalla con el boton tactil Atacar o R2), con
+--     ALCANCE_ARCO (70 studs). El servidor valida y lanza la flecha en la suelta. El arco se sujeta con la mano
+--     izquierda: al equiparlo se suelda en local (ModelosEquipo.agarrarArco) sin esperar al servidor.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -51,18 +59,31 @@ local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInp
 local tipoArma = herramienta:GetAttribute("TipoArma")
 local esMaza = tipoArma == "Maza" or herramienta.Name == "MazaConPinchos"
 local esBaculo = tipoArma == "Baculo" or herramienta.Name == "BaculoAmatista"
-local esArco = tipoArma == "Arco"
+local esArco = tipoArma == "Arco" or herramienta.Name == "ArcoEsqueleto"
+local esHacha = tipoArma == "Hacha" or herramienta.Name == "HachaVikinga"
 local LanzarRayoBaculo: RemoteEvent? = if esBaculo then Remotes:WaitForChild("LanzarRayoBaculo") :: RemoteEvent else nil
+-- (2026-12-09) Lo crea SistemaCombate en runtime (asegurarRemote)
+local DispararArco: RemoteEvent? = if esArco then Remotes:WaitForChild("DispararArco", 30) :: RemoteEvent? else nil
 local ALCANCE_BACULO = 35 -- igual que SistemaCombate
+local ALCANCE_ARCO = 70 -- igual que SistemaCombate
+local ModelosEquipo = if esArco then require(ReplicatedStorage:WaitForChild("ModelosEquipo")) :: any else nil
 
--- Un poco mayores que los del servidor (espada 0.45, maza 1.05, baculo 0.75) para no perder golpes por latencia
+-- Un poco mayores que los del servidor (espada 0.45, maza 1.05, hacha 0.75, baculo 0.75, arco 0.9) para no perder
+-- golpes por latencia
 local COOLDOWN_ATAQUE = if esArco then AnimacionCombate.DURACION_DISPARO_ARCO + 0.05
 	elseif esBaculo then 0.8
 	elseif esMaza then 1.12
+	elseif esHacha then 0.78
 	else 0.47
-local NUM_VARIANTES = if esMaza then AnimacionCombate.NUM_VARIANTES_MAZA else AnimacionCombate.NUM_VARIANTES
-local DURACION = if esMaza then AnimacionCombate.DURACION_MAZAZO else AnimacionCombate.DURACION_TAJO
-local IMPACTO = if esMaza then AnimacionCombate.FRACCION_IMPACTO_MAZA else AnimacionCombate.FRACCION_IMPACTO
+local NUM_VARIANTES = if esMaza then AnimacionCombate.NUM_VARIANTES_MAZA
+	elseif esHacha then AnimacionCombate.NUM_VARIANTES_HACHA
+	else AnimacionCombate.NUM_VARIANTES
+local DURACION = if esMaza then AnimacionCombate.DURACION_MAZAZO
+	elseif esHacha then AnimacionCombate.DURACION_HACHAZO
+	else AnimacionCombate.DURACION_TAJO
+local IMPACTO = if esMaza then AnimacionCombate.FRACCION_IMPACTO_MAZA
+	elseif esHacha then AnimacionCombate.FRACCION_IMPACTO_HACHA
+	else AnimacionCombate.FRACCION_IMPACTO
 
 local equipada = false
 local ultimo = 0
@@ -93,7 +114,7 @@ local function puntoApuntado(char: Model, alCentro: boolean): Vector3?
 		then camara.ViewportSize / 2
 		else UserInputService:GetMouseLocation()
 	local rayo = camara:ViewportPointToRay(pantalla.X, pantalla.Y)
-	local largo = (camara.CFrame.Position - raiz.Position).Magnitude + ALCANCE_BACULO
+	local largo = (camara.CFrame.Position - raiz.Position).Magnitude + (if esArco then ALCANCE_ARCO else ALCANCE_BACULO)
 	local excluir: { Instance } = { char }
 	local monturas = Workspace:FindFirstChild("Monturas")
 	if monturas then
@@ -138,16 +159,15 @@ local function atacar(porToque: boolean?)
 		return
 	end
 	if esArco then
+		-- (2026-12-09) Arco Esqueleto: el servidor valida, publica AnimArco y lanza la flecha en la suelta
+		local remoto = DispararArco
+		local apuntado = puntoApuntado(char, porToque == true or not UserInputService.MouseEnabled)
+		if not remoto or not apuntado then
+			return
+		end
 		token += 1
-		local miToken = token
 		AnimacionCombate.disparoArco(char, true)
-		AnimacionCombateRemote:FireServer("Arco", 1)
-		task.delay(AnimacionCombate.DURACION_DISPARO_ARCO * AnimacionCombate.FRACCION_SUELTA, function()
-			local disparo = herramienta:FindFirstChild("Disparo")
-			if miToken == token and equipada and disparo and disparo:IsA("BindableEvent") then
-				disparo:Fire(puntoApuntado(char, porToque == true or not UserInputService.MouseEnabled))
-			end
-		end)
+		remoto:FireServer(apuntado)
 		return
 	end
 
@@ -159,6 +179,9 @@ local function atacar(porToque: boolean?)
 	if esMaza then
 		AnimacionCombate.mazazo(char, variante, true, true)
 		AnimacionCombateRemote:FireServer("Mazazo", variante)
+	elseif esHacha then
+		AnimacionCombate.hachazo(char, variante, true, true)
+		AnimacionCombateRemote:FireServer("Hachazo", variante)
 	else
 		AnimacionCombate.tajo(char, variante, true)
 		AnimacionCombateRemote:FireServer("Tajo", variante)
@@ -242,6 +265,11 @@ end
 herramienta.Equipped:Connect(function()
 	equipada = true
 	mostrarBotonTactil(true)
+	-- (2026-12-09) El arco va en la mano izquierda: se suelda ya en local (el servidor lo replica despues)
+	local char = personaje()
+	if esArco and ModelosEquipo and char then
+		pcall(ModelosEquipo.agarrarArco, herramienta, char)
+	end
 end)
 
 herramienta.Unequipped:Connect(function()

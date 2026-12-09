@@ -72,6 +72,17 @@ local PERFIL_POR_DEFECTO = {
 	MisionCazador = 5,
 	PaseReclamado = 0,
 	Pociones = 0, -- Pociones de Curacion en inventario (Mercader; se usan con R)
+	-- (2026-12-09) Pociones del Comerciante Clandestino (ReplicatedStorage.Pociones): consumibles temporales
+	PocionesEstamina = 0, -- Pocion de Reduccion de Estamina
+	PocionesFuerza = 0, -- Pocion de Aumento de Fuerza
+	PocionesDefensa = 0, -- Pocion de Aumento de Defensa
+	-- Barra de 4 huecos de pociones (BarraPociones): codigo de la pocion de cada hueco (0 vacio, 1 Curacion,
+	-- 2 Estamina, 3 Fuerza, 4 Defensa) y hueco activo (1..4, Q lo cambia y R lo bebe)
+	HuecoPocion1 = 1,
+	HuecoPocion2 = 2,
+	HuecoPocion3 = 3,
+	HuecoPocion4 = 4,
+	HuecoPocionActivo = 1,
 	TienePipa = 0, -- 1 = compro la Pipa de fumar al Alquimista (SistemaAlquimista la entrega al aparecer)
 	TienePico = 0, -- 1 = compro el Pico al Demoledor (SistemaNPCsChozas lo entrega al aparecer)
 	TieneFlautaPan = 0, -- 1 = compro la Flauta de Pan al Medico Brujo (SistemaNPCsChozas la entrega al aparecer)
@@ -111,6 +122,15 @@ local PERFIL_POR_DEFECTO = {
 	EsqueletosCementerio = 0,
 	-- Libro de los Muertos (recompensa del Cura): objeto unico (ObjetosUnicos) que habilita el altar del Cementerio.
 	TieneLibroDeLosMuertos = 0,
+	-- (2026-12-09) Botin de los Esqueletos Vikingos (BotinEnemigos, 15% cada uno): objetos unicos (ObjetosUnicos;
+	-- 1 = lo tiene, -1 = guardado en el almacen de Paco). Casco Vikingo (A1, Guerrero), Hacha Vikinga (arma
+	-- principal, Guerrero) y Arco Esqueleto (arma principal, Arquero).
+	TieneCascoVikingo = 0,
+	TieneHachaVikinga = 0,
+	TieneArcoEsqueleto = 0,
+	-- 1 = este jugador ya invoco al jefe en el altar del Cementerio: desde entonces los esqueletos del Cementerio
+	-- reaparecen con normalidad (modo farmeo) en cualquier servidor en el que este (SistemaCura).
+	JefeCementerioInvocado = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
@@ -125,10 +145,14 @@ local function defensaArmadura(player: Player): number
 	return if type(v) == "number" then math.max(0, v) else 0
 end
 
-local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con SistemaEconomia)
+local MAX_POCIONES = 20 -- tope de inventario (debe coincidir con ReplicatedStorage.Pociones)
+local MAX_POCIONES_BUFF = 10 -- tope de cada pocion del Comerciante Clandestino (ReplicatedStorage.Pociones)
+
+-- (2026-12-09) Formulas compartidas con el HUD y el panel de atributos (ReplicatedStorage.Progresion)
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 
 local function vidaMaxima(nivel: number, nivelVida: number): number
-	return 100 + (nivel - 1) * 15 + (nivelVida - 1) * 25
+	return Progresion.vidaMaxima(nivel, nivelVida)
 end
 
 local function clave(player: Player): string
@@ -179,7 +203,9 @@ local function enviarEstadoAtributos(player: Player)
 		defensaArmadura = extraArmadura, -- piezas equipadas (cuarzo 5/3/2, hierro 8/5/3: Coraza > Casco > Perneras)
 		defensaTotal = math.max(1, defensaBase) + extraArmadura, -- la que usa SistemaCombate
 		vidaMax = vidaMaxima(if nivel then nivel.Value else 1, if vida then vida.Value else 1),
-		estaminaMax = 100 + (if estamina then estamina.Value else 1) * 10,
+		estaminaMax = Progresion.estaminaMaxima(if estamina then estamina.Value else 1),
+		mitigacion = Progresion.mitigacion(math.max(1, defensaBase) + extraArmadura),
+		xpSiguiente = Progresion.xpParaSubir(if nivel then nivel.Value else 1),
 	})
 end
 
@@ -229,6 +255,23 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	if pociones then
 		pociones.Value = math.clamp(pociones.Value, 0, MAX_POCIONES)
 	end
+	-- (2026-12-09) Pociones del Comerciante Clandestino y huecos de la barra de pociones
+	for _, nombre in ipairs({ "PocionesEstamina", "PocionesFuerza", "PocionesDefensa" }) do
+		local v = perfil:FindFirstChild(nombre) :: IntValue?
+		if v then
+			v.Value = math.clamp(v.Value, 0, MAX_POCIONES_BUFF)
+		end
+	end
+	for i = 1, 4 do
+		local v = perfil:FindFirstChild("HuecoPocion" .. i) :: IntValue?
+		if v then
+			v.Value = math.clamp(v.Value, 0, 4)
+		end
+	end
+	local huecoActivo = perfil:FindFirstChild("HuecoPocionActivo") :: IntValue?
+	if huecoActivo then
+		huecoActivo.Value = math.clamp(huecoActivo.Value, 1, 4)
+	end
 	local misionJinete = perfil:FindFirstChild("MisionJineteMago") :: IntValue?
 	if misionJinete then
 		misionJinete.Value = math.clamp(misionJinete.Value, 0, 4)
@@ -243,7 +286,20 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	end
 	local libro = perfil:FindFirstChild("TieneLibroDeLosMuertos") :: IntValue?
 	if libro then
-		libro.Value = math.clamp(libro.Value, 0, 1)
+		-- (2026-12-09) -1 = guardado en el almacen de Paco (ObjetosUnicos.EN_ALMACEN): antes se acotaba a 0..1 y el
+		-- libro guardado se daba por perdido al volver a entrar
+		libro.Value = math.clamp(libro.Value, -1, 1)
+	end
+	-- (2026-12-09) Botin de los Esqueletos Vikingos: 0/1, o -1 si esta guardado en el almacen de Paco
+	for _, nombre in ipairs({ "TieneCascoVikingo", "TieneHachaVikinga", "TieneArcoEsqueleto" }) do
+		local v = perfil:FindFirstChild(nombre) :: IntValue?
+		if v then
+			v.Value = math.clamp(v.Value, -1, 1)
+		end
+	end
+	local jefeCementerio = perfil:FindFirstChild("JefeCementerioInvocado") :: IntValue?
+	if jefeCementerio then
+		jefeCementerio.Value = math.clamp(jefeCementerio.Value, 0, 1)
 	end
 
 	player:SetAttribute("DatosCargados", ok)
@@ -295,8 +351,8 @@ local function subirNiveles(player: Player, stats: Folder, perfil: Folder)
 	local puntos = perfil:FindFirstChild("PuntosAtributo") :: IntValue
 
 	local subio = false
-	while xp.Value >= nivel.Value * 150 do
-		xp.Value -= nivel.Value * 150
+	while xp.Value >= Progresion.xpParaSubir(nivel.Value) do
+		xp.Value -= Progresion.xpParaSubir(nivel.Value)
 		nivel.Value += 1
 		puntos.Value += PUNTOS_POR_NIVEL
 		subio = true
@@ -346,6 +402,8 @@ local function crearEstadisticas(player: Player)
 	xp.Changed:Connect(function()
 		subirNiveles(player, stats, perfil)
 	end)
+	-- (2026-12-09) Con la curva nueva un perfil guardado puede traer ya XP de sobra para subir
+	task.defer(subirNiveles, player, stats, perfil)
 	nivel.Changed:Connect(function()
 		aplicarVida(player, true)
 		enviarEstadoAtributos(player)

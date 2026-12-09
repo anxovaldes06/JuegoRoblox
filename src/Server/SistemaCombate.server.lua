@@ -23,6 +23,13 @@
 -- sobre ese enemigo (o sobre el suelo apuntado si no hay ninguno). Dano magico = Fuerza * MULTIPLICADOR_BACULO +
 -- BASE_BACULO, reducido por la resistencia del enemigo. ReaccionCombate { tipo = "rayo", punto } a todos los
 -- clientes (ReaccionesCombate dibuja los rayos desde el cielo) y { tipo = "golpe", arma = "baculo" } si impacta.
+--
+-- (2026-12-09) Botin de los Esqueletos Vikingos (BotinEnemigos crea las Tools):
+--   * Hacha Vikinga (Tool "HachaVikinga", TipoArma = "Hacha"): cuerpo a cuerpo con dano (Fuerza + Afilado * 4) * 1.6,
+--     enfriamiento 0.75 s, 10 de estamina, ignora un cuarto de la resistencia; animacion propia publicada en
+--     AnimHachazo (Vector2 seq, variante) y funda al costado (HachaEnfundada) cuando esta en H1 guardada.
+--   * Arco Esqueleto (Tool "ArcoEsqueleto", TipoArma = "Arco"): remote DispararArco(punto) -> validacion,
+--     AnimArco y flecha simulada en el servidor (ver "Arco Esqueleto" mas abajo). Dano Fuerza * 1.15 + 10.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -38,6 +45,8 @@ local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 -- (2026-12-05) Botin especial de las Minas de Amatista (Nucleo de Amatista y Amatista Reluciente)
 local BotinEnemigos = require(ServerScriptService:WaitForChild("BotinEnemigos"))
+-- (2026-12-09) Buffs de las pociones del Comerciante Clandestino (Estamina / Fuerza / Defensa)
+local Pociones = require(ReplicatedStorage:WaitForChild("Pociones"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -67,14 +76,19 @@ local ReaccionCombate = asegurarRemote("ReaccionCombate")
 local AlternarEscudo = asegurarRemote("AlternarEscudo")
 -- Cliente -> servidor (Baculo de Amatista): punto al que apunta el jugador (Vector3). El servidor traza el rayo.
 local LanzarRayoBaculo = asegurarRemote("LanzarRayoBaculo")
+-- (2026-12-09) Cliente -> servidor (Arco Esqueleto): punto apuntado (Vector3). El servidor lanza y simula la flecha.
+local DispararArco = asegurarRemote("DispararArco")
 
 -- Reaccion fisica al espadazo: empujon y micro-aturdimiento (lo respeta IAEnemigos via AturdidoHasta).
 local EMPUJE_GOLPE = 16
 local ATURDIDO_GOLPE = 0.22
 
+-- (2026-12-09) Rebalanceo de estamina: atacar cuesta algo mas (la regeneracion no empieza hasta RETRASO_REGEN
+-- despues del ultimo gasto, asi que encadenar tajos vacia la barra) y defenderse cuesta menos (alzar el escudo
+-- y rodar), para premiar bloquear y esquivar frente a atacar sin parar.
 local ENFRIAMIENTO_ATAQUE = 0.45
 local ALCANCE_MAXIMO = 15
-local COSTE_ESTAMINA_ESPADA = 6
+local COSTE_ESTAMINA_ESPADA = 7 -- antes 6
 local BONO_AFILADO = 4
 local ESPERA_REAPARICION = 12
 local VARIANTES_TAJO = 4
@@ -83,8 +97,8 @@ local VARIANTES_TAJO = 4
 local NOMBRE_MAZA = "MazaConPinchos"
 local MULTIPLICADOR_MAZA = 2.2 -- sobre el dano de la espada (Fuerza + Afilado * BONO_AFILADO)
 local ENFRIAMIENTO_MAZA = 1.05 -- espada 0.45
-local ENFRIAMIENTO_ARCO = 1.05 -- disparo con arco (la animacion dura 1.15 s)
-local COSTE_ESTAMINA_MAZA = 14
+local ENFRIAMIENTO_ARCO = 0.9 -- disparo con arco (2026-12-09: la animacion dura 0.88 s)
+local COSTE_ESTAMINA_MAZA = 15 -- antes 14
 local PENETRACION_MAZA = 0.5 -- ignora la mitad de la resistencia del enemigo (golpe contundente)
 local EMPUJE_MAZA = 26
 local ATURDIDO_MAZA = 0.55
@@ -97,7 +111,7 @@ local TIPO_TROL = "TrolCaverna"
 -- Baculo de Amatista: rayos morados a distancia
 local NOMBRE_BACULO = "BaculoAmatista"
 local ENFRIAMIENTO_BACULO = 0.75
-local COSTE_ESTAMINA_BACULO = 10
+local COSTE_ESTAMINA_BACULO = 12 -- antes 10
 local ALCANCE_BACULO = 35 -- studs desde la punta del baculo (2026-12-05: recortado de 55)
 local PASILLO_BACULO = 2.2 -- radio minimo del pasillo de tolerancia alrededor del rayo
 local RETRASO_RAYO = 0.32 -- s desde el aviso hasta que cae el rayo (AnimacionCombate: 0.65 * 0.5, baculo abajo)
@@ -105,22 +119,44 @@ local MULTIPLICADOR_BACULO = 1.25 -- sobre la Fuerza
 local BASE_BACULO = 12 -- dano magico base
 local DISTANCIA_PUNTA_MAXIMA = 8 -- la punta del baculo no puede estar mas lejos del jugador (antitrampas)
 
+-- (2026-12-09) Hacha Vikinga (botin del Esqueleto Guerrero, BotinEnemigos): entre la espada y la maza
+local NOMBRE_HACHA = "HachaVikinga"
+local MULTIPLICADOR_HACHA = 1.6 -- sobre el dano de la espada (espada x1, maza x2.2)
+local ENFRIAMIENTO_HACHA = 0.75 -- espada 0.45, maza 1.05
+local COSTE_ESTAMINA_HACHA = 10 -- espada 6, maza 14
+local PENETRACION_HACHA = 0.25 -- ignora un cuarto de la resistencia (maza la mitad)
+local EMPUJE_HACHA = 20
+local ATURDIDO_HACHA = 0.35
+local VARIANTES_HACHAZO = 2
+
+-- (2026-12-09) Arco Esqueleto (botin del Esqueleto Arquero): flechas reales simuladas en el servidor
+local NOMBRE_ARCO = "ArcoEsqueleto"
+local COSTE_ESTAMINA_ARCO = 8
+local ALCANCE_ARCO = 70 -- studs de recorrido maximo de la flecha
+local VELOCIDAD_FLECHA = 110 -- studs/s
+local GRAVEDAD_FLECHA = 22 -- studs/s^2 (parabola suave; se compensa al apuntar)
+local RETRASO_FLECHA = 0.63 -- s hasta la suelta (AnimacionCombate: DURACION_DISPARO_ARCO 0.88 * FRACCION_SUELTA 0.72)
+local MULTIPLICADOR_ARCO = 1.15 -- sobre la Fuerza
+local BASE_ARCO = 10
+local RADIO_FLECHA = 1.1 -- tolerancia alrededor de la raiz del enemigo (modelos finos, latencia)
+local DISTANCIA_ARCO_MAXIMA = 8 -- el punto de salida no puede estar mas lejos del jugador (antitrampas)
+
 -- Escudo: bloquea el 100% del dano de UN golpe por uso.
 -- Estamina (2026-11-28): alzar el escudo tiene un coste inicial y, mientras sigue alzado, drena estamina
 -- de forma progresiva (el drenaje crece con el tiempo que lleva en guardia). Si la estamina llega a 0 la
 -- guardia se rompe: el escudo baja solo y entra en un enfriamiento largo. La voltereta tambien cuesta.
 -- Tras cualquier gasto la regeneracion espera RETRASO_REGEN antes de empezar.
-local REGEN_ESTAMINA_SEG = 14
-local RETRASO_REGEN = 0.8 -- s sin regenerar despues de gastar estamina
-local COSTE_ACTIVACION_ESCUDO = 18 -- se paga al alzar el escudo (-1 por nivel de escudo, minimo 10)
-local COSTE_ACTIVACION_MINIMO = 10
-local DRENAJE_ESCUDO_BASE = 9 -- estamina/s al empezar la guardia
+local REGEN_ESTAMINA_SEG = 16 -- antes 14
+local RETRASO_REGEN = 0.75 -- s sin regenerar despues de gastar estamina (antes 0.8)
+local COSTE_ACTIVACION_ESCUDO = 15 -- se paga al alzar el escudo (-1 por nivel de escudo, minimo 9; antes 18/10)
+local COSTE_ACTIVACION_MINIMO = 9
+local DRENAJE_ESCUDO_BASE = 8 -- estamina/s al empezar la guardia (antes 9)
 local DRENAJE_ESCUDO_RAMPA = 6 -- estamina/s que se suman por cada segundo en guardia
-local DRENAJE_ESCUDO_MAXIMO = 28 -- tope del drenaje (estamina/s)
+local DRENAJE_ESCUDO_MAXIMO = 26 -- tope del drenaje (estamina/s; antes 28)
 local COOLDOWN_TRAS_BLOQUEO = 2.0 -- tras absorber un golpe
 local COOLDOWN_TRAS_GUARDIA = 1.0 -- tras bajar el escudo (soltar la tecla) sin haber bloqueado
 local COOLDOWN_GUARDIA_ROTA = 2.5 -- tras agotar la estamina con el escudo alzado
-local COSTE_VOLTERETA = 20 -- estamina por voltereta (el cliente no rueda si no llega)
+local COSTE_VOLTERETA = 18 -- estamina por voltereta (el cliente no rueda si no llega; antes 20)
 
 -- Vida, dano, resistencia y recompensas de cada enemigo: ReplicatedStorage.ConfigEnemigos
 -- (curva Duende -> Bandido -> Arana -> Lobo -> Golem de Cuarzo).
@@ -157,11 +193,15 @@ type DatosEscudo = {
 	ultimoTajo: number,
 	seqTajo: number,
 	seqMazazo: number,
+	seqHachazo: number,
 	seqArco: number,
 	seqBaculo: number,
 	seqBloqueo: number,
 }
 local estadosEscudo: { [Player]: DatosEscudo } = {}
+-- (2026-12-09) Dueno de cada estado, para aplicar el buff de la Pocion de Reduccion de Estamina en cualquier
+-- gasto (tajos, mazazos, rayos, flechas, escudo alzado y su drenaje, voltereta): ver gastarEstamina.
+local jugadorDeEstado: { [DatosEscudo]: Player } = setmetatable({}, { __mode = "k" }) :: any
 
 local prototipos = ServerStorage:FindFirstChild("PrototiposEnemigos")
 if not prototipos then
@@ -181,8 +221,10 @@ end
 
 -- Defensa con la que se mitiga el dano: Perfil.Defensa (minimo 1) + la armadura equipada en A1..A3
 -- (atributo DefensaArmadura que publica SistemaInventario: Coraza de Cuarzo 5 > Casco 3 > Perneras 2).
-local MITIGACION_POR_PUNTO = 0.04
-local MITIGACION_MAXIMA = 0.65
+-- (2026-12-09) Valores en ReplicatedStorage.Progresion: 3% por punto, tope 60% (antes 4% y 65%)
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
+local MITIGACION_POR_PUNTO = Progresion.MITIGACION_POR_PUNTO
+local MITIGACION_MAXIMA = Progresion.MITIGACION_MAXIMA
 
 local function defensaTotal(player: Player): number
 	local extra = player:GetAttribute("DefensaArmadura")
@@ -206,7 +248,7 @@ end
 
 -- Estado unico de Estamina/Bloqueo: lo usan la espada, el escudo y el dano recibido.
 local function maxEstamina(player: Player): number
-	return 100 + math.max(1, valorPerfil(player, "Estamina")) * 10
+	return Progresion.estaminaMaxima(valorPerfil(player, "Estamina"))
 end
 
 local function obtenerEstado(player: Player): DatosEscudo
@@ -227,11 +269,13 @@ local function obtenerEstado(player: Player): DatosEscudo
 		ultimoTajo = 0,
 		seqTajo = 0,
 		seqMazazo = 0,
+		seqHachazo = 0,
 		seqArco = 0,
 		seqBaculo = 0,
 		seqBloqueo = 0,
 	}
 	estadosEscudo[player] = e
+	jugadorDeEstado[e] = player
 	return e
 end
 
@@ -252,9 +296,18 @@ local function drenajeEscudo(player: Player, segundos: number): number
 	return bruto * factor
 end
 
--- Gasta estamina (sin bajar de 0) y retrasa la regeneracion.
+-- Coste real de una accion para el jugador (con la Pocion de Reduccion de Estamina, x0.6). Usarlo tambien en
+-- las comprobaciones "estamina < coste" para que cuadren con lo que se cobra.
+local function costeEstaminaReal(player: Player, base: number): number
+	return base * Pociones.factorCosteEstamina(player)
+end
+
+-- Gasta estamina (sin bajar de 0) y retrasa la regeneracion. `cantidad` es el coste BASE: el buff de
+-- estamina se aplica aqui.
 local function gastarEstamina(e: DatosEscudo, cantidad: number)
-	e.estamina = math.max(0, e.estamina - cantidad)
+	local dueno = jugadorDeEstado[e]
+	local real = if dueno then costeEstaminaReal(dueno, cantidad) else cantidad
+	e.estamina = math.max(0, e.estamina - real)
 	e.regenDesde = os.clock() + RETRASO_REGEN
 end
 
@@ -292,11 +345,12 @@ local function sincronizar(player: Player, evento: string?)
 		-- Drenaje de la guardia para el HUD: el cliente lo calcula en vivo con
 		-- min(drenajeMax, drenajeBase + drenajeRampa * segundosEnGuardia) desde guardiaDesde (tiempo de servidor)
 		guardiaDesde = if e.bloqueando then aTiempoServidor(e.guardiaDesde) else 0,
-		drenajeBase = drenajeEscudo(player, 0),
-		drenajeRampa = drenajeEscudo(player, 1) - drenajeEscudo(player, 0),
-		drenajeMax = drenajeEscudo(player, math.huge),
-		costeActivacion = costeActivacion(player),
-		costeVoltereta = COSTE_VOLTERETA,
+		-- (2026-12-09) Con la Pocion de Reduccion de Estamina los costes y el drenaje que se ven son los reales
+		drenajeBase = costeEstaminaReal(player, drenajeEscudo(player, 0)),
+		drenajeRampa = costeEstaminaReal(player, drenajeEscudo(player, 1) - drenajeEscudo(player, 0)),
+		drenajeMax = costeEstaminaReal(player, drenajeEscudo(player, math.huge)),
+		costeActivacion = math.ceil(costeEstaminaReal(player, costeActivacion(player))),
+		costeVoltereta = math.ceil(costeEstaminaReal(player, COSTE_VOLTERETA)),
 		evento = evento,
 	})
 end
@@ -342,10 +396,20 @@ local function armaEnMano(player: Player): string?
 	if baculo and baculo:IsA("Tool") then
 		return "baculo"
 	end
+	-- (2026-12-09) Botin de los esqueletos vikingos
+	local hacha = character:FindFirstChild(NOMBRE_HACHA)
+	if hacha and hacha:IsA("Tool") then
+		return "hacha"
+	end
+	local arco = character:FindFirstChild(NOMBRE_ARCO)
+	if arco and arco:IsA("Tool") then
+		return "arco"
+	end
 	return nil
 end
 
-local function danoDe(player: Player, arma: string?): number
+-- Dano BASE de cada arma (sin buffs). Usar danoDe(), que aplica la Pocion de Aumento de Fuerza.
+local function danoBaseDe(player: Player, arma: string?): number
 	local fuerza = math.max(10, valorStat(player, "Fuerza"))
 	local espada = fuerza + valorPerfil(player, "Afilado") * BONO_AFILADO
 	if arma == "maza" then
@@ -355,10 +419,26 @@ local function danoDe(player: Player, arma: string?): number
 	elseif arma == "baculo" then
 		-- Dano magico: Fuerza escalada + base (el Afilado de la Herreria es de la espada)
 		return math.floor(fuerza * MULTIPLICADOR_BACULO + BASE_BACULO + 0.5)
+	elseif arma == "hacha" then
+		-- (2026-12-09) Hacha Vikinga: base de la espada (Fuerza + Afilado) x1.6, entre la espada y la maza
+		return math.floor(espada * MULTIPLICADOR_HACHA + 0.5)
+	elseif arma == "arco" then
+		-- (2026-12-09) Flecha del Arco Esqueleto: Fuerza escalada + base (como el baculo, sin Afilado)
+		return math.floor(fuerza * MULTIPLICADOR_ARCO + BASE_ARCO + 0.5)
 	elseif arma == "espada" then
 		return espada
 	end
 	return fuerza
+end
+
+-- (2026-12-09) Dano que hace el jugador con `arma`, con el buff de la Pocion de Aumento de Fuerza (x1.25)
+local function danoDe(player: Player, arma: string?): number
+	local base = danoBaseDe(player, arma)
+	local factor = Pociones.factorDano(player)
+	if factor == 1 then
+		return base
+	end
+	return math.max(1, math.floor(base * factor + 0.5))
 end
 
 --------------------------------------------------------------------------------
@@ -465,7 +545,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	if not character then
 		return
 	end
-	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada", "BaculoEnfundado" }) do
+	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada", "BaculoEnfundado", "HachaEnfundada" }) do
 		local previa = character:FindFirstChild(nombre)
 		if previa then
 			previa:Destroy()
@@ -482,7 +562,10 @@ local function actualizarEspadaEnfundada(player: Player)
 	for _, datosArma in ipairs({
 		{ nombre = plantillaEspada and plantillaEspada.Name, crear = ModelosEquipo.crearEspadaEnfundada, funda = "FundaEspada", r15 = FUNDA_ESPADA_R15, r6 = FUNDA_ESPADA_R6 },
 		{ nombre = NOMBRE_MAZA, crear = ModelosEquipo.crearMazaEnfundada, funda = "FundaMaza", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
+		-- (2026-12-09) Hacha Vikinga en H1 guardada: al costado como la Maza
+		{ nombre = NOMBRE_HACHA, crear = ModelosEquipo.crearHachaEnfundada, funda = "FundaHacha", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
 		-- (2026-12-05) El Baculo de Amatista NO se dibuja enfundado: guardado no se ve sobre el personaje
+		-- (2026-12-09) Tampoco el Arco Esqueleto
 	}) do
 		if datosArma.nombre and datosArma.nombre == h1 then
 			local tool = mochila:FindFirstChild(datosArma.nombre)
@@ -706,29 +789,9 @@ local function obtenerParteRaizEnemigo(modelo: Model): BasePart?
 	return modelo:FindFirstChildWhichIsA("BasePart")
 end
 
+-- (2026-12-09) Barra estandar de ConfigEnemigos (relleno, color y "X / Y" con Health / MaxHealth)
 local function actualizarBarraVidaEnemigo(modelo: Model, humanoid: Humanoid)
-	local fraccion = if humanoid.MaxHealth > 0 then math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1) else 0
-	for _, desc in ipairs(modelo:GetDescendants()) do
-		if desc:IsA("BillboardGui") then
-			local fondo = desc:FindFirstChild("Fondo")
-			local barraBg = (fondo and fondo:FindFirstChild("BarraFondo")) or desc:FindFirstChild("Marco")
-			local relleno = barraBg and barraBg:FindFirstChild("Relleno")
-			if relleno and relleno:IsA("Frame") then
-				relleno.Size = UDim2.fromScale(fraccion, 1)
-				if fraccion > 0.5 then
-					relleno.BackgroundColor3 = Color3.fromRGB(88, 212, 92)
-				elseif fraccion > 0.25 then
-					relleno.BackgroundColor3 = Color3.fromRGB(240, 185, 60)
-				else
-					relleno.BackgroundColor3 = Color3.fromRGB(226, 76, 76)
-				end
-			end
-			local textoVida = barraBg and barraBg:FindFirstChild("TextoVida")
-			if textoVida and textoVida:IsA("TextLabel") then
-				textoVida.Text = string.format("%d / %d", math.ceil(humanoid.Health), math.ceil(humanoid.MaxHealth))
-			end
-		end
-	end
+	ConfigEnemigos.actualizarBarraVida(modelo, humanoid)
 end
 
 local function ocultarEnemigo(modelo: Model)
@@ -776,11 +839,9 @@ local function aplicarBalance(modelo: Model, humanoid: Humanoid)
 	humanoid.Health = cfg.vidaMaxima
 	modelo:SetAttribute("NivelEnemigo", cfg.nivel)
 	modelo:SetAttribute("ResistenciaDano", cfg.resistencia)
-	for _, desc in ipairs(modelo:GetDescendants()) do
-		if desc:IsA("TextLabel") and desc.Name == "Nombre" and desc:FindFirstAncestorOfClass("BillboardGui") then
-			desc.Text = string.format("%s · Nv %d", cfg.nombreMostrar, cfg.nivel)
-		end
-	end
+	-- (2026-12-09) Barra unica de nombre / nivel / vida (sustituye la del constructor). Se pone antes de guardar el
+	-- prototipo, asi que las reapariciones nacen ya con ella.
+	ConfigEnemigos.asegurarBarraVida(modelo, humanoid)
 end
 
 local function notificarMisionDerrota(player: Player, nombreEnemigo: string, xp: number, oro: number)
@@ -808,7 +869,8 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 	end
 
 	local mitigacion = math.min(MITIGACION_MAXIMA, (defensaTotal(player) - 1) * MITIGACION_POR_PUNTO)
-	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion)))
+	-- (2026-12-09) Pocion de Aumento de Defensa: x0.75 sobre lo que queda tras Defensa y armadura
+	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion) * Pociones.factorDanoRecibido(player)))
 	hum:TakeDamage(danoFinal)
 	return danoFinal, false, false
 end
@@ -868,9 +930,10 @@ local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: Bas
 		end
 		return
 	end
-	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then ATURDIDO_MAZA else ATURDIDO_GOLPE))
+	local hacha = arma == "hacha" -- (2026-12-09) Hacha Vikinga: empuje y aturdimiento intermedios
+	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then ATURDIDO_MAZA elseif hacha then ATURDIDO_HACHA else ATURDIDO_GOLPE))
 	if not raizEnemigo.Anchored then
-		local empuje = if maza then EMPUJE_MAZA else EMPUJE_GOLPE
+		local empuje = if maza then EMPUJE_MAZA elseif hacha then EMPUJE_HACHA elseif arma == "arco" then 8 else EMPUJE_GOLPE
 		local v = raizEnemigo.AssemblyLinearVelocity
 		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * empuje, math.max(v.Y, if maza then 9 else 4), dir.Z * empuje)
 	end
@@ -940,9 +1003,11 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	end
 
 	local maza = arma == "maza"
+	local hacha = arma == "hacha"
 	local ahora = os.clock()
-	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza)
-	if ahora - (golpeReciente[player] or 0) < (if maza then ENFRIAMIENTO_MAZA - 0.05 else ENFRIAMIENTO_ATAQUE) then
+	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza, 0.78 con el hacha)
+	local enfriamiento = if maza then ENFRIAMIENTO_MAZA - 0.05 elseif hacha then ENFRIAMIENTO_HACHA - 0.05 else ENFRIAMIENTO_ATAQUE
+	if ahora - (golpeReciente[player] or 0) < enfriamiento then
 		return
 	end
 
@@ -951,8 +1016,8 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 		return -- con el escudo alzado no se ataca
 	end
 
-	local coste = if maza then COSTE_ESTAMINA_MAZA else COSTE_ESTAMINA_ESPADA
-	if estado.estamina < coste then
+	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else COSTE_ESTAMINA_ESPADA
+	if estado.estamina < costeEstaminaReal(player, coste) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return
 	end
@@ -966,7 +1031,9 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	-- contundente y solo sufre la mitad de esa resistencia.
 	local cfg = configDe(modelo)
 	if cfg and cfg.resistencia > 0 then
-		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA) else cfg.resistencia
+		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA)
+			elseif hacha then cfg.resistencia * (1 - PENETRACION_HACHA)
+			else cfg.resistencia
 		dano = math.max(1, math.floor(dano * (1 - resistencia) + 0.5))
 	end
 	local parado = reduccionGuardia(modelo, raizEnemigo, raizJugador.Position)
@@ -1141,6 +1208,9 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 	humanoid.HealthChanged:Connect(function()
 		actualizarBarraVidaEnemigo(modelo, humanoid)
 	end)
+	humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(function()
+		actualizarBarraVidaEnemigo(modelo, humanoid)
+	end)
 
 	-- Contraataque periodico cuando un jugador esta en combate cercano.
 	-- Si IAEnemigos controla este enemigo (atributo IAControlada), el ataque lo gestiona la IA
@@ -1269,8 +1339,8 @@ AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 	-- Con el arma enfundada (en la Backpack) o con otra herramienta en la mano no se hace dano:
 	-- antes Main.client enviaba este remote en cada clic sin arma y el golpe "a punetazos" restaba vida.
 	local arma = armaEnMano(player)
-	if not arma or arma == "baculo" then
-		return -- el baculo no golpea cuerpo a cuerpo: dispara rayos (LanzarRayoBaculo)
+	if not arma or arma == "baculo" or arma == "arco" then
+		return -- el baculo y el arco no golpean cuerpo a cuerpo: rayos (LanzarRayoBaculo) y flechas (DispararArco)
 	end
 
 	if typeof(objetivoClick) == "Instance" then
@@ -1294,8 +1364,8 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 		return
 	end
 	local arma = armaEnMano(player)
-	if not arma or arma == "baculo" then
-		return -- arma enfundada (sin dano) o baculo (solo rayos)
+	if not arma or arma == "baculo" or arma == "arco" then
+		return -- arma enfundada (sin dano), baculo (solo rayos) o arco (solo flechas)
 	end
 	local cercano = buscarEnemigoCercano(raizJugador)
 	if cercano then
@@ -1444,7 +1514,7 @@ LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any
 	if estado.bloqueando then
 		return -- con el escudo alzado no se lanza
 	end
-	if estado.estamina < COSTE_ESTAMINA_BACULO then
+	if estado.estamina < costeEstaminaReal(player, COSTE_ESTAMINA_BACULO) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return
 	end
@@ -1498,6 +1568,338 @@ LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any
 	end)
 end)
 
+--------------------------------------------------------------------------------
+-- (2026-12-09) Arco Esqueleto: flechas reales (validadas y simuladas en el servidor)
+--------------------------------------------------------------------------------
+-- El cliente (ControlArma) envia DispararArco(puntoApuntado) al empezar el disparo. Aqui se valida: arco en la mano,
+-- sin guardia, enfriamiento ENFRIAMIENTO_ARCO (0.9 s) y COSTE_ESTAMINA_ARCO (8); se publica AnimArco para los demas
+-- clientes y, RETRASO_FLECHA despues (la suelta de la animacion), sale la flecha: Parts ancladas en
+-- Workspace.ProyectilesJugadores que este script mueve cada Heartbeat (como las flechas de los esqueletos en
+-- IAEnemigos) en parabola (VELOCIDAD_FLECHA, GRAVEDAD_FLECHA, apuntada para caer en el punto pedido) hasta
+-- ALCANCE_ARCO studs. Por paso: primero los enemigos vivos cerca de la trayectoria (pasillo RADIO_FLECHA) y despues
+-- un raycast (las piezas sin colision que no son de un enemigo no la paran). Al enemigo le hace danoDe("arco")
+-- reducido por su resistencia (y por su escudo si lo para de frente); en el suelo o en una pared se queda clavada.
+
+local disparoReciente: { [Player]: number } = {}
+local carpetaFlechas: Folder? = nil
+
+local function contenedorFlechas(): Folder
+	local f = carpetaFlechas
+	if f and f.Parent then
+		return f
+	end
+	local nueva = Instance.new("Folder")
+	nueva.Name = "ProyectilesJugadores"
+	nueva.Parent = Workspace
+	carpetaFlechas = nueva
+	return nueva
+end
+
+local function piezaFlecha(nombre: string, tam: Vector3, color: Color3, material: Enum.Material): BasePart
+	local p = Instance.new("Part")
+	p.Name = nombre
+	p.Size = tam
+	p.Color = color
+	p.Material = material
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
+-- Flecha del jugador: astil claro, punta de hierro y plumas de hueso y rojo (frente = -Z). Devuelve piezas,
+-- desplazamientos respecto al centro del astil y el Model.
+local function crearFlechaJugador(): ({ BasePart }, { CFrame }, Model)
+	local modelo = Instance.new("Model")
+	modelo.Name = "FlechaArcoEsqueleto"
+	local astil = piezaFlecha("Astil", Vector3.new(0.12, 0.12, 2.6), Color3.fromRGB(160, 116, 70), Enum.Material.Wood)
+	local punta = piezaFlecha("Punta", Vector3.new(0.24, 0.24, 0.44), Color3.fromRGB(70, 70, 76), Enum.Material.Metal)
+	local plumaA = piezaFlecha("PlumaA", Vector3.new(0.03, 0.34, 0.58), Color3.fromRGB(236, 232, 222), Enum.Material.Fabric)
+	local plumaB = piezaFlecha("PlumaB", Vector3.new(0.34, 0.03, 0.58), Color3.fromRGB(168, 52, 42), Enum.Material.Fabric)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0.08, 1.1)
+	a0.Parent = astil
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.08, 1.1)
+	a1.Parent = astil
+	local estela = Instance.new("Trail")
+	estela.Name = "Estela"
+	estela.Attachment0 = a0
+	estela.Attachment1 = a1
+	estela.Lifetime = 0.25
+	estela.FaceCamera = true
+	estela.LightEmission = 0.3
+	estela.Color = ColorSequence.new(Color3.fromRGB(240, 236, 220), Color3.fromRGB(180, 176, 166))
+	estela.Transparency = NumberSequence.new(0.35, 1)
+	estela.WidthScale = NumberSequence.new(1, 0.2)
+	estela.Parent = astil
+	local piezas = { astil, punta, plumaA, plumaB }
+	local desplazamientos = {
+		CFrame.identity,
+		CFrame.new(0, 0, -1.48) * CFrame.Angles(0, 0, math.rad(45)),
+		CFrame.new(0, 0, 1.02),
+		CFrame.new(0, 0, 1.02),
+	}
+	for _, p in ipairs(piezas) do
+		p.Parent = modelo
+	end
+	modelo.PrimaryPart = astil
+	modelo.Parent = contenedorFlechas()
+	return piezas, desplazamientos, modelo
+end
+
+-- Direccion de tiro para que la flecha (velocidad v, gravedad g) caiga en `destino` (tiro tenso)
+local function direccionBalistica(origen: Vector3, destino: Vector3, v: number, g: number): Vector3
+	local delta = destino - origen
+	local horizontal = Vector3.new(delta.X, 0, delta.Z)
+	local d = horizontal.Magnitude
+	if d < 0.5 or g <= 0 then
+		return if delta.Magnitude > 0.05 then delta.Unit else Vector3.new(0, 0, -1)
+	end
+	local v2 = v * v
+	local disc = v2 * v2 - g * (g * d * d + 2 * delta.Y * v2)
+	local angulo = if disc < 0 then math.rad(40) else math.atan((v2 - math.sqrt(disc)) / (g * d))
+	return horizontal.Unit * math.cos(angulo) + Vector3.yAxis * math.sin(angulo)
+end
+
+-- Distancia de un punto al segmento a-b y fraccion t (0..1) del punto mas cercano
+local function distanciaSegmento(punto: Vector3, a: Vector3, b: Vector3): (number, number)
+	local ab = b - a
+	local largo2 = ab:Dot(ab)
+	local t = if largo2 > 1e-6 then math.clamp((punto - a):Dot(ab) / largo2, 0, 1) else 0
+	return (punto - (a + ab * t)).Magnitude, t
+end
+
+-- Origen de la flecha: a la altura del hombro, delante de la cabeza y hacia el punto apuntado. (En el servidor el
+-- brazo no esta animado: las poses son locales de cada cliente, asi que no se usa la mano.)
+local function salidaFlecha(character: Model, raiz: BasePart, apuntado: Vector3): Vector3
+	local cabeza = character:FindFirstChild("Head")
+	local base = if cabeza and cabeza:IsA("BasePart") then cabeza.Position - Vector3.new(0, 0.3, 0) else raiz.Position + Vector3.new(0, 1.3, 0)
+	local hacia = Vector3.new(apuntado.X - base.X, 0, apuntado.Z - base.Z)
+	local frente = if hacia.Magnitude > 0.1 then hacia.Unit else Vector3.new(raiz.CFrame.LookVector.X, 0, raiz.CFrame.LookVector.Z).Unit
+	local salida = base + frente * 1.6
+	if (salida - raiz.Position).Magnitude > DISTANCIA_ARCO_MAXIMA then
+		return raiz.Position + Vector3.new(0, 1.3, 0)
+	end
+	return salida
+end
+
+-- Dano de una flecha a un enemigo (respeta su resistencia y su escudo frontal)
+local function aplicarFlechaEnemigo(player: Player, modelo: Model, raizJugador: BasePart, desde: Vector3)
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+		return
+	end
+	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
+	local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+	if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
+		return
+	end
+	local dano = danoDe(player, "arco")
+	local cfg = configDe(modelo)
+	if cfg and cfg.resistencia > 0 then
+		dano = math.max(1, math.floor(dano * (1 - cfg.resistencia) + 0.5))
+	end
+	local parado = reduccionGuardia(modelo, raizEnemigo, desde)
+	if parado > 0 then
+		dano = math.max(1, math.floor(dano * (1 - parado) + 0.5))
+	end
+	modelo:SetAttribute("UltimoAtacante", player.UserId)
+	humanoid.Health = math.max(0, humanoid.Health - dano)
+	actualizarBarraVidaEnemigo(modelo, humanoid)
+	if parado > 0 and humanoid.Health > 0 then
+		reaccionarAlEscudo(player, modelo, raizEnemigo, raizJugador, dano)
+		return
+	end
+	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, "arco")
+end
+
+local function lanzarFlecha(player: Player, character: Model, raizJugador: BasePart, apuntado: Vector3)
+	local origen = salidaFlecha(character, raizJugador, apuntado)
+	local destino = apuntado
+	if (destino - origen).Magnitude > ALCANCE_ARCO then
+		destino = origen + (destino - origen).Unit * ALCANCE_ARCO
+	end
+	local velocidad = direccionBalistica(origen, destino, VELOCIDAD_FLECHA, GRAVEDAD_FLECHA) * VELOCIDAD_FLECHA
+	local piezas, desplazamientos, modelo = crearFlechaJugador()
+
+	local excluir: { Instance } = { contenedorFlechas() }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			table.insert(excluir, plr.Character)
+		end
+	end
+	local monturas = Workspace:FindFirstChild("Monturas")
+	if monturas then
+		table.insert(excluir, monturas)
+	end
+	local proyectilesEnemigos = Workspace:FindFirstChild("ProyectilesEnemigos")
+	if proyectilesEnemigos then
+		table.insert(excluir, proyectilesEnemigos)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluir
+	params.IgnoreWater = true
+	params.RespectCanCollide = false -- las piezas de los enemigos pueden no colisionar; se filtra abajo
+
+	local cframes = table.create(#piezas)
+	local function colocar(pos: Vector3, haciaDonde: Vector3)
+		local base = CFrame.lookAt(pos, pos + haciaDonde)
+		for i, off in ipairs(desplazamientos) do
+			cframes[i] = base * off
+		end
+		Workspace:BulkMoveTo(piezas, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	local pos = origen
+	colocar(pos, velocidad)
+
+	local recorrido = 0
+	local terminado = false
+	local conexion: RBXScriptConnection? = nil
+	local function acabar(clavada: Vector3?)
+		if terminado then
+			return
+		end
+		terminado = true
+		if conexion then
+			conexion:Disconnect()
+		end
+		if clavada and velocidad.Magnitude > 0.1 then
+			local estela = piezas[1]:FindFirstChild("Estela")
+			if estela then
+				estela:Destroy()
+			end
+			colocar(clavada - velocidad.Unit * 0.9, velocidad)
+			ReaccionCombate:FireAllClients({ tipo = "flecha", punto = clavada, direccion = velocidad.Unit, atacante = player.UserId })
+			task.delay(6, function()
+				modelo:Destroy()
+			end)
+		else
+			modelo:Destroy()
+		end
+	end
+
+	-- Primer choque con algo solido a lo largo de `paso` (ignora piezas sin colision que no son de un enemigo)
+	local function choqueSolido(desde: Vector3, paso: Vector3): (RaycastResult?, Model?)
+		for _ = 1, 4 do
+			local r = Workspace:Raycast(desde, paso, params)
+			if not r then
+				return nil, nil
+			end
+			local enemigo = enemigoDe(r.Instance)
+			if enemigo then
+				return r, enemigo
+			end
+			if r.Instance == Workspace.Terrain or (r.Instance:IsA("BasePart") and r.Instance.CanCollide) then
+				return r, nil
+			end
+			params:AddToFilter(r.Instance)
+		end
+		return nil, nil
+	end
+
+	conexion = RunService.Heartbeat:Connect(function(dt: number)
+		if terminado then
+			return
+		end
+		velocidad -= Vector3.new(0, GRAVEDAD_FLECHA * dt, 0)
+		local paso = velocidad * dt
+		-- 1) Enemigos vivos cerca de la trayectoria de este paso (el mas cercano al origen del paso)
+		local mejor: Model? = nil
+		local mejorT = math.huge
+		for enemigo, activo in pairs(enemigosActivos) do
+			if activo and enemigo.Parent and not enemigo:GetAttribute("Muerto") then
+				local raizEnemigo = obtenerParteRaizEnemigo(enemigo)
+				local hum = enemigo:FindFirstChildOfClass("Humanoid")
+				if raizEnemigo and hum and hum.Health > 0 then
+					local radio = math.clamp(raizEnemigo.Size.Magnitude * 0.35, RADIO_FLECHA, 3)
+					local d, t = distanciaSegmento(raizEnemigo.Position, pos, pos + paso)
+					if d <= radio and t < mejorT then
+						mejor = enemigo
+						mejorT = t
+					end
+				end
+			end
+		end
+		-- 2) Raycast: una pieza de un enemigo, el terreno o una pieza solida
+		local choque, enemigoRayo = choqueSolido(pos, paso)
+		if choque and not mejor and enemigoRayo then
+			mejor = enemigoRayo
+			mejorT = (choque.Position - pos).Magnitude / math.max(paso.Magnitude, 1e-3)
+		end
+		if mejor and (not choque or enemigoRayo or mejorT * paso.Magnitude <= (choque.Position - pos).Magnitude + 0.5) then
+			aplicarFlechaEnemigo(player, mejor, raizJugador, origen)
+			acabar(nil)
+			return
+		end
+		if choque then
+			acabar(choque.Position)
+			return
+		end
+		pos += paso
+		recorrido += paso.Magnitude
+		colocar(pos, velocidad)
+		if recorrido >= ALCANCE_ARCO + 5 then
+			acabar(nil)
+		end
+	end)
+	task.delay((ALCANCE_ARCO + 5) / VELOCIDAD_FLECHA + 2, function()
+		acabar(nil) -- seguridad: nunca queda una flecha volando
+	end)
+end
+
+DispararArco.OnServerEvent:Connect(function(player: Player, puntoPedido: any)
+	if not vectorValido(puntoPedido) then
+		return
+	end
+	local apuntado = puntoPedido :: Vector3
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local raiz = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not hum or hum.Health <= 0 or not raiz or not raiz:IsA("BasePart") then
+		return
+	end
+	if armaEnMano(player) ~= "arco" then
+		return
+	end
+	local ahora = os.clock()
+	-- Margen de 0.05 s por la latencia (el cliente espera DURACION_DISPARO_ARCO + 0.05)
+	if ahora - (disparoReciente[player] or -math.huge) < ENFRIAMIENTO_ARCO - 0.05 then
+		return
+	end
+	local estado = obtenerEstado(player)
+	if estado.bloqueando then
+		return -- con el escudo alzado no se dispara
+	end
+	if estado.estamina < costeEstaminaReal(player, COSTE_ESTAMINA_ARCO) then
+		Aviso:FireClient(player, "Estamina insuficiente")
+		return
+	end
+	disparoReciente[player] = ahora
+	gastarEstamina(estado, COSTE_ESTAMINA_ARCO)
+	sincronizar(player, nil)
+	-- Los demas clientes animan el disparo (AnimacionJugadores)
+	estado.ultimoTajo = ahora
+	estado.seqArco += 1
+	player:SetAttribute("AnimArco", Vector2.new(estado.seqArco, 1))
+
+	local personaje: Model = character
+	local humano: Humanoid = hum
+	local raizJugador: BasePart = raiz
+	task.delay(RETRASO_FLECHA, function()
+		-- En la suelta tiene que seguir vivo y con el arco en la mano
+		if not player.Parent or player.Character ~= personaje or humano.Health <= 0 or armaEnMano(player) ~= "arco" then
+			return
+		end
+		local ok, err = pcall(lanzarFlecha, player, personaje, raizJugador, apuntado)
+		if not ok then
+			warn("[SistemaCombate] flecha del arco: " .. tostring(err))
+		end
+	end)
+end)
+
 -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
 -- Alzarlo tiene un coste inicial; mientras sigue alzado el Heartbeat drena estamina cada vez mas rapido
 -- y, si se agota, rompe la guardia (ver el bucle de estamina al final del script).
@@ -1523,7 +1925,7 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 			return
 		end
 		local coste = costeActivacion(player)
-		if e.estamina < coste then
+		if e.estamina < costeEstaminaReal(player, coste) then
 			Aviso:FireClient(player, "Estamina insuficiente para alzar el Escudo")
 			sincronizar(player, "sin_estamina")
 			return
@@ -1579,7 +1981,7 @@ local function registrarVoltereta(player: Player, tipo: number, procedural: bool
 		return -- margen por latencia
 	end
 	local e = obtenerEstado(player)
-	if e.estamina < COSTE_VOLTERETA then
+	if e.estamina < costeEstaminaReal(player, COSTE_VOLTERETA) - 0.5 then
 		-- El cliente ya comprueba la estamina; esto solo pasa por latencia o con un cliente modificado.
 		Aviso:FireClient(player, "Estamina insuficiente para rodar")
 		sincronizar(player, "sin_estamina_voltereta")
@@ -1598,7 +2000,7 @@ end
 -- "Voltereta" admite un tercer argumento: false si el cliente usa una AnimationTrack propia (el Animator
 -- ya la replica y solo hay que cobrar la estamina).
 AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any, procedural: any)
-	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Voltereta" and accion ~= "Arco") or type(variante) ~= "number" or variante ~= variante then
+	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Hachazo" and accion ~= "Voltereta" and accion ~= "Arco") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
 	local character = player.Character
@@ -1628,13 +2030,13 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 	end
 	-- El arma de la mano tiene que ser la de la animacion
 	local arma = armaEnMano(player)
-	local armaDeLaAnimacion = if accion == "Mazazo" then "maza" else "espada"
+	local armaDeLaAnimacion = if accion == "Mazazo" then "maza" elseif accion == "Hachazo" then "hacha" else "espada"
 	if arma ~= armaDeLaAnimacion then
 		return
 	end
 	local e = obtenerEstado(player)
 	local ahora = os.clock()
-	local enfriamiento = if accion == "Mazazo" then ENFRIAMIENTO_MAZA else ENFRIAMIENTO_ATAQUE
+	local enfriamiento = if accion == "Mazazo" then ENFRIAMIENTO_MAZA elseif accion == "Hachazo" then ENFRIAMIENTO_HACHA else ENFRIAMIENTO_ATAQUE
 	if e.bloqueando or ahora - e.ultimoTajo < enfriamiento - 0.08 then
 		return
 	end
@@ -1642,6 +2044,10 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 	if accion == "Mazazo" then
 		e.seqMazazo += 1
 		player:SetAttribute("AnimMazazo", Vector2.new(e.seqMazazo, math.clamp(math.floor(variante), 1, VARIANTES_MAZAZO)))
+	elseif accion == "Hachazo" then
+		-- (2026-12-09) Hacha Vikinga: los demas clientes la animan con AnimHachazo (AnimacionJugadores)
+		e.seqHachazo += 1
+		player:SetAttribute("AnimHachazo", Vector2.new(e.seqHachazo, math.clamp(math.floor(variante), 1, VARIANTES_HACHAZO)))
 	else
 		e.seqTajo += 1
 		player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
@@ -1736,8 +2142,16 @@ end)
 local function alEntrar(player: Player)
 	local perfil = player:WaitForChild("Perfil", 10)
 	obtenerEstado(player)
-	-- Coste publicado para que el cliente (Voltereta, Hotbar) no ruede sin estamina suficiente
-	player:SetAttribute("CosteVoltereta", COSTE_VOLTERETA)
+	-- Coste publicado para que el cliente (Voltereta, Hotbar) no ruede sin estamina suficiente. Con la Pocion
+	-- de Reduccion de Estamina baja (y vuelve al caducar: SistemaEconomia borra el atributo del buff).
+	local function publicarCosteVoltereta()
+		player:SetAttribute("CosteVoltereta", math.ceil(costeEstaminaReal(player, COSTE_VOLTERETA)))
+	end
+	publicarCosteVoltereta()
+	local atributoBuff = Pociones.DEF.Estamina.atributo
+	if atributoBuff then
+		player:GetAttributeChangedSignal(atributoBuff):Connect(publicarCosteVoltereta)
+	end
 	sincronizar(player, "inicio")
 
 	local nivelEscudo = perfil and perfil:FindFirstChild("NivelEscudo")
@@ -1877,6 +2291,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	golpeReciente[player] = nil
 	rayoReciente[player] = nil
+	disparoReciente[player] = nil
 	estadosEscudo[player] = nil
 	ultimoAlternarEscudo[player] = nil
 	volteretas[player] = nil

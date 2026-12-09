@@ -5,6 +5,7 @@
 -- servidores publican el estado en atributos del Player (se replican a todos):
 --   * AnimTajo      : Vector2(seq, variante)   -> nuevo tajo de espada (SistemaCombate)
 --   * AnimMazazo    : Vector2(seq, variante)   -> mazazo con la Maza con pinchos (SistemaCombate)
+--   * AnimHachazo   : Vector2(seq, variante)   -> hachazo con el Hacha Vikinga (SistemaCombate, 2026-12-09)
 --   * AnimBaculo    : Vector2(seq, 1)          -> lanzamiento de rayo con el Baculo de Amatista (SistemaCombate)
 --   * AnimArco      : Vector2(seq, 1)          -> disparo con arco (Tools TipoArma = "Arco", SistemaCombate)
 --   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
@@ -87,6 +88,16 @@ local function alMazazo(jugador: Player)
 		return
 	end
 	AnimacionCombate.mazazo(char, valor.Y, true, false)
+end
+
+-- (2026-12-09) Hachazo con el Hacha Vikinga (animacion propia, entre el tajo y el mazazo)
+local function alHachazo(jugador: Player)
+	local char = personajeValido(jugador)
+	local valor = jugador:GetAttribute("AnimHachazo")
+	if not char or typeof(valor) ~= "Vector2" or not cercano(char) then
+		return
+	end
+	AnimacionCombate.hachazo(char, valor.Y, true, false)
 end
 
 -- Lanzamiento de rayo con el Baculo de Amatista (el rayo lo dibuja ReaccionesCombate)
@@ -208,6 +219,7 @@ local function vigilar(jugador: Player)
 	conexionesPorJugador[jugador] = {
 		al("AnimTajo", alCambiarTajo),
 		al("AnimMazazo", alMazazo),
+		al("AnimHachazo", alHachazo),
 		al("AnimBaculo", alLanzarRayo),
 		al("AnimArco", alDispararArco),
 		al("Bloqueando", alCambiarGuardia),

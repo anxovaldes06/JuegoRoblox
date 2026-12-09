@@ -14,6 +14,7 @@ end
 gui:SetAttribute("Construido", true)
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local GastarPuntoAtributo = Remotes:WaitForChild("GastarPuntoAtributo") :: RemoteEvent
 local EstadoAtributos = Remotes:WaitForChild("EstadoAtributos") :: RemoteEvent
@@ -249,9 +250,9 @@ task.spawn(function()
 			vPuntos.Value,
 			vFuerza.Value,
 			vEst.Value,
-			100 + vEst.Value * 10,
+			Progresion.estaminaMaxima(vEst.Value),
 			vVida.Value,
-			100 + (vNivel.Value - 1) * 15 + (vVida.Value - 1) * 25,
+			Progresion.vidaMaxima(vNivel.Value, vVida.Value),
 			vDef.Value
 		)
 	end

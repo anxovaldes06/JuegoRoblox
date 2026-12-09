@@ -19,6 +19,7 @@ local Debris = game:GetService("Debris")
 
 local ControladorInputs = require(ReplicatedStorage:WaitForChild("ControladorInputs"))
 local MedievalUI = require(ReplicatedStorage:WaitForChild("MedievalUI"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -235,95 +236,100 @@ gradEst.Color = ColorSequence.new(C_EST_1, C_EST_2)
 gradEst.Parent = fillEst
 
 -- Indicador de controles de combate (solo con teclado: en tactil estan los botones)
-local TEXTO_CONTROLES = "Clic: Atacar | F: Escudo | Q: Rodar | V: Montar"
+local TEXTO_CONTROLES = "Clic: Atacar | F: Escudo | Shift: Rodar | V: Montar"
 local lblControles = crearTexto(panelStats, TEXTO_CONTROLES, FUENTE_MED, C_SUB, UDim2.new(1, 0, 0, 13), UDim2.fromOffset(0, 139), Enum.TextXAlignment.Center)
-
---------------------------------------------------------------------------------
--- Inventario rapido: Pociones de Curacion (compacto 216x44 bajo Atributos)
---------------------------------------------------------------------------------
-
-local C_POCION = Color3.fromRGB(226, 78, 92)
-
-local botonPocion = Instance.new("TextButton")
-botonPocion.Name = "BotonPocion"
-botonPocion.Text = ""
-botonPocion.AutoButtonColor = false
-botonPocion.Position = UDim2.fromOffset(14, 228) -- bajo BotonAtributos (y=194, h=28)
-botonPocion.Size = UDim2.fromOffset(216, 44)
-botonPocion.ClipsDescendants = true
-botonPocion.Parent = gui
-estiloPanel(botonPocion, 11, C_POCION)
-
--- Frasco dibujado con marcos
-local frasco = Instance.new("Frame")
-frasco.Name = "Frasco"
-frasco.BackgroundTransparency = 1
-frasco.Position = UDim2.fromOffset(9, 5)
-frasco.Size = UDim2.fromOffset(26, 34)
-frasco.Parent = botonPocion
-
-local cuerpoFrasco = Instance.new("Frame")
-cuerpoFrasco.Position = UDim2.fromOffset(1, 11)
-cuerpoFrasco.Size = UDim2.fromOffset(24, 22)
-cuerpoFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
-cuerpoFrasco.BackgroundTransparency = 0.35
-cuerpoFrasco.BorderSizePixel = 0
-cuerpoFrasco.Parent = frasco
-local ccf = Instance.new("UICorner")
-ccf.CornerRadius = UDim.new(0.45, 0)
-ccf.Parent = cuerpoFrasco
-
-local liquidoFrasco = Instance.new("Frame")
-liquidoFrasco.Name = "Liquido"
-liquidoFrasco.AnchorPoint = Vector2.new(0.5, 1)
-liquidoFrasco.Position = UDim2.new(0.5, 0, 1, -2)
-liquidoFrasco.Size = UDim2.new(1, -4, 0.7, 0)
-liquidoFrasco.BackgroundColor3 = C_POCION
-liquidoFrasco.BorderSizePixel = 0
-liquidoFrasco.Parent = cuerpoFrasco
-local clf = Instance.new("UICorner")
-clf.CornerRadius = UDim.new(0.45, 0)
-clf.Parent = liquidoFrasco
-
-local cuelloFrasco = Instance.new("Frame")
-cuelloFrasco.Position = UDim2.fromOffset(8, 4)
-cuelloFrasco.Size = UDim2.fromOffset(10, 9)
-cuelloFrasco.BackgroundColor3 = Color3.fromRGB(190, 220, 235)
-cuelloFrasco.BackgroundTransparency = 0.35
-cuelloFrasco.BorderSizePixel = 0
-cuelloFrasco.Parent = frasco
-
-local corchoFrasco = Instance.new("Frame")
-corchoFrasco.Position = UDim2.fromOffset(7, 0)
-corchoFrasco.Size = UDim2.fromOffset(12, 6)
-corchoFrasco.BackgroundColor3 = Color3.fromRGB(150, 106, 66)
-corchoFrasco.BorderSizePixel = 0
-corchoFrasco.Parent = frasco
-local ccc = Instance.new("UICorner")
-ccc.CornerRadius = UDim.new(0, 3)
-ccc.Parent = corchoFrasco
-
-local lblPocionTitulo = crearTexto(botonPocion, "POCIONES", FUENTE_MED, C_SUB, UDim2.new(1, -124, 0, 11), UDim2.fromOffset(44, 5))
-local lblPocionCant = crearTexto(botonPocion, "x 0", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(56, 21), UDim2.fromOffset(44, 17))
-local lblPocionTecla = crearTexto(botonPocion, "[R] CURAR", FUENTE_BOLD, C_POCION, UDim2.fromOffset(78, 16), UDim2.new(1, -86, 0, 14), Enum.TextXAlignment.Right)
 
 -- Escala de la columna izquierda (movil / tablet): la fija aplicarDisposicion
 local escalaStats = Instance.new("UIScale")
 escalaStats.Parent = panelStats
-local escalaPocion = Instance.new("UIScale")
-escalaPocion.Parent = botonPocion
 
--- Velo de enfriamiento
-local velo = Instance.new("Frame")
-velo.Name = "VeloEnfriamiento"
-velo.AnchorPoint = Vector2.new(1, 0)
-velo.Position = UDim2.fromScale(1, 0)
-velo.Size = UDim2.fromScale(0, 1)
-velo.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
-velo.BackgroundTransparency = 0.35
-velo.BorderSizePixel = 0
-velo.ZIndex = 5
-velo.Parent = botonPocion
+--------------------------------------------------------------------------------
+-- (2026-12-09) Pociones: el antiguo boton unico de pocion [R] se sustituye por la barra de 4 huecos
+-- configurables (ScreenGui BarraPociones, en la misma posicion: ControladorInputs.columnaHUD().yPocion).
+-- Aqui queda el INDICADOR DE BUFFS ACTIVOS (Reduccion de Estamina, Fuerza, Defensa) justo debajo de la barra:
+-- una ficha por buff con su color, el efecto y la cuenta atras (parpadea los ultimos 10 s). Los buffs son
+-- atributos del Player con el instante de fin en tiempo de servidor (ReplicatedStorage.Pociones).
+--------------------------------------------------------------------------------
+
+local Pociones = require(ReplicatedStorage:WaitForChild("Pociones"))
+
+local filaBuffs = Instance.new("Frame")
+filaBuffs.Name = "BuffsActivos"
+filaBuffs.BackgroundTransparency = 1
+filaBuffs.Position = UDim2.fromOffset(14, 300)
+filaBuffs.Size = UDim2.fromOffset(240, 26)
+filaBuffs.Parent = gui
+local layoutBuffs = Instance.new("UIListLayout")
+layoutBuffs.FillDirection = Enum.FillDirection.Horizontal
+layoutBuffs.Padding = UDim.new(0, 5)
+layoutBuffs.SortOrder = Enum.SortOrder.LayoutOrder
+layoutBuffs.Parent = filaBuffs
+local escalaBuffs = Instance.new("UIScale")
+escalaBuffs.Parent = filaBuffs
+
+type FichaBuff = { marco: Frame, tiempo: TextLabel, borde: UIStroke, tipo: string }
+local fichasBuff: { FichaBuff } = {}
+
+for orden, tipo in ipairs(Pociones.ORDEN) do
+	local def = Pociones.DEF[tipo]
+	if def.atributo then
+		local marco = Instance.new("Frame")
+		marco.Name = "Buff_" .. tipo
+		marco.LayoutOrder = orden
+		marco.Size = UDim2.fromOffset(74, 26)
+		marco.Visible = false
+		marco.Parent = filaBuffs
+		estiloPanel(marco, 7, def.color)
+		local borde = marco:FindFirstChildOfClass("UIStroke") :: UIStroke
+
+		-- Gota del color de la pocion
+		local gota = Instance.new("Frame")
+		gota.Size = UDim2.fromOffset(10, 14)
+		gota.Position = UDim2.fromOffset(6, 6)
+		gota.BackgroundColor3 = def.color
+		gota.BorderSizePixel = 0
+		gota.Parent = marco
+		local cg = Instance.new("UICorner")
+		cg.CornerRadius = UDim.new(0.5, 0)
+		cg.Parent = gota
+
+		crearTexto(marco, string.upper(def.corto), FUENTE_BOLD, def.color:Lerp(C_TEXTO, 0.35), UDim2.fromOffset(52, 10), UDim2.fromOffset(20, 2))
+		local tiempo = crearTexto(marco, "0s", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(52, 12), UDim2.fromOffset(20, 12))
+		table.insert(fichasBuff, { marco = marco, tiempo = tiempo, borde = borde, tipo = tipo })
+	end
+end
+
+local function actualizarBuffs()
+	local ahora = os.clock()
+	for _, f in ipairs(fichasBuff) do
+		local resto = Pociones.restante(player, f.tipo)
+		f.marco.Visible = resto > 0
+		if resto > 0 then
+			f.tiempo.Text = Pociones.formatoTiempo(resto)
+			local aviso = resto <= 10 and math.floor(ahora * 3) % 2 == 0
+			f.borde.Transparency = if aviso then 0.7 else 0.1
+			f.tiempo.TextColor3 = if resto <= 10 then Color3.fromRGB(255, 170, 150) else C_TEXTO
+		end
+	end
+end
+
+do
+	local acumulado = 0
+	game:GetService("RunService").Heartbeat:Connect(function(dt: number)
+		acumulado += dt
+		if acumulado >= 0.2 then
+			acumulado = 0
+			actualizarBuffs()
+		end
+	end)
+	-- Respuesta inmediata al beber (sin esperar al siguiente tic)
+	for _, tipo in ipairs(Pociones.ORDEN) do
+		local atributo = Pociones.DEF[tipo].atributo
+		if atributo then
+			player:GetAttributeChangedSignal(atributo):Connect(actualizarBuffs)
+		end
+	end
+end
 
 --------------------------------------------------------------------------------
 -- Panel de Misiones arriba a la derecha (contratos de caza activos y, desde 2026-12-05, el paso activo de la
@@ -655,19 +661,10 @@ local vDefensa = perfil:WaitForChild("Defensa") :: IntValue
 local vSavia = perfil:WaitForChild("Savia") :: IntValue
 local vCuarzo = perfil:WaitForChild("Cuarzo") :: IntValue
 local vTela = perfil:WaitForChild("Tela") :: IntValue
-local vPociones = perfil:WaitForChild("Pociones") :: IntValue
-
-local function actualizarPociones()
-	local n = vPociones.Value
-	lblPocionCant.Text = "x " .. tostring(n)
-	lblPocionCant.TextColor3 = if n > 0 then C_TEXTO else C_SUB
-	lblPocionTecla.TextColor3 = if n > 0 then C_POCION else C_SUB
-	liquidoFrasco.BackgroundColor3 = if n > 0 then C_POCION else Color3.fromRGB(96, 100, 112)
-end
 
 local function actualizarStats()
 	local nivel = vNivel.Value
-	local metaXP = nivel * 150
+	local metaXP = Progresion.xpParaSubir(nivel) -- misma curva que EstadisticasJugador
 	lblNivelNum.Text = tostring(nivel)
 	lblNivelTitulo.Text = "NIVEL " .. tostring(nivel)
 	lblXPTexto.Text = string.format("XP %d / %d", vXP.Value, metaXP)
@@ -750,15 +747,12 @@ end
 local function aplicarDisposicion()
 	local c = ControladorInputs.columnaHUD()
 	escalaStats.Scale = c.escala
-	escalaPocion.Scale = c.escala
 	panelStats.Position = UDim2.fromOffset(c.x, c.yPanel)
 	panelStats.Size = UDim2.fromOffset(216, c.altoPanel)
 	lblControles.Visible = not c.compacta
-	-- Tactil: el boton de pociones se queda en el frasco y el contador (cura de un toque, sin tecla [R])
-	botonPocion.Position = UDim2.fromOffset(c.x, c.yPocion)
-	botonPocion.Size = UDim2.fromOffset(if c.compacta then 112 else 216, 44)
-	lblPocionTecla.Visible = not c.compacta
-	lblPocionTitulo.Size = UDim2.new(1, if c.compacta then -50 else -124, 0, 11)
+	-- (2026-12-09) Buffs activos bajo la barra de pociones (BarraPociones ocupa yPocion)
+	filaBuffs.Position = UDim2.fromOffset(c.x, c.yBuffs)
+	escalaBuffs.Scale = c.escala
 	-- Panel de misiones bajo la barra de accesos (Inventario usa las mismas medidas)
 	medidasPanel = ControladorInputs.barraSuperior()
 	panelMision.Position = UDim2.new(1, -medidasPanel.margen, medidasPanel.yEscala, medidasPanel.alto + 8)
@@ -769,13 +763,12 @@ end
 actualizarStats()
 actualizarEstamina()
 actualizarEstadoEscudo()
-actualizarPociones()
+actualizarBuffs()
 mostrarMisiones({})
 aplicarDisposicion()
 ControladorInputs.alCambiarPantalla(function()
 	aplicarDisposicion()
 end)
-vPociones.Changed:Connect(actualizarPociones)
 
 vNivel.Changed:Connect(actualizarStats)
 vOro.Changed:Connect(actualizarStats)
@@ -827,27 +820,9 @@ end)
 Aviso.OnClientEvent:Connect(mostrarAviso)
 
 --------------------------------------------------------------------------------
--- Pociones: uso (boton o tecla R) y feedback visual/sonoro de curacion
+-- Pociones: feedback visual/sonoro de la CURACION. Beber (huecos, Q / R, toques) es cosa de BarraPociones;
+-- los buffs muestran su propio efecto alli y su cuenta atras en la fila de buffs de este HUD.
 --------------------------------------------------------------------------------
-
-local ultimoIntentoPocion = 0
-
-local function intentarUsarPocion()
-	local ahora = os.clock()
-	if ahora - ultimoIntentoPocion < 0.3 then
-		return
-	end
-	ultimoIntentoPocion = ahora
-	UsarPocion:FireServer()
-end
-
-botonPocion.Activated:Connect(intentarUsarPocion)
-
-UserInputService.InputBegan:Connect(function(input: InputObject, procesado: boolean)
-	if not procesado and input.KeyCode == Enum.KeyCode.R then
-		intentarUsarPocion()
-	end
-end)
 
 local destelloCuracion = Instance.new("Frame")
 destelloCuracion.Name = "DestelloCuracion"
@@ -905,10 +880,10 @@ UsarPocion.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
 		return
 	end
+	if datos.tipo ~= nil and datos.tipo ~= "Curacion" then
+		return
+	end
 	local curado = if type(datos.curado) == "number" then datos.curado else 0
-
-	velo.Size = UDim2.fromScale(1, 1)
-	TweenService:Create(velo, TweenInfo.new(2, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 
 	destelloCuracion.BackgroundTransparency = 0.78
 	TweenService:Create(destelloCuracion, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()

@@ -70,57 +70,37 @@ local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string, ti
 }
 
 -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
--- Curva nueva: Oro x0.7 y XP x1.5 (la subida de nivel cuesta ahora n*150 XP).
-HunterQuestService.RECOMPENSAS = {
-	Duende = {
-		{ oro = 28, xp = 90 },
-		{ oro = 77, xp = 255 },
-		{ oro = 182, xp = 600 },
-	},
-	Bandido = {
-		{ oro = 49, xp = 150 },
-		{ oro = 140, xp = 435 },
-		{ oro = 322, xp = 1020 },
-	},
-	["Araña"] = {
-		{ oro = 70, xp = 225 },
-		{ oro = 203, xp = 645 },
-		{ oro = 476, xp = 1500 },
-	},
-	Lobo = {
-		{ oro = 105, xp = 330 },
-		{ oro = 301, xp = 960 },
-		{ oro = 700, xp = 2250 },
-	},
-	Golem = {
-		{ oro = 182, xp = 570 },
-		{ oro = 525, xp = 1650 },
-		{ oro = 1225, xp = 3900 },
-	},
-	-- Nv 6 (1950 HP, golpes en area y embestida rodante): ~1.45 veces el contrato de Golems de Cuarzo
-	GolemCarbon = {
-		{ oro = 266, xp = 825 },
-		{ oro = 763, xp = 2400 },
-		{ oro = 1785, xp = 5700 },
-	},
-	-- Nv 7 (2026-12-01): las tres presas de elite. Mismo escalado que el Nv 6 ponderado por su XP/Oro
-	-- por baja (Trol 700 XP / 340 Oro, Guardian 650 / 320, Espiritu 600 / 300).
-	TrolCaverna = {
-		{ oro = 300, xp = 950 },
-		{ oro = 860, xp = 2760 },
-		{ oro = 2000, xp = 6560 },
-	},
-	GuardianAmatista = {
-		{ oro = 285, xp = 880 },
-		{ oro = 815, xp = 2560 },
-		{ oro = 1900, xp = 6080 },
-	},
-	EspirituAmatista = {
-		{ oro = 265, xp = 815 },
-		{ oro = 760, xp = 2370 },
-		{ oro = 1775, xp = 5630 },
-	},
-} :: { [string]: { RecompensaFase } }
+-- (2026-12-09) Rebalanceo: se CALCULA a partir de la XP y el Oro por baja de ConfigEnemigos, asi el contrato
+-- sigue siempre a la curva de enemigos: cada fase paga el 50% de la XP y el 35% del Oro de las bajas que pide
+-- (un +50% / +35% sobre lo que ya dan esas bajas), redondeado a 5. Antes era una tabla fija (Oro x0.7, XP x1.5
+-- de la primera curva) que pagaba proporcionalmente mucho mas por los Duendes que por las presas de elite.
+local FACTOR_XP_CONTRATO = 0.5
+local FACTOR_ORO_CONTRATO = 0.35
+
+local function redondear5(n: number): number
+	return math.max(5, math.floor(n / 5 + 0.5) * 5)
+end
+
+local function calcularRecompensas(): { [string]: { RecompensaFase } }
+	local tabla: { [string]: { RecompensaFase } } = {}
+	for _, nombre in ipairs(HunterQuestService.ENEMIGOS) do
+		local icono = ICONOS_NPC[nombre]
+		local cfg = icono and ConfigEnemigos.TIPOS[icono.tipoModelo]
+		if cfg then
+			local fases: { RecompensaFase } = {}
+			for i, meta in ipairs(HunterQuestService.METAS_FASE) do
+				fases[i] = {
+					oro = redondear5(meta * cfg.oro * FACTOR_ORO_CONTRATO),
+					xp = redondear5(meta * cfg.xp * FACTOR_XP_CONTRATO),
+				}
+			end
+			tabla[nombre] = fases
+		end
+	end
+	return tabla
+end
+
+HunterQuestService.RECOMPENSAS = calcularRecompensas()
 
 HunterQuestService.OnEntregarRecompensa = nil :: ((player: Player, tipoEnemigo: string, fase: number, recompensa: RecompensaFase) -> ())?
 

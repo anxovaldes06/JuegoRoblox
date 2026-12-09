@@ -4,6 +4,24 @@
 -- SistemaCombate lee de aqui la vida maxima (la aplica al registrar cada enemigo), el dano por golpe,
 -- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
 --
+-- REBALANCEO 2026-12-09 (vigente; las cifras de abajo son historicas). Objetivo: ~10-15 tajos por enemigo en los
+-- primeros niveles y ~30-45 en los de elite con el equipo esperado de su tramo (antes 56-68 contra los golems y
+-- el Trol: un muro), y que los enemigos altos peguen mas fuerte porque la armadura ya no lleva al tope de
+-- mitigacion (Progresion: 3% por punto, tope 60%). XP pensada para 4-8 bajas por nivel con la curva nueva.
+--   Nv | Enemigo              | Vida | Dano | Resist | XP  | Oro
+--   1  | Duende               |  140 |  20  |   0%   |  30 |  12
+--   2  | Bandido              |  260 |  28  |   0%   |  60 |  24
+--   3  | Arana                |  380 |  40  |   0%   | 100 |  38
+--   4  | Lobo                 |  500 |  56  |  10%   | 150 |  55
+--   5  | Golem de Cuarzo      | 1000 |  90  |  30%   | 300 | 120
+--   6  | Golem de Carbon      | 1300 | 120  |  30%   | 420 | 170
+--   7  | Espiritu Amatista    | 1350 |  95  |  15%   | 520 | 210
+--   7  | Guardian de Amatista | 1700 | 130  |  20%   | 560 | 230
+--   7  | Trol de las Cavernas | 1900 | 150  |  20%   | 600 | 250
+--   8  | Esqueleto Arquero    | 1450 | 110  |   5%   | 640 | 240
+--   8  | Esqueleto Guerrero   | 2100 | 160  |  15%   | 700 | 270
+-- Tras cambiarlo, en Edit: require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()
+--
 -- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s).
 -- Vida y dano x1.5 y Oro x0.7 respecto a la curva original; la XP por baja no cambia.
 -- (2026-12-04) Duende, Bandido y Golem de Cuarzo con algo mas de vida para que la curva sea pareja con el
@@ -143,11 +161,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Goblin = {
 		nivel = 1,
 		nombreMostrar = "Duende",
-		vidaMaxima = 165,
-		dano = 23,
+		vidaMaxima = 140,
+		dano = 20,
 		resistencia = 0,
 		xp = 30,
-		oro = 14,
+		oro = 12,
 		velocidad = 14,
 		alcance = 5,
 		cooldown = 1.4,
@@ -161,18 +179,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.4,
 		radianesPorStud = 0.8,
-		danoRespaldo = 23,
+		danoRespaldo = 20,
 		aggro = 30,
 	},
 	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
 	Bandido = {
 		nivel = 2,
 		nombreMostrar = "Bandido",
-		vidaMaxima = 300,
-		dano = 33,
+		vidaMaxima = 260,
+		dano = 28,
 		resistencia = 0,
-		xp = 55,
-		oro = 27,
+		xp = 60,
+		oro = 24,
 		velocidad = 16,
 		alcance = 5.5,
 		cooldown = 1.15,
@@ -186,18 +204,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 12,
 		sacudida = 0.5,
 		radianesPorStud = 0.75,
-		danoRespaldo = 33,
+		danoRespaldo = 28,
 		aggro = 38,
 	},
 	-- Nv 3: rapida y letal. Mucha movilidad, embestida larga y alcance mayor: castiga quedarse quieto.
 	Arana = {
 		nivel = 3,
 		nombreMostrar = "Araña",
-		vidaMaxima = 360,
-		dano = 42,
+		vidaMaxima = 380,
+		dano = 40,
 		resistencia = 0,
-		xp = 85,
-		oro = 42,
+		xp = 100,
+		oro = 38,
 		velocidad = 18,
 		alcance = 6.5,
 		cooldown = 1.1,
@@ -211,18 +229,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 16,
 		sacudida = 0.6,
 		radianesPorStud = 1.1,
-		danoRespaldo = 42,
+		danoRespaldo = 40,
 		aggro = 40,
 	},
 	-- Nv 4: depredador de elite. Gran reserva de vida, dano muy alto y presion constante.
 	Lobo = {
 		nivel = 4,
 		nombreMostrar = "Lobo",
-		vidaMaxima = 540,
-		dano = 54,
+		vidaMaxima = 500,
+		dano = 56,
 		resistencia = 0.1,
-		xp = 140,
-		oro = 67,
+		xp = 150,
+		oro = 55,
 		velocidad = 21,
 		alcance = 6,
 		cooldown = 0.95,
@@ -236,18 +254,18 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 18,
 		sacudida = 0.75,
 		radianesPorStud = 0.6,
-		danoRespaldo = 54,
+		danoRespaldo = 56,
 		aggro = 45,
 	},
 	-- Nv 5: jefe / tanque final. Vida masiva, golpes devastadores y lentos, 30% de resistencia.
 	Golem = {
 		nivel = 5,
 		nombreMostrar = "Gólem de Cuarzo",
-		vidaMaxima = 1500,
+		vidaMaxima = 1000,
 		dano = 90,
 		resistencia = 0.3,
-		xp = 350,
-		oro = 175,
+		xp = 300,
+		oro = 120,
 		velocidad = 9,
 		alcance = 7.5,
 		cooldown = 2.4,
@@ -270,11 +288,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	GolemCarbon = {
 		nivel = 6,
 		nombreMostrar = "Gólem de Carbón",
-		vidaMaxima = 1950,
-		dano = 105,
-		resistencia = 0.35,
-		xp = 500,
-		oro = 252,
+		vidaMaxima = 1300,
+		dano = 120,
+		resistencia = 0.3,
+		xp = 420,
+		oro = 170,
 		velocidad = 10,
 		alcance = 8,
 		cooldown = 2.6,
@@ -288,7 +306,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 26,
 		sacudida = 1.4,
 		radianesPorStud = 0.5,
-		danoRespaldo = 105,
+		danoRespaldo = 120,
 		aggro = 44,
 		pesado = true,
 		radioArea = 11,
@@ -307,11 +325,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	GuardianAmatista = {
 		nivel = 7,
 		nombreMostrar = "Guardián de Amatista",
-		vidaMaxima = 2400,
-		dano = 110,
-		resistencia = 0.25,
-		xp = 650,
-		oro = 320,
+		vidaMaxima = 1700,
+		dano = 130,
+		resistencia = 0.2,
+		xp = 560,
+		oro = 230,
 		velocidad = 12,
 		alcance = 7,
 		cooldown = 2.2,
@@ -325,7 +343,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 22,
 		sacudida = 1.0,
 		radianesPorStud = 0.35,
-		danoRespaldo = 110,
+		danoRespaldo = 130,
 		aggro = 30,
 		radioArea = 9,
 	},
@@ -335,11 +353,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EspirituAmatista = {
 		nivel = 7,
 		nombreMostrar = "Espíritu Amatista",
-		vidaMaxima = 1600,
-		dano = 75,
+		vidaMaxima = 1350,
+		dano = 95,
 		resistencia = 0.15,
-		xp = 600,
-		oro = 300,
+		xp = 520,
+		oro = 210,
 		velocidad = 13,
 		alcance = 22, -- distancia de lanzamiento
 		cooldown = 2.4,
@@ -353,7 +371,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 16,
 		sacudida = 0.7,
 		radianesPorStud = 0.35,
-		danoRespaldo = 75,
+		danoRespaldo = 95,
 		aggro = 34,
 		distanciaMinima = 9,
 		proyectil = {
@@ -369,11 +387,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	TrolCaverna = {
 		nivel = 7,
 		nombreMostrar = "Trol de las Cavernas",
-		vidaMaxima = 2600,
-		dano = 125,
+		vidaMaxima = 1900,
+		dano = 150,
 		resistencia = 0.2,
-		xp = 700,
-		oro = 340,
+		xp = 600,
+		oro = 250,
 		velocidad = 11,
 		alcance = 8,
 		cooldown = 2.5,
@@ -387,7 +405,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 28,
 		sacudida = 1.35,
 		radianesPorStud = 0.5,
-		danoRespaldo = 125,
+		danoRespaldo = 150,
 		aggro = 32,
 		pesado = true,
 	},
@@ -397,11 +415,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EsqueletoGuerrero = {
 		nivel = 8,
 		nombreMostrar = "Esqueleto Guerrero",
-		vidaMaxima = 2300,
-		dano = 115,
+		vidaMaxima = 2100,
+		dano = 160,
 		resistencia = 0.15,
-		xp = 760,
-		oro = 360,
+		xp = 700,
+		oro = 270,
 		velocidad = 14,
 		alcance = 6.5,
 		cooldown = 1.75,
@@ -415,7 +433,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 18,
 		sacudida = 0.9,
 		radianesPorStud = 0.7,
-		danoRespaldo = 115,
+		danoRespaldo = 160,
 		aggro = 36,
 		guardia = {
 			reduccion = 0.85,
@@ -430,11 +448,11 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EsqueletoArquero = {
 		nivel = 8,
 		nombreMostrar = "Esqueleto Arquero",
-		vidaMaxima = 1500,
-		dano = 80,
+		vidaMaxima = 1450,
+		dano = 110,
 		resistencia = 0.05,
-		xp = 700,
-		oro = 330,
+		xp = 640,
+		oro = 240,
 		velocidad = 14,
 		alcance = 30, -- distancia de disparo
 		cooldown = 2.3,
@@ -448,7 +466,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.5,
 		radianesPorStud = 0.7,
-		danoRespaldo = 80,
+		danoRespaldo = 110,
 		aggro = 40,
 		distanciaMinima = 13,
 		proyectil = {
@@ -500,6 +518,214 @@ end
 
 function ConfigEnemigos.obtener(tipo: string): ConfigTipo
 	return TIPOS[tipo] or TIPOS.Bandido
+end
+
+--------------------------------------------------------------------------------
+-- (2026-12-09) BARRA DE NOMBRE / NIVEL / VIDA unica para todos los enemigos
+--------------------------------------------------------------------------------
+-- Cada constructor de enemigos (mapa, criaturas, golems, trol, amatista, esqueletos, SistemaCura) traia su
+-- propia BillboardGui con texto escalado (borroso y de tamano variable), StudsOffset fijo (flotaba o se metia en
+-- los cuernos segun el modelo) y el rotulo "Nombre · Nv N" solo si la etiqueta se llamaba igual. Ahora el
+-- SERVIDOR (SistemaCombate, al registrar cada enemigo y antes de guardar su prototipo de reaparicion) sustituye
+-- cualquier barra antigua por esta: tamano en pixeles con texto de tamano fijo (nitido a cualquier distancia),
+-- centrada sobre lo mas alto del modelo (StudsOffsetWorldSpace, no gira con el enemigo), adornada a la pieza
+-- raiz (llega con ella por StreamingEnabled) y con la vida sincronizada con Humanoid.Health / MaxHealth.
+-- Estructura compatible con el codigo anterior: BarraVida > Fondo > Nombre, BarraFondo > Relleno, TextoVida.
+
+ConfigEnemigos.NOMBRE_BARRA = "BarraVida"
+ConfigEnemigos.VERSION_BARRA = 2
+
+-- Color del rotulo segun el nivel (de un vistazo se ve si es un enemigo de tu tramo)
+local COLOR_NIVEL: { [number]: Color3 } = {
+	[1] = Color3.fromRGB(232, 236, 226),
+	[2] = Color3.fromRGB(232, 236, 226),
+	[3] = Color3.fromRGB(150, 226, 120),
+	[4] = Color3.fromRGB(150, 226, 120),
+	[5] = Color3.fromRGB(255, 214, 96),
+	[6] = Color3.fromRGB(255, 168, 80),
+	[7] = Color3.fromRGB(214, 150, 255),
+	[8] = Color3.fromRGB(255, 112, 104),
+}
+
+local FUENTE_BARRA = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+
+function ConfigEnemigos.raizDe(modelo: Model): BasePart?
+	for _, nombre in ipairs({ "HumanoidRootPart", "Torso", "UpperTorso" }) do
+		local p = modelo:FindFirstChild(nombre)
+		if p and p:IsA("BasePart") then
+			return p
+		end
+	end
+	if modelo.PrimaryPart then
+		return modelo.PrimaryPart
+	end
+	return modelo:FindFirstChildWhichIsA("BasePart", true)
+end
+
+-- Altura (sobre la raiz) de lo mas alto VISIBLE del modelo: cabeza, cuernos, cristales...
+local function alturaSobreRaiz(modelo: Model, raiz: BasePart): number
+	local tope = -math.huge
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.9 then
+			local cf, t = d.CFrame, d.Size
+			local medio = (math.abs(cf.RightVector.Y) * t.X + math.abs(cf.UpVector.Y) * t.Y + math.abs(cf.LookVector.Y) * t.Z) / 2
+			tope = math.max(tope, cf.Position.Y + medio)
+		end
+	end
+	if tope == -math.huge then
+		return 3
+	end
+	return math.clamp(tope - raiz.Position.Y, 1, 20)
+end
+
+local function esBarraAntigua(bb: Instance): boolean
+	return bb:FindFirstChild("Relleno", true) ~= nil or bb:FindFirstChild("TextoVida", true) ~= nil
+end
+
+function ConfigEnemigos.rotulo(modelo: Model): string
+	local tipo = ConfigEnemigos.tipoDeModelo(modelo)
+	local cfg = tipo and TIPOS[tipo]
+	if not cfg then
+		return modelo.Name
+	end
+	return string.format("%s · Nv %d", cfg.nombreMostrar, cfg.nivel)
+end
+
+-- Actualiza relleno, color y "X / Y" de la barra del modelo (la estandar o una antigua con la misma estructura)
+function ConfigEnemigos.actualizarBarraVida(modelo: Model, humanoid: Humanoid)
+	local maximo = math.max(1, humanoid.MaxHealth)
+	local vida = math.clamp(humanoid.Health, 0, maximo)
+	local fraccion = vida / maximo
+	local color = if fraccion > 0.5
+		then Color3.fromRGB(88, 212, 92)
+		elseif fraccion > 0.25 then Color3.fromRGB(240, 185, 60)
+		else Color3.fromRGB(226, 76, 76)
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("Frame") and d.Name == "Relleno" and d:FindFirstAncestorOfClass("BillboardGui") then
+			d.Size = UDim2.fromScale(fraccion, 1)
+			d.BackgroundColor3 = color
+		elseif d:IsA("TextLabel") and d.Name == "TextoVida" and d:FindFirstAncestorOfClass("BillboardGui") then
+			d.Text = string.format("%d / %d", math.ceil(vida), math.ceil(maximo))
+		end
+	end
+end
+
+-- Sustituye las barras antiguas por la estandar (idempotente: si ya esta, solo la recoloca y la rotula).
+function ConfigEnemigos.asegurarBarraVida(modelo: Model, humanoid: Humanoid?): BillboardGui?
+	local raiz = ConfigEnemigos.raizDe(modelo)
+	if not raiz then
+		return nil
+	end
+	local actual: BillboardGui? = nil
+	for _, d in ipairs(modelo:GetDescendants()) do
+		if d:IsA("BillboardGui") then
+			if d:GetAttribute("BarraEstandar") == ConfigEnemigos.VERSION_BARRA and d.Parent == raiz and not actual then
+				actual = d
+			elseif d:GetAttribute("BarraEstandar") ~= nil or esBarraAntigua(d) then
+				d:Destroy()
+			end
+		end
+	end
+
+	local tipo = ConfigEnemigos.tipoDeModelo(modelo)
+	local cfg = tipo and TIPOS[tipo]
+	local colorNombre = if cfg then COLOR_NIVEL[math.clamp(cfg.nivel, 1, 8)] else COLOR_NIVEL[1]
+	local altura = alturaSobreRaiz(modelo, raiz) + 1.3
+
+	local bb = actual
+	if not bb then
+		local nuevo = Instance.new("BillboardGui")
+		nuevo.Name = ConfigEnemigos.NOMBRE_BARRA
+		nuevo.Size = UDim2.fromOffset(178, 40)
+		nuevo.AlwaysOnTop = false
+		nuevo.LightInfluence = 0
+		nuevo.MaxDistance = 90
+		nuevo.ClipsDescendants = false
+		nuevo:SetAttribute("BarraEstandar", ConfigEnemigos.VERSION_BARRA)
+
+		local fondo = Instance.new("Frame")
+		fondo.Name = "Fondo"
+		fondo.Size = UDim2.fromScale(1, 1)
+		fondo.BackgroundTransparency = 1
+		fondo.Parent = nuevo
+
+		local nombre = Instance.new("TextLabel")
+		nombre.Name = "Nombre"
+		nombre.BackgroundTransparency = 1
+		nombre.Size = UDim2.new(1, 0, 0, 18)
+		nombre.FontFace = FUENTE_BARRA
+		nombre.TextSize = 15
+		nombre.TextStrokeTransparency = 0.15
+		nombre.TextStrokeColor3 = Color3.fromRGB(12, 8, 6)
+		nombre.TextXAlignment = Enum.TextXAlignment.Center
+		nombre.TextTruncate = Enum.TextTruncate.AtEnd
+		nombre.Parent = fondo
+
+		local barraBg = Instance.new("Frame")
+		barraBg.Name = "BarraFondo"
+		barraBg.AnchorPoint = Vector2.new(0.5, 0)
+		barraBg.Position = UDim2.new(0.5, 0, 0, 21)
+		barraBg.Size = UDim2.new(1, -18, 0, 15)
+		barraBg.BackgroundColor3 = Color3.fromRGB(26, 16, 14)
+		barraBg.BackgroundTransparency = 0.1
+		barraBg.BorderSizePixel = 0
+		barraBg.Parent = fondo
+		local esquina = Instance.new("UICorner")
+		esquina.CornerRadius = UDim.new(0, 4)
+		esquina.Parent = barraBg
+		local borde = Instance.new("UIStroke")
+		borde.Color = Color3.fromRGB(8, 6, 5)
+		borde.Thickness = 1.5
+		borde.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		borde.Parent = barraBg
+
+		local relleno = Instance.new("Frame")
+		relleno.Name = "Relleno"
+		relleno.Size = UDim2.fromScale(1, 1)
+		relleno.BackgroundColor3 = Color3.fromRGB(88, 212, 92)
+		relleno.BorderSizePixel = 0
+		relleno.Parent = barraBg
+		local esquinaR = Instance.new("UICorner")
+		esquinaR.CornerRadius = UDim.new(0, 4)
+		esquinaR.Parent = relleno
+		local brillo = Instance.new("UIGradient")
+		brillo.Rotation = 90
+		brillo.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.5, 0.05),
+			NumberSequenceKeypoint.new(1, 0.35),
+		})
+		brillo.Parent = relleno
+
+		local texto = Instance.new("TextLabel")
+		texto.Name = "TextoVida"
+		texto.BackgroundTransparency = 1
+		texto.Size = UDim2.fromScale(1, 1)
+		texto.FontFace = FUENTE_BARRA
+		texto.TextSize = 12
+		texto.TextColor3 = Color3.fromRGB(255, 255, 255)
+		texto.TextStrokeTransparency = 0.25
+		texto.ZIndex = 3
+		texto.Parent = barraBg
+
+		nuevo.Parent = raiz
+		bb = nuevo
+	end
+
+	local barra = bb :: BillboardGui
+	barra.Adornee = raiz
+	barra.StudsOffset = Vector3.zero
+	barra.StudsOffsetWorldSpace = Vector3.new(0, altura, 0)
+	barra.Enabled = true
+	local nombre = barra:FindFirstChild("Nombre", true)
+	if nombre and nombre:IsA("TextLabel") then
+		nombre.Text = ConfigEnemigos.rotulo(modelo)
+		nombre.TextColor3 = colorNombre
+	end
+	if humanoid then
+		ConfigEnemigos.actualizarBarraVida(modelo, humanoid)
+	end
+	return barra
 end
 
 return ConfigEnemigos

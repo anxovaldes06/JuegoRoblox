@@ -37,6 +37,7 @@ local LEMAS: { [string]: string } = {
 	Herrero = "Forja y mejora de armas y armaduras",
 	Cazador = "Contratos de caza por nivel de la presa",
 	Jinete = "Tu caballo de guerra [V] y mascotas que te acompañan",
+	ComercianteClandestino = "Pociones de mejora de dudosa procedencia... pero funcionan",
 }
 
 local COLOR_VERDE = Color3.fromRGB(56, 140, 78)
@@ -270,7 +271,7 @@ local function pintarVista(vp: ViewportFrame, def: any): boolean
 
 	if tipo == "material" then
 		-- Frascos casi de frente (se ve la etiqueta); el resto de materiales en 3/4
-		local giro = if id == "PocionCuracion" or id == "ElixirEstamina"
+		local giro = if string.sub(id, 1, 6) == "Pocion" or id == "ElixirEstamina"
 			then CFrame.Angles(math.rad(-8), math.rad(-16), 0)
 			else CFrame.Angles(math.rad(-14), math.rad(32), 0)
 		MedievalUI.encuadrarVista(vp, MedievalUI.modeloMaterial(id), giro, 1.08)

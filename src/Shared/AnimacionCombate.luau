@@ -54,8 +54,17 @@ AnimacionCombate.FRACCION_LANZAMIENTO = 0.5 -- instante en el que el baculo apun
 -- extendido sujetando el arco, el derecho tensa la cuerda hasta la mejilla y en FRACCION_SUELTA la suelta (la
 -- mano sale despedida atras y el arco retrocede). Los demas clientes lo reproducen con el atributo AnimArco
 -- (Vector2 seq, 1) que publica SistemaCombate.
-AnimacionCombate.DURACION_DISPARO_ARCO = 1.15
+-- (2026-12-09) 1.15 -> 0.88 s para el Arco Esqueleto (enfriamiento del servidor 0.9 s; la flecha sale a los 0.63 s,
+-- SistemaCombate.RETRASO_FLECHA)
+AnimacionCombate.DURACION_DISPARO_ARCO = 0.88
 AnimacionCombate.FRACCION_SUELTA = 0.72 -- instante en el que sale la flecha
+
+-- (2026-12-09) Hacha Vikinga (TipoArma = "Hacha", ControlArma): hachazo vertical y hachazo diagonal, entre el tajo y el
+-- mazazo (carga media, descarga rapida). Menor que el enfriamiento del servidor (0.75 s). Los demas clientes lo
+-- reproducen con el atributo AnimHachazo (Vector2 seq, variante) que publica SistemaCombate.
+AnimacionCombate.DURACION_HACHAZO = 0.7
+AnimacionCombate.FRACCION_IMPACTO_HACHA = 0.55 -- fin de la descarga: aqui el cliente avisa al servidor
+AnimacionCombate.NUM_VARIANTES_HACHA = 2
 
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
@@ -150,6 +159,24 @@ local VARIANTES_MAZA: { { Pose } } = {
 }
 -- Fases del mazazo (fraccion de DURACION_MAZAZO): carga larga, descarga corta, remate y recuperacion
 local FASES_MAZA = { preparacion = 0.5, golpe = 0.6, remate = 0.78 }
+
+-- (2026-12-09) Hachazos con el Hacha Vikinga: el filo (-Z del Handle) va por delante en la descarga.
+local VARIANTES_HACHA: { { Pose } } = {
+	{ -- 1. Hachazo vertical: hacha alzada tras la cabeza, descarga de arriba abajo con todo el cuerpo
+		REPOSO,
+		pose({ th = 2.45, ph = -0.1, ze = -0.08, co = 0.8, mu = 0.6, yaw = -0.2, pit = -0.28, cab = 0.16, izq = 0.8, flex = 0.25, paso = -0.2, giro = -0.1 }),
+		pose({ th = -0.2, ph = 0.1, ze = 0.04, co = 0.15, mu = -0.6, yaw = 0.16, pit = 0.42, cab = -0.2, izq = -0.35, flex = 1.0, paso = 0.9, giro = 0.1 }),
+		pose({ th = -0.32, ph = 0.12, ze = 0.05, co = 0.12, mu = -0.7, yaw = 0.18, pit = 0.46, cab = -0.22, izq = -0.4, flex = 1.08, paso = 0.95, giro = 0.12 }),
+	},
+	{ -- 2. Hachazo diagonal: carga sobre el hombro derecho y corta hacia abajo a la izquierda
+		REPOSO,
+		pose({ th = 1.9, ph = -0.95, ze = -0.35, co = 0.9, mu = 0.5, yaw = -0.7, pit = -0.15, cab = 0.1, izq = 0.5, flex = 0.35, paso = -0.1, giro = -0.35 }),
+		pose({ th = -0.45, ph = 0.95, ze = 0.2, co = 0.05, mu = -0.55, yaw = 0.7, pit = 0.25, cab = -0.12, izq = -0.45, flex = 0.9, paso = 0.85, giro = 0.35 }),
+		pose({ th = -0.6, ph = 1.1, ze = 0.22, co = 0.05, mu = -0.6, yaw = 0.78, pit = 0.28, cab = -0.14, izq = -0.5, flex = 0.95, paso = 0.95, giro = 0.38 }),
+	},
+}
+-- Carga media, descarga rapida hasta el impacto, remate corto y recuperacion
+local FASES_HACHA = { preparacion = 0.42, golpe = AnimacionCombate.FRACCION_IMPACTO_HACHA, remate = 0.72 }
 
 -- Invocacion con el baculo: reposo -> alza el baculo por encima de la cabeza con el cristal al cielo (cuerpo
 -- arqueado atras, mirada arriba, mano izquierda abierta hacia arriba) -> lo baja de golpe apuntando con el cristal
@@ -454,7 +481,8 @@ local function estelaDe(e: Estado): Trail?
 	end
 	e.estela = nil
 	local tool = e.personaje:FindFirstChildOfClass("Tool")
-	local t = tool and (tool:FindFirstChild("EstelaEspada", true) or tool:FindFirstChild("EstelaMaza", true))
+	local t = tool
+		and (tool:FindFirstChild("EstelaEspada", true) or tool:FindFirstChild("EstelaMaza", true) or tool:FindFirstChild("EstelaHacha", true))
 	if t and t:IsA("Trail") then
 		e.estela = t
 		return t
@@ -593,6 +621,19 @@ function AnimacionCombate.mazazo(personaje: Model, variante: number, conSonido: 
 	e.propio = propio == true
 end
 
+-- (2026-12-09) Inicia un hachazo con el Hacha Vikinga (variante 1..NUM_VARIANTES_HACHA). `propio` = jugador local
+-- (pequena sacudida de camara en el impacto).
+function AnimacionCombate.hachazo(personaje: Model, variante: number, conSonido: boolean?, propio: boolean?)
+	local e = obtenerEstado(personaje)
+	e.arma = "hacha"
+	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES_HACHA)
+	e.tajoInicio = os.clock()
+	e.congelado = nil
+	e.sonidoPendiente = conSonido ~= false
+	e.impactoPendiente = conSonido ~= false
+	e.propio = propio == true
+end
+
 -- Lanza un rayo con el Baculo de Amatista (pose de lanzamiento; el rayo lo dibuja ReaccionesCombate).
 function AnimacionCombate.lanzamiento(personaje: Model, propio: boolean?)
 	local e = obtenerEstado(personaje)
@@ -623,8 +664,12 @@ end
 function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?, arma: string?)
 	local e = obtenerEstado(personaje)
 	if variante and u then
-		e.arma = if arma == "maza" then "maza" elseif arma == "arco" then "arco" else "espada"
-		e.tajoVariante = math.clamp(math.floor(variante), 1, if e.arma == "maza" then #VARIANTES_MAZA elseif e.arma == "arco" then 1 else #VARIANTES)
+		e.arma = if arma == "maza" then "maza" elseif arma == "arco" then "arco" elseif arma == "hacha" then "hacha" else "espada"
+		e.tajoVariante = math.clamp(
+			math.floor(variante),
+			1,
+			if e.arma == "maza" then #VARIANTES_MAZA elseif e.arma == "arco" then 1 elseif e.arma == "hacha" then #VARIANTES_HACHA else #VARIANTES
+		)
 		e.tajoInicio = os.clock()
 		e.congelado = math.clamp(u, 0, 0.999)
 		e.sonidoPendiente = false
@@ -657,6 +702,8 @@ local function duracionDe(e: Estado): number
 		return AnimacionCombate.DURACION_LANZAMIENTO
 	elseif e.arma == "arco" then
 		return AnimacionCombate.DURACION_DISPARO_ARCO
+	elseif e.arma == "hacha" then
+		return AnimacionCombate.DURACION_HACHAZO
 	end
 	return AnimacionCombate.DURACION_TAJO
 end
@@ -765,7 +812,12 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local esMaza = e.arma == "maza"
 	local esBaculo = e.arma == "baculo"
 	local esArco = e.arma == "arco"
-	local fases: Fases = if esMaza then FASES_MAZA elseif esBaculo then FASES_BACULO elseif esArco then FASES_ARCO else FASES_ESPADA
+	local esHacha = e.arma == "hacha"
+	local fases: Fases = if esMaza then FASES_MAZA
+		elseif esBaculo then FASES_BACULO
+		elseif esArco then FASES_ARCO
+		elseif esHacha then FASES_HACHA
+		else FASES_ESPADA
 	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
 		e.tajoInicio = nil
@@ -784,6 +836,9 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.22, 1.35 + 0.1 * math.random())
 		elseif esMaza then
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.55 + 0.05 * math.random())
+		elseif esHacha then
+			-- el hacha corta el aire con un silbido mas grave que la espada
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.72 + 0.06 * math.random())
 		else
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
 		end
@@ -795,6 +850,13 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		e.impactoPendiente = false
 		-- chasquido de la cuerda al soltar
 		reproducirSonido(e.personaje, SONIDO_TAJO, 0.5, 1.9 + 0.1 * math.random())
+	elseif esHacha and e.impactoPendiente and u >= fases.golpe then
+		e.impactoPendiente = false
+		-- final de la descarga: leve sacudida de camara del que golpea (el impacto en el enemigo va en ReaccionesCombate)
+		if e.propio then
+			e.sacudidaHasta = os.clock() + 0.14
+			e.sacudidaFuerza = if e.tajoVariante == 1 then 0.14 else 0.09
+		end
 	end
 	fijarEstela(e, not esArco and e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
 
@@ -802,6 +864,7 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA)
 		elseif esBaculo then poseEn(VARIANTES_BACULO[1], u, FASES_BACULO)
 		elseif esArco then poseEn(VARIANTES_ARCO[1], u, FASES_ARCO)
+		elseif esHacha then poseEn(VARIANTES_HACHA[e.tajoVariante], u, FASES_HACHA)
 		else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6

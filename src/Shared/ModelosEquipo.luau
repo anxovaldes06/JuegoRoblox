@@ -2037,11 +2037,151 @@ local function construirPerneras(ctx: CtxArmadura, piernas: { { muslo: SegmentoA
 end
 
 -- Construye la pieza `tipo` sobre los segmentos dados. Devuelve false si faltan segmentos.
+--------------------------------------------------------------------------------
+-- CASCO VIKINGO (botin del Esqueleto Guerrero, 2026-12-09)
+--------------------------------------------------------------------------------
+-- Inspirado en el casco del Esqueleto Guerrero (diseño3d/Esqueletos/generar_esqueletos_vikingos.py, casco(True)):
+-- calota de hierro abombada (elipsoide con SpecialMesh Sphere: su mitad inferior queda DENTRO de la cabeza, asi no
+-- tapa los ojos), banda de la frente de hierro ennegrecido con 12 remaches y ribete de cuero, cuatro flejes que
+-- suben a la cima con un boton, nasal que baja entre los ojos y dos CUERNOS curvos de hueso (tramos que se afinan,
+-- anillos y punta oscura) encajados con un casquillo metalico. Medido sobre el segmento de la cabeza (frente -Z).
+
+local VIK_METAL = rgb(136, 138, 144)
+local VIK_METAL_OSC = rgb(70, 70, 76)
+local VIK_OXIDO = rgb(116, 76, 52)
+local VIK_CUERO = rgb(112, 70, 44)
+local VIK_CUERNO = rgb(230, 216, 180)
+local VIK_CUERNO_PUNTA = rgb(92, 80, 64)
+local VIK_HUESO_OSC = rgb(168, 152, 118)
+
+-- Marco con -Z (LookVector) de `desde` a `hasta`; el vector "arriba" se elige para no ser paralelo
+local function marcoEntre(desde: Vector3, hasta: Vector3, arriba: Vector3?): CFrame
+	local dir = hasta - desde
+	local medio = (desde + hasta) / 2
+	if dir.Magnitude < 1e-4 then
+		return CF(medio)
+	end
+	local up = arriba or V3(0, 1, 0)
+	if math.abs(dir.Unit:Dot(up.Unit)) > 0.95 then
+		up = if math.abs(dir.Unit.X) < 0.9 then V3(1, 0, 0) else V3(0, 0, 1)
+	end
+	return CFrame.lookAt(medio, medio + dir, up)
+end
+
+local function construirCascoVikingo(ctx: CtxArmadura, cabeza: SegmentoArmadura)
+	local s = cabeza.tam
+	local ay = s.Y / 2
+	-- Banda de la frente (por encima de los ojos) y calota elipsoidal cuyo borde coincide con la banda
+	local yBanda = ay * 0.5
+	local yCentro = yBanda + ay * 0.23
+	local ry = ay * 1.45 - yCentro
+	local seno0 = (yBanda - yCentro) / ry
+	local coseno0 = math.sqrt(math.max(0.05, 1 - seno0 * seno0))
+	local rx = (s.X / 2 + 0.09) / coseno0
+	local rz = (s.Z / 2 + 0.09) / coseno0
+	local calota = placaArmadura(ctx, cabeza, "Calota", V3(rx * 2, ry * 2, rz * 2), CF(0, yCentro, 0), MAT.Metal, VIK_METAL, { reflejo = 0.04 })
+	local malla = Instance.new("SpecialMesh")
+	malla.MeshType = Enum.MeshType.Sphere
+	malla.Parent = calota
+
+	-- Anillo de segmentos (banda y ribete) siguiendo la elipse de la cabeza
+	local function anillo(nombre: string, y: number, ax: number, az: number, n: number, alto: number, grosor: number, mat: Enum.Material, color: Color3)
+		for k = 0, n - 1 do
+			local a0 = 2 * PI * k / n
+			local a1 = 2 * PI * (k + 1) / n
+			local p0 = V3(ax * math.cos(a0), y, az * math.sin(a0))
+			local p1 = V3(ax * math.cos(a1), y, az * math.sin(a1))
+			local largo = (p1 - p0).Magnitude + 0.03
+			placaArmadura(ctx, cabeza, nombre, V3(grosor, alto, largo), marcoEntre(p0, p1), mat, color)
+		end
+	end
+	local bx, bz = s.X / 2 + 0.11, s.Z / 2 + 0.11
+	anillo("Banda", yBanda, bx, bz, 14, 0.17, 0.07, MAT.Metal, VIK_METAL_OSC)
+	anillo("Ribete", yBanda - 0.11, bx - 0.03, bz - 0.03, 14, 0.06, 0.06, MAT.Leather, VIK_CUERO)
+	for k = 0, 11 do
+		local a = 2 * PI * (k + 0.5) / 12
+		remacheArmadura(ctx, cabeza, CF((bx + 0.04) * math.cos(a), yBanda, (bz + 0.04) * math.sin(a)), 0.07)
+	end
+
+	-- Flejes: de la banda a la cima por delante, detras y los lados, con un boton arriba
+	for i, phi in ipairs({ 0, PI / 2, PI, 3 * PI / 2 }) do
+		local radial = V3(math.cos(phi), 0, math.sin(phi))
+		local azimut = V3(-math.sin(phi), 0, math.cos(phi))
+		local theta0 = math.asin(math.clamp(seno0, -1, 1))
+		local anterior: Vector3? = nil
+		for k = 0, 5 do
+			local th = theta0 + (PI / 2 - theta0) * k / 5
+			local p = V3(rx * 1.025 * math.cos(th) * radial.X, yCentro + ry * 1.025 * math.sin(th), rz * 1.025 * math.cos(th) * radial.Z)
+			if anterior then
+				local largo = (p - anterior).Magnitude + 0.04
+				placaArmadura(ctx, cabeza, "Fleje" .. i, V3(0.05, 0.12, largo), marcoEntre(anterior, p, azimut), MAT.Metal, VIK_METAL_OSC)
+			end
+			anterior = p
+		end
+	end
+	placaArmadura(ctx, cabeza, "BotonCima", V3(0.17, 0.17, 0.17), CF(0, yCentro + ry * 1.02, 0), MAT.Metal, VIK_METAL_OSC, { forma = Enum.PartType.Ball })
+	-- Manchas de oxido en la calota
+	placaArmadura(ctx, cabeza, "Oxido", V3(0.2, 0.12, 0.03), CF(-rx * 0.45, yCentro + ry * 0.55, -rz * 0.66) * ANG(rad(-35), rad(30), 0), MAT.Metal, VIK_OXIDO)
+	placaArmadura(ctx, cabeza, "Oxido", V3(0.14, 0.1, 0.03), CF(rx * 0.6, yCentro + ry * 0.3, rz * 0.62) * ANG(rad(20), rad(-40), 0), MAT.Metal, VIK_OXIDO)
+
+	-- Nasal: baja de la banda entre los ojos (sin tapar las cuencas)
+	placaArmadura(ctx, cabeza, "Nasal", V3(0.14, ay * 0.82, 0.07), CF(0, yBanda - ay * 0.38, -(bz + 0.02)) * ANG(rad(-6), 0, 0), MAT.Metal, VIK_METAL_OSC)
+	placaArmadura(ctx, cabeza, "NasalPunta", V3(0.18, 0.07, 0.08), CF(0, yBanda - ay * 0.78, -(bz + 0.04)), MAT.Metal, VIK_METAL)
+
+	-- Cuernos curvos de hueso: base en el lateral de la calota, salen hacia fuera, suben y se curvan al frente
+	local k = (s.X / 2 + 0.09) / 0.095 * 0.8 -- escala del diseño original (cabeza de 0.19 m) a esta cabeza
+	local DX = { 0, 0.05, 0.092, 0.108, 0.096, 0.07 }
+	local DY = { 0, 0.02, 0.07, 0.14, 0.2, 0.24 }
+	local DZ = { 0, -0.012, -0.026, -0.04, -0.05, -0.052 }
+	local RADIOS = { 0.029, 0.025, 0.02, 0.014, 0.008, 0.002 }
+	local yBase = yBanda + 0.2
+	local senoBase = (yBase - yCentro) / ry
+	local xBase = rx * math.sqrt(math.max(0, 1 - senoBase * senoBase)) - 0.06
+	for _, lado in ipairs({ -1, 1 }) do
+		local puntos: { Vector3 } = {}
+		for i = 1, 6 do
+			puntos[i] = V3(lado * (xBase + DX[i] * k), yBase + DY[i] * k, DZ[i] * k)
+		end
+		for i = 1, 5 do
+			local a, b = puntos[i], puntos[i + 1]
+			local d = (RADIOS[i] + RADIOS[i + 1]) * k
+			local largo = (b - a).Magnitude + d * 0.5
+			placaArmadura(
+				ctx,
+				cabeza,
+				"Cuerno",
+				V3(largo, d, d),
+				marcoEntre(a, b) * ANG(0, PI / 2, 0),
+				MAT.SmoothPlastic,
+				if i >= 4 then VIK_CUERNO_PUNTA else VIK_CUERNO,
+				{ forma = Enum.PartType.Cylinder }
+			)
+			if i == 2 or i == 3 then
+				-- anillos del cuerno
+				local dAnillo = RADIOS[i] * k * 2 + 0.05
+				placaArmadura(ctx, cabeza, "AnilloCuerno", V3(0.05, dAnillo, dAnillo), marcoEntre(a, b) * CF(0, 0, (b - a).Magnitude / 2) * ANG(0, PI / 2, 0), MAT.SmoothPlastic, VIK_HUESO_OSC, {
+					forma = Enum.PartType.Cylinder,
+				})
+			end
+		end
+		placaArmadura(ctx, cabeza, "PuntaCuerno", V3(0.06, 0.06, 0.06), CF(puntos[6]), MAT.SmoothPlastic, VIK_CUERNO_PUNTA, { forma = Enum.PartType.Ball })
+		-- Casquillo metalico que encaja el cuerno en la calota
+		local dCasquillo = RADIOS[1] * k * 2 + 0.1
+		placaArmadura(ctx, cabeza, "Casquillo", V3(0.14, dCasquillo, dCasquillo), marcoEntre(puntos[1], puntos[2]) * CF(0, 0, (puntos[2] - puntos[1]).Magnitude / 2) * ANG(0, PI / 2, 0), MAT.Metal, VIK_METAL_OSC, {
+			forma = Enum.PartType.Cylinder,
+		})
+	end
+end
+
 local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
 	if tipo == "Casco" then
 		local cabeza = seg.Head
 		if not cabeza then
 			return false
+		end
+		if ctx.estilo == "Vikingo" then
+			construirCascoVikingo(ctx, cabeza)
+			return true
 		end
 		construirCasco(ctx, cabeza)
 	elseif tipo == "Coraza" then
@@ -2205,6 +2345,16 @@ end
 
 function ModelosEquipo.vestirArmaduraHierro(personaje: Model, tipo: string): Model?
 	return vestirArmadura(personaje, tipo, "Hierro")
+end
+
+-- (2026-12-09) Casco Vikingo (botin del Esqueleto Guerrero): Tool de armadura "Casco" (vista 3D) y casco vestido en
+-- el personaje (Model "ArmaduraVikingo_Casco"; lo pone SistemaPicapedrero, que tambien oculta pelo y sombreros).
+function ModelosEquipo.aplicarCascoVikingo(herramienta: Tool)
+	aplicarArmadura(herramienta, "Casco", "Vikingo")
+end
+
+function ModelosEquipo.vestirCascoVikingo(personaje: Model): Model?
+	return vestirArmadura(personaje, "Casco", "Vikingo")
 end
 
 --------------------------------------------------------------------------------
@@ -2678,6 +2828,304 @@ function ModelosEquipo.aplicarLibroDeLosMuertos(herramienta: Tool)
 	luz.Parent = tapa
 
 	fijarPivoteVisual(visual, handle, tapa)
+end
+
+--------------------------------------------------------------------------------
+-- HACHA VIKINGA (botin del Esqueleto Guerrero, 2026-12-09)
+--------------------------------------------------------------------------------
+-- Hacha de barba como la del Esqueleto Guerrero: mango de madera oscura con empunadura de cuero en tiras y pomo,
+-- ojo de hierro alrededor del mango, hoja con BARBA (el borde inferior cae hacia el mango) y punta superior, filo de
+-- acero claro, talon, remaches y una runa grabada. Mismo contrato que la Espada y la Maza: el Handle (invisible) es
+-- el puno y el mango va a lo largo de +Y. El FILO mira a -Z del Handle: con el agarre por defecto (RightGrip) -Z es
+-- el suelo cuando el brazo cuelga, asi que en el hachazo de arriba abajo el filo va por delante.
+-- Attachment "ImpactoHacha" en el filo y estela "EstelaHacha" (AnimacionCombate la enciende durante el golpe).
+
+ModelosEquipo.LARGO_HACHA = 3.1
+
+function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 0.9, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Hacha Vikinga"
+	herramienta:SetAttribute("TipoArma", "Hacha")
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualHacha" then
+			hijo:Destroy()
+		end
+	end
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") or hijo:IsA("Trail") then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualHacha"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local madera = rgb(84, 56, 34)
+	local maderaClara = rgb(110, 76, 46)
+	local cuero = rgb(116, 76, 46)
+	local cueroOscuro = rgb(70, 46, 30)
+	local hierro = VIK_METAL
+	local hierroOscuro = VIK_METAL_OSC
+	local acero = rgb(200, 204, 212)
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	local function cil(nombre: string, largo: number, radio: number, y: number, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
+		return pieza(nombre, V3(largo, radio * 2, radio * 2), CF(0, y, 0) * ANG(0, 0, PI / 2), mat, color, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = reflejo,
+		})
+	end
+
+	-- Mango: de y = -0.9 (pomo) a y = 2.15 (por encima del ojo)
+	local mango = cil("Mango", 3.05, 0.075, 0.62, MAT.Wood, madera)
+	pieza("Veta", V3(0.02, 2.4, 0.03), CF(0.07, 0.75, 0.02), MAT.Wood, maderaClara)
+	for i, y in ipairs({ -0.6, -0.44, -0.28, -0.12, 0.04, 0.2 }) do
+		cil("Empunadura" .. i, 0.15, 0.092, y, MAT.Leather, if i % 2 == 0 then cuero else cueroOscuro)
+	end
+	cil("VirolaInferior", 0.1, 0.095, -0.8, MAT.Metal, hierroOscuro, 0.08)
+	pieza("Pomo", V3(0.22, 0.22, 0.22), CF(0, -0.94, 0), MAT.Metal, hierroOscuro, { forma = Enum.PartType.Ball, reflejo = 0.1 })
+	cil("VirolaGuarda", 0.1, 0.092, 0.33, MAT.Metal, hierroOscuro, 0.08)
+
+	-- Cabeza (centro del ojo a yH)
+	local yH = 1.88
+	cil("Ligadura", 0.18, 0.088, yH - 0.38, MAT.Leather, cueroOscuro)
+	pieza("Ojo", V3(0.2, 0.46, 0.3), CF(0, yH, 0), MAT.Metal, hierroOscuro, { reflejo = 0.05 })
+	pieza("Talon", V3(0.16, 0.2, 0.18), CF(0, yH, 0.22), MAT.Metal, hierroOscuro)
+	pieza("CuelloHoja", V3(0.09, 0.3, 0.34), CF(0, yH + 0.02, -0.3), MAT.Metal, hierro, { reflejo = 0.05 })
+	pieza("CaraHoja", V3(0.08, 0.6, 0.28), CF(0, yH, -0.57), MAT.Metal, hierro, { reflejo = 0.06 })
+	-- Barba: el borde inferior de la hoja cae hacia el mango
+	pieza("Barba", V3(0.075, 0.34, 0.22), CF(0, yH - 0.42, -0.6) * ANG(rad(-38), 0, 0), MAT.Metal, hierro, { reflejo = 0.06 })
+	-- Punta superior de la hoja
+	pieza("PuntaHoja", V3(0.075, 0.22, 0.2), CF(0, yH + 0.33, -0.66) * ANG(rad(-30), 0, 0), MAT.Metal, hierro, { reflejo = 0.06 })
+	-- Filo de acero claro (bisel)
+	pieza("Filo", V3(0.05, 0.84, 0.07), CF(0, yH + 0.01, -0.74), MAT.Metal, acero, { reflejo = 0.3 })
+	pieza("FiloBarba", V3(0.045, 0.2, 0.07), CF(0, yH - 0.47, -0.7) * ANG(rad(-38), 0, 0), MAT.Metal, acero, { reflejo = 0.3 })
+	-- Remaches y runa grabada en la cara de la hoja
+	for _, x in ipairs({ -0.05, 0.05 }) do
+		for _, y in ipairs({ -0.08, 0.1 }) do
+			pieza("Remache", V3(0.06, 0.06, 0.06), CF(x, yH + y, -0.32), MAT.Metal, hierro, { forma = Enum.PartType.Ball })
+		end
+	end
+	pieza("Runa", V3(0.09, 0.24, 0.025), CF(0, yH, -0.55) * ANG(rad(25), 0, 0), MAT.SmoothPlastic, rgb(30, 28, 30))
+	pieza("RunaBrazo", V3(0.09, 0.025, 0.12), CF(0, yH + 0.06, -0.52), MAT.SmoothPlastic, rgb(30, 28, 30))
+
+	-- Puntos de efectos y estela del golpe (AnimacionCombate la enciende solo durante el hachazo)
+	local impacto = Instance.new("Attachment")
+	impacto.Name = "ImpactoHacha"
+	impacto.Position = V3(0, yH, -0.72)
+	impacto.Parent = handle
+	local a0 = Instance.new("Attachment")
+	a0.Name = "EstelaInicio"
+	a0.Position = V3(0, yH - 0.48, -0.7)
+	a0.Parent = handle
+	local a1 = Instance.new("Attachment")
+	a1.Name = "EstelaFin"
+	a1.Position = V3(0, yH + 0.44, -0.76)
+	a1.Parent = handle
+	local estela = Instance.new("Trail")
+	estela.Name = "EstelaHacha"
+	estela.Attachment0 = a0
+	estela.Attachment1 = a1
+	estela.Enabled = false
+	estela.FaceCamera = false
+	estela.Lifetime = 0.18
+	estela.MinLength = 0.05
+	estela.LightEmission = 0.2
+	estela.LightInfluence = 0.7
+	estela.Color = ColorSequence.new(rgb(214, 218, 226), rgb(120, 122, 130))
+	estela.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(0.6, 0.8),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	estela.WidthScale = NumberSequence.new(1, 0.4)
+	estela.Parent = handle
+
+	fijarPivoteVisual(visual, handle, mango)
+end
+
+-- Hacha en la cintura (Tool "HachaVikinga": Handle + VisualHacha), cuando esta en el hueco 1 y guardada.
+function ModelosEquipo.crearHachaEnfundada(herramienta: Tool): Model?
+	return crearArmaEnfundada(herramienta, "VisualHacha", "HachaEnfundada")
+end
+
+--------------------------------------------------------------------------------
+-- ARCO ESQUELETO (botin del Esqueleto Arquero, 2026-12-09)
+--------------------------------------------------------------------------------
+-- Arco recurvo como el del Esqueleto Arquero (arco() del generador): palas planas de madera oscura que se curvan
+-- hacia el arquero y se recurvan en las puntas, refuerzos y anillos de HUESO, culatines de hueso, empunadura de
+-- cuero con tiras, reposaflechas y cuerda. Se sujeta con la MANO IZQUIERDA (la animacion AnimacionCombate.disparoArco
+-- extiende el brazo izquierdo con el arco y tensa con el derecho), asi que la Tool NO tiene Handle
+-- (RequiresHandle = false): ModelosEquipo.agarrarArco suelda la pieza raiz "EmpunaduraArco" a la mano izquierda al
+-- equiparlo (lo hacen el servidor, BotinEnemigos, y el cliente, ControlArma, para que no caiga un instante).
+-- Ejes del arco (pieza raiz): las palas a lo largo de Y, el BLANCO hacia +Z y la cuerda hacia -Z (el arquero).
+-- Attachment "PuntoFlecha" (de ahi sale la flecha del servidor). TipoArma = "Arco".
+
+ModelosEquipo.LARGO_ARCO = 4.0
+-- Agarre en la mano izquierda: las palas del arco (Y) van a lo largo del eje Z de la mano (verticales con el brazo
+-- extendido al frente) y la cuerda (-Z del arco) hacia el codo (+Y de la mano).
+local GIRO_AGARRE_ARCO = ANG(rad(90), 0, 0)
+
+function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool)
+	local previoHandle = herramienta:FindFirstChild("Handle")
+	if previoHandle then
+		previoHandle:Destroy()
+	end
+	herramienta.RequiresHandle = false
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Arco Esqueleto"
+	herramienta:SetAttribute("TipoArma", "Arco")
+	herramienta:SetAttribute("ManoIzquierda", true)
+
+	for _, hijo in ipairs(herramienta:GetChildren()) do
+		if hijo:IsA("Model") and hijo.Name == "VisualArco" then
+			hijo:Destroy()
+		end
+	end
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualArco"
+	visual.Parent = herramienta
+
+	local madera = rgb(84, 56, 34)
+	local maderaClara = rgb(138, 94, 54)
+	local hueso = rgb(222, 210, 176)
+	local huesoClaro = rgb(238, 230, 204)
+	local huesoOscuro = rgb(168, 152, 118)
+	local cuero = rgb(116, 76, 46)
+	local cueroOscuro = rgb(70, 46, 30)
+	local cuerda = rgb(214, 200, 168)
+
+	local raiz = crear(visual, "EmpunaduraArco", V3(0.2, 0.55, 0.2), CFrame.identity, MAT.Leather, cuero)
+	local function pieza(nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, cf, mat, color, extra)
+		soldar(raiz, p)
+		return p
+	end
+
+	-- Linea central de las palas: z = -CURVA * t^2 (hacia el arquero) y recurvado en las puntas hacia el blanco
+	local L = ModelosEquipo.LARGO_ARCO / 2
+	local CURVA = 0.36
+	local function puntoPala(t: number): Vector3
+		local z = -CURVA * t * t
+		if math.abs(t) > 0.8 then
+			z += 0.72 * (math.abs(t) - 0.8)
+		end
+		return V3(0, t * L, z)
+	end
+	local N = 16
+	for i = 0, N - 1 do
+		local t0 = -1 + 2 * i / N
+		local t1 = -1 + 2 * (i + 1) / N
+		local a, b = puntoPala(t0), puntoPala(t1)
+		local tm = math.abs((t0 + t1) / 2)
+		local ancho = 0.15 * (1 - 0.5 * tm)
+		local grueso = 0.09 * (1 - 0.4 * tm)
+		local largo = (b - a).Magnitude + 0.02
+		local enHueso = tm > 0.78
+		-- (marcoEntre con "arriba" = X: el ancho de la pala queda en X y el grosor en el plano de la curva)
+		pieza("Pala", V3(grueso, ancho, largo), marcoEntre(a, b, V3(1, 0, 0)), if enHueso then MAT.SmoothPlastic else MAT.Wood, if enHueso then hueso else madera)
+	end
+	-- Anillos de hueso a lo largo de las palas
+	for _, t in ipairs({ -0.62, -0.36, 0.36, 0.62 }) do
+		local a, b = puntoPala(t - 0.02), puntoPala(t + 0.02)
+		local d = 0.17 * (1 - 0.5 * math.abs(t))
+		pieza("AnilloHueso", V3(0.07, d, d), marcoEntre(a, b, V3(1, 0, 0)) * ANG(0, PI / 2, 0), MAT.SmoothPlastic, huesoOscuro, { forma = Enum.PartType.Cylinder })
+	end
+	-- Culatines de hueso en las puntas
+	local puntaA, puntaB = puntoPala(-1), puntoPala(1)
+	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaA), MAT.SmoothPlastic, huesoClaro, { forma = Enum.PartType.Ball })
+	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaB), MAT.SmoothPlastic, huesoClaro, { forma = Enum.PartType.Ball })
+	-- Empunadura de cuero con tiras oscuras y reposaflechas
+	for i, y in ipairs({ -0.2, 0, 0.2 }) do
+		pieza("TiraEmpunadura" .. i, V3(0.05, 0.215, 0.215), CF(0, y, 0) * ANG(0, 0, PI / 2), MAT.Leather, cueroOscuro, { forma = Enum.PartType.Cylinder })
+	end
+	pieza("Reposaflechas", V3(0.06, 0.05, 0.14), CF(-0.11, 0.3, 0.02), MAT.Leather, cueroOscuro)
+	-- Pequena calavera de hueso en el centro de la pala (cara del blanco)
+	pieza("Calavera", V3(0.15, 0.14, 0.07), CF(0, 0.42, 0.04), MAT.SmoothPlastic, hueso)
+	pieza("Mandibula", V3(0.09, 0.05, 0.06), CF(0, 0.33, 0.04), MAT.SmoothPlastic, huesoOscuro)
+	pieza("CuencaA", V3(0.04, 0.04, 0.02), CF(-0.035, 0.44, 0.085), MAT.SmoothPlastic, rgb(18, 14, 18))
+	pieza("CuencaB", V3(0.04, 0.04, 0.02), CF(0.035, 0.44, 0.085), MAT.SmoothPlastic, rgb(18, 14, 18))
+	-- Veta clara en la cara del blanco de cada pala
+	for _, sy in ipairs({ -1, 1 }) do
+		local a, b = puntoPala(sy * 0.12), puntoPala(sy * 0.7)
+		-- el +X local de marcoEntre apunta a -Z (cuerda) en la pala de arriba y a +Z en la de abajo: se compensa
+		pieza("Veta", V3(0.02, 0.05, (b - a).Magnitude), marcoEntre(a, b, V3(1, 0, 0)) * CF(-sy * 0.05, 0, 0), MAT.Wood, maderaClara)
+	end
+	-- Cuerda (recta de culatin a culatin, del lado del arquero)
+	local zCuerda = puntaA.Z - 0.04
+	pieza("Cuerda", V3(0.025, L * 2, 0.025), CF(0, 0, zCuerda), MAT.Fabric, cuerda)
+
+	-- Salida de la flecha: delante de la empunadura, sobre el reposaflechas
+	local salida = Instance.new("Attachment")
+	salida.Name = "PuntoFlecha"
+	salida.Position = V3(-0.05, 0.3, 0.15)
+	salida.Parent = raiz
+
+	fijarPivoteVisual(visual, raiz, raiz)
+end
+
+-- Suelda el arco equipado a la mano izquierda (R15 "LeftHand" o R6 "Left Arm"). Devuelve la junta (o nil).
+-- La usan el servidor (para todos) y el cliente propietario (al instante, sin esperar la replicacion).
+function ModelosEquipo.agarrarArco(herramienta: Tool, personaje: Model): Weld?
+	local visual = herramienta:FindFirstChild("VisualArco")
+	local raiz = visual and visual:FindFirstChild("EmpunaduraArco")
+	if not raiz or not raiz:IsA("BasePart") then
+		return nil
+	end
+	local mano = personaje:FindFirstChild("LeftHand")
+	local c0: CFrame
+	if mano and mano:IsA("BasePart") then
+		local att = mano:FindFirstChild("LeftGripAttachment")
+		local pos = if att and att:IsA("Attachment") then att.Position else V3(0, -0.15, 0)
+		c0 = CF(pos) * GIRO_AGARRE_ARCO
+	else
+		mano = personaje:FindFirstChild("Left Arm")
+		if not mano or not mano:IsA("BasePart") then
+			return nil
+		end
+		c0 = CF(0, -1, 0) * GIRO_AGARRE_ARCO
+	end
+	local manoParte = mano :: BasePart
+	local existente = raiz:FindFirstChild("AgarreArco")
+	local junta: Weld
+	if existente and existente:IsA("Weld") then
+		junta = existente
+	else
+		junta = Instance.new("Weld")
+		junta.Name = "AgarreArco"
+	end
+	junta.Part0 = manoParte
+	junta.Part1 = raiz
+	junta.C0 = c0
+	junta.C1 = CFrame.identity
+	junta.Parent = raiz
+	return junta
 end
 
 return ModelosEquipo
