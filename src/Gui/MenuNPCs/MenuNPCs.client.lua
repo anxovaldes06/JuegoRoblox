@@ -255,6 +255,18 @@ local function modeloEquipo(def: { [string]: any }): Model?
 		-- (2026-12-05) Tienda del Mago Alfredo: el baculo aunque el jugador aun no lo tenga
 		ModelosEquipo.aplicarBaculoAmatista(falso)
 		modelo = MedievalUI.modeloDeTool(falso)
+	elseif id == "HachaVikinga" then
+		local fn = (ModelosEquipo :: any).aplicarHachaVikinga
+		if type(fn) == "function" then
+			fn(falso)
+			modelo = MedievalUI.modeloDeTool(falso)
+		end
+	elseif id == "ArcoEsqueleto" then
+		local fn = (ModelosEquipo :: any).aplicarArcoEsqueleto
+		if type(fn) == "function" then
+			fn(falso)
+			modelo = MedievalUI.modeloDeTool(falso)
+		end
 	end
 
 	falso:Destroy()

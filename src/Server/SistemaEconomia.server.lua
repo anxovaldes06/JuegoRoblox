@@ -90,27 +90,89 @@ end
 
 -- (2026-12-09) Rebalanceo: las mejoras de la Herreria suben algo mas por nivel (la curva de Oro por baja es
 -- ahora mas plana arriba) para que cada nivel cueste ~3-4 bajas de tu tramo. Antes 85 + 65 por nivel.
+local NIVEL_MAX_ARMA = 10
+local BONO_DANO_MEJORA = 4
+local NIVEL_MATERIAL_ARMA = 5 -- a partir de Nv.5 (para subir a Nv.6..10) pide Oro + material
+
 local function precioEspada(player: Player): number
-	return 90 + (valor(player, "Afilado") - 1) * 75
+	return 90 + (math.max(1, valor(player, "Afilado")) - 1) * 75
 end
 
 local function precioEscudo(player: Player): number
-	return 90 + (valor(player, "NivelEscudo") - 1) * 75
+	return 90 + (math.max(1, valor(player, "NivelEscudo")) - 1) * 75
 end
 
--- Mejora de la Maza con pinchos (solo si se tiene el botin del Trol) y refuerzo de cada ranura de armadura.
--- Los tres refuerzos de armadura suman +1 Defensa por nivel mientras haya una pieza puesta en su ranura
--- (SistemaInventario los incluye en DefensaArmadura).
-local BONO_DANO_MEJORA = 4
+local function precioMaza(player: Player): number
+	return 140 + (math.max(1, valor(player, "NivelMaza")) - 1) * 100
+end
+
+local function precioHacha(player: Player): number
+	return 125 + (math.max(1, valor(player, "NivelHacha")) - 1) * 90
+end
+
+local function precioArco(player: Player): number
+	return 125 + (math.max(1, valor(player, "NivelArco")) - 1) * 90
+end
+
+local function precioBaculo(player: Player): number
+	return 140 + (math.max(1, valor(player, "NivelBaculo")) - 1) * 100
+end
+
+-- Material requerido para mejorar un arma desde `nivelActual` a `nivelActual + 1` (nil si < NIVEL_MATERIAL_ARMA)
+type CosteMaterial = { campo: string, nombre: string, cantidad: number }
+
+local function materialMejoraArma(equipoId: string, nivelActual: number): CosteMaterial?
+	if nivelActual < NIVEL_MATERIAL_ARMA then
+		return nil
+	end
+	local tramo = nivelActual - NIVEL_MATERIAL_ARMA + 1 -- 1 en Nv.5->6 ... 5 en Nv.9->10
+	if equipoId == "Baculo" then
+		return { campo = "Amatista", nombre = "Amatista", cantidad = tramo * 2 }
+	elseif equipoId == "Arco" then
+		return { campo = "Cuarzo", nombre = "Cuarzo", cantidad = tramo * 2 }
+	end
+	return {
+		campo = "LingoteHierro",
+		nombre = if tramo == 1 then "Lingote" else "Lingotes",
+		cantidad = tramo,
+	}
+end
+
+local function textoCosteArma(oro: number, mat: CosteMaterial?, alMaximo: boolean): string
+	if alMaximo then
+		return "Nivel máximo"
+	end
+	if mat then
+		return string.format("%d Oro + %d %s", oro, mat.cantidad, mat.nombre)
+	end
+	return string.format("%d Oro", oro)
+end
+
+-- Mismas formulas que SistemaCombate.danoBaseDe para mostrar el dano real en las tarjetas del Herrero
+local function calcularDanoArma(player: Player, equipoId: string, nivelEvaluado: number): number
+	local fuerza = math.max(10, valorStat(player, "Fuerza"))
+	local afilado = math.max(1, valor(player, "Afilado"))
+	if equipoId == "Espada" then
+		return fuerza + nivelEvaluado * BONO_DANO_MEJORA
+	elseif equipoId == "Maza" then
+		local base = fuerza + afilado * BONO_DANO_MEJORA + (nivelEvaluado - 1) * BONO_DANO_MEJORA
+		return math.floor(base * 2.2 + 0.5)
+	elseif equipoId == "Hacha" then
+		local base = fuerza + afilado * BONO_DANO_MEJORA + (nivelEvaluado - 1) * BONO_DANO_MEJORA
+		return math.floor(base * 1.6 + 0.5)
+	elseif equipoId == "Arco" then
+		return math.floor(fuerza * 1.15 + 10 + (nivelEvaluado - 1) * BONO_DANO_MEJORA + 0.5)
+	elseif equipoId == "Baculo" then
+		return math.floor(fuerza * 1.25 + 12 + (nivelEvaluado - 1) * BONO_DANO_MEJORA + 0.5)
+	end
+	return fuerza
+end
+
 local MEJORA_ARMADURA: { [string]: { campo: string, pieza: string } } = {
 	Casco = { campo = "MejoraCasco", pieza = "Casco" },
 	Coraza = { campo = "MejoraCoraza", pieza = "Coraza" },
-	Pernera = { campo = "MejoraPerneras", pieza = "Perneras" },
+	Pernera = { campo = "MejoraPernera", pieza = "Perneras" },
 }
-
-local function precioMaza(player: Player): number
-	return 140 + (math.max(1, valor(player, "NivelMaza")) - 1) * 100 -- antes 120 + 90
-end
 
 local function nivelMejoraArmadura(player: Player, tipo: string): number
 	local def = MEJORA_ARMADURA[tipo]
@@ -164,52 +226,103 @@ local function cercaDeNPC(player: Player, nombre: string, alcance: number): bool
 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= alcance
 end
 
+local function cobrarMejoraArma(player: Player, equipoId: string, nivelActual: number, costoOro: number): boolean
+	if nivelActual >= NIVEL_MAX_ARMA then
+		Aviso:FireClient(player, "Este equipo ya está al nivel máximo (Nv.10)")
+		return false
+	end
+	if valorStat(player, "Oro") < costoOro then
+		Aviso:FireClient(player, "Oro insuficiente para mejorar este equipo")
+		return false
+	end
+	local mat = materialMejoraArma(equipoId, nivelActual)
+	if mat and valor(player, mat.campo) < mat.cantidad then
+		Aviso:FireClient(player, string.format("Necesitas %d %s para mejorar a Nv.%d", mat.cantidad, mat.nombre, nivelActual + 1))
+		return false
+	end
+	sumarStat(player, "Oro", -costoOro)
+	if mat then
+		sumarPerfil(player, mat.campo, -mat.cantidad)
+	end
+	return true
+end
+
 local function forjarEquipo(player: Player, equipoId: any)
 	if type(equipoId) ~= "string" then
 		return
 	end
 	local oroActual = valorStat(player, "Oro")
+
 	if equipoId == "Espada" then
+		local nv = math.max(1, valor(player, "Afilado"))
 		local costo = precioEspada(player)
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente para mejorar la Espada")
+		if not cobrarMejoraArma(player, "Espada", nv, costo) then
 			return
 		end
-		sumarStat(player, "Oro", -costo)
 		sumarPerfil(player, "Afilado", 1)
-		Aviso:FireClient(player, string.format("Espada mejorada a Nivel %d (-%d Oro)", valor(player, "Afilado"), costo))
+		local nuevo = valor(player, "Afilado")
+		Aviso:FireClient(player, string.format("Espada mejorada a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Espada", nuevo)))
 	elseif equipoId == "Escudo" then
+		local nv = math.max(1, valor(player, "NivelEscudo"))
 		local costo = precioEscudo(player)
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente para mejorar el Escudo")
+		if not cobrarMejoraArma(player, "Escudo", nv, costo) then
 			return
 		end
-		sumarStat(player, "Oro", -costo)
 		sumarPerfil(player, "NivelEscudo", 1)
 		sumarPerfil(player, "Defensa", 1)
-		Aviso:FireClient(player, string.format("Escudo mejorado a Nivel %d (-%d Oro)", valor(player, "NivelEscudo"), costo))
+		Aviso:FireClient(player, string.format("Escudo mejorado a Nv.%d (+1 Defensa)", valor(player, "NivelEscudo")))
 	elseif equipoId == "Maza" then
-		-- (2026-12-06) 1 = la lleva, -1 = guardada en el almacen de Paco: en los dos casos es suya
 		if valor(player, "TieneMazaPinchos") == 0 then
-			Aviso:FireClient(player, "Necesitas la Maza con pinchos (botín del Trol de las Cavernas)")
+			Aviso:FireClient(player, "Necesitas la Maza con pinchos")
 			return
 		end
+		local nv = math.max(1, valor(player, "NivelMaza"))
 		local costo = precioMaza(player)
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente para mejorar la Maza")
+		if not cobrarMejoraArma(player, "Maza", nv, costo) then
 			return
 		end
-		sumarStat(player, "Oro", -costo)
 		sumarPerfil(player, "NivelMaza", 1)
-		Aviso:FireClient(
-			player,
-			string.format(
-				"Maza mejorada a Nivel %d (+%d daño base, x2.2 en el mazazo) (-%d Oro)",
-				valor(player, "NivelMaza"),
-				BONO_DANO_MEJORA,
-				costo
-			)
-		)
+		local nuevo = valor(player, "NivelMaza")
+		Aviso:FireClient(player, string.format("Maza mejorada a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Maza", nuevo)))
+	elseif equipoId == "Hacha" then
+		if valor(player, "TieneHachaVikinga") == 0 then
+			Aviso:FireClient(player, "Necesitas el Hacha Vikinga")
+			return
+		end
+		local nv = math.max(1, valor(player, "NivelHacha"))
+		local costo = precioHacha(player)
+		if not cobrarMejoraArma(player, "Hacha", nv, costo) then
+			return
+		end
+		sumarPerfil(player, "NivelHacha", 1)
+		local nuevo = valor(player, "NivelHacha")
+		Aviso:FireClient(player, string.format("Hacha Vikinga mejorada a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Hacha", nuevo)))
+	elseif equipoId == "Arco" then
+		if valor(player, "TieneArcoEsqueleto") == 0 then
+			Aviso:FireClient(player, "Necesitas el Arco Esqueleto")
+			return
+		end
+		local nv = math.max(1, valor(player, "NivelArco"))
+		local costo = precioArco(player)
+		if not cobrarMejoraArma(player, "Arco", nv, costo) then
+			return
+		end
+		sumarPerfil(player, "NivelArco", 1)
+		local nuevo = valor(player, "NivelArco")
+		Aviso:FireClient(player, string.format("Arco Esqueleto mejorado a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Arco", nuevo)))
+	elseif equipoId == "Baculo" then
+		if valor(player, "TieneBaculoAmatista") == 0 then
+			Aviso:FireClient(player, "Necesitas el Báculo de Amatista")
+			return
+		end
+		local nv = math.max(1, valor(player, "NivelBaculo"))
+		local costo = precioBaculo(player)
+		if not cobrarMejoraArma(player, "Baculo", nv, costo) then
+			return
+		end
+		sumarPerfil(player, "NivelBaculo", 1)
+		local nuevo = valor(player, "NivelBaculo")
+		Aviso:FireClient(player, string.format("Báculo de Amatista mejorado a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Baculo", nuevo)))
 	else
 		local def = MEJORA_ARMADURA[equipoId]
 		if not def then
@@ -1061,57 +1174,135 @@ local function seccionVender(player: Player): { [string]: any }
 	return { id = "Vender", nombre = "VENDER", opciones = opciones }
 end
 
-local function seccionArmas(player: Player): { [string]: any }
+local function construirOpcionArma(
+	player: Player,
+	id: string,
+	nombreBase: string,
+	nivel: number,
+	costoOro: number,
+	descripcion: string,
+	detalle: string,
+	vista: { [string]: any }
+): { [string]: any }
 	local oro = valorStat(player, "Oro")
-	local nvEspada = math.max(1, valor(player, "Afilado"))
-	local nvEscudo = math.max(1, valor(player, "NivelEscudo"))
-	local nvMaza = math.max(1, valor(player, "NivelMaza"))
-	local cEsp = precioEspada(player)
-	local cEsc = precioEscudo(player)
-	local cMaza = precioMaza(player)
-	local tieneMaza = valor(player, "TieneMazaPinchos") ~= 0 -- 1 o -1 (guardada en el almacen de Paco)
+	local alMaximo = nivel >= NIVEL_MAX_ARMA
+	local mat = if not alMaximo then materialMejoraArma(id, nivel) else nil
+	local tieneOro = oro >= costoOro
+	local tieneMat = not mat or valor(player, mat.campo) >= mat.cantidad
+	local puede = not alMaximo and tieneOro and tieneMat
+
+	local estado = if alMaximo then "AL MÁXIMO"
+		elseif not tieneOro then "ORO INSUFICIENTE"
+		elseif not tieneMat and mat then "FALTA " .. string.upper(mat.nombre)
+		else "DISPONIBLE"
+
+	return {
+		id = id,
+		nombre = string.format("%s · Nv.%d/%d", nombreBase, nivel, NIVEL_MAX_ARMA),
+		descripcion = descripcion,
+		detalleTexto = detalle,
+		vista = vista,
+		costeTexto = textoCosteArma(costoOro, mat, alMaximo),
+		estado = estado,
+		textoBoton = if alMaximo then "MÁXIMO" else "MEJORAR",
+		habilitado = puede,
+	}
+end
+
+local function seccionArmas(player: Player): { [string]: any }
+	local opciones: { { [string]: any } } = {}
+
+	-- Espada
+	local nvEsp = math.max(1, valor(player, "Afilado"))
+	local dEsp1 = calcularDanoArma(player, "Espada", nvEsp)
+	local dEsp2 = calcularDanoArma(player, "Espada", nvEsp + 1)
+	local estEsp1 = math.max(4, 7 - (nvEsp - 1) * 0.3)
+	local estEsp2 = math.max(4, 7 - nvEsp * 0.3)
+	table.insert(opciones, construirOpcionArma(
+		player, "Espada", "Espada", nvEsp, precioEspada(player),
+		"Aumenta el daño y reduce el gasto de estamina. Aura dorada en Nv.5 y Nv.10.",
+		if nvEsp >= NIVEL_MAX_ARMA
+			then string.format("Daño: %d  ·  Estamina: %.1f (Máximo)", dEsp1, estEsp1)
+			else string.format("Daño: %d → %d  ·  Estamina: %.1f → %.1f", dEsp1, dEsp2, estEsp1, estEsp2),
+		{ tipo = "arma", id = "Espada", nivel = math.min(NIVEL_MAX_ARMA, nvEsp + 1) }
+	))
+
+	-- Escudo
+	local nvEsc = math.max(1, valor(player, "NivelEscudo"))
+	table.insert(opciones, construirOpcionArma(
+		player, "Escudo", "Escudo", nvEsc, precioEscudo(player),
+		"Escudo [F]: menos enfriamiento, menos estamina al alzarlo y +1 Defensa.",
+		if nvEsc >= NIVEL_MAX_ARMA
+			then "Nivel máximo alcanzado"
+			else string.format("Nv.%d → Nv.%d  ·  +1 Defensa y -6%% enfriamiento", nvEsc, nvEsc + 1),
+		{ tipo = "escudo", id = "Escudo", nivel = math.min(NIVEL_MAX_ARMA, nvEsc + 1) }
+	))
+
+	-- Maza con pinchos (solo si la posee)
+	if valor(player, "TieneMazaPinchos") ~= 0 then
+		local nv = math.max(1, valor(player, "NivelMaza"))
+		local d1, d2 = calcularDanoArma(player, "Maza", nv), calcularDanoArma(player, "Maza", nv + 1)
+		local stun1, stun2 = 0.55 + (nv - 1) * 0.05, 0.55 + nv * 0.05
+		table.insert(opciones, construirOpcionArma(
+			player, "Maza", "Maza con pinchos", nv, precioMaza(player),
+			"Golpe pesado (x2.2) con mayor aturdimiento. Brasas ígneas en Nv.5 y Nv.10.",
+			if nv >= NIVEL_MAX_ARMA
+				then string.format("Daño: %d  ·  Aturdimiento: %.2fs (Máximo)", d1, stun1)
+				else string.format("Daño: %d → %d  ·  Aturdimiento: %.2fs → %.2fs", d1, d2, stun1, stun2),
+			{ tipo = "arma", id = "MazaConPinchos", nivel = nv }
+		))
+	end
+
+	-- Hacha Vikinga (solo si la posee)
+	if valor(player, "TieneHachaVikinga") ~= 0 then
+		local nv = math.max(1, valor(player, "NivelHacha"))
+		local d1, d2 = calcularDanoArma(player, "Hacha", nv), calcularDanoArma(player, "Hacha", nv + 1)
+		local pen1 = math.min(65, 25 + (nv - 1) * 4)
+		local pen2 = math.min(65, 25 + nv * 4)
+		table.insert(opciones, construirOpcionArma(
+			player, "Hacha", "Hacha Vikinga", nv, precioHacha(player),
+			"Golpe contundente (x1.6) que penetra armadura. Escarcha helada en Nv.5 y Nv.10.",
+			if nv >= NIVEL_MAX_ARMA
+				then string.format("Daño: %d  ·  Penetración: %d%% (Máximo)", d1, pen1)
+				else string.format("Daño: %d → %d  ·  Penetración: %d%% → %d%%", d1, d2, pen1, pen2),
+			{ tipo = "arma", id = "HachaVikinga", nivel = nv }
+		))
+	end
+
+	-- Arco Esqueleto (solo si lo posee)
+	if valor(player, "TieneArcoEsqueleto") ~= 0 then
+		local nv = math.max(1, valor(player, "NivelArco"))
+		local d1, d2 = calcularDanoArma(player, "Arco", nv), calcularDanoArma(player, "Arco", nv + 1)
+		local vel1, vel2 = 110 + (nv - 1) * 6, 110 + nv * 6
+		table.insert(opciones, construirOpcionArma(
+			player, "Arco", "Arco Esqueleto", nv, precioArco(player),
+			"Flechas más rápidas y menos gasto de estamina. Aura espectral en Nv.5 y Nv.10.",
+			if nv >= NIVEL_MAX_ARMA
+				then string.format("Daño: %d  ·  Vel. flecha: %d (Máximo)", d1, vel1)
+				else string.format("Daño: %d → %d  ·  Vel. flecha: %d → %d", d1, d2, vel1, vel2),
+			{ tipo = "arma", id = "ArcoEsqueleto", nivel = nv }
+		))
+	end
+
+	-- Báculo de Amatista (solo si lo posee)
+	if valor(player, "TieneBaculoAmatista") ~= 0 then
+		local nv = math.max(1, valor(player, "NivelBaculo"))
+		local d1, d2 = calcularDanoArma(player, "Baculo", nv), calcularDanoArma(player, "Baculo", nv + 1)
+		local alc1, alc2 = 35 + (nv - 1) * 2, 35 + nv * 2
+		table.insert(opciones, construirOpcionArma(
+			player, "Baculo", "Báculo de Amatista", nv, precioBaculo(player),
+			"Rayos con mayor alcance y menor coste de estamina. Vórtice arcano en Nv.5 y Nv.10.",
+			if nv >= NIVEL_MAX_ARMA
+				then string.format("Daño: %d  ·  Alcance: %d studs (Máximo)", d1, alc1)
+				else string.format("Daño: %d → %d  ·  Alcance: %d → %d studs", d1, d2, alc1, alc2),
+			{ tipo = "arma", id = "BaculoAmatista", nivel = nv }
+		))
+	end
+
 	return {
 		id = "Armas",
 		nombre = "ARMAS",
-		opciones = {
-			{
-				id = "Espada",
-				nombre = string.format("Espada · Nv.%d", nvEspada),
-				descripcion = "Aumenta el daño de todos tus golpes.",
-				detalleTexto = string.format("Nv.%d → Nv.%d  ·  +4 daño", nvEspada, nvEspada + 1),
-				vista = { tipo = "arma", id = "Espada", nivel = nvEspada + 1 },
-				costeTexto = string.format("%d Oro", cEsp),
-				estado = if oro >= cEsp then "DISPONIBLE" else "ORO INSUFICIENTE",
-				textoBoton = "MEJORAR",
-				habilitado = oro >= cEsp,
-			},
-			{
-				id = "Escudo",
-				nombre = string.format("Escudo · Nv.%d", nvEscudo),
-				descripcion = "Escudo [F]: menos enfriamiento y menos estamina al alzarlo.",
-				detalleTexto = string.format("Nv.%d → Nv.%d  ·  +1 Defensa", nvEscudo, nvEscudo + 1),
-				vista = { tipo = "escudo", id = "Escudo", nivel = nvEscudo + 1 },
-				costeTexto = string.format("%d Oro", cEsc),
-				estado = if oro >= cEsc then "DISPONIBLE" else "ORO INSUFICIENTE",
-				textoBoton = "MEJORAR",
-				habilitado = oro >= cEsc,
-			},
-			{
-				id = "Maza",
-				nombre = string.format("Maza con pinchos · Nv.%d", nvMaza),
-				descripcion = if tieneMaza
-					then "Golpe seco y pesado (x2.2 el daño de la espada, más lento)."
-					else "Botín del Trol de las Cavernas: cae un 10% de las veces.",
-				detalleTexto = if tieneMaza
-					then string.format("Nv.%d → Nv.%d  ·  +%d daño base", nvMaza, nvMaza + 1, BONO_DANO_MEJORA)
-					else "Consigue la Maza para poder mejorarla",
-				vista = { tipo = "arma", id = "MazaConPinchos", nivel = nvMaza },
-				costeTexto = if tieneMaza then string.format("%d Oro", cMaza) else "Sin maza",
-				estado = if not tieneMaza then "BLOQUEADA" elseif oro >= cMaza then "DISPONIBLE" else "ORO INSUFICIENTE",
-				textoBoton = if tieneMaza then "MEJORAR" else "SIN MAZA",
-				habilitado = tieneMaza and oro >= cMaza,
-			},
-		},
+		opciones = opciones,
 	}
 end
 
@@ -1139,35 +1330,43 @@ end
 
 local function enviarMenuNPC(player: Player, tipo: string)
 	local oro = valorStat(player, "Oro")
-
 	if tipo == "Herrero" then
-		-- La fundicion (horno [E]: 1 Hierro + 1 Carbon -> 1 Lingote) y la forja de armadura de hierro (yunque [E])
-		-- las gestiona SistemaForjaHierro con sus propios prompts; aqui se recuerdan los materiales.
+		local partes: { string } = {
+			string.format("Oro: %d", oro),
+			string.format("Espada Nv.%d", math.max(1, valor(player, "Afilado"))),
+			string.format("Escudo Nv.%d", math.max(1, valor(player, "NivelEscudo"))),
+		}
+		if valor(player, "TieneMazaPinchos") ~= 0 then
+			table.insert(partes, string.format("Maza Nv.%d", math.max(1, valor(player, "NivelMaza"))))
+		end
+		if valor(player, "TieneHachaVikinga") ~= 0 then
+			table.insert(partes, string.format("Hacha Nv.%d", math.max(1, valor(player, "NivelHacha"))))
+		end
+		if valor(player, "TieneArcoEsqueleto") ~= 0 then
+			table.insert(partes, string.format("Arco Nv.%d", math.max(1, valor(player, "NivelArco"))))
+		end
+		if valor(player, "TieneBaculoAmatista") ~= 0 then
+			table.insert(partes, string.format("Báculo Nv.%d", math.max(1, valor(player, "NivelBaculo"))))
+		end
+		table.insert(
+			partes,
+			string.format("Lingotes %d / Cuarzo %d / Amatista %d", valor(player, "LingoteHierro"), valor(player, "Cuarzo"), valor(player, "Amatista"))
+		)
+
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Herrero",
 			titulo = "HERRERO · FORJA DE EQUIPO",
-			resumen = string.format(
-				"Oro: %d   ·   Espada Nv.%d   ·   Escudo Nv.%d   ·   Maza Nv.%d   ·   Hierro %d / Carbón %d / Lingotes %d",
-				oro,
-				math.max(1, valor(player, "Afilado")),
-				math.max(1, valor(player, "NivelEscudo")),
-				math.max(1, valor(player, "NivelMaza")),
-				valor(player, "Hierro"),
-				valor(player, "Carbon"),
-				valor(player, "LingoteHierro")
-			),
+			resumen = table.concat(partes, "  ·  "),
 			secciones = { seccionArmas(player), seccionArmaduras(player) },
 		})
 	elseif tipo == "Mercader" then
 		AbrirMenuNPC:FireClient(player, {
 			tipo = "Mercader",
-			titulo = "MERCADER",
-			resumen = string.format("Oro: %d   ·   Pociones: %d/%d", oro, valor(player, "Pociones"), MAX_POCIONES),
-			-- (2026-12-02) El Mercader solo comercia: no da misiones (las misiones son del Cazador)
+			titulo = "MERCADER · COMPRA Y VENTA",
+			resumen = string.format("Oro: %d  ·  Pociones: %d/%d", oro, valor(player, "Pociones"), MAX_POCIONES),
 			secciones = { seccionComprar(player), seccionVender(player) },
 		})
 	end
-	-- El menu del Cazador (contratos por fases) lo gestiona SistemaMisiones.
 end
 
 local NPCS_MENU: { [string]: string } = {

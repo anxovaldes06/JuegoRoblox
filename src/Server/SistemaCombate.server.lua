@@ -417,14 +417,17 @@ local function danoBaseDe(player: Player, arma: string?): number
 		local maza = espada + (math.max(1, valorPerfil(player, "NivelMaza")) - 1) * BONO_AFILADO
 		return math.floor(maza * MULTIPLICADOR_MAZA + 0.5)
 	elseif arma == "baculo" then
-		-- Dano magico: Fuerza escalada + base (el Afilado de la Herreria es de la espada)
-		return math.floor(fuerza * MULTIPLICADOR_BACULO + BASE_BACULO + 0.5)
+		-- Dano magico: Fuerza escalada + base + mejora de Herreria (NivelBaculo)
+		local bonoBaculo = (math.max(1, valorPerfil(player, "NivelBaculo")) - 1) * BONO_AFILADO
+		return math.floor(fuerza * MULTIPLICADOR_BACULO + BASE_BACULO + bonoBaculo + 0.5)
 	elseif arma == "hacha" then
-		-- (2026-12-09) Hacha Vikinga: base de la espada (Fuerza + Afilado) x1.6, entre la espada y la maza
-		return math.floor(espada * MULTIPLICADOR_HACHA + 0.5)
+		-- (2026-12-09) Hacha Vikinga: base de la espada (Fuerza + Afilado) + mejora de Herreria (NivelHacha), x1.6
+		local hacha = espada + (math.max(1, valorPerfil(player, "NivelHacha")) - 1) * BONO_AFILADO
+		return math.floor(hacha * MULTIPLICADOR_HACHA + 0.5)
 	elseif arma == "arco" then
-		-- (2026-12-09) Flecha del Arco Esqueleto: Fuerza escalada + base (como el baculo, sin Afilado)
-		return math.floor(fuerza * MULTIPLICADOR_ARCO + BASE_ARCO + 0.5)
+		-- (2026-12-09) Flecha del Arco Esqueleto: Fuerza escalada + base + mejora de Herreria (NivelArco)
+		local bonoArco = (math.max(1, valorPerfil(player, "NivelArco")) - 1) * BONO_AFILADO
+		return math.floor(fuerza * MULTIPLICADOR_ARCO + BASE_ARCO + bonoArco + 0.5)
 	elseif arma == "espada" then
 		return espada
 	end
@@ -439,6 +442,47 @@ local function danoDe(player: Player, arma: string?): number
 		return base
 	end
 	return math.max(1, math.floor(base * factor + 0.5))
+end
+
+-- (Mejoras de Herreria) Bonos unicos por arma segun su nivel (1..10)
+local function costeEstaminaEspada(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "Afilado"))
+	return math.max(4, COSTE_ESTAMINA_ESPADA - (nv - 1) * 0.3)
+end
+
+local function aturdidoMaza(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelMaza"))
+	return ATURDIDO_MAZA + (nv - 1) * 0.05
+end
+
+local function tambaleoMaza(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelMaza"))
+	return TAMBALEO_PESADO_MAZA + (nv - 1) * 0.03
+end
+
+local function penetracionHacha(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelHacha"))
+	return math.min(0.65, PENETRACION_HACHA + (nv - 1) * 0.04)
+end
+
+local function costeEstaminaArco(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelArco"))
+	return math.max(4.5, COSTE_ESTAMINA_ARCO - (nv - 1) * 0.35)
+end
+
+local function velocidadFlecha(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelArco"))
+	return VELOCIDAD_FLECHA + (nv - 1) * 6
+end
+
+local function alcanceBaculo(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelBaculo"))
+	return ALCANCE_BACULO + (nv - 1) * 2
+end
+
+local function costeEstaminaBaculo(player: Player): number
+	local nv = math.max(1, valorPerfil(player, "NivelBaculo"))
+	return math.max(7.5, COSTE_ESTAMINA_BACULO - (nv - 1) * 0.4)
 end
 
 --------------------------------------------------------------------------------
@@ -681,6 +725,134 @@ local function actualizarVisualEspada(player: Player)
 	revisar(player.Character)
 	actualizarEspadaEnfundada(player) -- la copia de la cintura tambien cambia de aspecto
 end
+
+-- Efectos visuales unicos por arma al alcanzar Nivel 5 (sutil) y Nivel 10 (maximo con luz)
+type ConfigParticula = {
+	campo: string,
+	colorA: Color3,
+	colorB: Color3,
+	luz: Color3,
+	aceleracion: Vector3,
+	velocidad: NumberRange,
+}
+
+local EFECTOS_ARMA: { [string]: ConfigParticula } = {
+	Espada = {
+		campo = "Afilado",
+		colorA = Color3.fromRGB(255, 224, 120),
+		colorB = Color3.fromRGB(255, 248, 210),
+		luz = Color3.fromRGB(255, 215, 110),
+		aceleracion = Vector3.new(0, 1.5, 0),
+		velocidad = NumberRange.new(0.4, 1.1),
+	},
+	MazaConPinchos = {
+		campo = "NivelMaza",
+		colorA = Color3.fromRGB(255, 115, 35),
+		colorB = Color3.fromRGB(255, 200, 60),
+		luz = Color3.fromRGB(255, 110, 30),
+		aceleracion = Vector3.new(0, 3.2, 0),
+		velocidad = NumberRange.new(0.6, 1.6),
+	},
+	HachaVikinga = {
+		campo = "NivelHacha",
+		colorA = Color3.fromRGB(130, 220, 255),
+		colorB = Color3.fromRGB(225, 248, 255),
+		luz = Color3.fromRGB(120, 210, 255),
+		aceleracion = Vector3.new(0, -1.2, 0),
+		velocidad = NumberRange.new(0.5, 1.3),
+	},
+	ArcoEsqueleto = {
+		campo = "NivelArco",
+		colorA = Color3.fromRGB(90, 245, 185),
+		colorB = Color3.fromRGB(210, 255, 235),
+		luz = Color3.fromRGB(80, 235, 175),
+		aceleracion = Vector3.new(0, 1.0, 0),
+		velocidad = NumberRange.new(0.3, 0.9),
+	},
+	BaculoAmatista = {
+		campo = "NivelBaculo",
+		colorA = Color3.fromRGB(185, 85, 255),
+		colorB = Color3.fromRGB(235, 190, 255),
+		luz = Color3.fromRGB(180, 80, 255),
+		aceleracion = Vector3.new(0, 2.0, 0),
+		velocidad = NumberRange.new(0.5, 1.4),
+	},
+}
+
+local function aplicarParticulasTool(tool: Tool, nivel: number)
+	local cfg = EFECTOS_ARMA[tool.Name]
+	if not cfg then
+		return
+	end
+	local soporte: Instance? = tool:FindFirstChild("PuntaMagia", true)
+	if not soporte then
+		soporte = tool:FindFirstChild("Handle")
+	end
+	if not soporte then
+		return
+	end
+
+	local prevP = soporte:FindFirstChild("ParticulasNivelArma")
+	if prevP then
+		prevP:Destroy()
+	end
+	local prevL = soporte:FindFirstChild("LuzNivelArma")
+	if prevL then
+		prevL:Destroy()
+	end
+
+	if nivel < 5 then
+		return
+	end
+
+	local esMaximo = nivel >= 10
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "ParticulasNivelArma"
+	e.Rate = if esMaximo then 18 else 8
+	e.Lifetime = NumberRange.new(0.45, if esMaximo then 0.95 else 0.7)
+	e.Speed = cfg.velocidad
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Acceleration = cfg.aceleracion
+	e.LightEmission = if esMaximo then 0.9 else 0.6
+	e.Color = ColorSequence.new(cfg.colorA, cfg.colorB)
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, if esMaximo then 0.28 else 0.18),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	e.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, if esMaximo then 0.15 else 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	e.Parent = soporte
+
+	if esMaximo then
+		local luz = Instance.new("PointLight")
+		luz.Name = "LuzNivelArma"
+		luz.Color = cfg.luz
+		luz.Range = 7
+		luz.Brightness = 1.6
+		luz.Parent = soporte
+	end
+end
+
+local function actualizarParticulasArmas(player: Player)
+	local function revisar(contenedor: Instance?)
+		if not contenedor then
+			return
+		end
+		for _, t in ipairs(contenedor:GetChildren()) do
+			if t:IsA("Tool") then
+				local cfg = EFECTOS_ARMA[t.Name]
+				if cfg then
+					aplicarParticulasTool(t, math.max(1, valorPerfil(player, cfg.campo)))
+				end
+			end
+		end
+	end
+	revisar(player:FindFirstChildOfClass("Backpack"))
+	revisar(player.Character)
+end
+
 
 local function tieneEspada(player: Player): boolean
 	if not plantillaEspada then
@@ -926,19 +1098,18 @@ local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: Bas
 	if esPesado(modelo) then
 		-- Un espadazo no mueve a un pesado; el mazazo lo hace tambalear un instante (sin empujarlo)
 		if maza then
-			modelo:SetAttribute("AturdidoHasta", os.clock() + TAMBALEO_PESADO_MAZA)
+			modelo:SetAttribute("AturdidoHasta", os.clock() + tambaleoMaza(player))
 		end
 		return
 	end
 	local hacha = arma == "hacha" -- (2026-12-09) Hacha Vikinga: empuje y aturdimiento intermedios
-	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then ATURDIDO_MAZA elseif hacha then ATURDIDO_HACHA else ATURDIDO_GOLPE))
-	if not raizEnemigo.Anchored then
+	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then aturdidoMaza(player) elseif hacha then ATURDIDO_HACHA else ATURDIDO_GOLPE))
+	if arma ~= "baculo" then
 		local empuje = if maza then EMPUJE_MAZA elseif hacha then EMPUJE_HACHA elseif arma == "arco" then 8 else EMPUJE_GOLPE
 		local v = raizEnemigo.AssemblyLinearVelocity
 		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * empuje, math.max(v.Y, if maza then 9 else 4), dir.Z * empuje)
 	end
 end
-
 -- (2026-12-07) Guardia con escudo (Esqueleto Guerrero, ConfigEnemigos.guardia): mientras IAEnemigos tiene el
 -- atributo Guardia = true, un golpe que llega por delante (dentro del cono `angulo`) pierde `reduccion` del dano.
 -- Devuelve la fraccion que absorbe (0 si no la para).
@@ -1016,7 +1187,7 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 		return -- con el escudo alzado no se ataca
 	end
 
-	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else COSTE_ESTAMINA_ESPADA
+	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else costeEstaminaEspada(player)
 	if estado.estamina < costeEstaminaReal(player, coste) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return
@@ -1032,7 +1203,7 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	local cfg = configDe(modelo)
 	if cfg and cfg.resistencia > 0 then
 		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA)
-			elseif hacha then cfg.resistencia * (1 - PENETRACION_HACHA)
+			elseif hacha then cfg.resistencia * (1 - penetracionHacha(player))
 			else cfg.resistencia
 		dano = math.max(1, math.floor(dano * (1 - resistencia) + 0.5))
 	end
@@ -1412,7 +1583,8 @@ end
 -- (paredes, terreno) lo cortan. Si no toca a un enemigo directamente se acepta el enemigo vivo mas cercano a la
 -- trayectoria (antes del corte) dentro de un pasillo estrecho, para perdonar la latencia y los modelos finos.
 -- Devuelve (punto de impacto, enemigo alcanzado o nil).
-local function trazarRayo(character: Model, origen: Vector3, direccion: Vector3): (Vector3, Model?)
+local function trazarRayo(character: Model, origen: Vector3, direccion: Vector3, alcancePedido: number?): (Vector3, Model?)
+	local alcanceMax = alcancePedido or ALCANCE_BACULO
 	local excluir: { Instance } = { character }
 	local monturas = Workspace:FindFirstChild("Monturas")
 	if monturas then
@@ -1423,14 +1595,14 @@ local function trazarRayo(character: Model, origen: Vector3, direccion: Vector3)
 	params.FilterDescendantsInstances = excluir
 	params.IgnoreWater = true
 	params.RespectCanCollide = true -- zonas invisibles y adornos sin colision no cortan el rayo
-	local resultado = Workspace:Raycast(origen, direccion * ALCANCE_BACULO, params)
+local resultado = Workspace:Raycast(origen, direccion * alcanceMax, params)
 	if resultado then
 		local golpeado = enemigoDe(resultado.Instance)
 		if golpeado and not golpeado:GetAttribute("Muerto") then
 			return resultado.Position, golpeado
 		end
 	end
-	local largo = if resultado then (resultado.Position - origen).Magnitude else ALCANCE_BACULO
+	local largo = if resultado then (resultado.Position - origen).Magnitude else alcanceMax
 	local mejor: Model? = nil
 	local mejorT = math.huge
 	local mejorPunto = origen + direccion * largo
@@ -1465,7 +1637,7 @@ local function aplicarRayoEnemigo(player: Player, modelo: Model, raizJugador: Ba
 	if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
 		return
 	end
-	if (raizEnemigo.Position - raizJugador.Position).Magnitude > ALCANCE_BACULO + DISTANCIA_PUNTA_MAXIMA then
+	if (raizEnemigo.Position - raizJugador.Position).Magnitude > alcanceBaculo(player) + DISTANCIA_PUNTA_MAXIMA then
 		return
 	end
 	local dano = danoDe(player, "baculo")
@@ -1514,12 +1686,13 @@ LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any
 	if estado.bloqueando then
 		return -- con el escudo alzado no se lanza
 	end
-	if estado.estamina < costeEstaminaReal(player, COSTE_ESTAMINA_BACULO) then
+local costeB = costeEstaminaBaculo(player)
+	if estado.estamina < costeEstaminaReal(player, costeB) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return
 	end
 	rayoReciente[player] = ahora
-	gastarEstamina(estado, COSTE_ESTAMINA_BACULO)
+	gastarEstamina(estado, costeB)
 	sincronizar(player, nil)
 	-- Los demas clientes animan el lanzamiento (AnimacionJugadores)
 	estado.seqBaculo += 1
@@ -1536,7 +1709,7 @@ LanzarRayoBaculo.OnServerEvent:Connect(function(player: Player, puntoPedido: any
 		local origen = puntaBaculo(personaje, raizJugador)
 		local delta = apuntado - origen
 		local direccion = if delta.Magnitude > 0.5 then delta.Unit else raizJugador.CFrame.LookVector
-		local punto, objetivo = trazarRayo(personaje, origen, direccion)
+			local punto, objetivo = trazarRayo(personaje, origen, direccion, alcanceBaculo(player))
 		if objetivo then
 			-- El rayo cae del cielo justo sobre el enemigo alcanzado
 			local raizEnemigo = obtenerParteRaizEnemigo(objetivo)
@@ -1716,12 +1889,13 @@ local function aplicarFlechaEnemigo(player: Player, modelo: Model, raizJugador: 
 end
 
 local function lanzarFlecha(player: Player, character: Model, raizJugador: BasePart, apuntado: Vector3)
+	local vel = velocidadFlecha(player)
 	local origen = salidaFlecha(character, raizJugador, apuntado)
 	local destino = apuntado
 	if (destino - origen).Magnitude > ALCANCE_ARCO then
 		destino = origen + (destino - origen).Unit * ALCANCE_ARCO
 	end
-	local velocidad = direccionBalistica(origen, destino, VELOCIDAD_FLECHA, GRAVEDAD_FLECHA) * VELOCIDAD_FLECHA
+	local velocidad = direccionBalistica(origen, destino, vel, GRAVEDAD_FLECHA) * vel
 	local piezas, desplazamientos, modelo = crearFlechaJugador()
 
 	local excluir: { Instance } = { contenedorFlechas() }
@@ -1873,12 +2047,13 @@ DispararArco.OnServerEvent:Connect(function(player: Player, puntoPedido: any)
 	if estado.bloqueando then
 		return -- con el escudo alzado no se dispara
 	end
-	if estado.estamina < costeEstaminaReal(player, COSTE_ESTAMINA_ARCO) then
+	local costeA = costeEstaminaArco(player)
+	if estado.estamina < costeEstaminaReal(player, costeA) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return
 	end
 	disparoReciente[player] = ahora
-	gastarEstamina(estado, COSTE_ESTAMINA_ARCO)
+	gastarEstamina(estado, costeA)
 	sincronizar(player, nil)
 	-- Los demas clientes animan el disparo (AnimacionJugadores)
 	estado.ultimoTajo = ahora
@@ -2167,7 +2342,17 @@ local function alEntrar(player: Player)
 	if afilado and afilado:IsA("IntValue") then
 		afilado.Changed:Connect(function()
 			actualizarVisualEspada(player)
+			actualizarParticulasArmas(player)
 		end)
+	end
+
+	for _, campoNivel in ipairs({ "NivelMaza", "NivelHacha", "NivelArco", "NivelBaculo" }) do
+		local nv = perfil and perfil:FindFirstChild(campoNivel)
+		if nv and nv:IsA("IntValue") then
+			nv.Changed:Connect(function()
+				actualizarParticulasArmas(player)
+			end)
+		end
 	end
 
 	-- Espada enfundada: se revisa cada vez que una Tool entra o sale del personaje o de la Backpack
@@ -2181,6 +2366,7 @@ local function alEntrar(player: Player)
 		task.defer(function()
 			revisionPendiente = false
 			actualizarEspadaEnfundada(player)
+			actualizarParticulasArmas(player)
 		end)
 	end
 	local function revisarFunda(hijo: Instance)

@@ -53,6 +53,9 @@ local PERFIL_POR_DEFECTO = {
 	-- cada ranura de armadura (Casco/Coraza/Perneras). Los refuerzos suman +1 Defensa por nivel SOLO
 	-- mientras haya una pieza puesta en esa ranura (SistemaInventario los incluye en DefensaArmadura).
 	NivelMaza = 1,
+	NivelHacha = 1,
+	NivelArco = 1,
+	NivelBaculo = 1,
 	MejoraCasco = 0,
 	MejoraCoraza = 0,
 	MejoraPerneras = 0,
