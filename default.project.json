@@ -421,6 +421,12 @@
         },
         "ColocarComercianteClandestino": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarComercianteClandestino.luau"
+        },
+        "MushroomForest": {
+          "$path": "src/ServerStorage/HerramientasMapa/MushroomForest.luau"
+        },
+        "DuendesEsporas": {
+          "$path": "src/ServerStorage/HerramientasMapa/DuendesEsporas.luau"
         }
       }
     },
