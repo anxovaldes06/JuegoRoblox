@@ -94,8 +94,13 @@ local function personaje(): Model?
 	return player.Character
 end
 
+local restaurarGiroAlDetener: (() -> ())? = nil
+
 local function detenerAnimacion()
 	token += 1
+	if restaurarGiroAlDetener then
+		restaurarGiroAlDetener()
+	end
 	local char = personaje()
 	if char then
 		AnimacionCombate.detenerTajo(char)
@@ -126,6 +131,46 @@ local function puntoApuntado(char: Model, alCentro: boolean): Vector3?
 	params.IgnoreWater = true
 	local r = Workspace:Raycast(rayo.Origin, rayo.Direction * largo, params)
 	return if r then r.Position else rayo.Origin + rayo.Direction * largo
+end
+
+-- (2026-12-10) Arco a pie: el personaje se encara hacia el punto apuntado al empezar el disparo y no se gira solo
+-- (AutoRotate) hasta acabarlo, asi el brazo extendido con el arco apunta justo hacia donde el servidor lanza la
+-- flecha. A caballo no se toca (gira la montura). Si AutoRotate ya estaba apagado (bloqueo de camara) se respeta.
+local humanoideSinGiro: Humanoid? = nil
+
+local function restaurarGiro()
+	local hum = humanoideSinGiro
+	humanoideSinGiro = nil
+	if hum and hum.Parent then
+		hum.AutoRotate = true
+	end
+end
+restaurarGiroAlDetener = restaurarGiro -- al guardar el arco a mitad del disparo
+
+local function encararDisparo(char: Model, apuntado: Vector3)
+	if player:GetAttribute("Montado") == true then
+		return
+	end
+	local raiz = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not raiz or not raiz:IsA("BasePart") or not hum then
+		return
+	end
+	local plano = Vector3.new(apuntado.X, raiz.Position.Y, apuntado.Z)
+	if (plano - raiz.Position).Magnitude < 0.5 then
+		return
+	end
+	raiz.CFrame = CFrame.lookAt(raiz.Position, plano)
+	if hum.AutoRotate then
+		hum.AutoRotate = false
+		humanoideSinGiro = hum
+	end
+	local miToken = token
+	task.delay(AnimacionCombate.DURACION_DISPARO_ARCO, function()
+		if token == miToken then
+			restaurarGiro()
+		end
+	end)
 end
 
 local function lanzarRayo(char: Model, porToque: boolean?)
@@ -166,6 +211,7 @@ local function atacar(porToque: boolean?)
 			return
 		end
 		token += 1
+		encararDisparo(char, apuntado)
 		AnimacionCombate.disparoArco(char, true)
 		remoto:FireServer(apuntado)
 		return
@@ -265,12 +311,27 @@ end
 herramienta.Equipped:Connect(function()
 	equipada = true
 	mostrarBotonTactil(true)
-	-- (2026-12-09) El arco va en la mano izquierda: se suelda ya en local (el servidor lo replica despues)
+	-- (2026-12-09) El arco va en la mano (derecha desde 2026-12-10): se suelda ya en local (el servidor lo replica despues)
 	local char = personaje()
 	if esArco and ModelosEquipo and char then
 		pcall(ModelosEquipo.agarrarArco, herramienta, char)
 	end
 end)
+
+-- (2026-12-10) Al subir de nivel SistemaCombate reconstruye el VisualArco (nuevo acabado): si esta en la mano se
+-- vuelve a soldar ya en local, sin esperar a la junta que replica el servidor.
+if esArco then
+	herramienta.ChildAdded:Connect(function(hijo: Instance)
+		local char = personaje()
+		if hijo.Name == "VisualArco" and equipada and ModelosEquipo and char and herramienta.Parent == char then
+			task.defer(function()
+				if hijo.Parent == herramienta and herramienta.Parent == char then
+					pcall(ModelosEquipo.agarrarArco, herramienta, char)
+				end
+			end)
+		end
+	end)
+end
 
 herramienta.Unequipped:Connect(function()
 	equipada = false

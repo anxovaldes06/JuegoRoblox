@@ -7,6 +7,10 @@
 --
 -- El nivel de la espada es Perfil.Afilado y el del escudo Perfil.NivelEscudo. El acabado cambia por
 -- niveles (1, 2-3, 4-6, 7+): metal, color, gemas, runas y brillo.
+-- (2026-12-10) Maza (NivelMaza), Hacha (NivelHacha), Arco (NivelArco) y Baculo (NivelBaculo) siguen el mismo patron:
+-- aplicarMaza / aplicarHachaVikinga / aplicarArcoEsqueleto / aplicarBaculoAmatista(tool, nivel) con sus acabados
+-- (acabadoMaza, acabadoHacha, acabadoArco, acabadoBaculo) de 4 tramos y crecimiento por nivel hasta Nv.10. Todas
+-- las armas dejan un Attachment "PuntaArma" en el filo o la punta para los efectos de nivel (SistemaCombate).
 
 local ModelosEquipo = {}
 
@@ -103,6 +107,42 @@ local function fijarPivoteVisual(visual: Model, handle: BasePart, referencia: Ba
 	end
 	visual.PrimaryPart = ref
 	ref.PivotOffset = ref.CFrame:ToObjectSpace(handle.CFrame)
+end
+
+-- (2026-12-10) Progresion visual comun de las armas que mejora el Herrero (Maza, Hacha, Arco, Baculo): 4 tramos con
+-- el mismo corte que la Espada y el Escudo (1 | 2-3 | 4-6 | 7+) y, dentro de cada tramo, un crecimiento suave por
+-- nivel hasta Nv.10 (k = 0..9). Cada Tool guarda su nivel en el atributo "NivelArma" (SistemaCombate solo la
+-- reconstruye si cambia).
+ModelosEquipo.NIVEL_MAX_ARMA = 10
+
+function ModelosEquipo.tramoNivel(nivel: number?): number
+	local n = math.max(1, math.floor(tonumber(nivel) or 1))
+	return if n >= 7 then 4 elseif n >= 4 then 3 elseif n >= 2 then 2 else 1
+end
+
+-- Nivel saneado (1..10), tramo (1..4) y pasos de crecimiento (0..9)
+local function datosNivel(nivel: number?): (number, number, number)
+	local n = math.clamp(math.floor(tonumber(nivel) or 1), 1, ModelosEquipo.NIVEL_MAX_ARMA)
+	return n, ModelosEquipo.tramoNivel(n), n - 1
+end
+
+-- Attachment "PuntaArma" (y "PuntaArmaB" en el arco): el filo / la punta del arma. SistemaCombate cuelga ahi las
+-- particulas y la luz de nivel, nunca del mango ni del puno.
+local function anclarPunta(padre: BasePart, pos: Vector3, nombre: string?): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = nombre or "PuntaArma"
+	a.Position = pos
+	a.Parent = padre
+	return a
+end
+
+-- Quita del Handle los attachments, estelas, luces y emisores de una construccion anterior
+local function limpiarHandle(handle: BasePart)
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") or hijo:IsA("Trail") or hijo:IsA("Light") or hijo:IsA("ParticleEmitter") then
+			hijo:Destroy()
+		end
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -435,6 +475,14 @@ function ModelosEquipo.aplicarEspada(herramienta: Tool, nivel: number)
 	estela.WidthScale = NumberSequence.new(1, 0.3)
 	estela.Parent = hoja
 
+	-- (2026-12-10) Punta de la hoja para los efectos de nivel (crece con el nivel, como la hoja)
+	for _, hijo in ipairs(handle:GetChildren()) do
+		if hijo:IsA("Attachment") and hijo.Name == "PuntaArma" then
+			hijo:Destroy()
+		end
+	end
+	anclarPunta(handle, V3(0, (yPunta + altoPunta * 0.5) * s, 0))
+
 	fijarPivoteVisual(visual, handle)
 end
 
@@ -692,8 +740,12 @@ local function crearArmaEnfundada(herramienta: Tool, nombreVisual: string, nombr
 	for _, d in ipairs(copia:GetDescendants()) do
 		if d:IsA("BaseScript") or d:IsA("ModuleScript") then
 			d:Destroy()
-		elseif d:IsA("Trail") then
+		elseif d:IsA("Trail") or d:IsA("Beam") then
+			d.Enabled = false -- (2026-12-10) tambien los rayos de nivel de la Espada: enfundada no chisporrotea
+		elseif d:IsA("ParticleEmitter") and d.Name == "ParticulasNivelArma" then
 			d.Enabled = false
+		elseif d:IsA("Light") and d.Name == "LuzNivelArma" then
+			d:Destroy()
 		elseif d:IsA("WeldConstraint") and d.Part0 == handle then
 			d.Part0 = raiz -- las piezas estaban soldadas al Handle original
 		elseif d:IsA("BasePart") then
@@ -2368,7 +2420,126 @@ end
 
 ModelosEquipo.LARGO_MAZA = 3.5
 
-function ModelosEquipo.aplicarMaza(herramienta: Tool)
+-- (2026-12-10) Acabado de la Maza por tramos (NivelMaza): hierro tosco -> acero con aros de laton -> acero pavonado
+-- con aros de oro y gema roja -> maza ignea (cabeza de basalto con grietas de lava, puntas incandescentes y brasas:
+-- "Brasas igneas" del Herrero). La cabeza y las puas crecen un poco en cada nivel.
+export type AcabadoMaza = {
+	tier: number,
+	matCabeza: Enum.Material,
+	colCabeza: Color3,
+	reflejoCabeza: number,
+	matAro: Enum.Material,
+	colAro: Color3,
+	reflejoAro: number,
+	colPua: Color3,
+	matPunta: Enum.Material,
+	colPunta: Color3,
+	reflejoPunta: number,
+	colMango: Color3,
+	matPomo: Enum.Material,
+	colPomo: Color3,
+	colGema: Color3?,
+	grietas: Color3?,
+	colEstela: Color3,
+	colEstelaFin: Color3,
+	emisionEstela: number,
+}
+
+function ModelosEquipo.acabadoMaza(nivel: number?): AcabadoMaza
+	local tier = ModelosEquipo.tramoNivel(nivel)
+	if tier == 4 then
+		return {
+			tier = 4,
+			matCabeza = MAT.Basalt,
+			colCabeza = rgb(46, 40, 40),
+			reflejoCabeza = 0,
+			matAro = MAT.Foil,
+			colAro = rgb(234, 182, 72),
+			reflejoAro = 0.3,
+			colPua = rgb(40, 36, 38),
+			matPunta = MAT.Neon,
+			colPunta = rgb(255, 130, 40),
+			reflejoPunta = 0,
+			colMango = rgb(46, 30, 24),
+			matPomo = MAT.Foil,
+			colPomo = rgb(234, 182, 72),
+			colGema = rgb(255, 110, 30),
+			grietas = rgb(255, 118, 36),
+			colEstela = rgb(255, 160, 70),
+			colEstelaFin = rgb(170, 40, 10),
+			emisionEstela = 0.85,
+		}
+	elseif tier == 3 then
+		return {
+			tier = 3,
+			matCabeza = MAT.Metal,
+			colCabeza = rgb(62, 64, 72),
+			reflejoCabeza = 0.14,
+			matAro = MAT.Foil,
+			colAro = rgb(216, 170, 70),
+			reflejoAro = 0.25,
+			colPua = rgb(56, 56, 62),
+			matPunta = MAT.Metal,
+			colPunta = rgb(224, 228, 236),
+			reflejoPunta = 0.4,
+			colMango = rgb(90, 56, 32),
+			matPomo = MAT.Foil,
+			colPomo = rgb(216, 170, 70),
+			colGema = rgb(214, 44, 62),
+			grietas = nil,
+			colEstela = rgb(206, 206, 216),
+			colEstelaFin = rgb(90, 90, 100),
+			emisionEstela = 0.3,
+		}
+	elseif tier == 2 then
+		return {
+			tier = 2,
+			matCabeza = MAT.Metal,
+			colCabeza = rgb(108, 110, 118),
+			reflejoCabeza = 0.12,
+			matAro = MAT.Metal,
+			colAro = rgb(178, 140, 70),
+			reflejoAro = 0.2,
+			colPua = rgb(60, 60, 66),
+			matPunta = MAT.Metal,
+			colPunta = rgb(204, 208, 216),
+			reflejoPunta = 0.32,
+			colMango = rgb(104, 70, 42),
+			matPomo = MAT.Metal,
+			colPomo = rgb(178, 140, 70),
+			colGema = nil,
+			grietas = nil,
+			colEstela = rgb(170, 170, 178),
+			colEstelaFin = rgb(76, 76, 82),
+			emisionEstela = 0.15,
+		}
+	end
+	return {
+		tier = 1,
+		matCabeza = MAT.Metal,
+		colCabeza = rgb(86, 88, 96),
+		reflejoCabeza = 0.06,
+		matAro = MAT.Metal,
+		colAro = rgb(52, 52, 58),
+		reflejoAro = 0.1,
+		colPua = rgb(52, 52, 58),
+		matPunta = MAT.Metal,
+		colPunta = rgb(184, 188, 196),
+		reflejoPunta = 0.25,
+		colMango = rgb(104, 70, 42),
+		matPomo = MAT.Metal,
+		colPomo = rgb(178, 140, 70),
+		colGema = nil,
+		grietas = nil,
+		colEstela = rgb(150, 150, 156),
+		colEstelaFin = rgb(70, 70, 76),
+		emisionEstela = 0.1,
+	}
+end
+
+function ModelosEquipo.aplicarMaza(herramienta: Tool, nivel: number?)
+	local n, _, k = datosNivel(nivel)
+	local a = ModelosEquipo.acabadoMaza(n)
 	local handleInst = herramienta:FindFirstChild("Handle")
 	local handle: BasePart
 	if handleInst and handleInst:IsA("BasePart") then
@@ -2388,32 +2559,25 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	handle.Anchored = false
 	herramienta.RequiresHandle = true
 	herramienta.CanBeDropped = false
-	herramienta.ToolTip = "Maza con pinchos"
+	herramienta.ToolTip = string.format("Maza con pinchos Nv.%d", n)
 	herramienta:SetAttribute("TipoArma", "Maza")
+	herramienta:SetAttribute("NivelArma", n)
 
 	for _, hijo in ipairs(herramienta:GetChildren()) do
 		if hijo:IsA("Model") and hijo.Name == "VisualMaza" then
 			hijo:Destroy()
 		end
 	end
-	for _, hijo in ipairs(handle:GetChildren()) do
-		if hijo:IsA("Attachment") or hijo:IsA("Trail") then
-			hijo:Destroy()
-		end
-	end
+	limpiarHandle(handle)
 
 	local visual = Instance.new("Model")
 	visual.Name = "VisualMaza"
 	visual.Parent = herramienta
 	local base = handle.CFrame
 
-	local fresno = rgb(104, 70, 42)
-	local fresnoOscuro = rgb(72, 46, 28)
+	local fresnoOscuro = oscurecer(a.colMango, 0.7)
 	local cuero = rgb(60, 38, 24)
-	local hierro = rgb(86, 88, 96)
 	local hierroOscuro = rgb(52, 52, 58)
-	local acero = rgb(184, 188, 196)
-	local laton = rgb(178, 140, 70)
 
 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
@@ -2428,50 +2592,81 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	end
 
 	-- Mango: de y = -0.95 (pomo) a y = 1.55 (cabeza)
-	cil("Mango", 2.5, 0.085, 0.3, MAT.Wood, fresno)
+	local mango = cil("Mango", 2.5, 0.085, 0.3, MAT.Wood, a.colMango)
 	for i, y in ipairs({ -0.62, -0.46, -0.3, -0.14, 0.02, 0.18 }) do
 		cil("Empunadura" .. i, 0.15, 0.1, y, MAT.Leather, if i % 2 == 0 then cuero else fresnoOscuro)
 	end
-	cil("VirolaInferior", 0.12, 0.11, -0.8, MAT.Metal, hierroOscuro, 0.1)
-	pieza("Pomo", V3(0.28, 0.28, 0.28), CF(0, -0.96, 0), MAT.Metal, laton, { forma = Enum.PartType.Ball, reflejo = 0.2 })
-	cil("VirolaGuarda", 0.12, 0.12, 0.34, MAT.Metal, hierroOscuro, 0.1)
+	cil("VirolaInferior", 0.12, 0.11, -0.8, a.matAro, a.colAro, a.reflejoAro)
+	pieza("Pomo", V3(0.28, 0.28, 0.28), CF(0, -0.96, 0), a.matPomo, a.colPomo, { forma = Enum.PartType.Ball, reflejo = 0.2 })
+	if a.colGema then
+		pieza("PomoGema", V3(0.12, 0.12, 0.12), CF(0, -1.1, 0), MAT.Neon, a.colGema, { forma = Enum.PartType.Ball })
+	end
+	cil("VirolaGuarda", 0.12, 0.12, 0.34, a.matAro, a.colAro, a.reflejoAro)
 	for _, lado in ipairs({ -1, 1 }) do
 		pieza("Langet" .. (if lado < 0 then "A" else "B"), V3(0.05, 0.7, 0.13), CF(lado * 0.1, 1.15, 0), MAT.Metal, hierroOscuro)
 	end
-	cil("Cuello", 0.36, 0.13, 1.42, MAT.Metal, hierro, 0.08)
+	cil("Cuello", 0.36, 0.13, 1.42, MAT.Metal, a.colCabeza, 0.08)
 
-	-- Cabeza: bola de hierro con dos aros
-	local yCab = 1.95
-	local radioCab = 0.46
-	pieza("CabezaMaza", V3(radioCab * 2, radioCab * 2, radioCab * 2), CF(0, yCab, 0), MAT.Metal, hierro, { forma = Enum.PartType.Ball, reflejo = 0.06 })
-	cil("AroCabezaInf", 0.1, radioCab * 0.86, yCab - radioCab * 0.45, MAT.Metal, hierroOscuro, 0.1)
-	cil("AroCabezaSup", 0.1, radioCab * 0.86, yCab + radioCab * 0.45, MAT.Metal, hierroOscuro, 0.1)
+	-- Cabeza: bola con dos aros. Crece hacia arriba con el nivel (el cuello no se mueve)
+	local radioCab = 0.46 + 0.012 * k
+	local yCab = 1.95 + (radioCab - 0.46)
+	local cabeza = pieza("CabezaMaza", V3(radioCab * 2, radioCab * 2, radioCab * 2), CF(0, yCab, 0), a.matCabeza, a.colCabeza, {
+		forma = Enum.PartType.Ball,
+		reflejo = a.reflejoCabeza,
+	})
+	cil("AroCabezaInf", 0.1, radioCab * 0.86, yCab - radioCab * 0.45, a.matAro, a.colAro, a.reflejoAro)
+	cil("AroCabezaSup", 0.1, radioCab * 0.86, yCab + radioCab * 0.45, a.matAro, a.colAro, a.reflejoAro)
+	if a.grietas then
+		-- Grietas de lava: un ecuador y dos meridianos de Neon apenas por encima de la superficie
+		cil("Grieta", 0.05, radioCab * 1.005, yCab, MAT.Neon, a.grietas)
+		for i, giro in ipairs({ 0, PI / 2 }) do
+			pieza("GrietaMeridiano" .. i, V3(0.05, radioCab * 2.01, radioCab * 2.01), CF(0, yCab, 0) * ANG(0, giro, 0), MAT.Neon, a.grietas, {
+				forma = Enum.PartType.Cylinder,
+			})
+		end
+	end
 
-	-- Puas: arriba, anillo a +40 grados, ecuador y anillo a -40 grados (desfasados)
+	-- Puas: arriba, anillo a +42 grados, ecuador y anillo a -40 grados (y desde Nv.4 un anillo bajo a -68)
 	local direcciones: { Vector3 } = { V3(0, 1, 0) }
-	local function anillo(n: number, elevacion: number, fase: number)
-		for k = 0, n - 1 do
-			local a = fase + k * 2 * PI / n
+	local function anillo(cuantas: number, elevacion: number, fase: number)
+		for j = 0, cuantas - 1 do
+			local ang = fase + j * 2 * PI / cuantas
 			local e = rad(elevacion)
-			table.insert(direcciones, V3(math.cos(a) * math.cos(e), math.sin(e), math.sin(a) * math.cos(e)))
+			table.insert(direcciones, V3(math.cos(ang) * math.cos(e), math.sin(e), math.sin(ang) * math.cos(e)))
 		end
 	end
 	anillo(5, 42, 0)
 	anillo(6, 0, PI / 6)
 	anillo(5, -40, PI / 5)
+	if a.tier >= 3 then
+		anillo(4, -68, PI / 4)
+	end
+	local fP = 1 + 0.035 * k -- largo de las puas
 	local centro = V3(0, yCab, 0)
 	for i, dir in ipairs(direcciones) do
 		local arriba = if math.abs(dir.Y) > 0.9 then V3(1, 0, 0) else V3(0, 1, 0)
 		local orient = CFrame.lookAt(centro, centro + dir, arriba) -- -Z hacia fuera
-		local function tramo(nombre: string, ancho: number, largo: number, desde: number, color: Color3, reflejo: number?)
-			pieza(nombre, V3(ancho, ancho, largo), orient * CF(0, 0, -(desde + largo / 2)) * ANG(0, 0, PI / 4), MAT.Metal, color, { reflejo = reflejo })
+		local function tramo(nombre: string, ancho: number, largo: number, desde: number, mat: Enum.Material, color: Color3, reflejo: number?)
+			pieza(nombre, V3(ancho, ancho, largo), orient * CF(0, 0, -(desde + largo / 2)) * ANG(0, 0, PI / 4), mat, color, { reflejo = reflejo })
 		end
-		tramo("Pua" .. i .. "Base", 0.17, 0.14, radioCab - 0.06, hierroOscuro)
-		tramo("Pua" .. i, 0.11, 0.18, radioCab + 0.08, hierroOscuro)
-		tramo("Pua" .. i .. "Punta", 0.055, 0.16, radioCab + 0.26, acero, 0.25)
+		tramo("Pua" .. i .. "Base", 0.17, 0.14 * fP, radioCab - 0.06, MAT.Metal, a.colPua)
+		tramo("Pua" .. i, 0.11, 0.18 * fP, radioCab - 0.06 + 0.14 * fP, MAT.Metal, a.colPua)
+		tramo("Pua" .. i .. "Punta", 0.055, 0.16 * fP, radioCab - 0.06 + 0.32 * fP, a.matPunta, a.colPunta, a.reflejoPunta)
+	end
+	local alcancePuas = radioCab - 0.06 + 0.48 * fP
+
+	if a.tier >= 4 then
+		local luz = Instance.new("PointLight")
+		luz.Name = "BrilloMaza"
+		luz.Color = a.grietas or a.colPunta
+		luz.Brightness = 1.1
+		luz.Range = 6
+		luz.Shadows = false
+		luz.Parent = cabeza
 	end
 
-	-- Puntos de efectos y estela del golpe (AnimacionCombate la enciende solo durante el mazazo)
+	-- Puntos de efectos y estela del golpe (AnimacionCombate la enciende solo durante el mazazo). La estela va de la
+	-- base de la cabeza a la punta de la pua superior; PuntaArma (efectos de nivel) en el centro de la cabeza.
 	local impacto = Instance.new("Attachment")
 	impacto.Name = "ImpactoMaza"
 	impacto.Position = V3(0, yCab, 0)
@@ -2482,8 +2677,9 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	a0.Parent = handle
 	local a1 = Instance.new("Attachment")
 	a1.Name = "EstelaFin"
-	a1.Position = V3(0, yCab + radioCab + 0.4, 0)
+	a1.Position = V3(0, yCab + alcancePuas, 0)
 	a1.Parent = handle
+	anclarPunta(handle, V3(0, yCab, 0))
 	local estela = Instance.new("Trail")
 	estela.Name = "EstelaMaza"
 	estela.Attachment0 = a0
@@ -2492,9 +2688,9 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	estela.FaceCamera = false
 	estela.Lifetime = 0.2
 	estela.MinLength = 0.05
-	estela.LightEmission = 0.1
-	estela.LightInfluence = 0.8
-	estela.Color = ColorSequence.new(rgb(150, 150, 156), rgb(70, 70, 76))
+	estela.LightEmission = a.emisionEstela
+	estela.LightInfluence = 1 - a.emisionEstela * 0.8
+	estela.Color = ColorSequence.new(a.colEstela, a.colEstelaFin)
 	estela.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.45),
 		NumberSequenceKeypoint.new(0.6, 0.8),
@@ -2503,7 +2699,7 @@ function ModelosEquipo.aplicarMaza(herramienta: Tool)
 	estela.WidthScale = NumberSequence.new(1, 0.4)
 	estela.Parent = handle
 
-	fijarPivoteVisual(visual, handle)
+	fijarPivoteVisual(visual, handle, mango)
 end
 
 --------------------------------------------------------------------------------
@@ -2518,7 +2714,129 @@ end
 ModelosEquipo.LARGO_BACULO = 4.6
 ModelosEquipo.COLOR_RAYO = rgb(186, 96, 255)
 
-function ModelosEquipo.aplicarBaculoAmatista(herramienta: Tool)
+-- (2026-12-10) Acabado del Baculo por tramos (NivelBaculo): baculo de aprendiz (nogal, hierro, cristal de cuarzo
+-- violeta apagado) -> ebano y plata con la amatista encendida -> engarce de oro, cristales menores encendidos y
+-- orbes que flotan alrededor -> baculo arcano (cristal grande y brillante, halo de runas, runas en la vara y
+-- "Vortice arcano" del Herrero). El cristal crece en cada nivel; PuntaMagia sigue siempre su punta.
+export type AcabadoBaculo = {
+	tier: number,
+	colVara: Color3,
+	colVeta: Color3,
+	matAnillo: Enum.Material,
+	colAnillo: Color3,
+	matOro: Enum.Material,
+	colOro: Color3,
+	colOroOscuro: Color3,
+	matCristal: Enum.Material,
+	colCristal: Color3,
+	colPunta: Color3,
+	transCristal: number,
+	matMenores: Enum.Material,
+	brilloLuz: number,
+	rangoLuz: number,
+	ritmoDestellos: number,
+	orbes: boolean,
+	halo: boolean,
+	runas: boolean,
+}
+
+function ModelosEquipo.acabadoBaculo(nivel: number?): AcabadoBaculo
+	local tier = ModelosEquipo.tramoNivel(nivel)
+	local amatista = rgb(176, 92, 255)
+	local lila = rgb(224, 190, 255)
+	if tier == 4 then
+		return {
+			tier = 4,
+			colVara = rgb(30, 20, 26),
+			colVeta = rgb(120, 60, 170),
+			matAnillo = MAT.Foil,
+			colAnillo = rgb(226, 230, 240),
+			matOro = MAT.Foil,
+			colOro = rgb(236, 190, 84),
+			colOroOscuro = rgb(176, 130, 52),
+			matCristal = MAT.Neon,
+			colCristal = rgb(196, 112, 255),
+			colPunta = rgb(240, 214, 255),
+			transCristal = 0,
+			matMenores = MAT.Neon,
+			brilloLuz = 2.4,
+			rangoLuz = 11,
+			ritmoDestellos = 12,
+			orbes = true,
+			halo = true,
+			runas = true,
+		}
+	elseif tier == 3 then
+		return {
+			tier = 3,
+			colVara = rgb(38, 26, 22),
+			colVeta = rgb(58, 40, 32),
+			matAnillo = MAT.Metal,
+			colAnillo = rgb(200, 204, 214),
+			matOro = MAT.Foil,
+			colOro = rgb(220, 174, 74),
+			colOroOscuro = rgb(150, 112, 44),
+			matCristal = MAT.Neon,
+			colCristal = amatista,
+			colPunta = lila,
+			transCristal = 0,
+			matMenores = MAT.Neon,
+			brilloLuz = 1.7,
+			rangoLuz = 8,
+			ritmoDestellos = 6,
+			orbes = true,
+			halo = false,
+			runas = false,
+		}
+	elseif tier == 2 then
+		return {
+			tier = 2,
+			colVara = rgb(38, 26, 22),
+			colVeta = rgb(58, 40, 32),
+			matAnillo = MAT.Metal,
+			colAnillo = rgb(200, 204, 214),
+			matOro = MAT.Metal,
+			colOro = rgb(214, 170, 72),
+			colOroOscuro = rgb(150, 112, 44),
+			matCristal = MAT.Neon,
+			colCristal = amatista,
+			colPunta = lila,
+			transCristal = 0,
+			matMenores = MAT.Glass,
+			brilloLuz = 1.3,
+			rangoLuz = 7,
+			ritmoDestellos = 4,
+			orbes = false,
+			halo = false,
+			runas = false,
+		}
+	end
+	return {
+		tier = 1,
+		colVara = rgb(78, 54, 36),
+		colVeta = rgb(104, 74, 50),
+		matAnillo = MAT.Metal,
+		colAnillo = rgb(118, 120, 128),
+		matOro = MAT.Metal,
+		colOro = rgb(168, 132, 70),
+		colOroOscuro = rgb(118, 92, 50),
+		matCristal = MAT.Glass,
+		colCristal = rgb(150, 88, 214),
+		colPunta = rgb(196, 160, 236),
+		transCristal = 0.12,
+		matMenores = MAT.Glass,
+		brilloLuz = 0.7,
+		rangoLuz = 5,
+		ritmoDestellos = 0,
+		orbes = false,
+		halo = false,
+		runas = false,
+	}
+end
+
+function ModelosEquipo.aplicarBaculoAmatista(herramienta: Tool, nivel: number?)
+	local n, _, k = datosNivel(nivel)
+	local a = ModelosEquipo.acabadoBaculo(n)
 	local handleInst = herramienta:FindFirstChild("Handle")
 	local handle: BasePart
 	if handleInst and handleInst:IsA("BasePart") then
@@ -2538,32 +2856,23 @@ function ModelosEquipo.aplicarBaculoAmatista(herramienta: Tool)
 	handle.Anchored = false
 	herramienta.RequiresHandle = true
 	herramienta.CanBeDropped = false
-	herramienta.ToolTip = "Báculo de Amatista"
+	herramienta.ToolTip = string.format("Báculo de Amatista Nv.%d", n)
 	herramienta:SetAttribute("TipoArma", "Baculo")
+	herramienta:SetAttribute("NivelArma", n)
 
 	for _, hijo in ipairs(herramienta:GetChildren()) do
 		if hijo:IsA("Model") and hijo.Name == "VisualBaculo" then
 			hijo:Destroy()
 		end
 	end
-	for _, hijo in ipairs(handle:GetChildren()) do
-		if hijo:IsA("Attachment") or hijo:IsA("Light") or hijo:IsA("ParticleEmitter") then
-			hijo:Destroy()
-		end
-	end
+	limpiarHandle(handle)
 
 	local visual = Instance.new("Model")
 	visual.Name = "VisualBaculo"
 	visual.Parent = herramienta
 	local base = handle.CFrame
 
-	local ebano = rgb(38, 26, 22)
-	local ebanoClaro = rgb(58, 40, 32)
 	local cuero = rgb(66, 40, 30)
-	local plata = rgb(200, 204, 214)
-	local oro = rgb(214, 170, 72)
-	local oroOscuro = rgb(150, 112, 44)
-	local amatista = rgb(176, 92, 255)
 	local amatistaOscura = rgb(112, 52, 178)
 	local lila = rgb(224, 190, 255)
 
@@ -2579,78 +2888,118 @@ function ModelosEquipo.aplicarBaculoAmatista(herramienta: Tool)
 		})
 	end
 
-	-- Vara de ebano: de y = -2.55 (contera) a y = 1.75 (engarce). El agarre (Handle) queda en y = 0.
-	local vara = cil("Vara", 4.3, 0.085, -0.4, MAT.Wood, ebano)
-	-- Vetas mas claras a lo largo de la vara (dos tiras finas)
+	-- Vara: de y = -2.55 (contera) a y = 1.75 (engarce). El agarre (Handle) queda en y = 0.
+	local vara = cil("Vara", 4.3, 0.085, -0.4, MAT.Wood, a.colVara)
 	for i, ang in ipairs({ 0.4, 2.6 }) do
-		pieza("Veta" .. i, V3(0.02, 3.6, 0.03), CF(math.cos(ang) * 0.083, -0.55, math.sin(ang) * 0.083) * ANG(0, -ang, 0), MAT.Wood, ebanoClaro)
+		pieza(
+			"Veta" .. i,
+			V3(0.02, 3.6, 0.03),
+			CF(math.cos(ang) * 0.083, -0.55, math.sin(ang) * 0.083) * ANG(0, -ang, 0),
+			if a.runas then MAT.Neon else MAT.Wood,
+			a.colVeta,
+			{ transparencia = if a.runas then 0.35 else nil }
+		)
 	end
-	-- Empunadura de cuero con tiras alternas
 	for i, y in ipairs({ -0.36, -0.2, -0.04, 0.12, 0.28 }) do
 		cil("Empunadura" .. i, 0.14, 0.104, y, MAT.Leather, if i % 2 == 0 then cuero else oscurecer(cuero, 0.75))
 	end
-	-- Anillos de plata
 	for i, y in ipairs({ -1.85, -1.1, -0.5, 0.42, 1.05 }) do
-		cil("AnilloPlata" .. i, 0.06, 0.106, y, MAT.Metal, plata, 0.3)
+		cil("AnilloPlata" .. i, 0.06, 0.106, y, a.matAnillo, a.colAnillo, 0.3)
 	end
-	-- Contera de oro
-	cil("Contera", 0.2, 0.1, -2.47, MAT.Metal, oro, 0.2)
-	pieza("ConteraPunta", V3(0.17, 0.17, 0.17), CF(0, -2.6, 0), MAT.Metal, oroOscuro, { forma = Enum.PartType.Ball, reflejo = 0.2 })
+	if a.runas then
+		-- Runas encendidas entre los anillos de la parte alta
+		for i, y in ipairs({ 0.62, 0.78, 0.94 }) do
+			pieza("RunaVara" .. i, V3(0.06, 0.08, 0.176), CF(0, y, 0) * ANG(0, i * 0.9, 0), MAT.Neon, a.colCristal, { transparencia = 0.1 })
+		end
+	end
+	cil("Contera", 0.2, 0.1, -2.47, a.matOro, a.colOro, 0.2)
+	pieza("ConteraPunta", V3(0.17, 0.17, 0.17), CF(0, -2.6, 0), a.matOro, a.colOroOscuro, { forma = Enum.PartType.Ball, reflejo = 0.2 })
 
-	-- Engarce: collar, caliz y cuatro garras de oro que abrazan el cristal
-	cil("Collar", 0.12, 0.13, 1.74, MAT.Metal, oro, 0.25)
-	cil("CollarPlata", 0.05, 0.145, 1.82, MAT.Metal, plata, 0.35)
-	pieza("Caliz", V3(0.34, 0.26, 0.34), CF(0, 1.92, 0), MAT.Metal, oro, { forma = Enum.PartType.Ball, reflejo = 0.25 })
-	for k = 0, 3 do
-		local a = k * PI / 2 + PI / 4
-		local giro = CF(0, 0, 0) * ANG(0, -a, 0)
-		-- tramo inferior: sale hacia fuera; tramo superior: se cierra sobre el cristal
-		pieza("Garra" .. k .. "A", V3(0.05, 0.34, 0.07), CF(0, 2.12, 0) * giro * CF(0.17, 0, 0) * ANG(0, 0, rad(-16)), MAT.Metal, oro, { reflejo = 0.25 })
-		pieza("Garra" .. k .. "B", V3(0.045, 0.3, 0.06), CF(0, 2.4, 0) * giro * CF(0.19, 0, 0) * ANG(0, 0, rad(22)), MAT.Metal, oroOscuro, { reflejo = 0.25 })
-		pieza("GemaPlata" .. k, V3(0.07, 0.07, 0.07), CF(0, 1.92, 0) * giro * CF(0.17, 0, 0), MAT.Neon, lila, { forma = Enum.PartType.Ball })
+	-- Cristal (crece con el nivel desde su base en y = 2.02)
+	local fC = 1 + 0.04 * k
+	local yBaseCristal = 2.02
+	local altoCristal = 0.6 * fC
+	local yCristal = yBaseCristal + altoCristal / 2
+	local yPuntaMagia = yBaseCristal + altoCristal + 0.16 * fC -- (Nv.1: 2.78, como antes)
+
+	-- Engarce: collar, caliz y cuatro garras que abrazan el cristal (las garras siguen su tamano)
+	cil("Collar", 0.12, 0.13, 1.74, a.matOro, a.colOro, 0.25)
+	cil("CollarPlata", 0.05, 0.145, 1.82, a.matAnillo, a.colAnillo, 0.35)
+	pieza("Caliz", V3(0.34, 0.26, 0.34), CF(0, 1.92, 0), a.matOro, a.colOro, { forma = Enum.PartType.Ball, reflejo = 0.25 })
+	for j = 0, 3 do
+		local ang = j * PI / 2 + PI / 4
+		local giro = ANG(0, -ang, 0)
+		pieza("Garra" .. j .. "A", V3(0.05, 0.34, 0.07) * math.sqrt(fC), CF(0, 2.12, 0) * giro * CF(0.17 * fC, 0, 0) * ANG(0, 0, rad(-16)), a.matOro, a.colOro, { reflejo = 0.25 })
+		pieza("Garra" .. j .. "B", V3(0.045, 0.3, 0.06) * math.sqrt(fC), CF(0, 2.12 + 0.28 * fC, 0) * giro * CF(0.19 * fC, 0, 0) * ANG(0, 0, rad(22)), a.matOro, a.colOroOscuro, { reflejo = 0.25 })
+		pieza("GemaPlata" .. j, V3(0.07, 0.07, 0.07), CF(0, 1.92, 0) * giro * CF(0.17, 0, 0), if a.tier >= 2 then MAT.Neon else MAT.Glass, lila, { forma = Enum.PartType.Ball })
 	end
 
-	-- Cristal de amatista: cuerpo prismatico (girado 45 grados) y punta en diamante, Neon brillante
-	local cristal = pieza("Cristal", V3(0.28, 0.6, 0.28), CF(0, 2.32, 0) * ANG(0, rad(45), 0), MAT.Neon, amatista)
-	pieza("CristalPunta", V3(0.2, 0.2, 0.2), CF(0, 2.66, 0) * ANG(rad(45), rad(45), 0) * ANG(0, 0, rad(35)), MAT.Neon, lila)
-	-- Cristales menores en la base, inclinados hacia fuera
-	for k = 0, 2 do
-		local a = k * 2 * PI / 3
+	local cristal = pieza("Cristal", V3(0.28, 0.6, 0.28) * fC, CF(0, yCristal, 0) * ANG(0, rad(45), 0), a.matCristal, a.colCristal, {
+		transparencia = if a.transCristal > 0 then a.transCristal else nil,
+		reflejo = if a.matCristal == MAT.Glass then 0.2 else nil,
+	})
+	pieza("CristalPunta", V3(0.2, 0.2, 0.2) * fC, CF(0, yBaseCristal + altoCristal + 0.04 * fC, 0) * ANG(rad(45), rad(45), 0) * ANG(0, 0, rad(35)), a.matCristal, a.colPunta, {
+		transparencia = if a.transCristal > 0 then a.transCristal else nil,
+	})
+	for j = 0, 2 do
+		local ang = j * 2 * PI / 3
 		pieza(
-			"CristalMenor" .. k,
-			V3(0.11, 0.3, 0.11),
-			CF(0, 2.08, 0) * ANG(0, -a, 0) * CF(0.12, 0, 0) * ANG(0, rad(45), rad(-24)),
-			MAT.Glass,
-			amatistaOscura,
-			{ transparencia = 0.15, reflejo = 0.2 }
+			"CristalMenor" .. j,
+			V3(0.11, 0.3, 0.11) * math.sqrt(fC),
+			CF(0, 2.08, 0) * ANG(0, -ang, 0) * CF(0.12 * fC, 0, 0) * ANG(0, rad(45), rad(-24)),
+			a.matMenores,
+			if a.matMenores == MAT.Neon then a.colCristal else amatistaOscura,
+			{ transparencia = if a.matMenores == MAT.Glass then 0.15 else 0.2, reflejo = 0.2 }
 		)
+	end
+	if a.orbes then
+		-- Orbes que flotan alrededor del cristal (soldados: giran con el baculo)
+		for j = 0, 2 do
+			local ang = j * 2 * PI / 3 + PI / 6
+			pieza("Orbe" .. j, V3(0.09, 0.09, 0.09), CF(0, yCristal + 0.08, 0) * ANG(0, -ang, 0) * CF(0.36 * fC, 0, 0), MAT.Neon, a.colPunta, {
+				forma = Enum.PartType.Ball,
+			})
+		end
+	end
+	if a.halo then
+		-- Halo de runas: anillo de 12 segmentos Neon alrededor del cristal, algo inclinado
+		local radioHalo = 0.42 * fC
+		local inclinacion = ANG(rad(12), 0, 0)
+		for j = 0, 11 do
+			local ang = j * 2 * PI / 12
+			pieza("Halo" .. j, V3(0.04, 0.05, 2 * PI * radioHalo / 12 * 0.8), CF(0, yCristal, 0) * inclinacion * ANG(0, -ang, 0) * CF(radioHalo, 0, 0), MAT.Neon, a.colCristal, {
+				transparencia = 0.15,
+			})
+		end
 	end
 
 	-- Luz y destellos del cristal (MedievalUI.modeloDeTool los quita en los iconos)
 	local luz = Instance.new("PointLight")
 	luz.Name = "LuzCristal"
-	luz.Color = amatista
-	luz.Brightness = 1.6
-	luz.Range = 8
+	luz.Color = a.colCristal
+	luz.Brightness = a.brilloLuz
+	luz.Range = a.rangoLuz
 	luz.Shadows = false
 	luz.Parent = cristal
-	local destellos = Instance.new("ParticleEmitter")
-	destellos.Name = "DestellosCristal"
-	destellos.Rate = 5
-	destellos.Lifetime = NumberRange.new(0.5, 0.9)
-	destellos.Speed = NumberRange.new(0.3, 0.9)
-	destellos.SpreadAngle = Vector2.new(180, 180)
-	destellos.LightEmission = 1
-	destellos.LightInfluence = 0
-	destellos.Color = ColorSequence.new(lila, amatista)
-	destellos.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.09), NumberSequenceKeypoint.new(1, 0) })
-	destellos.Transparency = NumberSequence.new(0.1, 1)
-	destellos.Parent = cristal
+	if a.ritmoDestellos > 0 then
+		local destellos = Instance.new("ParticleEmitter")
+		destellos.Name = "DestellosCristal"
+		destellos.Rate = a.ritmoDestellos
+		destellos.Lifetime = NumberRange.new(0.5, 0.9)
+		destellos.Speed = NumberRange.new(0.3, 0.9)
+		destellos.SpreadAngle = Vector2.new(180, 180)
+		destellos.LightEmission = 1
+		destellos.LightInfluence = 0
+		destellos.Color = ColorSequence.new(a.colPunta, a.colCristal)
+		destellos.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.09), NumberSequenceKeypoint.new(1, 0) })
+		destellos.Transparency = NumberSequence.new(0.1, 1)
+		destellos.Parent = cristal
+	end
 
-	-- Punta de la magia: origen del rayo morado
+	-- Punta de la magia (origen del rayo morado y de los efectos de nivel): justo encima de la punta del cristal
 	local punta = Instance.new("Attachment")
 	punta.Name = "PuntaMagia"
-	punta.Position = V3(0, 2.78, 0)
+	punta.Position = V3(0, yPuntaMagia, 0)
 	punta.Parent = handle
 
 	fijarPivoteVisual(visual, handle, vara)
@@ -2842,7 +3191,121 @@ end
 
 ModelosEquipo.LARGO_HACHA = 3.1
 
-function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool)
+-- (2026-12-10) Acabado del Hacha por tramos (NivelHacha): hierro vikingo -> acero pulido con virolas de laton ->
+-- acero claro con filo bruñido, runas y remaches de oro -> hacha de escarcha (hoja azul hielo, filo y runas Neon,
+-- cristales de hielo en el talon: "Escarcha helada" del Herrero). La hoja crece un poco en cada nivel.
+export type AcabadoHacha = {
+	tier: number,
+	matHoja: Enum.Material,
+	colHoja: Color3,
+	reflejoHoja: number,
+	matFilo: Enum.Material,
+	colFilo: Color3,
+	reflejoFilo: number,
+	colOjo: Color3,
+	matVirola: Enum.Material,
+	colVirola: Color3,
+	colMango: Color3,
+	matRuna: Enum.Material,
+	colRuna: Color3,
+	colRemache: Color3,
+	hielo: Color3?,
+	colEstela: Color3,
+	colEstelaFin: Color3,
+	emisionEstela: number,
+}
+
+function ModelosEquipo.acabadoHacha(nivel: number?): AcabadoHacha
+	local tier = ModelosEquipo.tramoNivel(nivel)
+	if tier == 4 then
+		return {
+			tier = 4,
+			matHoja = MAT.Foil,
+			colHoja = rgb(168, 212, 238),
+			reflejoHoja = 0.35,
+			matFilo = MAT.Neon,
+			colFilo = rgb(176, 238, 255),
+			reflejoFilo = 0,
+			colOjo = rgb(96, 116, 138),
+			matVirola = MAT.Foil,
+			colVirola = rgb(206, 228, 246),
+			colMango = rgb(58, 46, 40),
+			matRuna = MAT.Neon,
+			colRuna = rgb(120, 215, 255),
+			colRemache = rgb(206, 228, 246),
+			hielo = rgb(196, 238, 255),
+			colEstela = rgb(190, 240, 255),
+			colEstelaFin = rgb(80, 170, 230),
+			emisionEstela = 0.8,
+		}
+	elseif tier == 3 then
+		return {
+			tier = 3,
+			matHoja = MAT.Metal,
+			colHoja = rgb(184, 190, 202),
+			reflejoHoja = 0.25,
+			matFilo = MAT.Foil,
+			colFilo = rgb(242, 246, 252),
+			reflejoFilo = 0.45,
+			colOjo = rgb(64, 64, 72),
+			matVirola = MAT.Metal,
+			colVirola = rgb(206, 210, 220),
+			colMango = rgb(62, 40, 26),
+			matRuna = MAT.Foil,
+			colRuna = rgb(226, 180, 72),
+			colRemache = rgb(226, 180, 72),
+			hielo = nil,
+			colEstela = rgb(230, 234, 242),
+			colEstelaFin = rgb(130, 134, 146),
+			emisionEstela = 0.35,
+		}
+	elseif tier == 2 then
+		return {
+			tier = 2,
+			matHoja = MAT.Metal,
+			colHoja = rgb(158, 162, 170),
+			reflejoHoja = 0.16,
+			matFilo = MAT.Metal,
+			colFilo = rgb(226, 230, 238),
+			reflejoFilo = 0.4,
+			colOjo = VIK_METAL_OSC,
+			matVirola = MAT.Metal,
+			colVirola = rgb(178, 140, 70),
+			colMango = rgb(84, 56, 34),
+			matRuna = MAT.SmoothPlastic,
+			colRuna = rgb(30, 28, 30),
+			colRemache = rgb(178, 140, 70),
+			hielo = nil,
+			colEstela = rgb(220, 224, 232),
+			colEstelaFin = rgb(122, 124, 132),
+			emisionEstela = 0.25,
+		}
+	end
+	return {
+		tier = 1,
+		matHoja = MAT.Metal,
+		colHoja = VIK_METAL,
+		reflejoHoja = 0.06,
+		matFilo = MAT.Metal,
+		colFilo = rgb(200, 204, 212),
+		reflejoFilo = 0.3,
+		colOjo = VIK_METAL_OSC,
+		matVirola = MAT.Metal,
+		colVirola = VIK_METAL_OSC,
+		colMango = rgb(84, 56, 34),
+		matRuna = MAT.SmoothPlastic,
+		colRuna = rgb(30, 28, 30),
+		colRemache = VIK_METAL,
+		hielo = nil,
+		colEstela = rgb(214, 218, 226),
+		colEstelaFin = rgb(120, 122, 130),
+		emisionEstela = 0.2,
+	}
+end
+
+function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool, nivel: number?)
+	local n, _, k = datosNivel(nivel)
+	local a = ModelosEquipo.acabadoHacha(n)
 	local handleInst = herramienta:FindFirstChild("Handle")
 	local handle: BasePart
 	if handleInst and handleInst:IsA("BasePart") then
@@ -2862,32 +3325,25 @@ function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool)
 	handle.Anchored = false
 	herramienta.RequiresHandle = true
 	herramienta.CanBeDropped = false
-	herramienta.ToolTip = "Hacha Vikinga"
+	herramienta.ToolTip = string.format("Hacha Vikinga Nv.%d", n)
 	herramienta:SetAttribute("TipoArma", "Hacha")
+	herramienta:SetAttribute("NivelArma", n)
 
 	for _, hijo in ipairs(herramienta:GetChildren()) do
 		if hijo:IsA("Model") and hijo.Name == "VisualHacha" then
 			hijo:Destroy()
 		end
 	end
-	for _, hijo in ipairs(handle:GetChildren()) do
-		if hijo:IsA("Attachment") or hijo:IsA("Trail") then
-			hijo:Destroy()
-		end
-	end
+	limpiarHandle(handle)
 
 	local visual = Instance.new("Model")
 	visual.Name = "VisualHacha"
 	visual.Parent = herramienta
 	local base = handle.CFrame
 
-	local madera = rgb(84, 56, 34)
-	local maderaClara = rgb(110, 76, 46)
+	local maderaClara = a.colMango:Lerp(rgb(170, 128, 84), 0.35)
 	local cuero = rgb(116, 76, 46)
 	local cueroOscuro = rgb(70, 46, 30)
-	local hierro = VIK_METAL
-	local hierroOscuro = VIK_METAL_OSC
-	local acero = rgb(200, 204, 212)
 
 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
@@ -2902,51 +3358,80 @@ function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool)
 	end
 
 	-- Mango: de y = -0.9 (pomo) a y = 2.15 (por encima del ojo)
-	local mango = cil("Mango", 3.05, 0.075, 0.62, MAT.Wood, madera)
+	local mango = cil("Mango", 3.05, 0.075, 0.62, MAT.Wood, a.colMango)
 	pieza("Veta", V3(0.02, 2.4, 0.03), CF(0.07, 0.75, 0.02), MAT.Wood, maderaClara)
 	for i, y in ipairs({ -0.6, -0.44, -0.28, -0.12, 0.04, 0.2 }) do
 		cil("Empunadura" .. i, 0.15, 0.092, y, MAT.Leather, if i % 2 == 0 then cuero else cueroOscuro)
 	end
-	cil("VirolaInferior", 0.1, 0.095, -0.8, MAT.Metal, hierroOscuro, 0.08)
-	pieza("Pomo", V3(0.22, 0.22, 0.22), CF(0, -0.94, 0), MAT.Metal, hierroOscuro, { forma = Enum.PartType.Ball, reflejo = 0.1 })
-	cil("VirolaGuarda", 0.1, 0.092, 0.33, MAT.Metal, hierroOscuro, 0.08)
+	cil("VirolaInferior", 0.1, 0.095, -0.8, a.matVirola, a.colVirola, 0.15)
+	pieza("Pomo", V3(0.22, 0.22, 0.22), CF(0, -0.94, 0), a.matVirola, a.colVirola, { forma = Enum.PartType.Ball, reflejo = 0.15 })
+	cil("VirolaGuarda", 0.1, 0.092, 0.33, a.matVirola, a.colVirola, 0.15)
+	if a.tier >= 3 then
+		cil("VirolaMedia", 0.08, 0.088, 0.95, a.matVirola, a.colVirola, 0.2)
+	end
 
-	-- Cabeza (centro del ojo a yH)
+	-- Cabeza (centro del ojo a yH). La HOJA crece con el nivel (factor fH) a partir del ojo, hacia -Z (el filo)
 	local yH = 1.88
+	local fH = 1 + 0.03 * k
+	local function hoja(nombre: string, tam: Vector3, pos: Vector3, rot: CFrame?, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		return pieza(nombre, tam * fH, CF(0, yH, 0) * CF(pos * fH) * (rot or CFrame.identity), mat, color, extra)
+	end
 	cil("Ligadura", 0.18, 0.088, yH - 0.38, MAT.Leather, cueroOscuro)
-	pieza("Ojo", V3(0.2, 0.46, 0.3), CF(0, yH, 0), MAT.Metal, hierroOscuro, { reflejo = 0.05 })
-	pieza("Talon", V3(0.16, 0.2, 0.18), CF(0, yH, 0.22), MAT.Metal, hierroOscuro)
-	pieza("CuelloHoja", V3(0.09, 0.3, 0.34), CF(0, yH + 0.02, -0.3), MAT.Metal, hierro, { reflejo = 0.05 })
-	pieza("CaraHoja", V3(0.08, 0.6, 0.28), CF(0, yH, -0.57), MAT.Metal, hierro, { reflejo = 0.06 })
+	pieza("Ojo", V3(0.2, 0.46, 0.3), CF(0, yH, 0), MAT.Metal, a.colOjo, { reflejo = 0.05 })
+	pieza("Talon", V3(0.16, 0.2, 0.18), CF(0, yH, 0.22), MAT.Metal, a.colOjo)
+	hoja("CuelloHoja", V3(0.09, 0.3, 0.34), V3(0, 0.02, -0.3), nil, a.matHoja, a.colHoja, { reflejo = a.reflejoHoja })
+	local cara = hoja("CaraHoja", V3(0.08, 0.6, 0.28), V3(0, 0, -0.57), nil, a.matHoja, a.colHoja, { reflejo = a.reflejoHoja })
 	-- Barba: el borde inferior de la hoja cae hacia el mango
-	pieza("Barba", V3(0.075, 0.34, 0.22), CF(0, yH - 0.42, -0.6) * ANG(rad(-38), 0, 0), MAT.Metal, hierro, { reflejo = 0.06 })
+	hoja("Barba", V3(0.075, 0.34, 0.22), V3(0, -0.42, -0.6), ANG(rad(-38), 0, 0), a.matHoja, a.colHoja, { reflejo = a.reflejoHoja })
 	-- Punta superior de la hoja
-	pieza("PuntaHoja", V3(0.075, 0.22, 0.2), CF(0, yH + 0.33, -0.66) * ANG(rad(-30), 0, 0), MAT.Metal, hierro, { reflejo = 0.06 })
-	-- Filo de acero claro (bisel)
-	pieza("Filo", V3(0.05, 0.84, 0.07), CF(0, yH + 0.01, -0.74), MAT.Metal, acero, { reflejo = 0.3 })
-	pieza("FiloBarba", V3(0.045, 0.2, 0.07), CF(0, yH - 0.47, -0.7) * ANG(rad(-38), 0, 0), MAT.Metal, acero, { reflejo = 0.3 })
+	hoja("PuntaHoja", V3(0.075, 0.22, 0.2), V3(0, 0.33, -0.66), ANG(rad(-30), 0, 0), a.matHoja, a.colHoja, { reflejo = a.reflejoHoja })
+	-- Filo (bisel)
+	hoja("Filo", V3(0.05, 0.84, 0.07), V3(0, 0.01, -0.74), nil, a.matFilo, a.colFilo, { reflejo = a.reflejoFilo })
+	hoja("FiloBarba", V3(0.045, 0.2, 0.07), V3(0, -0.47, -0.7), ANG(rad(-38), 0, 0), a.matFilo, a.colFilo, { reflejo = a.reflejoFilo })
 	-- Remaches y runa grabada en la cara de la hoja
 	for _, x in ipairs({ -0.05, 0.05 }) do
 		for _, y in ipairs({ -0.08, 0.1 }) do
-			pieza("Remache", V3(0.06, 0.06, 0.06), CF(x, yH + y, -0.32), MAT.Metal, hierro, { forma = Enum.PartType.Ball })
+			hoja("Remache", V3(0.06, 0.06, 0.06), V3(x, y, -0.32), nil, MAT.Metal, a.colRemache, { forma = Enum.PartType.Ball, reflejo = 0.2 })
 		end
 	end
-	pieza("Runa", V3(0.09, 0.24, 0.025), CF(0, yH, -0.55) * ANG(rad(25), 0, 0), MAT.SmoothPlastic, rgb(30, 28, 30))
-	pieza("RunaBrazo", V3(0.09, 0.025, 0.12), CF(0, yH + 0.06, -0.52), MAT.SmoothPlastic, rgb(30, 28, 30))
+	hoja("Runa", V3(0.09, 0.24, 0.025), V3(0, 0, -0.55), ANG(rad(25), 0, 0), a.matRuna, a.colRuna)
+	hoja("RunaBrazo", V3(0.09, 0.025, 0.12), V3(0, 0.06, -0.52), nil, a.matRuna, a.colRuna)
+	if a.tier >= 3 then
+		-- Segunda runa (rama inferior) en las hojas altas
+		hoja("RunaRama", V3(0.09, 0.025, 0.1), V3(0, -0.07, -0.58), ANG(rad(-30), 0, 0), a.matRuna, a.colRuna)
+	end
+	if a.hielo then
+		-- Escarcha: cristales de hielo en el talon y en la punta de la hoja
+		for i, ang in ipairs({ -28, 0, 28 }) do
+			pieza("Escarcha" .. i, V3(0.06, 0.2, 0.06), CF(0, yH + 0.12, 0.26) * ANG(rad(ang), 0, 0) * CF(0, 0.08, 0) * ANG(0, rad(45), 0), MAT.Glass, a.hielo, {
+				transparencia = 0.25,
+				reflejo = 0.3,
+			})
+		end
+		hoja("EscarchaPunta", V3(0.05, 0.16, 0.05), V3(0, 0.46, -0.72), ANG(rad(-30), rad(45), 0), MAT.Glass, a.hielo, { transparencia = 0.25, reflejo = 0.3 })
+		local luz = Instance.new("PointLight")
+		luz.Name = "BrilloHacha"
+		luz.Color = a.colRuna
+		luz.Brightness = 0.9
+		luz.Range = 6
+		luz.Shadows = false
+		luz.Parent = cara -- en la hoja, no en el mango
+	end
 
-	-- Puntos de efectos y estela del golpe (AnimacionCombate la enciende solo durante el hachazo)
+	-- Puntos de efectos y estela del golpe sobre el FILO (AnimacionCombate la enciende solo durante el hachazo)
 	local impacto = Instance.new("Attachment")
 	impacto.Name = "ImpactoHacha"
-	impacto.Position = V3(0, yH, -0.72)
+	impacto.Position = V3(0, yH, -0.72 * fH)
 	impacto.Parent = handle
 	local a0 = Instance.new("Attachment")
 	a0.Name = "EstelaInicio"
-	a0.Position = V3(0, yH - 0.48, -0.7)
+	a0.Position = V3(0, yH - 0.48 * fH, -0.7 * fH)
 	a0.Parent = handle
 	local a1 = Instance.new("Attachment")
 	a1.Name = "EstelaFin"
-	a1.Position = V3(0, yH + 0.44, -0.76)
+	a1.Position = V3(0, yH + 0.44 * fH, -0.76 * fH)
 	a1.Parent = handle
+	anclarPunta(handle, V3(0, yH + 0.01 * fH, -0.76 * fH))
 	local estela = Instance.new("Trail")
 	estela.Name = "EstelaHacha"
 	estela.Attachment0 = a0
@@ -2955,9 +3440,9 @@ function ModelosEquipo.aplicarHachaVikinga(herramienta: Tool)
 	estela.FaceCamera = false
 	estela.Lifetime = 0.18
 	estela.MinLength = 0.05
-	estela.LightEmission = 0.2
-	estela.LightInfluence = 0.7
-	estela.Color = ColorSequence.new(rgb(214, 218, 226), rgb(120, 122, 130))
+	estela.LightEmission = a.emisionEstela
+	estela.LightInfluence = 1 - a.emisionEstela * 0.8
+	estela.Color = ColorSequence.new(a.colEstela, a.colEstelaFin)
 	estela.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.4),
 		NumberSequenceKeypoint.new(0.6, 0.8),
@@ -2979,28 +3464,131 @@ end
 --------------------------------------------------------------------------------
 -- Arco recurvo como el del Esqueleto Arquero (arco() del generador): palas planas de madera oscura que se curvan
 -- hacia el arquero y se recurvan en las puntas, refuerzos y anillos de HUESO, culatines de hueso, empunadura de
--- cuero con tiras, reposaflechas y cuerda. Se sujeta con la MANO IZQUIERDA (la animacion AnimacionCombate.disparoArco
--- extiende el brazo izquierdo con el arco y tensa con el derecho), asi que la Tool NO tiene Handle
--- (RequiresHandle = false): ModelosEquipo.agarrarArco suelda la pieza raiz "EmpunaduraArco" a la mano izquierda al
--- equiparlo (lo hacen el servidor, BotinEnemigos, y el cliente, ControlArma, para que no caiga un instante).
+-- cuero con tiras, reposaflechas y cuerda. (2026-12-10) Se sujeta con la MANO DERECHA (la izquierda lleva el escudo):
+-- la animacion AnimacionCombate.disparoArco extiende el brazo derecho con el arco y tensa con el izquierdo. La Tool NO
+-- tiene Handle (RequiresHandle = false): ModelosEquipo.agarrarArco suelda la pieza raiz "EmpunaduraArco" a la mano
+-- derecha al equiparlo (lo hacen el servidor, BotinEnemigos, y el cliente, ControlArma, para que no caiga un instante).
+-- Atributo de la Tool ManoArco = "Derecha" (el antiguo ManoIzquierda se borra al reconstruir).
 -- Ejes del arco (pieza raiz): las palas a lo largo de Y, el BLANCO hacia +Z y la cuerda hacia -Z (el arquero).
 -- Attachment "PuntoFlecha" (de ahi sale la flecha del servidor). TipoArma = "Arco".
 
 ModelosEquipo.LARGO_ARCO = 4.0
--- Agarre en la mano izquierda: las palas del arco (Y) van a lo largo del eje Z de la mano (verticales con el brazo
+-- Agarre en la mano (derecha): las palas del arco (Y) van a lo largo del eje Z de la mano (verticales con el brazo
 -- extendido al frente) y la cuerda (-Z del arco) hacia el codo (+Y de la mano).
 local GIRO_AGARRE_ARCO = ANG(rad(90), 0, 0)
 
-function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool)
+-- (2026-12-10) Acabado del Arco por tramos (NivelArco): arco de esqueleto tosco -> madera curada con culatines de
+-- hierro -> ebano con placas de hueso blanco, anillos de oro y cuencas rojas -> arco espectral (venas Neon verdes a lo
+-- largo de las palas, cuencas y cuerda encendidas: "Aura espectral" del Herrero). Las palas se alargan y se recurvan
+-- un poco mas en cada nivel.
+export type AcabadoArco = {
+	tier: number,
+	colMadera: Color3,
+	colVeta: Color3,
+	colHueso: Color3,
+	colHuesoClaro: Color3,
+	colHuesoOscuro: Color3,
+	matAnillo: Enum.Material,
+	colAnillo: Color3,
+	matCulatin: Enum.Material,
+	colCulatin: Color3,
+	matCuenca: Enum.Material,
+	colCuenca: Color3,
+	matCuerda: Enum.Material,
+	colCuerda: Color3,
+	venas: Color3?,
+}
+
+function ModelosEquipo.acabadoArco(nivel: number?): AcabadoArco
+	local tier = ModelosEquipo.tramoNivel(nivel)
+	if tier == 4 then
+		return {
+			tier = 4,
+			colMadera = rgb(36, 44, 40),
+			colVeta = rgb(70, 110, 92),
+			colHueso = rgb(240, 246, 236),
+			colHuesoClaro = rgb(250, 255, 248),
+			colHuesoOscuro = rgb(190, 214, 200),
+			matAnillo = MAT.Foil,
+			colAnillo = rgb(232, 190, 86),
+			matCulatin = MAT.Neon,
+			colCulatin = rgb(150, 255, 210),
+			matCuenca = MAT.Neon,
+			colCuenca = rgb(90, 245, 185),
+			matCuerda = MAT.Neon,
+			colCuerda = rgb(160, 255, 214),
+			venas = rgb(90, 245, 185),
+		}
+	elseif tier == 3 then
+		return {
+			tier = 3,
+			colMadera = rgb(46, 32, 26),
+			colVeta = rgb(92, 64, 44),
+			colHueso = rgb(236, 228, 206),
+			colHuesoClaro = rgb(248, 242, 224),
+			colHuesoOscuro = rgb(188, 172, 138),
+			matAnillo = MAT.Foil,
+			colAnillo = rgb(220, 176, 72),
+			matCulatin = MAT.SmoothPlastic,
+			colCulatin = rgb(248, 242, 224),
+			matCuenca = MAT.Glass,
+			colCuenca = rgb(190, 30, 30),
+			matCuerda = MAT.Fabric,
+			colCuerda = rgb(240, 232, 210),
+			venas = nil,
+		}
+	elseif tier == 2 then
+		return {
+			tier = 2,
+			colMadera = rgb(98, 64, 36),
+			colVeta = rgb(150, 104, 60),
+			colHueso = rgb(226, 214, 180),
+			colHuesoClaro = rgb(240, 232, 206),
+			colHuesoOscuro = rgb(172, 156, 122),
+			matAnillo = MAT.Metal,
+			colAnillo = rgb(150, 152, 160),
+			matCulatin = MAT.Metal,
+			colCulatin = rgb(150, 152, 160),
+			matCuenca = MAT.SmoothPlastic,
+			colCuenca = rgb(18, 14, 18),
+			matCuerda = MAT.Fabric,
+			colCuerda = rgb(228, 218, 190),
+			venas = nil,
+		}
+	end
+	return {
+		tier = 1,
+		colMadera = rgb(84, 56, 34),
+		colVeta = rgb(138, 94, 54),
+		colHueso = rgb(222, 210, 176),
+		colHuesoClaro = rgb(238, 230, 204),
+		colHuesoOscuro = rgb(168, 152, 118),
+		matAnillo = MAT.SmoothPlastic,
+		colAnillo = rgb(168, 152, 118),
+		matCulatin = MAT.SmoothPlastic,
+		colCulatin = rgb(238, 230, 204),
+		matCuenca = MAT.SmoothPlastic,
+		colCuenca = rgb(18, 14, 18),
+		matCuerda = MAT.Fabric,
+		colCuerda = rgb(214, 200, 168),
+		venas = nil,
+	}
+end
+
+function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool, nivel: number?)
+	local n, _, k = datosNivel(nivel)
+	local a = ModelosEquipo.acabadoArco(n)
 	local previoHandle = herramienta:FindFirstChild("Handle")
 	if previoHandle then
 		previoHandle:Destroy()
 	end
 	herramienta.RequiresHandle = false
 	herramienta.CanBeDropped = false
-	herramienta.ToolTip = "Arco Esqueleto"
+	herramienta.ToolTip = string.format("Arco Esqueleto Nv.%d", n)
 	herramienta:SetAttribute("TipoArma", "Arco")
-	herramienta:SetAttribute("ManoIzquierda", true)
+	herramienta:SetAttribute("ManoIzquierda", nil) -- (2026-12-10) el arco va ahora en la mano derecha
+	herramienta:SetAttribute("ManoArco", "Derecha")
+	herramienta:SetAttribute("NivelArma", n)
 
 	for _, hijo in ipairs(herramienta:GetChildren()) do
 		if hijo:IsA("Model") and hijo.Name == "VisualArco" then
@@ -3012,14 +3600,8 @@ function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool)
 	visual.Name = "VisualArco"
 	visual.Parent = herramienta
 
-	local madera = rgb(84, 56, 34)
-	local maderaClara = rgb(138, 94, 54)
-	local hueso = rgb(222, 210, 176)
-	local huesoClaro = rgb(238, 230, 204)
-	local huesoOscuro = rgb(168, 152, 118)
 	local cuero = rgb(116, 76, 46)
 	local cueroOscuro = rgb(70, 46, 30)
-	local cuerda = rgb(214, 200, 168)
 
 	local raiz = crear(visual, "EmpunaduraArco", V3(0.2, 0.55, 0.2), CFrame.identity, MAT.Leather, cuero)
 	local function pieza(nombre: string, tam: Vector3, cf: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
@@ -3029,8 +3611,8 @@ function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool)
 	end
 
 	-- Linea central de las palas: z = -CURVA * t^2 (hacia el arquero) y recurvado en las puntas hacia el blanco
-	local L = ModelosEquipo.LARGO_ARCO / 2
-	local CURVA = 0.36
+	local L = ModelosEquipo.LARGO_ARCO / 2 * (1 + 0.012 * k)
+	local CURVA = 0.36 + 0.01 * k
 	local function puntoPala(t: number): Vector3
 		local z = -CURVA * t * t
 		if math.abs(t) > 0.8 then
@@ -3042,55 +3624,104 @@ function ModelosEquipo.aplicarArcoEsqueleto(herramienta: Tool)
 	for i = 0, N - 1 do
 		local t0 = -1 + 2 * i / N
 		local t1 = -1 + 2 * (i + 1) / N
-		local a, b = puntoPala(t0), puntoPala(t1)
+		local p0, p1 = puntoPala(t0), puntoPala(t1)
 		local tm = math.abs((t0 + t1) / 2)
 		local ancho = 0.15 * (1 - 0.5 * tm)
 		local grueso = 0.09 * (1 - 0.4 * tm)
-		local largo = (b - a).Magnitude + 0.02
-		local enHueso = tm > 0.78
+		local largo = (p1 - p0).Magnitude + 0.02
+		-- placas de hueso en las puntas (y desde Nv.4 tambien en el tramo medio de cada pala)
+		local enHueso = tm > 0.78 or (a.tier >= 3 and tm > 0.42 and tm < 0.56)
 		-- (marcoEntre con "arriba" = X: el ancho de la pala queda en X y el grosor en el plano de la curva)
-		pieza("Pala", V3(grueso, ancho, largo), marcoEntre(a, b, V3(1, 0, 0)), if enHueso then MAT.SmoothPlastic else MAT.Wood, if enHueso then hueso else madera)
+		pieza("Pala", V3(grueso, ancho, largo), marcoEntre(p0, p1, V3(1, 0, 0)), if enHueso then MAT.SmoothPlastic else MAT.Wood, if enHueso then a.colHueso else a.colMadera)
 	end
-	-- Anillos de hueso a lo largo de las palas
-	for _, t in ipairs({ -0.62, -0.36, 0.36, 0.62 }) do
-		local a, b = puntoPala(t - 0.02), puntoPala(t + 0.02)
+	-- Anillos a lo largo de las palas (mas anillos en los tramos altos)
+	local anillos = if a.tier >= 2 then { -0.7, -0.62, -0.36, -0.2, 0.2, 0.36, 0.62, 0.7 } else { -0.62, -0.36, 0.36, 0.62 }
+	for _, t in ipairs(anillos) do
+		local p0, p1 = puntoPala(t - 0.02), puntoPala(t + 0.02)
 		local d = 0.17 * (1 - 0.5 * math.abs(t))
-		pieza("AnilloHueso", V3(0.07, d, d), marcoEntre(a, b, V3(1, 0, 0)) * ANG(0, PI / 2, 0), MAT.SmoothPlastic, huesoOscuro, { forma = Enum.PartType.Cylinder })
+		pieza("AnilloHueso", V3(0.07, d, d), marcoEntre(p0, p1, V3(1, 0, 0)) * ANG(0, PI / 2, 0), a.matAnillo, a.colAnillo, {
+			forma = Enum.PartType.Cylinder,
+			reflejo = if a.matAnillo == MAT.SmoothPlastic then nil else 0.25,
+		})
 	end
-	-- Culatines de hueso en las puntas
+	-- Culatines en las puntas
 	local puntaA, puntaB = puntoPala(-1), puntoPala(1)
-	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaA), MAT.SmoothPlastic, huesoClaro, { forma = Enum.PartType.Ball })
-	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaB), MAT.SmoothPlastic, huesoClaro, { forma = Enum.PartType.Ball })
+	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaA), a.matCulatin, a.colCulatin, { forma = Enum.PartType.Ball })
+	pieza("Culatin", V3(0.12, 0.12, 0.12), CF(puntaB), a.matCulatin, a.colCulatin, { forma = Enum.PartType.Ball })
 	-- Empunadura de cuero con tiras oscuras y reposaflechas
 	for i, y in ipairs({ -0.2, 0, 0.2 }) do
 		pieza("TiraEmpunadura" .. i, V3(0.05, 0.215, 0.215), CF(0, y, 0) * ANG(0, 0, PI / 2), MAT.Leather, cueroOscuro, { forma = Enum.PartType.Cylinder })
 	end
-	pieza("Reposaflechas", V3(0.06, 0.05, 0.14), CF(-0.11, 0.3, 0.02), MAT.Leather, cueroOscuro)
+	-- (2026-12-10) en espejo: con el arco en la mano derecha la flecha apoya en el lado derecho (+X)
+	pieza("Reposaflechas", V3(0.06, 0.05, 0.14), CF(0.11, 0.3, 0.02), MAT.Leather, cueroOscuro)
 	-- Pequena calavera de hueso en el centro de la pala (cara del blanco)
-	pieza("Calavera", V3(0.15, 0.14, 0.07), CF(0, 0.42, 0.04), MAT.SmoothPlastic, hueso)
-	pieza("Mandibula", V3(0.09, 0.05, 0.06), CF(0, 0.33, 0.04), MAT.SmoothPlastic, huesoOscuro)
-	pieza("CuencaA", V3(0.04, 0.04, 0.02), CF(-0.035, 0.44, 0.085), MAT.SmoothPlastic, rgb(18, 14, 18))
-	pieza("CuencaB", V3(0.04, 0.04, 0.02), CF(0.035, 0.44, 0.085), MAT.SmoothPlastic, rgb(18, 14, 18))
-	-- Veta clara en la cara del blanco de cada pala
+	pieza("Calavera", V3(0.15, 0.14, 0.07), CF(0, 0.42, 0.04), MAT.SmoothPlastic, a.colHueso)
+	pieza("Mandibula", V3(0.09, 0.05, 0.06), CF(0, 0.33, 0.04), MAT.SmoothPlastic, a.colHuesoOscuro)
+	pieza("CuencaA", V3(0.04, 0.04, 0.02), CF(-0.035, 0.44, 0.085), a.matCuenca, a.colCuenca)
+	pieza("CuencaB", V3(0.04, 0.04, 0.02), CF(0.035, 0.44, 0.085), a.matCuenca, a.colCuenca)
+	-- Veta (o vena espectral) en la cara del blanco de cada pala
 	for _, sy in ipairs({ -1, 1 }) do
-		local a, b = puntoPala(sy * 0.12), puntoPala(sy * 0.7)
+		local p0, p1 = puntoPala(sy * 0.12), puntoPala(sy * 0.7)
 		-- el +X local de marcoEntre apunta a -Z (cuerda) en la pala de arriba y a +Z en la de abajo: se compensa
-		pieza("Veta", V3(0.02, 0.05, (b - a).Magnitude), marcoEntre(a, b, V3(1, 0, 0)) * CF(-sy * 0.05, 0, 0), MAT.Wood, maderaClara)
+		pieza(
+			if a.venas then "Vena" else "Veta",
+			V3(0.02, 0.05, (p1 - p0).Magnitude),
+			marcoEntre(p0, p1, V3(1, 0, 0)) * CF(-sy * 0.05, 0, 0),
+			if a.venas then MAT.Neon else MAT.Wood,
+			a.venas or a.colVeta
+		)
 	end
-	-- Cuerda (recta de culatin a culatin, del lado del arquero)
+
+	-- Cuerda (recta de culatin a culatin, del lado del arquero). Al tensar, AnimacionCombate la oculta en local
+	-- (LocalTransparencyModifier) y enciende los dos Beams "CuerdaTensa" (culatin -> mano derecha), y al soltar
+	-- la devuelve: la cuerda se ve tensarse hasta la mejilla y volver.
 	local zCuerda = puntaA.Z - 0.04
-	pieza("Cuerda", V3(0.025, L * 2, 0.025), CF(0, 0, zCuerda), MAT.Fabric, cuerda)
+	pieza("Cuerda", V3(0.025, L * 2, 0.025), CF(0, 0, zCuerda), a.matCuerda, a.colCuerda)
+	local yNock = 0.3 -- punto de encoque: a la altura del reposaflechas y de PuntoFlecha
+	local attSup = anclarPunta(raiz, V3(0, L, zCuerda), "CuerdaSup")
+	local attInf = anclarPunta(raiz, V3(0, -L, zCuerda), "CuerdaInf")
+	local attNock = anclarPunta(raiz, V3(0, yNock, zCuerda), "CuerdaCentro")
+	for _, datos in ipairs({ { "CuerdaTensaSup", attSup }, { "CuerdaTensaInf", attInf } }) do
+		local beam = Instance.new("Beam")
+		beam.Name = datos[1]
+		beam.Attachment0 = datos[2]
+		beam.Attachment1 = attNock
+		beam.Width0 = 0.03
+		beam.Width1 = 0.03
+		beam.Segments = 1
+		beam.FaceCamera = true
+		beam.Color = ColorSequence.new(a.colCuerda)
+		beam.Transparency = NumberSequence.new(0)
+		beam.LightEmission = if a.matCuerda == MAT.Neon then 1 else 0
+		beam.LightInfluence = if a.matCuerda == MAT.Neon then 0 else 1
+		beam.Enabled = false
+		beam.Parent = raiz
+	end
 
 	-- Salida de la flecha: delante de la empunadura, sobre el reposaflechas
 	local salida = Instance.new("Attachment")
 	salida.Name = "PuntoFlecha"
-	salida.Position = V3(-0.05, 0.3, 0.15)
+	salida.Position = V3(0.05, yNock, 0.15)
 	salida.Parent = raiz
+
+	-- Efectos de nivel en las dos PUNTAS de las palas (no en la empunadura)
+	anclarPunta(raiz, puntaB, "PuntaArma")
+	anclarPunta(raiz, puntaA, "PuntaArmaB")
+	if a.venas then
+		local luz = Instance.new("PointLight")
+		luz.Name = "BrilloArco"
+		luz.Color = a.venas
+		luz.Brightness = 0.8
+		luz.Range = 6
+		luz.Shadows = false
+		luz.Parent = raiz
+	end
 
 	fijarPivoteVisual(visual, raiz, raiz)
 end
 
--- Suelda el arco equipado a la mano izquierda (R15 "LeftHand" o R6 "Left Arm"). Devuelve la junta (o nil).
+-- Suelda el arco equipado a la mano DERECHA (R15 "RightHand" o R6 "Right Arm"; 2026-12-10, antes la izquierda, que
+-- ahora queda para el escudo). Devuelve la junta (o nil).
 -- La usan el servidor (para todos) y el cliente propietario (al instante, sin esperar la replicacion).
 function ModelosEquipo.agarrarArco(herramienta: Tool, personaje: Model): Weld?
 	local visual = herramienta:FindFirstChild("VisualArco")
@@ -3098,14 +3729,14 @@ function ModelosEquipo.agarrarArco(herramienta: Tool, personaje: Model): Weld?
 	if not raiz or not raiz:IsA("BasePart") then
 		return nil
 	end
-	local mano = personaje:FindFirstChild("LeftHand")
+	local mano = personaje:FindFirstChild("RightHand")
 	local c0: CFrame
 	if mano and mano:IsA("BasePart") then
-		local att = mano:FindFirstChild("LeftGripAttachment")
+		local att = mano:FindFirstChild("RightGripAttachment")
 		local pos = if att and att:IsA("Attachment") then att.Position else V3(0, -0.15, 0)
 		c0 = CF(pos) * GIRO_AGARRE_ARCO
 	else
-		mano = personaje:FindFirstChild("Left Arm")
+		mano = personaje:FindFirstChild("Right Arm")
 		if not mano or not mano:IsA("BasePart") then
 			return nil
 		end

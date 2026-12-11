@@ -737,13 +737,14 @@ type ConfigParticula = {
 }
 
 local EFECTOS_ARMA: { [string]: ConfigParticula } = {
+	-- (2026-12-10) Espada electrica: chispas azules por TODA la hoja y rayos que la envuelven (ver rayosEspada)
 	Espada = {
 		campo = "Afilado",
-		colorA = Color3.fromRGB(255, 224, 120),
-		colorB = Color3.fromRGB(255, 248, 210),
-		luz = Color3.fromRGB(255, 215, 110),
-		aceleracion = Vector3.new(0, 1.5, 0),
-		velocidad = NumberRange.new(0.4, 1.1),
+		colorA = Color3.fromRGB(110, 190, 255),
+		colorB = Color3.fromRGB(225, 245, 255),
+		luz = Color3.fromRGB(110, 185, 255),
+		aceleracion = Vector3.new(0, 0.6, 0),
+		velocidad = NumberRange.new(0.2, 0.7),
 	},
 	MazaConPinchos = {
 		campo = "NivelMaza",
@@ -779,26 +780,89 @@ local EFECTOS_ARMA: { [string]: ConfigParticula } = {
 	},
 }
 
+-- (2026-12-10) Soportes de los efectos de nivel: los Attachments "PuntaArma" / "PuntaArmaB" que ModelosEquipo deja en
+-- el FILO o la PUNTA de cada arma (punta de la hoja, centro de la cabeza de la maza, filo del hacha, puntas de las
+-- palas del arco); el Baculo usa su "PuntaMagia" (punta del cristal). Antes colgaban del Handle (el puno) y el Arco,
+-- sin Handle, no tenia ninguno. El Handle solo queda como ultimo recurso para Tools antiguas.
+local function soportesEfectos(tool: Tool): { Instance }
+	local lista: { Instance } = {}
+	for _, d in ipairs(tool:GetDescendants()) do
+		if d:IsA("Attachment") and (d.Name == "PuntaArma" or d.Name == "PuntaArmaB") then
+			table.insert(lista, d)
+		end
+	end
+	if #lista == 0 then
+		local soporte = tool:FindFirstChild("PuntaMagia", true) or tool:FindFirstChild("Handle")
+		if soporte then
+			table.insert(lista, soporte)
+		end
+	end
+	return lista
+end
+
+-- (2026-12-10) Rayos azules que envuelven la hoja de la Espada: anclajes en zigzag a los dos lados de la hoja (de la
+-- base a la punta) unidos por Beams curvos que pasan por delante y por detras del filo. El servidor solo los crea
+-- (etiqueta "RayoArma"); cada cliente los hace chisporrotear (AnimacionCombate: curva y parpadeo al azar).
+local CollectionService = game:GetService("CollectionService")
+local ETIQUETA_RAYO = "RayoArma"
+
+local function rayosEspada(hoja: BasePart, cfg: ConfigParticula, esMaximo: boolean)
+	local alto = hoja.Size.Y
+	local medio = hoja.Size.X / 2 + 0.05
+	local puntos = if esMaximo then 9 else 6
+	local anclas: { Attachment } = {}
+	for i = 0, puntos - 1 do
+		local t = i / (puntos - 1)
+		local a = Instance.new("Attachment")
+		a.Name = "AnclaRayo"
+		-- eje X del Attachment (direccion de la curva del Beam) = grosor de la hoja: el arco rodea el filo
+		a.CFrame = CFrame.fromMatrix(Vector3.new((if i % 2 == 0 then -1 else 1) * medio, alto * (-0.46 + 1.0 * t), 0), Vector3.zAxis, Vector3.yAxis)
+		a.Parent = hoja
+		table.insert(anclas, a)
+	end
+	local function rayo(a0: Attachment, a1: Attachment, curva: number, ancho: number)
+		local b = Instance.new("Beam")
+		b.Name = "RayoNivelArma"
+		b.Attachment0 = a0
+		b.Attachment1 = a1
+		b.CurveSize0 = curva
+		b.CurveSize1 = -curva
+		b.Segments = 12
+		b.Width0 = ancho
+		b.Width1 = ancho * 0.5
+		b.FaceCamera = true
+		b.LightEmission = 1
+		b.LightInfluence = 0
+		b.Color = ColorSequence.new(cfg.colorB, cfg.colorA)
+		b.Transparency = NumberSequence.new(0.05)
+		b.Parent = hoja
+		CollectionService:AddTag(b, ETIQUETA_RAYO)
+	end
+	for i = 1, #anclas - 1 do
+		rayo(anclas[i], anclas[i + 1], if i % 2 == 0 then 0.3 else -0.3, if esMaximo then 0.06 else 0.045)
+	end
+	if esMaximo then
+		-- segunda espiral, mas fina y saltando de dos en dos, para que el rayo envuelva la hoja entera
+		for i = 1, #anclas - 2, 2 do
+			rayo(anclas[i], anclas[i + 2], if i % 4 == 1 then 0.45 else -0.45, 0.035)
+		end
+	end
+end
+
 local function aplicarParticulasTool(tool: Tool, nivel: number)
 	local cfg = EFECTOS_ARMA[tool.Name]
 	if not cfg then
 		return
 	end
-	local soporte: Instance? = tool:FindFirstChild("PuntaMagia", true)
-	if not soporte then
-		soporte = tool:FindFirstChild("Handle")
-	end
-	if not soporte then
-		return
-	end
-
-	local prevP = soporte:FindFirstChild("ParticulasNivelArma")
-	if prevP then
-		prevP:Destroy()
-	end
-	local prevL = soporte:FindFirstChild("LuzNivelArma")
-	if prevL then
-		prevL:Destroy()
+	-- Restos de efectos anteriores en cualquier parte de la Tool (tambien los que colgaban del Handle)
+	for _, d in ipairs(tool:GetDescendants()) do
+		if (d.Name == "ParticulasNivelArma" and d:IsA("ParticleEmitter"))
+			or (d.Name == "LuzNivelArma" and d:IsA("Light"))
+			or (d.Name == "RayoNivelArma" and d:IsA("Beam"))
+			or (d.Name == "AnclaRayo" and d:IsA("Attachment"))
+		then
+			d:Destroy()
+		end
 	end
 
 	if nivel < 5 then
@@ -806,33 +870,114 @@ local function aplicarParticulasTool(tool: Tool, nivel: number)
 	end
 
 	local esMaximo = nivel >= 10
-	local e = Instance.new("ParticleEmitter")
-	e.Name = "ParticulasNivelArma"
-	e.Rate = if esMaximo then 18 else 8
-	e.Lifetime = NumberRange.new(0.45, if esMaximo then 0.95 else 0.7)
-	e.Speed = cfg.velocidad
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Acceleration = cfg.aceleracion
-	e.LightEmission = if esMaximo then 0.9 else 0.6
-	e.Color = ColorSequence.new(cfg.colorA, cfg.colorB)
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, if esMaximo then 0.28 else 0.18),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, if esMaximo then 0.15 else 0.35),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	e.Parent = soporte
 
-	if esMaximo then
-		local luz = Instance.new("PointLight")
-		luz.Name = "LuzNivelArma"
-		luz.Color = cfg.luz
-		luz.Range = 7
-		luz.Brightness = 1.6
-		luz.Parent = soporte
+	-- (2026-12-10) Espada: el emisor va en la propia hoja (una BasePart emite desde todo su volumen: chispas por todo
+	-- el filo, no solo en la punta), la luz en el centro de la hoja y los rayos azules envolviendola.
+	local visualEspada = tool:FindFirstChild("VisualEspada")
+	local hoja = visualEspada and visualEspada:FindFirstChild("HojaNucleo")
+	if hoja and hoja:IsA("BasePart") then
+		local e = Instance.new("ParticleEmitter")
+		e.Name = "ParticulasNivelArma"
+		e.Rate = if esMaximo then 30 else 14
+		e.Lifetime = NumberRange.new(0.2, if esMaximo then 0.5 else 0.35)
+		e.Speed = cfg.velocidad
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Acceleration = cfg.aceleracion
+		e.LightEmission = 1
+		e.LightInfluence = 0
+		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		e.Color = ColorSequence.new(cfg.colorB, cfg.colorA)
+		e.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if esMaximo then 0.22 else 0.15),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		e.Parent = hoja
+		rayosEspada(hoja, cfg, esMaximo)
+		if esMaximo then
+			local luz = Instance.new("PointLight")
+			luz.Name = "LuzNivelArma"
+			luz.Color = cfg.luz
+			luz.Range = 8
+			luz.Brightness = 1.8
+			luz.Shadows = false
+			luz.Parent = hoja
+		end
+		return
 	end
+
+	for i, soporte in ipairs(soportesEfectos(tool)) do
+		local e = Instance.new("ParticleEmitter")
+		e.Name = "ParticulasNivelArma"
+		e.Rate = if esMaximo then 18 else 8
+		e.Lifetime = NumberRange.new(0.45, if esMaximo then 0.95 else 0.7)
+		e.Speed = cfg.velocidad
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Acceleration = cfg.aceleracion
+		e.LightEmission = if esMaximo then 0.9 else 0.6
+		e.Color = ColorSequence.new(cfg.colorA, cfg.colorB)
+		e.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if esMaximo then 0.28 else 0.18),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if esMaximo then 0.15 else 0.35),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		e.Parent = soporte
+
+		-- Una sola luz por arma (en el primer soporte: la punta principal)
+		if esMaximo and i == 1 then
+			local luz = Instance.new("PointLight")
+			luz.Name = "LuzNivelArma"
+			luz.Color = cfg.luz
+			luz.Range = 7
+			luz.Brightness = 1.6
+			luz.Shadows = false
+			luz.Parent = soporte
+		end
+	end
+end
+
+-- (2026-12-10) Aspecto por nivel de las armas del Herrero (como actualizarVisualEspada con Afilado): cada Tool guarda
+-- su nivel en el atributo NivelArma y solo se reconstruye si no coincide con el del Perfil, asi que se puede llamar
+-- en cada entrega / equipar / guardar sin coste. Las plantillas (SistemaMago, BotinEnemigos, la Maza de aqui y el
+-- almacen de Paco) entregan siempre Nv.1: la primera revision tras la entrega la pone a su nivel real. El Arco
+-- equipado se vuelve a soldar a la mano derecha (su Visual, con la junta AgarreArco, se ha reconstruido).
+type VisualArmaNivel = { campo: string, aplicar: (Tool, number?) -> () }
+local VISUAL_ARMAS: { [string]: VisualArmaNivel } = {
+	[NOMBRE_MAZA] = { campo = "NivelMaza", aplicar = ModelosEquipo.aplicarMaza },
+	[NOMBRE_HACHA] = { campo = "NivelHacha", aplicar = ModelosEquipo.aplicarHachaVikinga },
+	[NOMBRE_ARCO] = { campo = "NivelArco", aplicar = ModelosEquipo.aplicarArcoEsqueleto },
+	[NOMBRE_BACULO] = { campo = "NivelBaculo", aplicar = ModelosEquipo.aplicarBaculoAmatista },
+}
+
+local function actualizarVisualArmas(player: Player)
+	local character = player.Character
+	local function revisar(contenedor: Instance?)
+		if not contenedor then
+			return
+		end
+		for _, t in ipairs(contenedor:GetChildren()) do
+			local def = if t:IsA("Tool") then VISUAL_ARMAS[t.Name] else nil
+			if def then
+				local nivel = math.clamp(valorPerfil(player, def.campo), 1, ModelosEquipo.NIVEL_MAX_ARMA)
+				if t:GetAttribute("NivelArma") ~= nivel then
+					local ok, err = pcall(def.aplicar, t :: Tool, nivel)
+					if not ok then
+						warn("[SistemaCombate] aspecto de " .. t.Name .. ": " .. tostring(err))
+					elseif character and t.Parent == character and t:GetAttribute("TipoArma") == "Arco" then
+						ModelosEquipo.agarrarArco(t :: Tool, character)
+					end
+				end
+			end
+		end
+	end
+	revisar(player:FindFirstChildOfClass("Backpack"))
+	revisar(character)
 end
 
 local function actualizarParticulasArmas(player: Player)
@@ -2350,6 +2495,9 @@ local function alEntrar(player: Player)
 		local nv = perfil and perfil:FindFirstChild(campoNivel)
 		if nv and nv:IsA("IntValue") then
 			nv.Changed:Connect(function()
+				-- (2026-12-10) primero el aspecto del nuevo tramo/nivel (y la funda, que copia el visual), luego los efectos
+				actualizarVisualArmas(player)
+				actualizarEspadaEnfundada(player)
 				actualizarParticulasArmas(player)
 			end)
 		end
@@ -2365,6 +2513,7 @@ local function alEntrar(player: Player)
 		revisionPendiente = true
 		task.defer(function()
 			revisionPendiente = false
+			actualizarVisualArmas(player) -- (2026-12-10) armas recien entregadas (plantilla Nv.1) -> su nivel real
 			actualizarEspadaEnfundada(player)
 			actualizarParticulasArmas(player)
 		end)

@@ -56,6 +56,9 @@ AnimacionCombate.FRACCION_LANZAMIENTO = 0.5 -- instante en el que el baculo apun
 -- (Vector2 seq, 1) que publica SistemaCombate.
 -- (2026-12-09) 1.15 -> 0.88 s para el Arco Esqueleto (enfriamiento del servidor 0.9 s; la flecha sale a los 0.63 s,
 -- SistemaCombate.RETRASO_FLECHA)
+-- (2026-12-10) Curva propia (poseArco: apuntar -> tensar -> anclaje sostenido -> suelta -> remate), brazos sin el
+-- balanceo del Animator, modo a caballo (dominar, sin cadera ni piernas), cuerda que se tensa hasta la mano con la
+-- flecha encocada y vibra al soltar. La duracion y FRACCION_SUELTA no cambian (sincronia con el servidor).
 AnimacionCombate.DURACION_DISPARO_ARCO = 0.88
 AnimacionCombate.FRACCION_SUELTA = 0.72 -- instante en el que sale la flecha
 
@@ -202,6 +205,8 @@ local FASES_BACULO = { preparacion = 0.38, golpe = AnimacionCombate.FRACCION_LAN
 --   ze: abduccion del brazo derecho (+ = hacia fuera, horizontal ~1.5); ph: barrido (+ = al frente, - = atras);
 --   co: codo derecho (el antebrazo se pliega en horizontal hacia la cara); mu: muneca derecha
 --   cab: cabeceo del cuello (la cabeza compensa el giro entero y mira al blanco)
+-- (2026-12-10) Estas poses describen el arquero clasico (arco en la izquierda); aplicarArco las aplica EN ESPEJO
+-- porque el arco del jugador va en la mano derecha.
 local VARIANTES_ARCO: { { Pose } } = {
 	{
 		REPOSO,
@@ -213,8 +218,21 @@ local VARIANTES_ARCO: { { Pose } } = {
 		pose({ ze = 1.52, ph = -1.05, co = 1.25, mu = -0.35, yaw = -0.86, giro = -0.42, pit = -0.1, cab = 0.02, izq = 1.48, iph = 1.12, ico = 0.22, flex = 0.36, paso = -0.28 }),
 	},
 }
--- Alzar y apuntar, tensado lento hasta la suelta, retroceso rapido y vuelta
-local FASES_ARCO = { preparacion = 0.3, golpe = AnimacionCombate.FRACCION_SUELTA, remate = 0.82 }
+-- (2026-12-10) Anclaje: tensado completo sostenido antes de soltar (la mano termina de llegar a la mejilla, el codo
+-- se alinea con la flecha y el brazo del arco queda bloqueado y recto). Asi la suelta se lee como tal.
+local ANCLAJE_ARCO = pose({ ze = 1.72, ph = -0.7, co = 2.68, mu = 0.32, yaw = -0.82, giro = -0.42, pit = -0.06, cab = 0.06, izq = 1.63, iph = 1.23, ico = 0.0, flex = 0.4, paso = -0.22 })
+-- Curva del disparo (fracciones de DURACION_DISPARO_ARCO): alzar y apuntar -> tensar -> anclaje sostenido -> SUELTA
+-- (FRACCION_SUELTA, la flecha del servidor sale en ese mismo instante: SistemaCombate.RETRASO_FLECHA) -> retroceso
+-- rapido -> se sostiene el remate -> vuelta al reposo.
+local T_ARCO = {
+	apuntado = 0.24,
+	tensado = 0.54,
+	suelta = AnimacionCombate.FRACCION_SUELTA,
+	retroceso = 0.79,
+	remate = 0.87,
+}
+-- Sonidos: crujido al empezar a tensar (preparacion) y chasquido en la suelta (golpe)
+local FASES_ARCO = { preparacion = T_ARCO.apuntado, golpe = T_ARCO.suelta, remate = T_ARCO.remate }
 
 -- Carga del cristal (local a cada cliente): mientras el baculo sube, el cristal brilla cada vez mas y atrae
 -- chispas moradas; al bajar suelta un destello. Se busca la PuntaMagia de la Tool que lleva en la mano.
@@ -344,9 +362,52 @@ local function poseEn(variante: { Pose }, u: number, fases: Fases?): Pose
 	return mezclar(variante[4], variante[1], suave((u - fr) / (1 - fr)))
 end
 
+-- (2026-12-10) Pose del arco en el progreso u (ver T_ARCO): 6 tramos en vez de los 4 genericos de poseEn
+local function poseArco(u: number): Pose
+	local v = VARIANTES_ARCO[1]
+	local t = T_ARCO
+	if u < t.apuntado then
+		return mezclar(v[1], v[2], salida(u / t.apuntado))
+	elseif u < t.tensado then
+		return mezclar(v[2], v[3], suave((u - t.apuntado) / (t.tensado - t.apuntado)))
+	elseif u < t.suelta then
+		return mezclar(v[3], ANCLAJE_ARCO, suave((u - t.tensado) / (t.suelta - t.tensado)))
+	elseif u < t.retroceso then
+		return mezclar(ANCLAJE_ARCO, v[4], salida((u - t.suelta) / (t.retroceso - t.suelta)))
+	elseif u < t.remate then
+		return v[4]
+	end
+	return mezclar(v[4], v[1], suave((u - t.remate) / (1 - t.remate)))
+end
+
+-- Peso 0..1 de la pose del arco (entra al apuntar y sale al volver al reposo): con el se anula el balanceo del
+-- Animator en los brazos (y a caballo se domina la pose de jinete), sin saltos al empezar ni al acabar.
+local function pesoArco(u: number): number
+	if u < T_ARCO.apuntado then
+		return salida(u / T_ARCO.apuntado)
+	elseif u < T_ARCO.remate then
+		return 1
+	end
+	return 1 - suave((u - T_ARCO.remate) / (1 - T_ARCO.remate))
+end
+
+-- La cuerda va a la mano que tensa (izquierda; ver aplicarArco) desde que la engancha hasta la suelta (y lleva la flecha encocada)
+local function cuerdaTensaEn(u: number): boolean
+	return u >= T_ARCO.apuntado * 0.7 and u < T_ARCO.suelta
+end
+
 --------------------------------------------------------------------------------
 -- Estado por personaje
 --------------------------------------------------------------------------------
+
+-- (2026-12-10) Piezas del arco que se tocan al tensar (las crea ModelosEquipo.aplicarArcoEsqueleto)
+type PartesCuerda = {
+	cuerda: BasePart,
+	sup: Beam,
+	inf: Beam,
+	centro: Attachment,
+	salida: Attachment?,
+}
 
 type Estado = {
 	personaje: Model,
@@ -362,6 +423,10 @@ type Estado = {
 	sacudidaFuerza: number,
 	espadaActiva: boolean,
 	estela: Trail?,
+	-- (2026-12-10) arco: cuerda tensada hasta la mano y flecha encocada (solo en este cliente)
+	cuerdaTensa: boolean,
+	arcoPartes: PartesCuerda?,
+	flechaLocal: Model?,
 	-- escudo
 	guardiaObjetivo: boolean,
 	mantenerHasta: number, -- tras un bloqueo la guardia se sostiene un instante para que se vea el retroceso
@@ -397,6 +462,9 @@ local function obtenerEstado(personaje: Model): Estado
 		sacudidaFuerza = 0,
 		espadaActiva = false,
 		estela = nil,
+		cuerdaTensa = false,
+		arcoPartes = nil,
+		flechaLocal = nil,
 		guardiaObjetivo = false,
 		mantenerHasta = 0,
 		guardia = 0,
@@ -495,6 +563,176 @@ local function fijarEstela(e: Estado, activa: boolean)
 	if t and t.Enabled ~= activa then
 		t.Enabled = activa
 	end
+end
+
+--------------------------------------------------------------------------------
+-- (2026-12-10) Arco: cuerda tensada y flecha encocada (locales a cada cliente, como las poses)
+--------------------------------------------------------------------------------
+-- Mientras se tensa, la Cuerda recta del arco se oculta y sus dos Beams "CuerdaTensa" van de cada culatin a la
+-- mano que tensa (la IZQUIERDA desde 2026-12-10, LeftGripAttachment): la cuerda se ve formar una V que sigue a la mano hasta la mejilla. Una flecha
+-- local va de la mano al reposaflechas (PuntoFlecha). En la suelta la flecha desaparece (la real la lanza el
+-- servidor en ese mismo instante, desde el arco) y la cuerda vuelve a su sitio con una vibracion corta.
+
+local COLOR_ASTIL = Color3.fromRGB(160, 116, 70) -- mismos colores que la flecha del servidor (crearFlechaJugador)
+local COLOR_PUNTA = Color3.fromRGB(70, 70, 76)
+local LARGO_FLECHA = 2.3
+
+local posCentroCuerda: { [Attachment]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
+
+local function partesCuerdaDe(personaje: Model): PartesCuerda?
+	local tool = personaje:FindFirstChildOfClass("Tool")
+	local visual = tool and tool:FindFirstChild("VisualArco")
+	local raiz = visual and visual:FindFirstChild("EmpunaduraArco")
+	local cuerda = visual and visual:FindFirstChild("Cuerda")
+	if not raiz or not cuerda or not cuerda:IsA("BasePart") then
+		return nil
+	end
+	local sup = raiz:FindFirstChild("CuerdaTensaSup")
+	local inf = raiz:FindFirstChild("CuerdaTensaInf")
+	local centro = raiz:FindFirstChild("CuerdaCentro")
+	local salidaFlecha = raiz:FindFirstChild("PuntoFlecha")
+	if not (sup and sup:IsA("Beam") and inf and inf:IsA("Beam") and centro and centro:IsA("Attachment")) then
+		return nil
+	end
+	if not posCentroCuerda[centro] then
+		posCentroCuerda[centro] = centro.Position
+	end
+	return {
+		cuerda = cuerda,
+		sup = sup,
+		inf = inf,
+		centro = centro,
+		salida = if salidaFlecha and salidaFlecha:IsA("Attachment") then salidaFlecha else nil,
+	}
+end
+
+-- Punto de la mano IZQUIERDA que tira de la cuerda (2026-12-10: el arco va en la derecha)
+local function manoCuerda(personaje: Model): Attachment?
+	for _, nombre in ipairs({ "LeftHand", "Left Arm" }) do
+		local mano = personaje:FindFirstChild(nombre)
+		local att = mano and mano:FindFirstChild("LeftGripAttachment")
+		if att and att:IsA("Attachment") then
+			return att
+		end
+	end
+	return nil
+end
+
+local function crearFlechaLocal(): Model
+	local modelo = Instance.new("Model")
+	modelo.Name = "FlechaEncocada"
+	local function parte(nombre: string, tam: Vector3, color: Color3, mat: Enum.Material): BasePart
+		local p = Instance.new("Part")
+		p.Name = nombre
+		p.Size = tam
+		p.Color = color
+		p.Material = mat
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Parent = modelo
+		return p
+	end
+	local astil = parte("Astil", Vector3.new(0.07, 0.07, LARGO_FLECHA), COLOR_ASTIL, Enum.Material.Wood)
+	parte("Punta", Vector3.new(0.13, 0.13, 0.26), COLOR_PUNTA, Enum.Material.Metal)
+	parte("PlumaA", Vector3.new(0.02, 0.2, 0.36), Color3.fromRGB(236, 232, 222), Enum.Material.Fabric)
+	parte("PlumaB", Vector3.new(0.2, 0.02, 0.36), Color3.fromRGB(168, 52, 42), Enum.Material.Fabric)
+	modelo.PrimaryPart = astil
+	modelo.Parent = Workspace.CurrentCamera or Workspace
+	return modelo
+end
+
+-- Coloca la flecha encocada: cola en la mano, punta hacia el reposaflechas (y un poco mas alla)
+local function colocarFlecha(e: Estado)
+	local flecha = e.flechaLocal
+	local partes = e.arcoPartes
+	local mano = manoCuerda(e.personaje)
+	if not flecha or not partes or not partes.salida or not mano then
+		return
+	end
+	local desde = mano.WorldPosition
+	local hacia = partes.salida.WorldPosition - desde
+	if hacia.Magnitude < 0.05 then
+		return
+	end
+	local marco = CFrame.lookAt(desde, desde + hacia)
+	local astil = flecha:FindFirstChild("Astil") :: BasePart?
+	local punta = flecha:FindFirstChild("Punta") :: BasePart?
+	local plumaA = flecha:FindFirstChild("PlumaA") :: BasePart?
+	local plumaB = flecha:FindFirstChild("PlumaB") :: BasePart?
+	if astil then
+		astil.CFrame = marco * CFrame.new(0, 0, -LARGO_FLECHA / 2)
+	end
+	if punta then
+		punta.CFrame = marco * CFrame.new(0, 0, -LARGO_FLECHA - 0.08) * CFrame.Angles(0, 0, math.rad(45))
+	end
+	if plumaA then
+		plumaA.CFrame = marco * CFrame.new(0, 0, -0.26)
+	end
+	if plumaB then
+		plumaB.CFrame = marco * CFrame.new(0, 0, -0.26)
+	end
+end
+
+-- Tensa (cuerda a la mano + flecha) o suelta (cuerda a su sitio, con vibracion si `vibrar`)
+local function tensarCuerda(e: Estado, tensa: boolean, vibrar: boolean?)
+	if tensa then
+		local partes = partesCuerdaDe(e.personaje)
+		local mano = manoCuerda(e.personaje)
+		if not partes or not mano then
+			return
+		end
+		e.arcoPartes = partes
+		partes.sup.Attachment1 = mano
+		partes.inf.Attachment1 = mano
+		partes.sup.Enabled = true
+		partes.inf.Enabled = true
+		partes.cuerda.Transparency = 1 -- cambio local (no se replica)
+		if not e.flechaLocal then
+			e.flechaLocal = crearFlechaLocal()
+		end
+		e.cuerdaTensa = true
+		colocarFlecha(e)
+		return
+	end
+	e.cuerdaTensa = false
+	local flecha = e.flechaLocal
+	if flecha then
+		flecha:Destroy()
+		e.flechaLocal = nil
+	end
+	local partes = e.arcoPartes
+	e.arcoPartes = nil
+	if not partes then
+		return
+	end
+	local centro = partes.centro
+	local reposo = posCentroCuerda[centro] or centro.Position
+	partes.sup.Attachment1 = centro
+	partes.inf.Attachment1 = centro
+	local function recta()
+		if partes.cuerda.Parent then
+			partes.cuerda.Transparency = 0
+		end
+		partes.sup.Enabled = false
+		partes.inf.Enabled = false
+		centro.Position = reposo
+	end
+	if not vibrar or not centro.Parent then
+		recta()
+		return
+	end
+	-- Vibracion de la cuerda: el centro sale despedido hacia el blanco (+Z del arco) y oscila hasta quedar recto
+	centro.Position = reposo + Vector3.new(0, 0, 0.32)
+	local tween = TweenService:Create(centro, TweenInfo.new(0.22, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Position = reposo })
+	tween.Completed:Once(function()
+		if not e.cuerdaTensa or e.arcoPartes == nil or (e.arcoPartes :: PartesCuerda).centro ~= centro then
+			recta()
+		end
+	end)
+	tween:Play()
 end
 
 -- Onda de choque local delante del escudo (cada cliente crea la suya; no se replica).
@@ -689,6 +927,7 @@ function AnimacionCombate.detenerTajo(personaje: Model)
 		e.sonidoPendiente = false
 		e.impactoPendiente = false
 		fijarEstela(e, false)
+		tensarCuerda(e, false) -- (2026-12-10) guardar el arco a mitad de tensado: cuerda recta y sin flecha
 		e.espadaActiva = false
 	end
 	AnimacionJugador.limpiarFuente(personaje, "espada")
@@ -735,6 +974,7 @@ function AnimacionCombate.limpiar(personaje: Model)
 	local e = estados[personaje]
 	if e then
 		fijarEstela(e, false)
+		tensarCuerda(e, false)
 		if e.sacudidaFuerza > 0 then
 			local hum = personaje:FindFirstChildOfClass("Humanoid")
 			if hum then
@@ -769,39 +1009,75 @@ end
 
 -- Piernas: flex dobla ambas rodillas (y baja la Raiz lo mismo para que los pies no se hundan);
 -- paso adelanta la pierna derecha y retrasa la izquierda.
-local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: number, r15: boolean)
+-- `espejo` (arco en la mano derecha, 2026-12-10): la pierna que adelanta/retrasa el paso es la izquierda.
+local function aplicarPiernas(char: Model, fuente: string, flex: number, paso: number, r15: boolean, espejo: boolean?)
 	local a = 0.47 * flex
-	AnimacionJugador.establecer(char, fuente, "CaderaDer", CFrame.Angles(a + 0.42 * paso, 0, 0))
-	AnimacionJugador.establecer(char, fuente, "CaderaIzq", CFrame.Angles(a - 0.34 * math.max(0, paso), 0, 0))
+	local D = if espejo then "Izq" else "Der" -- pierna del paso
+	local I = if espejo then "Der" else "Izq"
+	AnimacionJugador.establecer(char, fuente, "Cadera" .. D, CFrame.Angles(a + 0.42 * paso, 0, 0))
+	AnimacionJugador.establecer(char, fuente, "Cadera" .. I, CFrame.Angles(a - 0.34 * math.max(0, paso), 0, 0))
 	if r15 then
-		AnimacionJugador.establecer(char, fuente, "RodillaDer", CFrame.Angles(-2 * a - 0.25 * math.max(0, paso), 0, 0))
-		AnimacionJugador.establecer(char, fuente, "RodillaIzq", CFrame.Angles(-2 * a - 0.2 * math.max(0, paso), 0, 0))
-		AnimacionJugador.establecer(char, fuente, "TobilloDer", CFrame.Angles(a - 0.1 * paso, 0, 0))
-		AnimacionJugador.establecer(char, fuente, "TobilloIzq", CFrame.Angles(a + 0.3 * math.max(0, paso), 0, 0))
+		AnimacionJugador.establecer(char, fuente, "Rodilla" .. D, CFrame.Angles(-2 * a - 0.25 * math.max(0, paso), 0, 0))
+		AnimacionJugador.establecer(char, fuente, "Rodilla" .. I, CFrame.Angles(-2 * a - 0.2 * math.max(0, paso), 0, 0))
+		AnimacionJugador.establecer(char, fuente, "Tobillo" .. D, CFrame.Angles(a - 0.1 * paso, 0, 0))
+		AnimacionJugador.establecer(char, fuente, "Tobillo" .. I, CFrame.Angles(a + 0.3 * math.max(0, paso), 0, 0))
 	end
 end
 
 -- Postura del arco (ver VARIANTES_ARCO): giro completo de cintura y cadera, la cabeza lo compensa entero para mirar
 -- al blanco, brazo izquierdo extendido hacia fuera y brazo derecho abducido con el codo atras.
-local function aplicarArco(char: Model, p: Pose, r15: boolean)
+-- (2026-12-10) `peso` (pesoArco) anula el balanceo del Animator en los dos brazos mientras dura el disparo (antes el
+-- brazo del arco oscilaba al andar y la cuerda no quedaba en la mejilla). A caballo (vaMontado): los brazos DOMINAN la
+-- pose de jinete (la "montura" va debajo en ORDEN_FUENTES y desviaba la punteria), el giro sale solo de la cintura
+-- (la cadera va sentada en la silla: sin Raiz) y las piernas no se tocan.
+-- (2026-12-10) EN ESPEJO: el arco va en la mano DERECHA (la izquierda lleva el escudo). Las poses de VARIANTES_ARCO
+-- siguen escritas para el arquero "clasico" (arco en la izquierda) y aqui se reflejan en el plano medio del cuerpo:
+-- se intercambian los lados y se cambia el signo de los giros en Y y Z (los giros en X no cambian). Asi el brazo
+-- DERECHO se extiende con el arco y el IZQUIERDO tensa la cuerda hasta la mejilla. El brazo del escudo queda dominado
+-- por el disparo (la pose de llevar el escudo y la de jinete se atenuan con el peso).
+local BRAZOS_ARCO = { "HombroDer", "CodoDer", "MunecaDer", "HombroIzq", "CodoIzq", "MunecaIzq" }
+
+local function aplicarArco(char: Model, p: Pose, r15: boolean, peso: number)
+	local montado = vaMontado(char)
 	local f = if r15 then 1 else 0.6
-	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(0, 0, p.ze))
-	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(0, p.iph, 0) * CFrame.Angles(p.izq, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "CodoIzq", CFrame.Angles(p.ico, 0, 0))
-	local giroCadera = if r15 then p.giro else 0
-	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, p.yaw * f, 0))
-	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -(p.yaw * f + giroCadera), 0))
-	if r15 then
-		AnimacionJugador.establecer(char, "espada", "Raiz", CFrame.new(0, -0.22 * p.flex, -0.2 * p.paso) * CFrame.Angles(0, p.giro, 0))
+	-- brazo que tensa (izquierdo): reflejo de la pose del brazo derecho
+	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(0, -p.ph, 0) * CFrame.Angles(0, 0, -p.ze))
+	AnimacionJugador.establecer(char, "espada", "CodoIzq", CFrame.Angles(p.co, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "MunecaIzq", CFrame.Angles(p.mu, 0, 0))
+	-- brazo del arco (derecho): reflejo de la pose del brazo izquierdo
+	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, -p.iph, 0) * CFrame.Angles(p.izq, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.ico, 0, 0))
+	AnimacionJugador.establecer(char, "espada", "MunecaDer", nil)
+	for _, junta in ipairs(BRAZOS_ARCO) do
+		AnimacionJugador.anularAnimador(char, "espada", junta, peso)
+		AnimacionJugador.dominar(char, "espada", junta, peso)
 	end
-	aplicarPiernas(char, "espada", p.flex, p.paso, r15)
+	if montado then
+		-- todo el giro en la cintura (sin la parte de la cadera) y la cabeza lo compensa para mirar al blanco
+		local yaw = -(p.yaw + p.giro) * f
+		AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, yaw, 0))
+		AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -yaw, 0))
+		AnimacionJugador.establecer(char, "espada", "Raiz", nil)
+		for _, pierna in ipairs({ "CaderaDer", "CaderaIzq", "RodillaDer", "RodillaIzq", "TobilloDer", "TobilloIzq" }) do
+			AnimacionJugador.establecer(char, "espada", pierna, nil)
+		end
+		return
+	end
+	local giroCadera = if r15 then -p.giro else 0
+	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, -p.yaw * f, 0))
+	AnimacionJugador.establecer(char, "espada", "Cuello", CFrame.Angles(p.cab, -(-p.yaw * f + giroCadera), 0))
+	if r15 then
+		AnimacionJugador.establecer(char, "espada", "Raiz", CFrame.new(0, -0.22 * p.flex, -0.2 * p.paso) * CFrame.Angles(0, -p.giro, 0))
+	end
+	aplicarPiernas(char, "espada", p.flex, p.paso, r15, true)
 end
 
 local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local inicio = e.tajoInicio
 	if not inicio then
+		if e.cuerdaTensa or e.flechaLocal then
+			tensarCuerda(e, false)
+		end
 		if e.espadaActiva then
 			AnimacionJugador.limpiarFuente(e.personaje, "espada")
 			fijarEstela(e, false)
@@ -813,6 +1089,9 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local esBaculo = e.arma == "baculo"
 	local esArco = e.arma == "arco"
 	local esHacha = e.arma == "hacha"
+	if not esArco and (e.cuerdaTensa or e.flechaLocal) then
+		tensarCuerda(e, false)
+	end
 	local fases: Fases = if esMaza then FASES_MAZA
 		elseif esBaculo then FASES_BACULO
 		elseif esArco then FASES_ARCO
@@ -821,6 +1100,9 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
 		e.tajoInicio = nil
+		if e.cuerdaTensa or e.flechaLocal then
+			tensarCuerda(e, false)
+		end
 		AnimacionJugador.limpiarFuente(e.personaje, "espada")
 		fijarEstela(e, false)
 		e.espadaActiva = false
@@ -863,13 +1145,22 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local p = if esMaza
 		then poseEn(VARIANTES_MAZA[e.tajoVariante], u, FASES_MAZA)
 		elseif esBaculo then poseEn(VARIANTES_BACULO[1], u, FASES_BACULO)
-		elseif esArco then poseEn(VARIANTES_ARCO[1], u, FASES_ARCO)
+		elseif esArco then poseArco(u)
 		elseif esHacha then poseEn(VARIANTES_HACHA[e.tajoVariante], u, FASES_HACHA)
 		else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6
 	if esArco then
-		aplicarArco(char, p, rig.r15)
+		aplicarArco(char, p, rig.r15, pesoArco(u))
+		-- Cuerda a la mano y flecha encocada hasta la suelta; en la suelta la cuerda vibra y la flecha "sale" (la
+		-- real la dibuja el servidor desde el arco en ese instante)
+		local tensa = cuerdaTensaEn(u)
+		if tensa ~= e.cuerdaTensa then
+			tensarCuerda(e, tensa, not tensa and u >= T_ARCO.suelta)
+		end
+		if e.cuerdaTensa then
+			colocarFlecha(e)
+		end
 		e.espadaActiva = true
 		return
 	end
@@ -1111,6 +1402,29 @@ if RunService:IsClient() then
 					pasoEscudo(e, rig, dt)
 				end
 				pasoSacudida(e)
+			end
+		end
+	end)
+
+	-- (2026-12-10) Rayos de nivel de la Espada (Beams con la etiqueta "RayoArma" que crea SistemaCombate): a ~20 Hz
+	-- cada arco cambia de curva al azar (salta por delante o por detras del filo) y a veces parpadea, para que se lea
+	-- como electricidad envolviendo la hoja. Es solo visual y local a cada cliente.
+	local CollectionService = game:GetService("CollectionService")
+	local acumulado = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		acumulado += dt
+		if acumulado < 0.05 then
+			return
+		end
+		acumulado = 0
+		for _, inst in ipairs(CollectionService:GetTagged("RayoArma")) do
+			if inst:IsA("Beam") and inst.Enabled then
+				local base = math.abs(inst.CurveSize0)
+				local signo = if math.random() < 0.5 then -1 else 1
+				local fuerza = math.clamp(base, 0.2, 0.5) * (0.6 + math.random() * 0.9)
+				inst.CurveSize0 = signo * fuerza
+				inst.CurveSize1 = signo * fuerza * (math.random() * 2 - 1)
+				inst.Transparency = NumberSequence.new(if math.random() < 0.18 then 1 else math.random() * 0.25)
 			end
 		end
 	end)

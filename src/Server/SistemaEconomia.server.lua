@@ -1249,7 +1249,7 @@ local function seccionArmas(player: Player): { [string]: any }
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Aturdimiento: %.2fs (Máximo)", d1, stun1)
 				else string.format("Daño: %d → %d  ·  Aturdimiento: %.2fs → %.2fs", d1, d2, stun1, stun2),
-			{ tipo = "arma", id = "MazaConPinchos", nivel = nv }
+			{ tipo = "arma", id = "MazaConPinchos", nivel = math.min(NIVEL_MAX_ARMA, nv + 1) }
 		))
 	end
 
@@ -1265,7 +1265,7 @@ local function seccionArmas(player: Player): { [string]: any }
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Penetración: %d%% (Máximo)", d1, pen1)
 				else string.format("Daño: %d → %d  ·  Penetración: %d%% → %d%%", d1, d2, pen1, pen2),
-			{ tipo = "arma", id = "HachaVikinga", nivel = nv }
+			{ tipo = "arma", id = "HachaVikinga", nivel = math.min(NIVEL_MAX_ARMA, nv + 1) }
 		))
 	end
 
@@ -1280,7 +1280,7 @@ local function seccionArmas(player: Player): { [string]: any }
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Vel. flecha: %d (Máximo)", d1, vel1)
 				else string.format("Daño: %d → %d  ·  Vel. flecha: %d → %d", d1, d2, vel1, vel2),
-			{ tipo = "arma", id = "ArcoEsqueleto", nivel = nv }
+			{ tipo = "arma", id = "ArcoEsqueleto", nivel = math.min(NIVEL_MAX_ARMA, nv + 1) }
 		))
 	end
 
@@ -1295,7 +1295,7 @@ local function seccionArmas(player: Player): { [string]: any }
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Alcance: %d studs (Máximo)", d1, alc1)
 				else string.format("Daño: %d → %d  ·  Alcance: %d → %d studs", d1, d2, alc1, alc2),
-			{ tipo = "arma", id = "BaculoAmatista", nivel = nv }
+			{ tipo = "arma", id = "BaculoAmatista", nivel = math.min(NIVEL_MAX_ARMA, nv + 1) }
 		))
 	end
 

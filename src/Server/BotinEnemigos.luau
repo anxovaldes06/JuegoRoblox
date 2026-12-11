@@ -206,7 +206,7 @@ do
 
 	local arco = Instance.new("Tool")
 	arco.Name = "ArcoEsqueleto"
-	ModelosEquipo.aplicarArcoEsqueleto(arco) -- sin Handle, VisualArco, TipoArma = "Arco", ManoIzquierda
+	ModelosEquipo.aplicarArcoEsqueleto(arco) -- sin Handle, VisualArco, TipoArma = "Arco", ManoArco = "Derecha"
 	arco:SetAttribute("Ranura", 1)
 	PLANTILLAS.ArcoEsqueleto = arco
 
@@ -321,10 +321,10 @@ local function reponer(player: Player)
 	end
 end
 
--- Arco: al equiparlo se suelda a la mano izquierda (lo replica el servidor para todos los clientes)
+-- Arco: al equiparlo se suelda a la mano derecha (2026-12-10; lo replica el servidor para todos los clientes)
 local function vigilarArco(character: Model)
 	local function revisar(hijo: Instance)
-		if hijo:IsA("Tool") and hijo:GetAttribute("ManoIzquierda") == true then
+		if hijo:IsA("Tool") and hijo:GetAttribute("TipoArma") == "Arco" then
 			task.defer(function()
 				if hijo.Parent == character then
 					ModelosEquipo.agarrarArco(hijo, character)

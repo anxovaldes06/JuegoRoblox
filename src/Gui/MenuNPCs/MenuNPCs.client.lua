@@ -249,24 +249,19 @@ local function modeloEquipo(def: { [string]: any }): Model?
 		ModelosEquipo.aplicarEspada(falso, math.max(1, tonumber(def.nivel) or 1))
 		modelo = MedievalUI.modeloDeTool(falso)
 	elseif id == "MazaConPinchos" then
-		ModelosEquipo.aplicarMaza(falso)
+		-- (2026-12-10) Herrero: el icono muestra el aspecto del nivel de la mejora (def.nivel), como la Espada
+		ModelosEquipo.aplicarMaza(falso, math.max(1, tonumber(def.nivel) or 1))
 		modelo = MedievalUI.modeloDeTool(falso)
 	elseif id == "BaculoAmatista" then
-		-- (2026-12-05) Tienda del Mago Alfredo: el baculo aunque el jugador aun no lo tenga
-		ModelosEquipo.aplicarBaculoAmatista(falso)
+		-- (2026-12-05) Tienda del Mago Alfredo: el baculo aunque el jugador aun no lo tenga (sin nivel: Nv.1)
+		ModelosEquipo.aplicarBaculoAmatista(falso, math.max(1, tonumber(def.nivel) or 1))
 		modelo = MedievalUI.modeloDeTool(falso)
 	elseif id == "HachaVikinga" then
-		local fn = (ModelosEquipo :: any).aplicarHachaVikinga
-		if type(fn) == "function" then
-			fn(falso)
-			modelo = MedievalUI.modeloDeTool(falso)
-		end
+		ModelosEquipo.aplicarHachaVikinga(falso, math.max(1, tonumber(def.nivel) or 1))
+		modelo = MedievalUI.modeloDeTool(falso)
 	elseif id == "ArcoEsqueleto" then
-		local fn = (ModelosEquipo :: any).aplicarArcoEsqueleto
-		if type(fn) == "function" then
-			fn(falso)
-			modelo = MedievalUI.modeloDeTool(falso)
-		end
+		ModelosEquipo.aplicarArcoEsqueleto(falso, math.max(1, tonumber(def.nivel) or 1))
+		modelo = MedievalUI.modeloDeTool(falso)
 	end
 
 	falso:Destroy()

@@ -107,7 +107,6 @@ local TIERRA = rgb(80, 64, 48)
 local BARRO = rgb(58, 46, 36)
 local TEJA = rgb(66, 62, 64)
 local TEJA_CLARA = rgb(86, 82, 82)
-local LUZ_FRIA = rgb(170, 192, 255)
 
 --------------------------------------------------------------------------------
 -- Utilidades
@@ -1175,6 +1174,47 @@ end
 -- Faroles de forja
 --------------------------------------------------------------------------------
 
+-- (2026-12-10) Luz de los faroles: antes una sola PointLight azulada (Brightness 0.55, Range 13) que apenas se notaba.
+-- Ahora luz BLANCA fria en dos partes: halo alrededor del fanal (PointLight) y un foco hacia abajo (SpotLight) que
+-- dibuja un circulo de luz en el suelo bajo el farol; la llama es mas blanca y algo mayor. Los alcances son
+-- absolutos (atributo RangoFijo: el escalado de la zona no los multiplica) y la funcion es idempotente: la usan el
+-- constructor y ZonaCementerio.mejorarFaroles() para los faroles ya construidos.
+local LUZ_FAROL = rgb(232, 240, 255)
+local function luzFarol(llama: BasePart)
+	for _, hijo in ipairs(llama:GetChildren()) do
+		if hijo:IsA("Light") then
+			hijo:Destroy()
+		end
+	end
+	llama.Material = MAT.Neon
+	llama.Color = rgb(236, 244, 255)
+	-- algo mayor (x1.3) respecto a su tamano original, que se recuerda para no crecer en cada llamada
+	local tamBase = llama:GetAttribute("TamBase")
+	if typeof(tamBase) ~= "Vector3" then
+		tamBase = llama.Size
+		llama:SetAttribute("TamBase", tamBase)
+	end
+	llama.Size = (tamBase :: Vector3) * 1.3
+	local halo = Instance.new("PointLight")
+	halo.Name = "LuzFarol"
+	halo.Color = LUZ_FAROL
+	halo.Brightness = 2.2
+	halo.Range = 22
+	halo.Shadows = false -- con sombras el propio fanal (tejadillo y marco) taparia la luz
+	halo:SetAttribute("RangoFijo", true)
+	halo.Parent = llama
+	local foco = Instance.new("SpotLight")
+	foco.Name = "FocoFarol"
+	foco.Color = LUZ_FAROL
+	foco.Face = Enum.NormalId.Bottom
+	foco.Angle = 115
+	foco.Brightness = 3.2
+	foco.Range = 30
+	foco.Shadows = false
+	foco:SetAttribute("RangoFijo", true)
+	foco.Parent = llama
+end
+
 local function farol(padre: Instance, base: CFrame)
 	local m = Instance.new("Model")
 	m.Name = "FarolForja"
@@ -1217,12 +1257,36 @@ local function farol(padre: Instance, base: CFrame)
 		P(m, "Cristal", V3(0.62, 0.95, 0.04), f * ANG(0, k * PI / 2, 0) * CF(0, 0, -0.34), MAT.Glass, rgb(214, 224, 240), { CanCollide = false, CanQuery = false, CastShadow = false, Transparency = 0.55 })
 	end
 	local llama = esfera(m, "Llama", V3(0.18, 0.28, 0.18), f * CF(0, -0.15, 0), MAT.Neon, rgb(200, 215, 255), FINO)
-	local luz = Instance.new("PointLight")
-	luz.Color = LUZ_FRIA
-	luz.Brightness = 0.55
-	luz.Range = 13
-	luz.Shadows = false
-	luz.Parent = llama
+	luzFarol(llama)
+end
+
+-- (2026-12-10) Aplica la luz nueva a todos los FarolForja ya construidos (dentro del recinto y en los caminos).
+-- Command Bar, idempotente, con Ctrl+Z:
+--   require(game.ServerStorage.HerramientasMapa.ZonaCementerio).mejorarFaroles()
+function ZonaCementerio.mejorarFaroles(): string
+	local mapa = Workspace:FindFirstChild("MapaMedieval")
+	local zona = mapa and mapa:FindFirstChild("ZonaCementerio")
+	if not zona then
+		return "[ZonaCementerio] No hay MapaMedieval.ZonaCementerio"
+	end
+	local grabacion = ChangeHistoryService:TryBeginRecording("MejorarFarolesCementerio")
+	local n = 0
+	for _, d in ipairs(zona:GetDescendants()) do
+		if d:IsA("Model") and d.Name == "FarolForja" then
+			local llama = d:FindFirstChild("Llama", true)
+			if llama and llama:IsA("BasePart") then
+				-- la llama crece desde su centro: se conserva la posicion
+				local cf = llama.CFrame
+				luzFarol(llama)
+				llama.CFrame = cf
+				n += 1
+			end
+		end
+	end
+	if grabacion then
+		ChangeHistoryService:FinishRecording(grabacion, Enum.FinishRecordingOperation.Commit)
+	end
+	return string.format("[ZonaCementerio] %d faroles con luz blanca nueva (halo + foco al suelo)", n)
 end
 
 local function construirFaroles(zona: Instance, informe: { string }): Folder
@@ -1750,7 +1814,7 @@ function ZonaCementerio.aplicar(): string
 		grupo:Destroy()
 		-- ScaleTo no toca el alcance de las luces; el prompt del altar si (se deja en 13)
 		for _, d in ipairs(z:GetDescendants()) do
-			if d:IsA("Light") then
+			if d:IsA("Light") and d:GetAttribute("RangoFijo") ~= true then
 				(d :: any).Range = math.min(60, (d :: any).Range * e)
 			elseif d:IsA("ProximityPrompt") then
 				d.MaxActivationDistance = 13
