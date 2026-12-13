@@ -27,7 +27,10 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local ConfigMontura = require(ReplicatedStorage:WaitForChild("ConfigMontura"))
 
 local DISTANCIA = 140
 
@@ -100,6 +103,11 @@ type Establo = {
 	salto: number, -- 0 en el suelo .. 1 pose de salto (suavizado)
 	subida: number, -- -1 cayendo .. +1 subiendo (suavizado)
 	impacto: number, -- 1 al aterrizar .. 0 (amortiguacion de la caida)
+	-- (2026-12-12) altura real sobre el suelo solido (monturas): RaizMontura y su altura de reposo (AlturaRaiz)
+	raiz: BasePart?,
+	alturaReposo: number?,
+	paramsSuelo: RaycastParams?,
+	refrescoSuelo: number,
 }
 
 local establos: { [Model]: Establo } = {}
@@ -199,6 +207,16 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 		salto = 0,
 		subida = 0,
 		impacto = 0,
+		raiz = (function(): BasePart?
+			local r = if modo == "montura" then modelo:FindFirstChild("RaizMontura") else nil
+			return if r and r:IsA("BasePart") then r else nil
+		end)(),
+		alturaReposo = (function(): number?
+			local a = modelo:GetAttribute("AlturaRaiz")
+			return if type(a) == "number" then a else nil
+		end)(),
+		paramsSuelo = nil,
+		refrescoSuelo = 0,
 	}
 	return true
 end
@@ -403,9 +421,45 @@ local function aterrizaje(e: Establo)
 	end)
 end
 
+-- (2026-12-12) Elevacion de la montura sobre su altura de reposo (RaizMontura - suelo SOLIDO - AlturaRaiz), o nil si no
+-- se puede medir. Con ella la pose de salto solo entra si el caballo esta de verdad en el aire: antes bastaba la
+-- velocidad vertical y el muelle de altura de ControlMontura (vy = error x 14, hasta 30) la disparaba en cualquier
+-- escalon o pieza decorativa -> patas recogidas hasta 3 s, el caballo "flotando".
+local function elevacion(e: Establo): number?
+	if e.modo ~= "montura" then
+		return nil
+	end
+	if not e.raiz then
+		local r = e.modelo:FindFirstChild("RaizMontura")
+		e.raiz = if r and r:IsA("BasePart") then r else nil
+	end
+	if not e.alturaReposo then
+		local a = e.modelo:GetAttribute("AlturaRaiz")
+		e.alturaReposo = if type(a) == "number" then a else nil
+	end
+	local raiz, altura = e.raiz, e.alturaReposo
+	if not raiz or not altura or not raiz.Parent then
+		return nil
+	end
+	local ahora = os.clock()
+	if not e.paramsSuelo or ahora >= e.refrescoSuelo then
+		e.paramsSuelo = ConfigMontura.parametrosSuelo({ e.modelo })
+		e.refrescoSuelo = ahora + 0.5 + math.random() * 0.2
+	end
+	local r = workspace:Raycast(raiz.Position + Vector3.new(0, 2, 0), Vector3.new(0, -(altura + 40), 0), e.paramsSuelo)
+	if not r then
+		return nil
+	end
+	return raiz.Position.Y - r.Position.Y - altura
+end
+
 local function actualizarSalto(e: Establo, vy: number, dt: number)
+	local elev = elevacion(e)
 	if not e.aire then
-		if vy > UMBRAL_SALTO or vy < -UMBRAL_SALTO * 1.5 then
+		local despega = if elev
+			then elev > ConfigMontura.ALTURA_EN_AIRE and math.abs(vy) > 4
+			else vy > UMBRAL_SALTO or vy < -UMBRAL_SALTO * 1.5
+		if despega then
 			e.aire, e.bajando, e.tAire = true, vy < 0, 0
 		end
 	else
@@ -413,7 +467,8 @@ local function actualizarSalto(e: Establo, vy: number, dt: number)
 		if vy < -6 then
 			e.bajando = true
 		end
-		if (e.bajando and vy > -3) or e.tAire > 3 then
+		local apoyado = if elev then elev < ConfigMontura.ALTURA_APOYADO and vy < 2 else e.bajando and vy > -3
+		if apoyado or e.tAire > 3 then
 			e.aire = false
 			e.impacto = 1
 			aterrizaje(e)

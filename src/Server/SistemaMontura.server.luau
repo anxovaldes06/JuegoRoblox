@@ -355,6 +355,11 @@ local function crearCaballo(player: Player, centroMalla: Vector3, frente: Vector
 	raiz.CanTouch = false
 	raiz.CanQuery = false
 	raiz.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 1, 1)
+	-- (2026-12-12) El CABALLO manda en el ensamblaje caballo + jinete. Sin esto, al sentarse (SeatWeld) Roblox
+	-- elegia como raiz el HumanoidRootPart del jugador y recolocaba el CABALLO bajo el: la malla quedaba con el
+	-- centro en el suelo (~3.7 studs hundida) y ControlMontura lo subia a 30 studs/s, lo que AnimacionCaballos
+	-- tomaba por un salto (patas recogidas ~3 s: el caballo "flotando" al montar).
+	raiz.RootPriority = 127
 	local centroCuerpo = malla.Position + frente * (-0.075 * tam.X) + Vector3.yAxis * (0.03 * tam.Y)
 	raiz.CFrame = CFrame.lookAt(centroCuerpo, centroCuerpo + frente)
 	raiz.Parent = modelo
@@ -430,10 +435,9 @@ local function buscarHueco(char: Model, raiz: BasePart, frente: Vector3): Vector
 	for _, m in ipairs(CollectionService:GetTagged(ETIQUETA)) do
 		table.insert(excluir, m)
 	end
-	local rayos = RaycastParams.new()
-	rayos.FilterType = Enum.RaycastFilterType.Exclude
-	rayos.FilterDescendantsInstances = excluir
-	rayos.IgnoreWater = false
+	-- (2026-12-12) Suelo SOLIDO (ConfigMontura.parametrosSuelo): antes el caballo podia aparecer encima de una planta
+	-- o de una pieza invisible sin colision y ControlMontura lo mantenia flotando a esa altura. Con agua: se rechaza.
+	local rayos = ConfigMontura.parametrosSuelo(excluir, true)
 	local solape = OverlapParams.new()
 	solape.FilterType = Enum.RaycastFilterType.Exclude
 	solape.FilterDescendantsInstances = excluir
@@ -509,6 +513,14 @@ local function invocar(player: Player): (boolean, string?)
 	}
 	monturas[player] = m
 
+	-- (2026-12-12) El jinete se coloca YA sobre la silla (donde lo dejara la SeatWeld de abajo): con el caballo como
+	-- raiz del ensamblaje (RootPriority) el que se mueve al soldar es el jugador, y asi no hay tiron.
+	-- (`raiz` es aqui el HumanoidRootPart del jugador: su CFrame final es asiento * C0 de la SeatWeld)
+	local sobreSilla = asiento.CFrame * CFrame.new(0, asiento.Size.Y / 2 + CADERA_SOBRE_SILLA - caderaY, 0)
+	local desfase = char:GetPivot():ToObjectSpace(raiz.CFrame)
+	char:PivotTo(sobreSilla * desfase:Inverse())
+	raiz.AssemblyLinearVelocity = Vector3.zero
+
 	asiento:Sit(hum)
 	local fin = os.clock() + 1
 	while asiento.Occupant ~= hum and os.clock() < fin and player.Parent do
@@ -568,9 +580,8 @@ guardar = function(player: Player, motivo: string?)
 		local frente = horizontal(m.raiz.CFrame.LookVector)
 		local derecha = frente:Cross(Vector3.yAxis)
 		local excluir: { Instance } = { char, m.modelo }
-		local rayos = RaycastParams.new()
-		rayos.FilterType = Enum.RaycastFilterType.Exclude
-		rayos.FilterDescendantsInstances = excluir
+		-- (2026-12-12) el jugador baja a suelo SOLIDO (no encima de una planta o de otro jugador)
+		local rayos = ConfigMontura.parametrosSuelo(excluir, true) -- (como antes, el agua tambien detiene el rayo)
 		local solape = OverlapParams.new()
 		solape.FilterType = Enum.RaycastFilterType.Exclude
 		solape.FilterDescendantsInstances = excluir

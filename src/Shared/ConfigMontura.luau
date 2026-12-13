@@ -42,10 +42,59 @@ local ConfigMontura = {
 	TIEMPO_AGACHE = 0.14, -- s agachandose antes de despegar
 	TIEMPO_AMORTIGUAR = 0.3, -- s que dura la amortiguacion al caer
 
+	-- (2026-12-12) Pose de salto de las patas (AnimacionCaballos): por ALTURA sobre el suelo, no por velocidad vertical
+	-- (el muelle de altura de ControlMontura genera vy de hasta 30 en cualquier escalon y disparaba la pose)
+	ALTURA_EN_AIRE = 1.2, -- studs por encima de su altura de reposo: esta en el aire
+	ALTURA_APOYADO = 0.4, -- por debajo de esto (y sin subir) vuelve a estar apoyado
+
 	-- Atributos del Player (los publica el servidor)
 	ATRIBUTO_MONTADO = "Montado", -- true mientras va a caballo (AnimacionJugadores pone la pose de jinete)
 	ATRIBUTO_TIENE = "TieneMontura", -- true si ya compro su caballo
 	ATRIBUTO_LISTA_EN = "MonturaListaEn", -- GetServerTimeNow() en que se puede volver a pulsar V
 }
+
+-- (2026-12-12) Lo que cuenta como SUELO para el caballo (invocar, flotar a su altura, animar el salto y bajar al
+-- jugador). Antes el raycast aceptaba cualquier pieza consultable: ~445 piezas del mapa sin colision (plantas de
+-- Mushroom Forest de hasta 7 studs, orbes invisibles de las minas, tejas, bordes de camino...), cuerpos de enemigos,
+-- otros jugadores y otros caballos. El caballo se quedaba flotando AlturaRaiz por encima de todo eso. Ahora solo
+-- vale lo solido (RespectCanCollide) y se excluyen personajes, monturas, enemigos y proyectiles.
+local ETIQUETA_ENEMIGOS = "EnemigoIA"
+local CARPETAS_EXCLUIDAS = { "Monturas", "ProyectilesJugadores", "ProyectilesEnemigos" }
+
+function ConfigMontura.excluirDelSuelo(extra: { Instance }?): { Instance }
+	local Players = game:GetService("Players")
+	local CollectionService = game:GetService("CollectionService")
+	local lista: { Instance } = {}
+	if extra then
+		for _, x in ipairs(extra) do
+			table.insert(lista, x)
+		end
+	end
+	for _, jugador in ipairs(Players:GetPlayers()) do
+		if jugador.Character then
+			table.insert(lista, jugador.Character)
+		end
+	end
+	for _, nombre in ipairs(CARPETAS_EXCLUIDAS) do
+		local c = workspace:FindFirstChild(nombre)
+		if c then
+			table.insert(lista, c)
+		end
+	end
+	for _, enemigo in ipairs(CollectionService:GetTagged(ETIQUETA_ENEMIGOS)) do
+		table.insert(lista, enemigo)
+	end
+	return lista
+end
+
+-- RaycastParams de suelo para el caballo (solo lo solido, sin agua salvo que se pida)
+function ConfigMontura.parametrosSuelo(extra: { Instance }?, conAgua: boolean?): RaycastParams
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Exclude
+	p.FilterDescendantsInstances = ConfigMontura.excluirDelSuelo(extra)
+	p.RespectCanCollide = true
+	p.IgnoreWater = not conAgua
+	return p
+end
 
 return ConfigMontura

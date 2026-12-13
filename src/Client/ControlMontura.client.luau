@@ -13,6 +13,8 @@
 --       - Paso (joystick a medias), trote (a fondo / WASD) y galope (Shift, o el joystick/stick a fondo
 --         durante ConfigMontura.TIEMPO_GALOPE s en movil y mando). Acelera y frena de forma progresiva.
 --       - Flota sobre el suelo a su altura (raycast bajo la raiz); si no hay suelo, cae con la gravedad.
+--         (2026-12-12) El suelo es SOLO lo solido (ConfigMontura.parametrosSuelo): sin plantas ni piezas sin
+--         colision, ni personajes, monturas, enemigos o proyectiles (antes el caballo flotaba encima de ellos).
 --     (2026-12-05) Espacio / el boton de saltar (tactil o A del mando) hacen SALTAR al caballo
 --     (ConfigMontura.VEL_SALTO, solo apoyado en el suelo y con ENFRIAMIENTO_SALTO tras caer); mientras va
 --     montado el estado Jumping del Humanoid esta desactivado, asi que saltar ya no baja del caballo: para
@@ -148,9 +150,12 @@ type Activa = {
 }
 
 local activa: Activa? = nil
-local rayos = RaycastParams.new()
-rayos.FilterType = Enum.RaycastFilterType.Exclude
-rayos.IgnoreWater = true
+-- (2026-12-12) Suelo del caballo: SOLO lo solido (RespectCanCollide) y sin personajes, monturas, enemigos ni
+-- proyectiles (ConfigMontura.parametrosSuelo). Antes valia cualquier pieza consultable y el caballo flotaba
+-- AlturaRaiz por encima de plantas, orbes invisibles, enemigos u otros jugadores. Se refresca cada REFRESCO_SUELO s.
+local rayos = ConfigMontura.parametrosSuelo()
+local REFRESCO_SUELO = 0.5
+local siguienteRefresco = 0
 -- Obstaculos (paredes, postes, estructuras): solo lo que colisiona de verdad
 local obstaculos = RaycastParams.new()
 obstaculos.FilterType = Enum.RaycastFilterType.Exclude
@@ -216,7 +221,8 @@ local function empezar(modelo: Model, char: Model)
 		giroBloqueado = false,
 		yawPendiente = 0,
 	}
-	rayos.FilterDescendantsInstances = { modelo, char }
+	rayos = ConfigMontura.parametrosSuelo({ modelo, char })
+	siguienteRefresco = os.clock() + REFRESCO_SUELO
 	obstaculos.FilterDescendantsInstances = { modelo, char }
 	solapes.FilterDescendantsInstances = { modelo, char, sondaGiro }
 	-- Giro rigido: un golpe contra una esquina ya no tuerce al caballo (iba de lado tras chocar). El caballo es
@@ -243,8 +249,12 @@ local function terminar()
 	end
 end
 
--- Altura del suelo bajo la raiz del caballo (nil si no hay suelo cerca)
+-- Altura del suelo SOLIDO bajo la raiz del caballo (nil si no hay suelo cerca)
 local function sueloBajo(a: Activa): RaycastResult?
+	if os.clock() >= siguienteRefresco then
+		siguienteRefresco = os.clock() + REFRESCO_SUELO
+		rayos = ConfigMontura.parametrosSuelo({ a.modelo, a.personaje })
+	end
 	return Workspace:Raycast(a.raiz.Position + Vector3.new(0, 2, 0), Vector3.new(0, -(a.altura + 10), 0), rayos)
 end
 
