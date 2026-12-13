@@ -1477,11 +1477,29 @@ local function resolverImpacto(e: Enemigo, objetivo: Player)
 	end
 end
 
+-- (2026-12-12) Chispazo de la Espada Nv.10 (SistemaCombate): mientras RalentizadoHasta no haya pasado, el enemigo
+-- camina a FactorRalentizado de su velocidad y los ataques que empiece tardan LentitudAtaques veces mas en volver.
+local function ralentizado(e: Enemigo, ahora: number): (number, number)
+	local hasta = e.modelo:GetAttribute("RalentizadoHasta")
+	if type(hasta) ~= "number" or ahora >= hasta then
+		return 1, 1
+	end
+	local f = e.modelo:GetAttribute("FactorRalentizado")
+	local l = e.modelo:GetAttribute("LentitudAtaques")
+	return (if type(f) == "number" then math.clamp(f, 0.2, 1) else 0.6), (if type(l) == "number" then math.clamp(l, 1, 2) else 1.35)
+end
+
+local function velocidadActual(e: Enemigo, ahora: number): number
+	local factor = ralentizado(e, ahora)
+	return e.cfg.velocidad * factor
+end
+
 local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	local cfg = e.cfg
 	fijarEstado(e, "Atacar")
 	e.finAtaque = ahora + cfg.duracionAtaque
-	e.proximoAtaque = ahora + cfg.cooldown
+	local _, lentitud = ralentizado(e, ahora)
+	e.proximoAtaque = ahora + cfg.cooldown * lentitud
 	e.seq += 1
 	e.modelo:SetAttribute("AtaqueSeq", e.seq)
 	detener(e)
@@ -1810,7 +1828,7 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 				-- Mago / arquero demasiado cerca del jugador: retrocede sin dejar de mirarle mientras recarga
 				local atras = -plano(delta)
 				atras = if atras.Magnitude > 0.05 then atras.Unit else -frente(e)
-				hum.WalkSpeed = cfg.velocidad
+				hum.WalkSpeed = velocidadActual(e, ahora)
 				hum:MoveTo(pos + atras * 8)
 				fijarEstado(e, "Perseguir")
 				return
@@ -1822,7 +1840,7 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 				iniciarAtaque(e, objetivo, ahora)
 			end
 		else
-			hum.WalkSpeed = cfg.velocidad
+			hum.WalkSpeed = velocidadActual(e, ahora)
 			local destino = r.Position
 			if dist > 0.1 then
 				destino = r.Position - plano(delta).Unit * (cfg.alcance * 0.5)
@@ -1849,7 +1867,7 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 			e.ultimaPosAtasco = pos
 		end
 		fijarEstado(e, "Regresar")
-		hum.WalkSpeed = cfg.velocidad
+		hum.WalkSpeed = velocidadActual(e, ahora)
 		hum:MoveTo(e.spawnPos)
 		mirar(e, e.spawnPos - pos)
 		comprobarAtasco(e, ahora, pos)

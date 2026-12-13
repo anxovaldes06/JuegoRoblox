@@ -35,4 +35,33 @@ function Progresion.mitigacion(defensaTotal: number): number
 	return math.min(Progresion.MITIGACION_MAXIMA, math.max(0, defensaTotal - 1) * Progresion.MITIGACION_POR_PUNTO)
 end
 
+-- (2026-12-12) EFECTOS DE NIVEL MAXIMO (Nv.10) de las armas: los aplica SistemaCombate en cada impacto (tambien
+-- sobre el Muneco de prueba, que los registra sin morir), ReaccionesCombate los dibuja e IAEnemigos respeta el
+-- ralentizado. Balance (ganancia de dano sostenida contra UN objetivo):
+--   espada  Chispazo          0% de dano, control: -40% velocidad y ataques x1.35 mas lentos durante 1 s
+--   maza    Quemadura         ~+10% sostenido (3 s de fuego, 10% del golpe por segundo; se refresca, no se acumula)
+--   hacha   Escarcha          +12% (el objetivo recibe +12% de dano de TODO durante 3 s: tambien ayuda al grupo)
+--   arco    Flecha espectral  ~+20% (cada 3a flecha seguida al mismo objetivo hace +60%)
+--   baculo  Vortice arcano    +20% a un objetivo (2 pulsos del 10%) y mas contra grupos (radio 7)
+Progresion.NIVEL_EFECTO_ARMA = 10
+Progresion.CAMPO_NIVEL_ARMA = {
+	espada = "Afilado",
+	maza = "NivelMaza",
+	hacha = "NivelHacha",
+	arco = "NivelArco",
+	baculo = "NivelBaculo",
+} :: { [string]: string }
+Progresion.EFECTOS_NV10 = {
+	espada = { nombre = "Chispazo", duracion = 1.0, ralentizar = 0.4, ralentizarPesado = 0.2, enfriamientoAtaques = 1.35,
+		texto = "Nv.10 Chispazo: ralentiza al enemigo un 40% durante 1 s" },
+	maza = { nombre = "Quemadura", porTick = 0.10, ticks = 3, intervalo = 1.0,
+		texto = "Nv.10 Quemadura: 3 s de fuego (10% del golpe por segundo)" },
+	hacha = { nombre = "Escarcha", vulnerable = 0.12, duracion = 3.0,
+		texto = "Nv.10 Escarcha: el enemigo recibe +12% de daño durante 3 s" },
+	arco = { nombre = "Flecha espectral", cadaN = 3, ventana = 6.0, extra = 0.6,
+		texto = "Nv.10 Flecha espectral: cada 3ª flecha seguida hace +60%" },
+	baculo = { nombre = "Vórtice arcano", radio = 7, pulsos = 2, porPulso = 0.10, duracion = 1.6,
+		texto = "Nv.10 Vórtice arcano: 2 pulsos del 10% en área" },
+}
+
 return Progresion

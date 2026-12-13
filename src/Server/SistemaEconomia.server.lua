@@ -9,6 +9,8 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Comercio = require(ReplicatedStorage:WaitForChild("Comercio"))
+-- (2026-12-12) Texto de los efectos de nivel maximo (Nv.10) de cada arma
+local EFECTOS_NV10 = require(ReplicatedStorage:WaitForChild("Progresion")).EFECTOS_NV10
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -1220,7 +1222,7 @@ local function seccionArmas(player: Player): { [string]: any }
 	local estEsp2 = math.max(4, 7 - nvEsp * 0.3)
 	table.insert(opciones, construirOpcionArma(
 		player, "Espada", "Espada", nvEsp, precioEspada(player),
-		"Aumenta el daño y reduce el gasto de estamina. Aura dorada en Nv.5 y Nv.10.",
+		"Aumenta el daño y reduce el gasto de estamina. " .. EFECTOS_NV10.espada.texto .. ".",
 		if nvEsp >= NIVEL_MAX_ARMA
 			then string.format("Daño: %d  ·  Estamina: %.1f (Máximo)", dEsp1, estEsp1)
 			else string.format("Daño: %d → %d  ·  Estamina: %.1f → %.1f", dEsp1, dEsp2, estEsp1, estEsp2),
@@ -1245,7 +1247,7 @@ local function seccionArmas(player: Player): { [string]: any }
 		local stun1, stun2 = 0.55 + (nv - 1) * 0.05, 0.55 + nv * 0.05
 		table.insert(opciones, construirOpcionArma(
 			player, "Maza", "Maza con pinchos", nv, precioMaza(player),
-			"Golpe pesado (x2.2) con mayor aturdimiento. Brasas ígneas en Nv.5 y Nv.10.",
+			"Golpe pesado (x2.2) con mayor aturdimiento. " .. EFECTOS_NV10.maza.texto .. ".",
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Aturdimiento: %.2fs (Máximo)", d1, stun1)
 				else string.format("Daño: %d → %d  ·  Aturdimiento: %.2fs → %.2fs", d1, d2, stun1, stun2),
@@ -1261,7 +1263,7 @@ local function seccionArmas(player: Player): { [string]: any }
 		local pen2 = math.min(65, 25 + nv * 4)
 		table.insert(opciones, construirOpcionArma(
 			player, "Hacha", "Hacha Vikinga", nv, precioHacha(player),
-			"Golpe contundente (x1.6) que penetra armadura. Escarcha helada en Nv.5 y Nv.10.",
+			"Golpe contundente (x1.6) que penetra armadura. " .. EFECTOS_NV10.hacha.texto .. ".",
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Penetración: %d%% (Máximo)", d1, pen1)
 				else string.format("Daño: %d → %d  ·  Penetración: %d%% → %d%%", d1, d2, pen1, pen2),
@@ -1276,7 +1278,7 @@ local function seccionArmas(player: Player): { [string]: any }
 		local vel1, vel2 = 110 + (nv - 1) * 6, 110 + nv * 6
 		table.insert(opciones, construirOpcionArma(
 			player, "Arco", "Arco Esqueleto", nv, precioArco(player),
-			"Flechas más rápidas y menos gasto de estamina. Aura espectral en Nv.5 y Nv.10.",
+			"Flechas más rápidas y menos gasto de estamina. " .. EFECTOS_NV10.arco.texto .. ".",
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Vel. flecha: %d (Máximo)", d1, vel1)
 				else string.format("Daño: %d → %d  ·  Vel. flecha: %d → %d", d1, d2, vel1, vel2),
@@ -1291,7 +1293,7 @@ local function seccionArmas(player: Player): { [string]: any }
 		local alc1, alc2 = 35 + (nv - 1) * 2, 35 + nv * 2
 		table.insert(opciones, construirOpcionArma(
 			player, "Baculo", "Báculo de Amatista", nv, precioBaculo(player),
-			"Rayos con mayor alcance y menor coste de estamina. Vórtice arcano en Nv.5 y Nv.10.",
+			"Rayos con mayor alcance y menor coste de estamina. " .. EFECTOS_NV10.baculo.texto .. ".",
 			if nv >= NIVEL_MAX_ARMA
 				then string.format("Daño: %d  ·  Alcance: %d studs (Máximo)", d1, alc1)
 				else string.format("Daño: %d → %d  ·  Alcance: %d → %d studs", d1, d2, alc1, alc2),

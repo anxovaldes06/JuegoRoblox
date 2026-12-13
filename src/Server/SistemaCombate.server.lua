@@ -212,6 +212,9 @@ end
 
 local enemigosActivos: { [Model]: boolean } = {}
 local contadorPrototipos = 0
+-- (2026-12-12) Munecos de prueba (Model -> HitboxMuneco): ver la seccion "Muneco de prueba"
+local munecosPrueba: { [Model]: BasePart } = {}
+local MUNECO = ConfigEnemigos.MUNECO_PRUEBA
 
 local function valorPerfil(player: Player, nombre: string): number
 	local perfil = player:FindFirstChild("Perfil")
@@ -1092,6 +1095,11 @@ local function asegurarEspada(player: Player, character: Model)
 end
 
 local function obtenerParteRaizEnemigo(modelo: Model): BasePart?
+	-- (2026-12-12) Muneco de prueba: su centro es el HitboxMuneco (el PrimaryPart es la base, en el suelo)
+	local hitboxMuneco = munecosPrueba[modelo]
+	if hitboxMuneco then
+		return hitboxMuneco
+	end
 	if modelo.PrimaryPart then
 		return modelo.PrimaryPart
 	end
@@ -1281,6 +1289,18 @@ local function reduccionGuardia(modelo: Model, raizEnemigo: BasePart, desde: Vec
 	return 0
 end
 
+-- (2026-12-12) Efectos de nivel maximo (Nv.10) de las armas: se definen en su seccion (tras el Muneco de prueba)
+local efectoNivelMaximo: (player: Player, modelo: Model, arma: string, dano: number, punto: Vector3?) -> ()
+
+-- Escarcha del Hacha Nv.10: el objetivo recibe +12% de dano de TODAS las fuentes mientras dure
+local function factorVulnerable(modelo: Model): number
+	local hasta = modelo:GetAttribute("EscarchaHasta")
+	if type(hasta) == "number" and os.clock() < hasta then
+		return 1 + Progresion.EFECTOS_NV10.hacha.vulnerable
+	end
+	return 1
+end
+
 -- Golpe parado por el escudo de un enemigo: chispas y "clang" en todos los clientes, sin empujon ni aturdimiento
 local function reaccionarAlEscudo(player: Player, modelo: Model, raizEnemigo: BasePart, raizJugador: BasePart, dano: number)
 	local delta = raizEnemigo.Position - raizJugador.Position
@@ -1295,6 +1315,36 @@ local function reaccionarAlEscudo(player: Player, modelo: Model, raizEnemigo: Ba
 		dano = dano,
 		atacante = player.UserId,
 	})
+end
+
+-- Enfriamiento, guardia y estamina de un golpe cuerpo a cuerpo (Espada / Maza / Hacha). Si se puede golpear cobra
+-- la estamina, marca el golpe y devuelve true. (2026-12-12) Lo comparten los enemigos y el muneco de prueba, asi el
+-- ritmo y el DPS que se miden en el muneco son los reales.
+local function cobrarGolpe(player: Player, arma: string): boolean
+	local maza = arma == "maza"
+	local hacha = arma == "hacha"
+	local ahora = os.clock()
+	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza, 0.78 con el hacha)
+	local enfriamiento = if maza then ENFRIAMIENTO_MAZA - 0.05 elseif hacha then ENFRIAMIENTO_HACHA - 0.05 else ENFRIAMIENTO_ATAQUE
+	if ahora - (golpeReciente[player] or 0) < enfriamiento then
+		return false
+	end
+
+	local estado = obtenerEstado(player)
+	if estado.bloqueando then
+		return false -- con el escudo alzado no se ataca
+	end
+
+	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else costeEstaminaEspada(player)
+	if estado.estamina < costeEstaminaReal(player, coste) then
+		Aviso:FireClient(player, "Estamina insuficiente")
+		return false
+	end
+	gastarEstamina(estado, coste)
+	sincronizar(player, nil)
+
+	golpeReciente[player] = ahora
+	return true
 end
 
 local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
@@ -1318,29 +1368,11 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 		return
 	end
 
+	if not cobrarGolpe(player, arma) then
+		return
+	end
 	local maza = arma == "maza"
 	local hacha = arma == "hacha"
-	local ahora = os.clock()
-	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza, 0.78 con el hacha)
-	local enfriamiento = if maza then ENFRIAMIENTO_MAZA - 0.05 elseif hacha then ENFRIAMIENTO_HACHA - 0.05 else ENFRIAMIENTO_ATAQUE
-	if ahora - (golpeReciente[player] or 0) < enfriamiento then
-		return
-	end
-
-	local estado = obtenerEstado(player)
-	if estado.bloqueando then
-		return -- con el escudo alzado no se ataca
-	end
-
-	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else costeEstaminaEspada(player)
-	if estado.estamina < costeEstaminaReal(player, coste) then
-		Aviso:FireClient(player, "Estamina insuficiente")
-		return
-	end
-	gastarEstamina(estado, coste)
-	sincronizar(player, nil)
-
-	golpeReciente[player] = ahora
 
 	local dano = danoDe(player, arma)
 	-- Resistencia del enemigo (Lobo 10%, Golem de Cuarzo 30%...): reduce el dano de cada golpe. La maza es
@@ -1356,14 +1388,18 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	if parado > 0 then
 		dano = math.max(1, math.floor(dano * (1 - parado) + 0.5))
 	end
+	dano = math.max(1, math.floor(dano * factorVulnerable(modelo) + 0.5)) -- (2026-12-12) Escarcha del Hacha Nv.10
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
 	if parado > 0 and humanoid.Health > 0 then
 		reaccionarAlEscudo(player, modelo, raizEnemigo, raizJugador, dano)
-		return
+		return -- parado por el escudo: sin efecto de nivel
 	end
 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, arma)
+	if humanoid.Health > 0 then
+		efectoNivelMaximo(player, modelo, arma, dano, nil)
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -1644,6 +1680,404 @@ local function buscarEnemigoCercano(raizJugador: BasePart): Model?
 	return mejor
 end
 
+--------------------------------------------------------------------------------
+-- (2026-12-12) Muneco de prueba (Training Dummy) del puesto del Cazador
+--------------------------------------------------------------------------------
+-- Model con EsMunecoPrueba = true y tag MunecoPrueba (HerramientasMapa.ColocarMunecoPrueba), SIN Humanoid: nunca
+-- muere ni pierde vida (salud infinita) y no entra en enemigosActivos (sin IA, contraataque, XP, oro, misiones ni
+-- botin). Recibe golpes de todas las armas por las mismas rutas que los enemigos:
+--   * Espada / Maza / Hacha: AtacarEnemigo (mouse.Target o lo mas cercano delante) y AtacarArma, con cobrarGolpe
+--     (mismo enfriamiento y estamina que contra un enemigo).
+--   * Baculo: trazarRayo lo alcanza (raycast al HitboxMuneco o pasillo de tolerancia).
+--   * Arco: la flecha choca con el HitboxMuneco y se queda clavada.
+-- Dano = el EXACTO del arma (danoDe: Fuerza, Afilado / mejoras de Herreria y pocion de Fuerza; sin resistencia ni
+-- guardia). Se registra en el Model (UltimoDano, UltimaArma, GolpesRecibidos, DanoAcumulado) y en la tanda de cada
+-- jugador (golpes, total, maximo y DPS; se cierra tras MUNECO.VENTANA_TANDA s sin golpear) y se avisa a todos:
+-- ReaccionCombate { tipo = "golpe", muneco = true, modelo, direccion, punto, dano, atacante, arma, golpes, total,
+-- maximo, dps } -> ReaccionesCombate (balanceo, paja, golpe sordo, numero de dano y "¡GOLPE DE PRUEBA!").
+-- Depuracion: atributo DepurarMuneco = true en este script imprime cada golpe en la consola del servidor.
+
+type TandaMuneco = { golpes: number, total: number, maximo: number, primerDano: number, inicio: number, ultimo: number }
+local tandasMuneco: { [Player]: TandaMuneco } = {}
+
+local function munecoDe(inst: Instance?): Model?
+	local modelo = ConfigEnemigos.munecoDe(inst)
+	return if modelo and munecosPrueba[modelo] then modelo else nil
+end
+
+-- Anota `dano` en el muneco (atributos replicados) y en la tanda del jugador. `origen`: el arma o el efecto de nivel
+-- ("quemadura", "espectral", "vortice"). Devuelve la tanda y su DPS.
+local function anotarMuneco(player: Player, modelo: Model, dano: number, origen: string): (TandaMuneco, number)
+	local ahora = os.clock()
+	local tanda = tandasMuneco[player]
+	if not tanda or ahora - tanda.ultimo > MUNECO.VENTANA_TANDA then
+		tanda = { golpes = 0, total = 0, maximo = 0, primerDano = dano, inicio = ahora, ultimo = ahora }
+		tandasMuneco[player] = tanda
+	end
+	local t = tanda :: TandaMuneco
+	t.golpes += 1
+	t.total += dano
+	t.maximo = math.max(t.maximo, dano)
+	t.ultimo = ahora
+	-- DPS de la tanda: dano de los golpes 2..N entre el tiempo del 1º al ultimo (exacto a ritmo constante)
+	local transcurrido = ahora - t.inicio
+	local dps = if t.golpes > 1 and transcurrido > 0.05 then (t.total - t.primerDano) / transcurrido else 0
+
+	-- Registro replicado en el Model: solo se acumula, nunca se resta vida
+	modelo:SetAttribute("UltimoDano", dano)
+	modelo:SetAttribute("UltimaArma", origen)
+	modelo:SetAttribute("GolpesRecibidos", (tonumber(modelo:GetAttribute("GolpesRecibidos")) or 0) + 1)
+	modelo:SetAttribute("DanoAcumulado", (tonumber(modelo:GetAttribute("DanoAcumulado")) or 0) + dano)
+	if script:GetAttribute("DepurarMuneco") == true then
+		print(string.format("[SistemaCombate] Muneco de prueba: %s · %s -> %d (tanda: %d golpes, %d total, max %d, %.1f DPS)",
+			player.Name, origen, dano, t.golpes, t.total, t.maximo, dps))
+	end
+	return t, dps
+end
+
+-- Registra el golpe en el muneco y lo publica. `punto` / `direccion` opcionales (la flecha da el punto exacto).
+local function golpearMuneco(player: Player, modelo: Model, raizJugador: BasePart, arma: string, punto: Vector3?, direccion: Vector3?)
+	local hitbox = munecosPrueba[modelo]
+	if not hitbox or not hitbox.Parent then
+		return
+	end
+	-- Dano exacto del arma (con la Escarcha del Hacha Nv.10 si esta activa, igual que en un enemigo)
+	local dano = math.max(1, math.floor(danoDe(player, arma) * factorVulnerable(modelo) + 0.5))
+	local t, dps = anotarMuneco(player, modelo, dano, arma)
+
+	local dir = direccion
+	if not dir or dir.Magnitude < 0.01 then
+		local delta = hitbox.Position - raizJugador.Position
+		local plano = Vector3.new(delta.X, 0, delta.Z)
+		dir = if plano.Magnitude > 0.05 then plano.Unit else raizJugador.CFrame.LookVector
+	end
+	local d = (dir :: Vector3).Unit
+	local impacto = punto
+	if not impacto then
+		-- Superficie del saco del lado del atacante, a la altura de la diana
+		local horizontal = Vector3.new(d.X, 0, d.Z)
+		local enLocal = hitbox.CFrame:VectorToObjectSpace(horizontal)
+		local medio = math.abs(enLocal.X) * 1.3 + math.abs(enLocal.Z) * 0.8
+		impacto = hitbox.Position - horizontal * medio + Vector3.new(0, 0.25, 0)
+	end
+	ReaccionCombate:FireAllClients({
+		tipo = "golpe",
+		muneco = true,
+		modelo = modelo,
+		direccion = d,
+		punto = impacto,
+		dano = dano,
+		atacante = player.UserId,
+		arma = arma,
+		golpes = t.golpes,
+		total = t.total,
+		maximo = t.maximo,
+		dps = math.floor(dps * 10 + 0.5) / 10,
+	})
+	efectoNivelMaximo(player, modelo, arma, dano, impacto) -- (2026-12-12) los efectos Nv.10 tambien se prueban aqui
+end
+
+local function golpearMunecoCuerpoACuerpo(player: Player, modelo: Model, arma: string)
+	local hitbox = munecosPrueba[modelo]
+	local character = player.Character
+	local humJugador = character and character:FindFirstChildOfClass("Humanoid")
+	local raizJugador = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hitbox or not humJugador or humJugador.Health <= 0 or not raizJugador then
+		return
+	end
+	if (raizJugador.Position - hitbox.Position).Magnitude > ALCANCE_MAXIMO then
+		return
+	end
+	if not cobrarGolpe(player, arma) then
+		return
+	end
+	golpearMuneco(player, modelo, raizJugador, arma)
+end
+
+-- Muneco mas cercano delante del jugador (mismo cono y alcance que buscarEnemigoCercano) y su distancia
+local function buscarMunecoCercano(raizJugador: BasePart): (Model?, number)
+	local mirar = raizJugador.CFrame.LookVector
+	local planoMirar = Vector3.new(mirar.X, 0, mirar.Z)
+	if planoMirar.Magnitude < 0.01 then
+		return nil, math.huge
+	end
+	planoMirar = planoMirar.Unit
+	local mejor: Model? = nil
+	local mejorDist = ALCANCE_MAXIMO
+	for modelo, hitbox in pairs(munecosPrueba) do
+		if modelo.Parent and hitbox.Parent then
+			local delta = hitbox.Position - raizJugador.Position
+			local dist = delta.Magnitude
+			local plano = Vector3.new(delta.X, 0, delta.Z)
+			if dist <= mejorDist and plano.Magnitude > 0.01 and plano.Unit:Dot(planoMirar) > -0.15 then
+				mejor = modelo
+				mejorDist = dist
+			end
+		end
+	end
+	return mejor, mejorDist
+end
+
+-- Golpe sin objetivo concreto: el enemigo o el muneco mas cercano delante del jugador
+local function golpearMasCercano(player: Player, raizJugador: BasePart, arma: string)
+	local enemigo = buscarEnemigoCercano(raizJugador)
+	local muneco, distMuneco = buscarMunecoCercano(raizJugador)
+	if muneco then
+		local raizEnemigo = enemigo and obtenerParteRaizEnemigo(enemigo)
+		if not raizEnemigo or distMuneco < (raizEnemigo.Position - raizJugador.Position).Magnitude then
+			golpearMunecoCuerpoACuerpo(player, muneco, arma)
+			return
+		end
+	end
+	if enemigo then
+		aplicarGolpeEnemigo(player, enemigo, arma)
+	end
+end
+
+local function registrarMuneco(inst: Instance)
+	if not inst:IsA("Model") or munecosPrueba[inst] or not inst:IsDescendantOf(Workspace) then
+		return
+	end
+	if inst:GetAttribute(MUNECO.ATRIBUTO) ~= true or inst:FindFirstChildWhichIsA("Humanoid", true) then
+		return
+	end
+	local hitbox = inst:FindFirstChild(MUNECO.HITBOX, true)
+	if not hitbox or not hitbox:IsA("BasePart") then
+		warn("[SistemaCombate] " .. inst:GetFullName() .. " es un muneco de prueba sin " .. MUNECO.HITBOX .. ": vuelve a colocarlo con ColocarMunecoPrueba")
+		return
+	end
+	munecosPrueba[inst] = hitbox
+	inst.AncestryChanged:Connect(function()
+		if not inst:IsDescendantOf(Workspace) then
+			munecosPrueba[inst] = nil
+		end
+	end)
+end
+
+CollectionService:GetInstanceAddedSignal(MUNECO.ETIQUETA):Connect(registrarMuneco)
+CollectionService:GetInstanceRemovedSignal(MUNECO.ETIQUETA):Connect(function(inst: Instance)
+	if inst:IsA("Model") then
+		munecosPrueba[inst] = nil
+	end
+end)
+for _, inst in ipairs(CollectionService:GetTagged(MUNECO.ETIQUETA)) do
+	registrarMuneco(inst)
+end
+-- Si el place no tiene el muneco guardado (no se ejecuto ColocarMunecoPrueba en Edit) se construye al arrancar.
+-- Para no crearlo: atributo SinMunecoPrueba = true en este script.
+task.spawn(function()
+	if next(munecosPrueba) or script:GetAttribute("SinMunecoPrueba") == true then
+		return
+	end
+	local herramientas = ServerStorage:FindFirstChild("HerramientasMapa")
+	local modulo = herramientas and herramientas:FindFirstChild("ColocarMunecoPrueba")
+	if modulo and modulo:IsA("ModuleScript") then
+		local ok, err = pcall(function()
+			(require :: any)(modulo).asegurar()
+		end)
+		if not ok then
+			warn("[SistemaCombate] No se pudo colocar el muneco de prueba: " .. tostring(err))
+		end
+	end
+end)
+
+--------------------------------------------------------------------------------
+-- (2026-12-12) Efectos de nivel maximo (Nv.10) de las armas (numeros en Progresion.EFECTOS_NV10)
+--------------------------------------------------------------------------------
+-- Se aplican tras cada impacto que no mata ni para un escudo (aplicarGolpeEnemigo, aplicarRayoEnemigo,
+-- aplicarFlechaEnemigo) y tambien en el Muneco de prueba (golpearMuneco), que anota el dano extra sin morir:
+--   espada  Chispazo: RalentizadoHasta / FactorRalentizado / LentitudAtaques (IAEnemigos frena al enemigo y espacia
+--           sus ataques) durante 1 s; la mitad de efecto en los pesados.
+--   maza    Quemadura: 3 ticks (1 por segundo) del 10% del golpe; un mazazo nuevo la refresca (no se acumula).
+--   hacha   Escarcha: EscarchaHasta -> factorVulnerable (+12% de dano de todas las fuentes) durante 3 s.
+--   arco    Flecha espectral: la 3a flecha seguida al mismo objetivo (en 6 s) hace +60% extra.
+--   baculo  Vortice arcano: en el impacto, 2 pulsos del 10% a todo lo que este a 7 studs (incluido el objetivo).
+-- Los clientes los dibujan con ReaccionCombate { tipo = "efecto", efecto, modelo?, punto, dano?, duracion?, radio? }.
+
+local EFECTOS = Progresion.EFECTOS_NV10
+
+local function nivelMaximoArma(player: Player, arma: string): boolean
+	local campo = Progresion.CAMPO_NIVEL_ARMA[arma]
+	return campo ~= nil and valorPerfil(player, campo) >= Progresion.NIVEL_EFECTO_ARMA
+end
+
+-- Raiz del objetivo si sigue siendo valido (enemigo vivo y activo, o muneco de prueba)
+local function raizObjetivo(modelo: Model): BasePart?
+	local hitbox = munecosPrueba[modelo]
+	if hitbox then
+		return if hitbox.Parent then hitbox else nil
+	end
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") or not modelo.Parent then
+		return nil
+	end
+	local hum = modelo:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return nil
+	end
+	return obtenerParteRaizEnemigo(modelo)
+end
+
+local function avisarEfecto(player: Player, efecto: string, modelo: Model?, punto: Vector3, extra: { [string]: any }?)
+	local datos: { [string]: any } = { tipo = "efecto", efecto = efecto, modelo = modelo, punto = punto, atacante = player.UserId }
+	if extra then
+		for k, v in pairs(extra) do
+			datos[k] = v
+		end
+	end
+	ReaccionCombate:FireAllClients(datos)
+end
+
+-- Dano adicional de un efecto. Al muneco solo se le anota; a un enemigo se le resta (si muere, el Died de
+-- registrarEnemigo da la XP / oro / botin a UltimoAtacante como con cualquier golpe).
+local function danoEfecto(player: Player, modelo: Model, cantidad: number, efecto: string)
+	local raiz = raizObjetivo(modelo)
+	if not raiz or cantidad <= 0 then
+		return
+	end
+	local dano = math.max(1, math.floor(cantidad * factorVulnerable(modelo) + 0.5))
+	if munecosPrueba[modelo] then
+		anotarMuneco(player, modelo, dano, efecto)
+	else
+		local hum = modelo:FindFirstChildOfClass("Humanoid") :: Humanoid
+		modelo:SetAttribute("UltimoAtacante", player.UserId)
+		hum.Health = math.max(0, hum.Health - dano)
+		actualizarBarraVidaEnemigo(modelo, hum)
+	end
+	avisarEfecto(player, efecto, modelo, raiz.Position, { dano = dano })
+end
+
+local function resistenciaDe(modelo: Model): number
+	local cfg = configDe(modelo)
+	return if cfg then cfg.resistencia else 0
+end
+
+-- Espada: Chispazo (ralentiza 1 s)
+local function chispazo(player: Player, modelo: Model, punto: Vector3)
+	local cfg = EFECTOS.espada
+	modelo:SetAttribute("RalentizadoHasta", os.clock() + cfg.duracion)
+	modelo:SetAttribute("FactorRalentizado", 1 - (if esPesado(modelo) then cfg.ralentizarPesado else cfg.ralentizar))
+	modelo:SetAttribute("LentitudAtaques", cfg.enfriamientoAtaques)
+	avisarEfecto(player, "chispazo", modelo, punto, { duracion = cfg.duracion })
+end
+
+-- Maza: Quemadura (una por objetivo; un mazazo nuevo la refresca con su dano)
+type Quemadura = { player: Player, porTick: number, restantes: number }
+local quemaduras: { [Model]: Quemadura } = {}
+local function quemar(player: Player, modelo: Model, danoGolpe: number, punto: Vector3)
+	local cfg = EFECTOS.maza
+	local porTick = math.max(1, math.floor(danoGolpe * cfg.porTick + 0.5))
+	avisarEfecto(player, "quemadura", modelo, punto, { duracion = cfg.ticks * cfg.intervalo })
+	local q = quemaduras[modelo]
+	if q then
+		q.player, q.porTick, q.restantes = player, porTick, cfg.ticks
+		return
+	end
+	quemaduras[modelo] = { player = player, porTick = porTick, restantes = cfg.ticks }
+	task.spawn(function()
+		while true do
+			task.wait(cfg.intervalo)
+			local actual = quemaduras[modelo]
+			if not actual or not raizObjetivo(modelo) then
+				quemaduras[modelo] = nil
+				return
+			end
+			actual.restantes -= 1
+			danoEfecto(actual.player, modelo, actual.porTick, "quemadura")
+			if actual.restantes <= 0 then
+				quemaduras[modelo] = nil
+				return
+			end
+		end
+	end)
+end
+
+-- Hacha: Escarcha (+12% de dano recibido)
+local function escarcha(player: Player, modelo: Model, punto: Vector3)
+	local cfg = EFECTOS.hacha
+	modelo:SetAttribute("EscarchaHasta", os.clock() + cfg.duracion)
+	avisarEfecto(player, "escarcha", modelo, punto, { duracion = cfg.duracion })
+end
+
+-- Arco: Flecha espectral (cada 3a flecha seguida al mismo objetivo)
+type RachaArco = { modelo: Model, n: number, t: number }
+local rachasArco: { [Player]: RachaArco } = {}
+local function flechaEspectral(player: Player, modelo: Model, danoFlecha: number)
+	local cfg = EFECTOS.arco
+	local ahora = os.clock()
+	local r = rachasArco[player]
+	if r and r.modelo == modelo and ahora - r.t <= cfg.ventana then
+		r.n += 1
+		r.t = ahora
+	else
+		r = { modelo = modelo, n = 1, t = ahora }
+		rachasArco[player] = r
+	end
+	local racha = r :: RachaArco
+	if racha.n >= cfg.cadaN then
+		racha.n = 0
+		danoEfecto(player, modelo, danoFlecha * cfg.extra, "espectral")
+	end
+end
+
+-- Baculo: Vortice arcano en `centro`
+local function vortice(player: Player, centro: Vector3)
+	local cfg = EFECTOS.baculo
+	avisarEfecto(player, "vortice", nil, centro, { duracion = cfg.duracion, radio = cfg.radio })
+	local base = danoDe(player, "baculo")
+	for i = 1, cfg.pulsos do
+		task.delay(0.55 + (i - 1) * 0.7, function()
+			local alcanzados: { Model } = {}
+			local function probar(modelo: Model)
+				local raiz = raizObjetivo(modelo)
+				if raiz and (raiz.Position - centro).Magnitude <= cfg.radio + raiz.Size.Magnitude * 0.25 then
+					table.insert(alcanzados, modelo)
+				end
+			end
+			for modelo in pairs(enemigosActivos) do
+				probar(modelo)
+			end
+			for modelo in pairs(munecosPrueba) do
+				probar(modelo)
+			end
+			for _, modelo in ipairs(alcanzados) do
+				danoEfecto(player, modelo, base * cfg.porPulso * (1 - resistenciaDe(modelo)), "vortice")
+			end
+		end)
+	end
+end
+
+efectoNivelMaximo = function(player: Player, modelo: Model, arma: string, dano: number, punto: Vector3?)
+	if not nivelMaximoArma(player, arma) then
+		return
+	end
+	local ok, err = pcall(function()
+		local raiz = raizObjetivo(modelo)
+		if arma == "baculo" then
+			local centro = punto or (raiz and raiz.Position)
+			if centro then
+				vortice(player, centro)
+			end
+			return
+		end
+		if not raiz then
+			return
+		end
+		local p = punto or raiz.Position
+		if arma == "espada" then
+			chispazo(player, modelo, p)
+		elseif arma == "maza" then
+			quemar(player, modelo, dano, p)
+		elseif arma == "hacha" then
+			escarcha(player, modelo, p)
+		elseif arma == "arco" then
+			flechaEspectral(player, modelo, dano)
+		end
+	end)
+	if not ok then
+		warn("[SistemaCombate] efecto Nv.10 de " .. arma .. ": " .. tostring(err))
+	end
+end
+
 -- Ataque por Click Izquierdo (MouseButton1)
 AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 	local character = player.Character
@@ -1665,12 +2099,15 @@ AtacarEnemigo.OnServerEvent:Connect(function(player: Player, objetivoClick: any)
 			aplicarGolpeEnemigo(player, modelo, arma)
 			return
 		end
+		-- (2026-12-12) Clic sobre cualquier pieza del muneco de prueba
+		local muneco = munecoDe(objetivoClick)
+		if muneco then
+			golpearMunecoCuerpoACuerpo(player, muneco, arma)
+			return
+		end
 	end
 
-	local cercano = buscarEnemigoCercano(raizJugador)
-	if cercano then
-		aplicarGolpeEnemigo(player, cercano, arma)
-	end
+	golpearMasCercano(player, raizJugador, arma)
 end)
 
 AtacarArma.OnServerEvent:Connect(function(player: Player)
@@ -1683,10 +2120,7 @@ AtacarArma.OnServerEvent:Connect(function(player: Player)
 	if not arma or arma == "baculo" or arma == "arco" then
 		return -- arma enfundada (sin dano), baculo (solo rayos) o arco (solo flechas)
 	end
-	local cercano = buscarEnemigoCercano(raizJugador)
-	if cercano then
-		aplicarGolpeEnemigo(player, cercano, arma)
-	end
+	golpearMasCercano(player, raizJugador, arma)
 end)
 
 --------------------------------------------------------------------------------
@@ -1712,11 +2146,11 @@ local function puntaBaculo(character: Model, raiz: BasePart): Vector3
 	return raiz.Position + Vector3.new(0, 1.5, 0)
 end
 
--- Enemigo activo al que pertenece una pieza (o nil)
+-- Enemigo activo (o muneco de prueba, 2026-12-12) al que pertenece una pieza (o nil)
 local function enemigoDe(inst: Instance?): Model?
 	local actual = inst
 	while actual and actual ~= Workspace do
-		if actual:IsA("Model") and enemigosActivos[actual] then
+		if actual:IsA("Model") and (enemigosActivos[actual] or munecosPrueba[actual]) then
 			return actual
 		end
 		actual = actual.Parent
@@ -1769,6 +2203,20 @@ local resultado = Workspace:Raycast(origen, direccion * alcanceMax, params)
 			end
 		end
 	end
+	-- (2026-12-12) Munecos de prueba en el mismo pasillo de tolerancia
+	for modelo, hitbox in pairs(munecosPrueba) do
+		if modelo.Parent and hitbox.Parent then
+			local t = (hitbox.Position - origen):Dot(direccion)
+			if t > 0 and t <= largo + 1.5 and t < mejorT then
+				local cercano = origen + direccion * t
+				if (hitbox.Position - cercano).Magnitude <= PASILLO_BACULO * 1.5 then
+					mejor = modelo
+					mejorT = t
+					mejorPunto = cercano:Lerp(hitbox.Position, 0.6)
+				end
+			end
+		end
+	end
 	return mejorPunto, mejor
 end
 
@@ -1790,10 +2238,13 @@ local function aplicarRayoEnemigo(player: Player, modelo: Model, raizJugador: Ba
 	if cfg and cfg.resistencia > 0 then
 		dano = math.max(1, math.floor(dano * (1 - cfg.resistencia) + 0.5))
 	end
+	dano = math.max(1, math.floor(dano * factorVulnerable(modelo) + 0.5)) -- (2026-12-12) Escarcha del Hacha Nv.10
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, "baculo")
+	-- Vortice del Baculo Nv.10: en el sitio del impacto aunque el objetivo haya caido (dana a los de alrededor)
+	efectoNivelMaximo(player, modelo, "baculo", dano, raizEnemigo.Position)
 end
 
 local function vectorValido(v: any): boolean
@@ -1861,7 +2312,11 @@ local costeB = costeEstaminaBaculo(player)
 			if raizEnemigo then
 				punto = raizEnemigo.Position
 			end
-			aplicarRayoEnemigo(player, objetivo, raizJugador)
+			if munecosPrueba[objetivo] then
+				golpearMuneco(player, objetivo, raizJugador, "baculo") -- (2026-12-12) registra el dano, sin restar vida
+			else
+				aplicarRayoEnemigo(player, objetivo, raizJugador)
+			end
 		else
 			-- Sin enemigo: el rayo cae en el suelo bajo el punto apuntado
 			local params = RaycastParams.new()
@@ -2023,14 +2478,18 @@ local function aplicarFlechaEnemigo(player: Player, modelo: Model, raizJugador: 
 	if parado > 0 then
 		dano = math.max(1, math.floor(dano * (1 - parado) + 0.5))
 	end
+	dano = math.max(1, math.floor(dano * factorVulnerable(modelo) + 0.5)) -- (2026-12-12) Escarcha del Hacha Nv.10
 	modelo:SetAttribute("UltimoAtacante", player.UserId)
 	humanoid.Health = math.max(0, humanoid.Health - dano)
 	actualizarBarraVidaEnemigo(modelo, humanoid)
 	if parado > 0 and humanoid.Health > 0 then
 		reaccionarAlEscudo(player, modelo, raizEnemigo, raizJugador, dano)
-		return
+		return -- parada por el escudo: no cuenta para la Flecha espectral
 	end
 	reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, "arco")
+	if humanoid.Health > 0 then
+		efectoNivelMaximo(player, modelo, "arco", dano, nil)
+	end
 end
 
 local function lanzarFlecha(player: Player, character: Model, raizJugador: BasePart, apuntado: Vector3)
@@ -2077,7 +2536,8 @@ local function lanzarFlecha(player: Player, character: Model, raizJugador: BaseP
 	local recorrido = 0
 	local terminado = false
 	local conexion: RBXScriptConnection? = nil
-	local function acabar(clavada: Vector3?)
+	-- `enMuneco`: clavada en un muneco de prueba (su reaccion ya la envio golpearMuneco)
+	local function acabar(clavada: Vector3?, enMuneco: boolean?)
 		if terminado then
 			return
 		end
@@ -2091,8 +2551,10 @@ local function lanzarFlecha(player: Player, character: Model, raizJugador: BaseP
 				estela:Destroy()
 			end
 			colocar(clavada - velocidad.Unit * 0.9, velocidad)
-			ReaccionCombate:FireAllClients({ tipo = "flecha", punto = clavada, direccion = velocidad.Unit, atacante = player.UserId })
-			task.delay(6, function()
+			if not enMuneco then
+				ReaccionCombate:FireAllClients({ tipo = "flecha", punto = clavada, direccion = velocidad.Unit, atacante = player.UserId })
+			end
+			task.delay(if enMuneco then 4 else 6, function()
 				modelo:Destroy()
 			end)
 		else
@@ -2142,8 +2604,15 @@ local function lanzarFlecha(player: Player, character: Model, raizJugador: BaseP
 				end
 			end
 		end
-		-- 2) Raycast: una pieza de un enemigo, el terreno o una pieza solida
+		-- 2) Raycast: una pieza de un enemigo (o de un muneco de prueba), el terreno o una pieza solida
 		local choque, enemigoRayo = choqueSolido(pos, paso)
+		-- (2026-12-12) Muneco de prueba: si no hay un enemigo antes, la flecha se clava en el y registra el golpe
+		if choque and enemigoRayo and munecosPrueba[enemigoRayo]
+			and (not mejor or (choque.Position - pos).Magnitude <= mejorT * paso.Magnitude + 0.5) then
+			golpearMuneco(player, enemigoRayo, raizJugador, "arco", choque.Position, velocidad.Unit)
+			acabar(choque.Position, true)
+			return
+		end
 		if choque and not mejor and enemigoRayo then
 			mejor = enemigoRayo
 			mejorT = (choque.Position - pos).Magnitude / math.max(paso.Magnitude, 1e-3)
@@ -2630,4 +3099,6 @@ Players.PlayerRemoving:Connect(function(player)
 	estadosEscudo[player] = nil
 	ultimoAlternarEscudo[player] = nil
 	volteretas[player] = nil
+	tandasMuneco[player] = nil
+	rachasArco[player] = nil
 end)

@@ -728,4 +728,39 @@ function ConfigEnemigos.asegurarBarraVida(modelo: Model, humanoid: Humanoid?): B
 	return barra
 end
 
+--------------------------------------------------------------------------------
+-- (2026-12-12) MUNECO DE PRUEBA (Training Dummy) del puesto del Cazador
+--------------------------------------------------------------------------------
+-- NO es un enemigo: no esta en TIPOS ni tiene Humanoid (no muere, no entra en IAEnemigos, misiones, botin ni
+-- retratos). Lo construye ServerStorage.HerramientasMapa.ColocarMunecoPrueba en
+-- Workspace.MapaMedieval.ZonaCazador.MunecoPrueba_Cazador con el tag ETIQUETA y el atributo ATRIBUTO = true.
+-- SistemaCombate lo golpea con todas las armas (dano exacto del arma, sin resistencia), cuenta la tanda de cada
+-- jugador y envia ReaccionCombate { tipo = "golpe", muneco = true, ... }; ReaccionesCombate lo balancea (muelles
+-- sobre los Motor6D JuntaPoste / JuntaBrazos / JuntaCabeza), suelta paja y muestra el dano.
+ConfigEnemigos.MUNECO_PRUEBA = {
+	ETIQUETA = "MunecoPrueba", -- tag de CollectionService
+	ATRIBUTO = "EsMunecoPrueba", -- atributo booleano del Model
+	NOMBRE = "MunecoPrueba_Cazador",
+	NOMBRE_MOSTRAR = "Muñeco de entrenamiento",
+	HITBOX = "HitboxMuneco", -- pieza anclada e invisible: centro del golpe en el servidor
+	VENTANA_TANDA = 6, -- s sin golpear que cierran la tanda (golpes / dano total / DPS)
+	-- Empuje relativo de cada arma para el balanceo (la espada = 1)
+	FUERZA_ARMA = { espada = 1, hacha = 1.45, maza = 2.2, arco = 0.65, baculo = 1.25 } :: { [string]: number },
+	COLOR_PAJA = Color3.fromRGB(232, 200, 112),
+	COLOR_PAJA_OSCURA = Color3.fromRGB(184, 146, 72),
+	COLOR_ARPILLERA = Color3.fromRGB(176, 140, 92),
+}
+
+-- Model del muneco de prueba al que pertenece `inst` (una pieza o el propio Model), o nil
+function ConfigEnemigos.munecoDe(inst: Instance?): Model?
+	local actual = inst
+	while actual and actual ~= workspace do
+		if actual:IsA("Model") and actual:GetAttribute(ConfigEnemigos.MUNECO_PRUEBA.ATRIBUTO) == true then
+			return actual
+		end
+		actual = actual.Parent
+	end
+	return nil
+end
+
 return ConfigEnemigos

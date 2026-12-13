@@ -427,6 +427,9 @@
         },
         "DuendesEsporas": {
           "$path": "src/ServerStorage/HerramientasMapa/DuendesEsporas.luau"
+        },
+        "ColocarMunecoPrueba": {
+          "$path": "src/ServerStorage/HerramientasMapa/ColocarMunecoPrueba.luau"
         }
       }
     },
