@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 
 local HunterQuestService = require(ServerScriptService:WaitForChild("HunterQuestService"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -161,6 +162,30 @@ local function misionCura(player: Player): { [string]: any }?
 	}
 end
 
+-- (2026-12-22) Mision del Minero (MisionMineroService): caza de los 5 Duendes de Esporas, reclamar la seta y entregarla
+local function misionMinero(player: Player): { [string]: any }?
+	local E = MisionMinero.ESTADO
+	local estado = valorPerfil(player, MisionMinero.CAMPO_ESTADO)
+	if estado == E.NoIniciada or estado == E.Completada then
+		return nil
+	end
+	local hechos = MisionMinero.contar(valorPerfil(player, MisionMinero.CAMPO_DERROTADOS))
+	local lista = estado == E.ConSeta_PendienteEntrega
+	return {
+		mision = "Minero",
+		tipo = "historia",
+		titulo = if lista
+			then "Entrega la Seta misteriosa al Minero"
+			elseif estado == E.ListaParaReclamarSeta then "Minero: reclama la seta al Duende Rey"
+			else "Minero: derrota a los Duendes de Esporas",
+		progreso = hechos,
+		meta = MisionMinero.TOTAL,
+		textoCuenta = string.format("%d/%d", hechos, MisionMinero.TOTAL),
+		lista = lista,
+		prioridad = if lista then 0 else 1.4,
+	}
+end
+
 -- Todos los contratos de caza abiertos o listos para entregar (varios a la vez). El HUD los lista en este orden:
 -- primero los listos para entregar, luego el contrato que el jugador tocó por última vez y después el resto.
 local function listarMisiones(player: Player): { { [string]: any } }
@@ -207,6 +232,10 @@ local function listarMisiones(player: Player): { { [string]: any } }
 	local cura = misionCura(player)
 	if cura then
 		table.insert(lista, cura)
+	end
+	local minero = misionMinero(player)
+	if minero then
+		table.insert(lista, minero)
 	end
 
 	table.sort(lista, function(a, b)
@@ -382,7 +411,7 @@ local function alEntrarJugador(player: Player)
 				end
 			end)
 		end
-		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista", "MisionCura", "EsqueletosCementerio" }) do
+		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista", "MisionCura", "EsqueletosCementerio", MisionMinero.CAMPO_ESTADO, MisionMinero.CAMPO_DERROTADOS }) do
 			task.spawn(function()
 				local v = perfil:WaitForChild(campo, 10)
 				if v and v:IsA("IntValue") then

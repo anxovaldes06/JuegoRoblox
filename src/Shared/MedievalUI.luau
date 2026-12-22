@@ -257,6 +257,7 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	CascoVikingo = "Casco Vikingo",
 	HachaVikinga = "Hacha Vikinga",
 	ArcoEsqueleto = "Arco Esqueleto",
+	SetaMisteriosa = "Seta misteriosa",
 }
 
 -- Descripcion corta de los objetos que no son armadura (detalle de la mochila).
@@ -274,10 +275,11 @@ local DESCRIPCIONES: { [string]: string } = {
 	LibroDeLosMuertos = "Grimorio antiguo entregado por el Cura. Úsalo de noche en el altar de la cruz y la rosa negra del cementerio. No se puede eliminar.",
 	HachaVikinga = "Botín del Esqueleto Guerrero. Arma principal (hueco 1): hachazos más fuertes que la espada y más rápidos que la maza.",
 	ArcoEsqueleto = "Botín del Esqueleto Arquero. Arma principal (hueco 1): dispara flechas reales hacia donde apuntas (hasta 70 studs).",
+	SetaMisteriosa = "OBJETO DE MISIÓN. La seta que le robaron al Minero. Equípala y haz clic para darle un mordisquito: 15 segundos de mareo de colores. No se gasta, no se vende y no se puede eliminar.",
 }
 
 -- Objetos especiales de MISION (borde y etiqueta propios en la mochila; el Mercader no los compra)
-MedievalUI.OBJETOS_MISION = { NucleoAmatista = true } :: { [string]: boolean }
+MedievalUI.OBJETOS_MISION = { NucleoAmatista = true, SetaMisteriosa = true } :: { [string]: boolean }
 function MedievalUI.esObjetoMision(nombre: string?): boolean
 	return nombre ~= nil and MedievalUI.OBJETOS_MISION[nombre] == true
 end
@@ -632,6 +634,8 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "LibroDeLosMuertos" then
 		-- Grimorio de pie con la tapa (cara -Z) hacia la camara en 3/4 y un poco desde arriba
 		return CFrame.Angles(math.rad(10), math.pi + math.rad(24), 0)
+	elseif nombre == "SetaMisteriosa" then
+		return CFrame.Angles(math.rad(14), math.rad(20), math.rad(-8))
 	elseif nombre == "HachaVikinga" then
 		-- (2026-12-09) Hoja de perfil (su plano YZ hacia la camara), mango en diagonal y la cabeza arriba a la derecha
 		return CFrame.Angles(0, 0, math.rad(-40)) * CFrame.Angles(0, math.rad(-75), 0)
@@ -656,6 +660,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualMaza")
 		or tool:FindFirstChild("VisualBaculo")
 		or tool:FindFirstChild("VisualLibro")
+		or tool:FindFirstChild("VisualSeta")
 		or tool:FindFirstChild("VisualHacha")
 		or tool:FindFirstChild("VisualArco")
 		or tool:FindFirstChild(Mascotas.VISUAL)

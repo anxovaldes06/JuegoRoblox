@@ -3180,6 +3180,93 @@ function ModelosEquipo.aplicarLibroDeLosMuertos(herramienta: Tool)
 end
 
 --------------------------------------------------------------------------------
+-- SETA MISTERIOSA (objeto de la mision del Minero, 2026-12-22)
+--------------------------------------------------------------------------------
+-- Seta de sombrero violeta con motas Neon de colores, laminas claras y un anillo en el tallo. El Handle (invisible)
+-- es el puno: el tallo sale hacia +Y.
+
+function ModelosEquipo.aplicarSetaMisteriosa(herramienta: Tool)
+	local handleInst = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if handleInst and handleInst:IsA("BasePart") then
+		handle = handleInst
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 0.3, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Seta misteriosa"
+	herramienta:SetAttribute("TipoObjeto", "Mision")
+	herramienta.Grip = CFrame.identity -- con el brazo extendido, el eje Y del Handle mira hacia arriba: la seta va de pie
+
+	local previo = herramienta:FindFirstChild("VisualSeta")
+	if previo then
+		previo:Destroy()
+	end
+	local visual = Instance.new("Model")
+	visual.Name = "VisualSeta"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+
+	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
+		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
+		soldar(handle, p)
+		return p
+	end
+	-- Disco horizontal (cilindro con el eje en Y)
+	local function disco(nombre: string, y: number, radio: number, alto: number, mat: Enum.Material, color: Color3): BasePart
+		return pieza(nombre, V3(alto, radio * 2, radio * 2), CF(0, y, 0) * ANG(0, 0, PI / 2), mat, color, { forma = Enum.PartType.Cylinder })
+	end
+
+	local crema = rgb(236, 224, 198)
+	local violeta = rgb(122, 54, 168)
+	disco("PieBase", -0.2, 0.17, 0.12, MAT.SmoothPlastic, oscurecer(crema, 0.85))
+	disco("Tallo", 0.12, 0.12, 0.6, MAT.SmoothPlastic, crema)
+	disco("Anillo", 0.24, 0.2, 0.05, MAT.SmoothPlastic, oscurecer(crema, 0.92))
+	disco("Laminas", 0.43, 0.44, 0.06, MAT.SmoothPlastic, rgb(246, 206, 226))
+	-- Sombrero abombado: discos que se estrechan siguiendo un cuarto de elipse
+	local CAPAS, RADIO, ALTO_SOMBRERO = 7, 0.52, 0.44
+	local Y0 = 0.45
+	for i = 1, CAPAS do
+		local a = (i - 0.5) / CAPAS
+		local r = RADIO * math.sqrt(1 - a * a)
+		local h = ALTO_SOMBRERO / CAPAS
+		disco("Sombrero" .. i, Y0 + (i - 0.5) * h, r, h * 1.05, MAT.SmoothPlastic, violeta:Lerp(rgb(214, 92, 190), a))
+	end
+	-- Motas luminosas de colores repartidas por el sombrero
+	local MOTAS = 9
+	for i = 1, MOTAS do
+		local a = ({ 0.25, 0.6, 0.42 })[(i - 1) % 3 + 1]
+		local ang = i / MOTAS * PI * 2
+		local r = RADIO * math.sqrt(1 - a * a)
+		pieza("Mota" .. i, V3(0.11, 0.11, 0.11), CF(math.cos(ang) * r, Y0 + ALTO_SOMBRERO * a, math.sin(ang) * r), MAT.Neon, Color3.fromHSV(i / MOTAS, 0.6, 1), {
+			forma = Enum.PartType.Ball,
+		})
+	end
+	local cima = pieza("MotaCima", V3(0.16, 0.16, 0.16), CF(0, Y0 + ALTO_SOMBRERO - 0.02, 0), MAT.Neon, rgb(150, 255, 214), { forma = Enum.PartType.Ball })
+
+	local luz = Instance.new("PointLight")
+	luz.Name = "LuzSeta"
+	luz.Color = rgb(206, 130, 255)
+	luz.Brightness = 0.8
+	luz.Range = 6
+	luz.Shadows = false
+	luz.Parent = cima
+
+	fijarPivoteVisual(visual, handle, cima)
+end
+
+--------------------------------------------------------------------------------
 -- HACHA VIKINGA (botin del Esqueleto Guerrero, 2026-12-09)
 --------------------------------------------------------------------------------
 -- Hacha de barba como la del Esqueleto Guerrero: mango de madera oscura con empunadura de cuero en tiras y pomo,

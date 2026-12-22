@@ -25,6 +25,8 @@ type Junta = {
 	actual: CFrame,
 }
 
+type FuncionPose = (j: Junta, c: Contexto) -> CFrame
+
 type Contexto = {
 	fase: number, -- ciclo de zancada (radianes)
 	tiempo: number, -- tiempo acumulado (segundos)
@@ -47,6 +49,7 @@ export type Estado = {
 	raiz: BasePart,
 	tipo: string,
 	cfg: ConfigEnemigos.ConfigTipo,
+	poses: { [string]: FuncionPose },
 	juntas: { Junta },
 	fase: number,
 	tiempo: number,
@@ -70,8 +73,6 @@ export type Estado = {
 	flecha: { BasePart },
 	flechaOculta: boolean,
 }
-
-type FuncionPose = (j: Junta, c: Contexto) -> CFrame
 
 local PI = math.pi
 local sin, cos, abs, max = math.sin, math.cos, math.abs, math.max
@@ -604,6 +605,105 @@ POSES.EsqueletoArquero = {
 	end,
 }
 
+-- (2026-12-22) Duendes de Esporas (ModeloDuendeEspora): 5 variantes elegidas con el atributo TipoAnimacion del modelo.
+-- Brazos y piernas van fundidos en la malla del Cuerpo, asi que cada variante se distingue por la postura del cuerpo
+-- (pivota en los pies), el sombrero y el arma. Al andar todos van a saltitos, cada uno a su ritmo.
+local function esporas(_j: Junta, c: Contexto): CFrame
+	return CFrame.new(0, sin(c.tiempo * 1.2) * 0.25, 0) * ANG(0, c.tiempo * 0.5, 0)
+end
+
+local function saltitos(c: Contexto, alto: number): number
+	return abs(sin(c.fase)) * alto * c.peso
+end
+
+-- Variante1 (Guardian): firme y pesado, respira hondo; ataca con un cabezazo de todo el cuerpo.
+POSES.DuendeEspora_Variante1 = {
+	Cuerpo = function(_j, c)
+		local quieto = 1 - c.peso
+		return pose(0, saltitos(c, 0.35), 0.3 * c.prep - 1.1 * c.golpe, 0.22 * c.prep - 0.55 * c.golpe, 0, sin(c.fase) * 0.1 * c.peso + sin(c.tiempo * 0.9) * 0.03 * quieto)
+	end,
+	Cabeza = function(_j, c)
+		return pose(0, sin(c.tiempo * 1.8) * 0.06, 0, 0.12 * c.prep - 0.25 * c.golpe, 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante2 (Lancero): otea girandose a los lados; echa la lanza atras y da una estocada larga.
+POSES.DuendeEspora_Variante2 = {
+	Cuerpo = function(_j, c)
+		local quieto = (1 - c.peso) * (1 - c.alerta)
+		local ry = sin(c.tiempo * 0.7) * 0.35 * quieto - 0.4 * c.prep + 0.3 * c.golpe
+		return pose(0, saltitos(c, 0.45), 0.35 * c.prep - 1.4 * c.golpe, -0.08 * c.peso - 0.16 * c.golpe, ry, 0)
+	end,
+	Cabeza = function(_j, c)
+		return ANG(-0.05 * c.alerta, sin(c.tiempo * 0.7 + 0.6) * 0.2, 0)
+	end,
+	Arma = function(_j, c)
+		-- guardia: la lanza baja hacia delante al perseguir; estocada horizontal
+		local rx = -0.5 * c.alerta - 0.45 * c.prep - 0.75 * c.golpe
+		return pose(0, 0, 0.8 * c.prep - 1.9 * c.golpe, rx, 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante3 (Escudero): agazapado tras el escudo; lo alza al prepararse y descarga el garrote.
+POSES.DuendeEspora_Variante3 = {
+	Cuerpo = function(_j, c)
+		local agacha = 0.1 + 0.12 * c.alerta
+		return pose(0, saltitos(c, 0.25), 0.2 * c.prep - 0.7 * c.golpe, -agacha + 0.2 * c.prep - 0.22 * c.golpe, 0.25 * c.alerta - 0.3 * c.prep + 0.35 * c.golpe, sin(c.tiempo * 2.2) * 0.02)
+	end,
+	Cabeza = function(_j, c)
+		return pose(0, -0.12 * c.alerta, 0, 0.08 * c.alerta, sin(c.tiempo * 1.1) * 0.12 * (1 - c.alerta), 0)
+	end,
+	Escudo = function(_j, c)
+		return pose(0, 0.35 * c.alerta + 0.25 * c.prep - 0.2 * c.golpe, -0.2 * c.alerta, 0, 0, sin(c.tiempo * 1.6) * 0.05)
+	end,
+	Arma = function(_j, c)
+		return pose(0, 0.6 * c.prep, 0, 1.1 * c.prep - 1.5 * c.golpe, 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante4 (Acechador): inclinado y nervioso, se mece y ladea el sombrero; ataca con un salto rapido en giro.
+POSES.DuendeEspora_Variante4 = {
+	Cuerpo = function(_j, c)
+		local quieto = 1 - c.peso
+		local rz = sin(c.tiempo * 2.6) * 0.09 * quieto + sin(c.fase) * 0.16 * c.peso
+		return pose(sin(c.tiempo * 1.3) * 0.2 * quieto, saltitos(c, 0.6) + 0.9 * c.golpe, 0.4 * c.prep - 1.3 * c.golpe, -0.2 - 0.12 * c.prep, 0.7 * c.prep - 0.8 * c.golpe, rz)
+	end,
+	Cabeza = function(_j, c)
+		return ANG(0, 0, sin(c.tiempo * 3.3) * 0.1 + 0.12 * c.alerta)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante5 (Chaman): levita en trance con las esporas girando; alza el baston y lo clava delante.
+POSES.DuendeEspora_Variante5 = {
+	Cuerpo = function(_j, c)
+		local y = 0.3 + sin(c.tiempo * 1.5) * 0.2 + 0.5 * c.prep - 0.3 * c.golpe
+		return pose(0, y, -0.5 * c.golpe, 0.18 * c.prep - 0.28 * c.golpe - 0.08 * c.peso, sin(c.tiempo * 0.6) * 0.12, 0)
+	end,
+	Cabeza = function(_j, c)
+		return ANG(sin(c.tiempo * 1.5) * 0.06, sin(c.tiempo * 0.6) * 0.25, 0)
+	end,
+	Arma = function(_j, c)
+		return pose(0, sin(c.tiempo * 1.5 + 1) * 0.12 + 1.1 * c.prep - 0.5 * c.golpe, -0.5 * c.golpe, 0.25 * c.prep - 0.6 * c.golpe, 0, sin(c.tiempo * 0.8) * 0.08)
+	end,
+	Bolsa = function(_j, c)
+		return ANG(sin(c.tiempo * 2.1) * 0.12, 0, sin(c.tiempo * 1.7) * 0.12)
+	end,
+	Esporas = function(_j, c)
+		return CFrame.new(0, 0.3 * c.prep, 0) * ANG(0, c.orbita, 0)
+	end,
+}
+POSES.DuendeEspora = POSES.DuendeEspora_Variante1 -- respaldo si TipoAnimacion falta o no existe
+
+-- Poses de un modelo: las de su variante (atributo TipoAnimacion) si las hay; si no, las de su tipo
+local function posesDe(modelo: Model, tipo: string): { [string]: FuncionPose }?
+	local variante = modelo:GetAttribute("TipoAnimacion")
+	return (if type(variante) == "string" then POSES[tipo .. "_" .. variante] else nil) or POSES[tipo]
+end
+
 local AnimadorEnemigos = {}
 
 -- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
@@ -614,7 +714,7 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 	if not raiz or not raiz:IsA("BasePart") then
 		return nil
 	end
-	local poses = POSES[tipo]
+	local poses = posesDe(modelo, tipo)
 	if not poses then
 		return nil
 	end
@@ -651,6 +751,7 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		raiz = raiz,
 		tipo = tipo,
 		cfg = ConfigEnemigos.obtener(tipo),
+		poses = poses,
 		juntas = juntas,
 		fase = math.random() * PI * 2,
 		tiempo = math.random() * 10,
@@ -831,7 +932,7 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 		e.velReaccion = 0
 	end
 
-	local poses = POSES[e.tipo]
+	local poses = e.poses
 	local alpha = 1 - math.exp(-(if enAtaque then 26 else 12) * dt)
 	for _, j in ipairs(e.juntas) do
 		local fn = poses[j.rol]

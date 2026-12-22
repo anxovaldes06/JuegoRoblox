@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-12-13
+- Ultima actualizacion: 2026-12-22
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (128 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (134 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -26,10 +26,12 @@ src/
     AnimacionJugadores.client.luau        (2026-12-05, replica AnimBaculo)
     AnimacionVelas.client.luau            (2026-12-03, parpadeo de velas del cruceiro y la iglesia)
     ControlMontura.client.luau            (2026-12-04, tecla V / boton tactil y conduccion; 2026-12-05 salto y obstaculos; 2026-12-12 suelo solido)
+    EfectoSeta.client.luau                (2026-12-22, mareo de colores mientras EfectoSetaActivo)
     Main.client.luau
     MascotasJugadores.client.luau         (2026-12-04, mascotas acompanantes dibujadas en local)
-    ReaccionesCombate.client.luau         (2026-12-05, rayo morado del Baculo de Amatista; 2026-12-12 muneco de prueba y efectos Nv.10)
-    TiendaChozas.client.luau              (2026-11-27)
+    ReaccionesCombate.client.luau         (2026-12-05, rayo morado del Baculo de Amatista; 2026-12-12 muneco de prueba y efectos Nv.10; 2026-12-22 duendes ocultos)
+    TiendaChozas.client.luau              (2026-11-27; 2026-12-22 tarjeta bloqueada por mision)
+    VisibilidadDuendes.client.luau        (2026-12-22, oculta los duendes que el jugador no necesita)
     Voltereta.client.luau                 (Fase 3)
   Equipamiento/
     ControlArma.client.lua                (2026-12-05, tambien dispara el Baculo de Amatista)
@@ -38,6 +40,7 @@ src/
     UsoPico.client.luau                   (2026-11-27, dentro de la Tool Pico)
     UsoLinterna.client.luau               (2026-11-28, dentro de la Tool Linterna)
     UsoPipa.client.luau                   (Fase 3, dentro de la Tool PipaDeFumar)
+    UsoSeta.client.luau                   (2026-12-22, dentro de la Tool SetaMisteriosa)
   Gui/
     AlmacenPaco/AlmacenPaco.client.luau   (2026-12-07, almacen personal de Paco: 5 paginas x 30 ranuras)
     BarraPociones/BarraPociones.client.luau (2026-12-09, barra de 4 huecos: clic/[Q]/[R], tactil)
@@ -46,7 +49,7 @@ src/
     ForjaHierro/ForjaHierro.client.luau   (2026-12-01, yunque de la Herreria)
     Hotbar/Hotbar.client.luau             (Fase 3)
     HUDMisionNivel/HUDMisionNivel.client.lua  (2026-12-02, paleta medieval y panel de misiones plegable; 2026-12-05 mision de historia)
-    Inventario/Inventario.client.luau     (2026-12-02, barra de accesos Mapa/Mochila/Menu)
+    Inventario/Inventario.client.luau     (2026-12-02, barra de accesos Mapa/Mochila/Menu; 2026-12-22 objeto de mision)
     MapaMundo/MapaMundo.client.luau       (2026-12-02, mapa [M] en blanco)
     MenuJuego/MenuJuego.client.lua
     MenuNPCs/MenuNPCs.client.lua            (2026-12-01, pestanas por seccion e iconos 3D; 2026-12-05 baculo y precio en Amatista)
@@ -57,29 +60,30 @@ src/
   Server/
     BotinEnemigos.luau                    (2026-12-05, botin del Guardian y del Espiritu de Amatista)
     CicloDiaNoche.server.luau             (2026-11-27)
-    EstadisticasJugador.server.lua
+    EstadisticasJugador.server.lua        (2026-12-22 campos de la mision del Minero)
     HunterQuestService.luau
-    IAEnemigos.server.luau
+    IAEnemigos.server.luau                (2026-12-22 visibilidad por jugador)
     Main.server.luau
     Mineria.luau                          (2026-11-27)
-    ObjetosUnicos.luau                    (2026-11-27)
+    MisionMineroService.luau              (2026-12-22, mision del Minero, duendes, Duende Rey y seta)
+    ObjetosUnicos.luau                    (2026-11-27; 2026-12-22 SetaMisteriosa)
     ProteccionEstructuras.server.luau     (2026-11-26)
     RescateCaidas.server.luau             (2026-12-05, rescate de caidas al vacio)
     RetratosEnemigos.server.luau          (2026-12-01, retratos 3D del Cazador)
-    SistemaAlmacen.server.luau            (2026-12-07, almacen personal de Paco, DataStore AlmacenPaco_v1)
+    SistemaAlmacen.server.luau            (2026-12-07, almacen personal de Paco, DataStore AlmacenPaco_v1; 2026-12-22 Paco no guarda la seta)
     SistemaAlquimista.server.luau         (Fase 3)
-    SistemaCombate.server.lua             (2026-12-12, muneco de prueba y efectos Nv.10 de las armas)
+    SistemaCombate.server.lua             (2026-12-12, muneco de prueba y efectos Nv.10 de las armas; 2026-12-22 visibilidad por jugador en todas las rutas de dano)
     SistemaComercianteClandestino.server.luau (2026-12-09, tienda de pociones de mejora, compra x1/x5 y validacion)
     SistemaCura.server.luau               (2026-12-07, Cura, mision de los 5 esqueletos, Libro de los Muertos y altar)
     SistemaEconomia.server.lua
     SistemaForjaHierro.server.luau        (2026-12-01, horno y yunque de la Herreria)
-    SistemaInventario.server.luau         (2026-11-26; 2026-12-04 ranura MASCOTA AM1)
+    SistemaInventario.server.luau         (2026-11-26; 2026-12-04 ranura MASCOTA AM1; 2026-12-22 seta no eliminable)
     SistemaJinete.server.luau             (2026-12-04, prepara el Caballero Jinete; 2026-12-05 dialogo y mision del Jinete)
     SistemaMago.server.luau               (2026-12-05, Mago Alfredo: pasos de la mision y tienda del Baculo)
     SistemaMascotas.server.luau           (2026-12-04, invocadores de mascota)
-    SistemaMisiones.server.lua            (2026-12-05, mision de historia en el HUD)
+    SistemaMisiones.server.lua            (2026-12-05, mision de historia en el HUD; 2026-12-22 mision del Minero en el HUD)
     SistemaMontura.server.luau            (2026-12-04, montura del jugador y menu del establo; 2026-12-12 raiz del ensamblaje y montaje sin hundirse)
-    SistemaNPCsChozas.server.luau         (2026-11-27)
+    SistemaNPCsChozas.server.luau         (2026-11-27; 2026-12-22 tienda del Minero bloqueada hasta completar la mision)
     SistemaPicapedrero.server.luau        (2026-11-29)
     TablonClasificacion.server.luau
   ServerStorage/
@@ -109,6 +113,7 @@ src/
       MejorarAlmacen.luau                  (2026-12-07, Command Bar: renueva AlmacenMedieval_Roblox y coloca a Paco)
       ModelosCriaturas.luau                (2026-11-28, compartido constructor/Command Bar)
       ModeloEspirituAmatista.luau          (2026-11-30, convierte el .glb importado)
+      ModeloDuendeEspora.luau              (2026-12-22, convierte los guardias estaticos en enemigos)
       ModeloEsqueleto.luau                 (2026-12-07, convierte los esqueletos vikingos importados en enemigos Nv 8)
       ModeloGuardianAmatista.luau          (2026-11-30)
       ModeloJinete.lua                     (2026-12-04, escala realista de caballos y jinete; posado sobre la silla)
@@ -138,18 +143,19 @@ src/
     AnimacionCombate.luau                 (2026-12-05, pose de lanzamiento con el baculo)
     AnimacionesExtra.luau                 (2026-12-04, poses de pipa/pico/flauta/farol a caballo)
     AnimacionJugador.luau                 (2026-12-04, AnimacionJugador.dominar)
-    AnimadorEnemigos.luau
+    AnimadorEnemigos.luau                 (2026-12-22 5 variantes del Duende de Esporas)
     ArmaduraCuarzo.luau                   (2026-11-29, definiciones compartidas)
     ArmaduraHierro.luau                   (2026-12-01, definiciones compartidas)
     Comercio.luau                         (2026-12-01, precios de venta del Mercader)
-    ConfigEnemigos.luau                   (2026-12-12, MUNECO_PRUEBA y munecoDe)
+    ConfigEnemigos.luau                   (2026-12-12, MUNECO_PRUEBA y munecoDe; 2026-12-22 DuendeEspora Nv 2)
     ConfigMontura.luau                    (2026-12-04, escala y velocidades del caballo; 2026-12-05 caballo a 1000 Oro; 2026-12-12 suelo solido)
     ControladorInputs.luau                (2026-12-04, entorno movil, menus abiertos y botones tactiles en arco)
     Hello.luau
     Mascotas.luau                         (2026-12-04, invocadores y modelos de las mascotas; 2026-12-05 boca del Slime)
-    MedievalUI.luau                       (2026-12-04, iconos 3D con el giro estable)
+    MisionMinero.luau                     (2026-12-22, contrato de la mision: estados, nombres y visibilidad)
+    MedievalUI.luau                       (2026-12-04, iconos 3D con el giro estable; 2026-12-22 icono de la seta)
     ModelosAmatista.luau                  (2026-12-05, Nucleo de Amatista y piezas de amatista)
-    ModelosEquipo.luau                    (2026-12-04, pivote anclado al Handle; 2026-12-05 Baculo de Amatista)
+    ModelosEquipo.luau                    (2026-12-04, pivote anclado al Handle; 2026-12-05 Baculo de Amatista; 2026-12-22 aplicarSetaMisteriosa)
     Pociones.luau                         (2026-12-09, definicion de las 4 pociones, huecos y buffs)
     Progresion.luau                       (2026-12-09, curva de XP, vida/estamina maximas y mitigacion; 2026-12-12 EFECTOS_NV10)
 ```
@@ -161,11 +167,11 @@ Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/Server
 | Servicio | Instancias declaradas |
 |---|---|
 | `ReplicatedFirst` | `PantallaCarga` (LocalScript) |
-| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio`, `ModelosAmatista`, `ConfigMontura`, `Mascotas`, `Pociones`, `Progresion` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`, `AlternarMontura`, `EstadoMontura`, `LanzarRayoBaculo`, `AbrirDialogoNPC`, `ContinuarDialogoNPC`, `AbrirAlmacenPaco`, `AccionAlmacenPaco`, `ActualizarAlmacenPaco`, `ConfigurarPociones`, `DispararArco`) |
-| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria`, `BotinEnemigos` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `RescateCaidas`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas`, `SistemaMago`, `SistemaAlmacen`, `SistemaCura`, `SistemaComercianteClandestino` |
-| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `ModeloComercianteClandestino`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ZonaMinasAmatista`, `CrearZonaMinasAmatista`, `ModeloJinete`, `SincronizarVidaEnemigos`, `IluminacionCementerio`, `ModeloEsqueleto`, `ZonaCementerio`, `RetocarCasas`, `ColocarComercianteClandestino`, `ColocarMunecoPrueba`, `MushroomForest`, `DuendesEsporas` |
+| `ReplicatedStorage` | `Hello`, `ConfigEnemigos`, `AnimadorEnemigos`, `ModelosEquipo`, `AnimacionJugador`, `AnimacionCombate`, `AnimacionesExtra`, `ControladorInputs`, `MedievalUI`, `ArmaduraCuarzo`, `ArmaduraHierro`, `Comercio`, `ModelosAmatista`, `ConfigMontura`, `Mascotas`, `Pociones`, `Progresion`, `MisionMinero` (ModuleScripts), `Remotes` (Folder, `$keepUnknowns`, declara `UsarPocion`, `UsarSetaMisteriosa`, `AlternarEscudo`, `AbrirTiendaAlquimista`, `ComprarAlquimista`, `UsarPipa`, `AbrirTiendaDemoledor`, `ComprarDemoledor`, `AbrirTiendaMedicoBrujo`, `ComprarMedicoBrujo`, `UsarPico`, `UsarFlautaPan`, `UsarLinterna`, `AbrirTiendaPicapedrero`, `ComprarPicapedrero`, `AbrirForjaHierro`, `ForjarHierro`, `AlternarMontura`, `EstadoMontura`, `LanzarRayoBaculo`, `AbrirDialogoNPC`, `ContinuarDialogoNPC`, `AbrirAlmacenPaco`, `AccionAlmacenPaco`, `ActualizarAlmacenPaco`, `ConfigurarPociones`, `DispararArco`) |
+| `ServerScriptService` | `EstadisticasJugador`, `IAEnemigos`, `Main`, `SistemaAlquimista`, `SistemaCombate`, `SistemaEconomia`, `SistemaMisiones`, `SistemaNPCsChozas`, `TablonClasificacion`, `HunterQuestService`, `ObjetosUnicos`, `Mineria`, `BotinEnemigos`, `MisionMineroService` (ModuleScripts), `CicloDiaNoche`, `ProteccionEstructuras`, `SistemaInventario`, `RescateCaidas`, `SistemaPicapedrero`, `SistemaForjaHierro`, `RetratosEnemigos`, `SistemaJinete`, `SistemaMontura`, `SistemaMascotas`, `SistemaMago`, `SistemaAlmacen`, `SistemaCura`, `SistemaComercianteClandestino` |
+| `ServerStorage` | `Espada` (Tool) > `ControlArma`, `PipaDeFumar` (Tool, `CanBeDropped = false`) > `UsoPipa`, `ModeloAlquimista`, `ModeloDemoledor`, `ModeloMedicoBrujo`, `ModeloPicapedrero`, `ModeloComercianteClandestino`, `Pico` (Tool) > `UsoPico`, `Linterna` (Tool, `CanBeDropped = false`, `RequiresHandle = true`) > `UsoLinterna`, `SetaMisteriosa` (Tool, `CanBeDropped = false`) > `UsoSeta`, `FlautaDePan` (Tool) > `UsoFlautaPan`, `HerramientasMapa` > `ModeloDuendeEspora`, `ConstruirMapaMedieval_Completo`, `MapaParte1_BaseYCiudad`, `MapaParte2_ZonasYVegetacion`, `EscalarEntorno`, `ColocarCasaAlquimista`, `ModelosPlaza`, `ParcelasUtil`, `RenovarFarolasYSetos`, `IntegrarEstructuras`, `PulirChozaMinero`, `PulirZonasClave`, `TorreMagoLucesHumo`, `CrearCalderoBrebaje`, `ColocarNPCAlquimista`, `ColocarNPCsChozas`, `ZonaCarbon`, `CrearZonaCarbon`, `ModelosCriaturas`, `RenovarCriaturas`, `BancoCortarPiedra`, `ColocarZonaPicapedrero`, `ModeloGuardianAmatista`, `ModeloEspirituAmatista`, `ModeloTrolCaverna`, `ColocarEnemigosPueblo`, `ColocarCruceiro`, `AmueblarIglesia`, `ZonaMinasHierro`, `CrearZonaMinasHierro`, `ZonaMinasAmatista`, `CrearZonaMinasAmatista`, `ModeloJinete`, `SincronizarVidaEnemigos`, `IluminacionCementerio`, `ModeloEsqueleto`, `ZonaCementerio`, `RetocarCasas`, `ColocarComercianteClandestino`, `ColocarMunecoPrueba`, `MushroomForest`, `DuendesEsporas` |
 | `StarterGui` | `FeedbackDano` (20, `IgnoreGuiInset`), `HUDMisionNivel` (5), `Hotbar` (6, `Sibling`), `MenuJuego` (10), `MenuNPCs` (22), `DialogoNPC` (23, `IgnoreGuiInset`, `Enabled = false`), `TiendaAlquimista` (13, `Enabled = false`), `PanelAtributos` (8, `ZIndexBehavior = Sibling`), `Inventario` (20), `MapaMundo` (19), `RastreadorCaza` (12), `TiendaPicapedrero` (25, `Enabled = false`), `ForjaHierro` (25, `Enabled = false`), `AlmacenPaco` (24, `IgnoreGuiInset`, `Enabled = false`), `BarraPociones` (6, `ResetOnSpawn = false`) - DisplayOrder entre parentesis |
-| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos`, `ControlMontura`, `MascotasJugadores` |
+| `StarterPlayerScripts` | `Main`, `ControlEscudo`, `AnimacionEnemigos`, `AnimacionJugadores`, `ReaccionesCombate`, `AmbienteRio`, `Voltereta`, `AnimacionCaldero`, `TiendaChozas`, `AnimacionVelas`, `AnimacionCaballos`, `ControlMontura`, `MascotasJugadores`, `VisibilidadDuendes`, `EfectoSeta` |
 
 `ReplicatedStorage.Remotes` se declara con `$keepUnknowns`; los eventos de tienda/herramienta ya estan declarados (y `asegurarRemote` los reutiliza), los demas se crean en runtime. `Workspace.MapaMedieval` no se declara: queda protegido por omision.
 
@@ -228,6 +234,10 @@ Los archivos del Picapedrero (entradas del 2026-11-29) ya estan declarados en `d
 - **EscalarEntorno (Fase 3, APLICADO x1.6)**: herramienta de Command Bar con una lista `OBJETIVOS`. Modo `grupo` (la carpeta o modelo entero como un bloque, piezas sueltas incluidas: se mete en un Model temporal con el pivote en el centro de su base, `ScaleTo` y vuelta a su sitio; los NPC de `NPCS` dentro del grupo se recolocan sin escalarlos) para `CasaAlquimista`, `Herreria`, `TiendaMercader`, `ZonaCazador` y `TablonPlaza`. Modo `modelos` (cada Model en su sitio, reapoyado en su cota) para `Plaza.Farolas` (8), `Caminos.Farolas` (66), `Vegetacion.Arboledas` (160), `Terreno.PinosCordillera` (150) y los `Arboles` de ZonaBosque/ZonaTela/ZonaGoblins/ZonaBandidos (22/10/13/5). Atributo `EscaladoEntorno` = 1.6 (repetirlo no hace nada) y registro en `ChangeHistoryService`. No separa los objetos entre si porque el Terrain no se escala. No se escalan rio, puente, calles, parcelas, plaza, fuente, bancos ni los campamentos de las zonas. Medidas: Herreria 11.9 -> 19.1 studs de alto, casa 35.9 -> 57.5, arboles ~6 -> ~9.6, farolas 8 -> 12.8. Despues `ColocarCasaAlquimista` la reencaja: ahora se aparta en X de los solares vecinos (`MARGEN_VECINOS`), asi que la casa queda pegada a la Parcela_30 sin invadirla (fachada en z = -113). El NPC del Alquimista (ya estatico en `Workspace`, ver entrada del 2026-11-27) sigue el marcador `PuntoAlquimista` escalado con la casa; la posicion vigente se midio en (-308.42, 3.00, -109.69) de pivot. `TablonClasificacion` divide `PixelsPerStud` (60) entre `EscaladoEntorno` del tablon para que la pizarra se vea igual (37.5). Si se reconstruye `MapaMedieval`, hay que volver a ejecutar `EscalarEntorno`, `ColocarCasaAlquimista` y `ColocarNPCAlquimista`. La version 148 del historial es la ultima sin escalar.
 - **Duplicados creados por Argon (2026-11-25)**: con `argon serve` en marcha se aplico un diff que creo una segunda copia de todo lo nuevo de la Fase 3 (4 remotes, `SistemaAlquimista`, la Tool `PipaDeFumar`, `Voltereta`, las ScreenGuis `Hotbar` y `TiendaAlquimista`, `EscalarEntorno` y `ColocarCasaAlquimista`), algunas con contenido antiguo. Efectos: una `Hotbar` intermedia lanzaba "attempt to compare number < nil" en cada frame y, con dos `AbrirTiendaAlquimista`, el servidor disparaba uno y el cliente escuchaba el otro, asi que la tienda no se abria. Se conservaron las copias de Argon (las mas recientes, para que sus proximas sincronizaciones las actualicen), se actualizo su codigo al del disco y se borraron las otras. Los 35 scripts mapeados en ese momento coincidian con el disco y ya no habia duplicados; el inventario vigente es de 63 (ver arbol y verificacion del 2026-11-27). **Regla**: con Argon conectado, no crear en Studio instancias que esten declaradas en `default.project.json`; dejar que las cree Argon.
 - **Rebirth**: retirado de la UI. No hay Script ni ScreenGui mapeados; los remotes antiguos permanecen en Studio pero sin uso.
+
+- **Mision del Minero (2026-12-22)**: `MisionMineroService` es la unica autoridad y lo arranca `SistemaNPCsChozas`. Estados en `Perfil.MisionMinero`: 0 NoIniciada, 1 EnCurso_Caza, 2 ListaParaReclamarSeta, 3 ConSeta_PendienteEntrega, 4 Completada. Aceptar, reclamar y entregar van por `AbrirDialogoNPC` / `ContinuarDialogoNPC` (ids `Minero` y `DuendeRey`); el servidor valida distancia, dialogo vigente, estado y cerrojo por UserId. La tienda del Minero (Pico y Linterna) se bloquea en servidor y en la tarjeta hasta Completada; quien ya tenia los objetos los conserva.
+- **Duendes de Esporas (2026-12-22)**: enemigo `DuendeEspora` (Nv 2, vida 180, dano 16, 45 XP, 18 Oro). Al arrancar, los 5 guardias estaticos de `Workspace["Mushroom Forest"].DuendesEsporas` pasan a ser puntos de aparicion. Hay una instancia compartida por puesto y el progreso es una mascara de 5 bits por jugador (`DuendesEsporaDerrotados`): `MisionMinero.visiblePara` decide quien la ve, la ataca y es atacado. Solo aparecen si alguien los necesita; durante la mision no vuelven para quien ya los derroto y tras completarla reaparecen siempre a los 12 s. Cada duende usa su atributo `TipoAnimacion` (`Variante1`..`Variante5`, con `Variante1` de reserva).
+- **Seta misteriosa (2026-12-22)**: objeto unico de la ranura 5 que existe solo en el estado 3. Uso ilimitado con 1 s de enfriamiento; el efecto dura 15 s, se renueva sin acumularse y se limpia al caducar, morir o salir. No se tira, no se elimina y Paco no la guarda; solo se retira al entregarla.
 
 ## Verificacion de sincronizacion
 
@@ -576,6 +586,14 @@ Montura: suelo solido, salto real y montaje sin hundirse (2026-12-12; en el codi
 - **Salto**: la pose entra por altura real sobre el suelo (1.2 studs) y sale a 0.4, no por la velocidad vertical del muelle de altura (que llegaba a 30 y recogia las patas hasta 3 s en escalones y decorado).
 - **Montaje**: `RaizMontura.RootPriority = 127` evita que Roblox elija el `HumanoidRootPart` del jinete como raiz del ensamblaje (hundia la malla ~3.7 studs) y el jugador se coloca sobre la silla antes de la `SeatWeld`, sin tiron.
 - **Verificacion**: los 4 archivos compilan con `luau-compile` y no hay TODO/FIXME. Pendiente: probar en Play invocar, montar, avanzar sobre plantas y piezas sin colision, saltar y bajar en rampa.
+
+Mision del Minero, Duendes de Esporas y Seta misteriosa (2026-12-22; sincronizado con Argon y probado en Play con un jugador)
+- **Archivos**: nuevos `Shared/MisionMinero.luau`, `Server/MisionMineroService.luau`, `ServerStorage/HerramientasMapa/ModeloDuendeEspora.luau`, `Client/VisibilidadDuendes.client.luau`, `Client/EfectoSeta.client.luau` y `Equipamiento/UsoSeta.client.luau`; modificados los marcados con 2026-12-22 en el arbol y `default.project.json`.
+- **Datos**: tres campos nuevos en `EstadisticasJugador_v2` (`MisionMinero`, `DuendesEsporaDerrotados`, `TieneSetaMisteriosa`), a 0 en partidas antiguas; no hay claves nuevas. Remote nuevo: `UsarSetaMisteriosa`. Atributos del jugador: `MisionMineroEstado`, `MisionMineroDerrotados`, `EfectoSetaActivo`; de los modelos: `EsDuendeEsporaMision`, `IdDuendeEspora`, `TipoAnimacion`, `EsDuendeRey`, `TiendaRequiereMision`; tag `DuendeEsporaMision`.
+- **Probado en Play**: cadena completa; compras forzadas y remotes fuera de orden rechazados; 5 duendes con animaciones distintas, sin reaparicion durante la mision y con ella a los 12.2 s despues; efecto de 15.1 s renovado sin duplicarse y limpiado al morir; seta no eliminable y retirada al entregar (cuatro envios seguidos, una sola entrega); Linterna comprada con dos envios y un solo cobro; reconexion con 0 y 4 duendes derrotados, con la seta y con la mision completada. Consola sin errores.
+- **Aislamiento entre jugadores**: simulado con un solo cliente (un duende ya derrotado queda invisible, no recibe dano y no ataca; al volver a necesitarlo se ve y se le puede matar). Pendiente la prueba con 2 jugadores reales.
+- **Limitaciones**: brazos y piernas van fundidos en la malla del duende, asi que avanza a saltitos; los 5 pelean cuerpo a cuerpo, tambien el Lancero y el Chaman.
+- **Pendiente**: guardar el place (Ctrl+S).
 
 ## Backups
 

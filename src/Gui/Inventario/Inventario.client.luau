@@ -1129,6 +1129,11 @@ local function pedirConfirmacion(id: string)
 		mostrarAviso("El Libro de los Muertos no se puede eliminar")
 		return
 	end
+	-- (2026-12-22) Seta misteriosa: objeto de la mision del Minero (el servidor tambien lo impide)
+	if item == "SetaMisteriosa" then
+		mostrarAviso("La Seta misteriosa es un objeto de misión: no se puede eliminar")
+		return
+	end
 	if not item then
 		return
 	end

@@ -27,6 +27,7 @@ local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -899,12 +900,13 @@ local function raizValida(player: Player?): BasePart?
 	return nil
 end
 
-local function buscarJugador(pos: Vector3, radio: number): Player?
+-- (2026-12-22) Los Duendes de Esporas solo existen para los jugadores que los necesitan (MisionMinero.visiblePara)
+local function buscarJugador(modelo: Model, pos: Vector3, radio: number): Player?
 	local mejor: Player? = nil
 	local mejorD = radio
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local r = raizValida(plr)
-		if r then
+		if r and MisionMinero.visiblePara(plr, modelo) then
 			local delta = r.Position - pos
 			local d = plano(delta).Magnitude
 			if d <= mejorD and math.abs(delta.Y) <= 20 then
@@ -1771,13 +1773,18 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 	local objetivo = e.objetivo
 	if objetivo then
 		local r = raizValida(objetivo)
-		if not r or plano(r.Position - pos).Magnitude > RADIO_DESAGGRO or distSpawn > CORREA_SPAWN then
+		if
+			not r
+			or plano(r.Position - pos).Magnitude > RADIO_DESAGGRO
+			or distSpawn > CORREA_SPAWN
+			or not MisionMinero.visiblePara(objetivo, e.modelo)
+		then
 			objetivo = nil
 		end
 	end
 	-- Buscar uno nuevo (mientras regresa solo si aun esta cerca de casa)
 	if not objetivo and (e.estado ~= "Regresar" or distSpawn < CORREA_SPAWN * 0.5) then
-		objetivo = buscarJugador(pos, cfg.aggro or RADIO_AGGRO)
+		objetivo = buscarJugador(e.modelo, pos, cfg.aggro or RADIO_AGGRO)
 	end
 	e.objetivo = objetivo
 

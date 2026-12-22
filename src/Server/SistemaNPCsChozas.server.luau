@@ -10,6 +10,8 @@
 --     la ofrece otra vez. Nunca se entrega una segunda copia gratis ni se cobra dos veces.
 --   * Vuelve a entregar las herramientas compradas cuando Roblox recrea la Backpack (reaparicion,
 --     carga de la apariencia), y solo entonces.
+--   * (2026-12-22) La tienda del Demoledor (el MINERO) esta bloqueada hasta completar su mision: MisionMineroService lleva
+--     su prompt, sus dialogos y el estado; aqui se rechaza la compra y se marca cada articulo como bloqueado.
 --   * Uso del Pico (UsarPico): en el impacto pica la veta de Cuarzo/Carbon que tenga delante (Mineria),
 --     chispas y sonido de roca para todos.
 --   * Uso de la Flauta (UsarFlautaPan): notas musicales (servidor) y publicacion de AnimFlautaPan =
@@ -27,6 +29,7 @@ local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 local Mineria = require(ServerScriptService:WaitForChild("Mineria"))
+local MisionMineroService = require(ServerScriptService:WaitForChild("MisionMineroService"))
 
 local function asegurarRemote(nombre: string): RemoteEvent
 	local existente = Remotes:FindFirstChild(nombre)
@@ -219,6 +222,7 @@ type Tienda = {
 	articulos: { Articulo },
 	npc: Model?,
 	remoteAbrir: RemoteEvent,
+	requisito: ((player: Player) -> string?)?, -- texto de lo que falta para poder comprar (nil = abierta)
 }
 
 local TIENDA_DEMOLEDOR: Tienda = {
@@ -245,6 +249,7 @@ local TIENDA_DEMOLEDOR: Tienda = {
 	},
 	npc = npcDemoledor,
 	remoteAbrir = AbrirTiendaDemoledor,
+	requisito = MisionMineroService.requisitoTienda,
 }
 
 local TIENDA_MEDICO: Tienda = {
@@ -277,6 +282,7 @@ end
 
 local function datosTienda(player: Player, tienda: Tienda, mensaje: string?, exito: boolean?): { [string]: any }
 	local oro = oroDe(player)
+	local requisito = if tienda.requisito then tienda.requisito(player) else nil
 	local lista: { { [string]: any } } = {}
 	for _, art in ipairs(tienda.articulos) do
 		-- sincronizar: si la marca dice "comprado" pero el objeto ya no existe, se libera para recomprar
@@ -287,7 +293,8 @@ local function datosTienda(player: Player, tienda: Tienda, mensaje: string?, exi
 			descripcion = art.descripcion,
 			precio = art.precio,
 			comprado = comprado,
-			puede = not comprado and oro ~= nil and oro.Value >= art.precio,
+			puede = not comprado and requisito == nil and oro ~= nil and oro.Value >= art.precio,
+			requisito = requisito, -- la tarjeta sale bloqueada con este texto
 		})
 	end
 	return {
@@ -320,10 +327,13 @@ local function procesarCompra(player: Player, tienda: Tienda, art: Articulo)
 	local ok, err = pcall(function(): string?
 		local oro = oroDe(player)
 		local marca = ObjetosUnicos.marcaDe(player, nombreTool)
+		local requisito = if tienda.requisito then tienda.requisito(player) else nil
 		if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
 			responder("Tus datos aun se estan cargando", false)
 		elseif not cercaDe(player, tienda.npc) then
 			responder("Acercate mas para comerciar", false)
+		elseif requisito then
+			responder("Tienda bloqueada: " .. requisito, false)
 		elseif ObjetosUnicos.sincronizar(player, nombreTool) then
 			responder(string.format("Ya tienes %s (ranura %d)", art.nombre, art.ranura), false)
 		elseif oro.Value < art.precio then
@@ -386,7 +396,13 @@ local function conectarPrompt(tienda: Tienda, nombrePrompt: string)
 		tienda.remoteAbrir:FireClient(player, datosTienda(player, tienda, nil, nil))
 	end)
 end
-conectarPrompt(TIENDA_DEMOLEDOR, "HablarDemoledor")
+-- El prompt HablarDemoledor lo atiende la mision del Minero, que abre la tienda desde su dialogo
+MisionMineroService.iniciar({
+	npcMinero = npcDemoledor,
+	abrirTienda = function(player: Player, mensaje: string?)
+		AbrirTiendaDemoledor:FireClient(player, datosTienda(player, TIENDA_DEMOLEDOR, mensaje, true))
+	end,
+})
 conectarPrompt(TIENDA_MEDICO, "HablarMedicoBrujo")
 
 --------------------------------------------------------------------------------

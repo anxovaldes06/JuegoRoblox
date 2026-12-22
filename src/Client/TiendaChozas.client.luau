@@ -162,7 +162,9 @@ local function crearTarjetaArticulo(art: { [string]: any }, oroActual: number, o
 	local precio = tonumber(art.precio) or 0
 	local yaTiene = art.comprado == true or art.yaTiene == true
 	local tieneOro = if art.puede ~= nil then art.puede == true else (oroActual >= precio)
-	local puedeComprar = tieneOro and not yaTiene
+	-- (2026-12-22) Bloqueado por mision: el servidor manda el texto del requisito (y rechaza la compra igualmente)
+	local requisito = if type(art.requisito) == "string" and not yaTiene then art.requisito else nil
+	local puedeComprar = tieneOro and not yaTiene and not requisito
 
 	local tarjeta = Instance.new("Frame")
 	tarjeta.Name = "Tarjeta_" .. idArt
@@ -209,10 +211,10 @@ local function crearTarjetaArticulo(art: { [string]: any }, oroActual: number, o
 	local lblDesc = MedievalUI.etiqueta(
 		tarjeta,
 		"Descripcion",
-		tostring(art.descripcion or ""),
+		if requisito then "BLOQUEADO. " .. requisito .. "." else tostring(art.descripcion or ""),
 		UDim2.fromScale(0.40, 0.27),
 		UDim2.fromScale(0.56, 0.36),
-		MedievalUI.Paleta.TextoSecundario,
+		if requisito then MedievalUI.Paleta.OroBrillante else MedievalUI.Paleta.TextoSecundario,
 		MedievalUI.Fuentes.Cuerpo,
 		Enum.TextXAlignment.Left
 	)
@@ -223,6 +225,9 @@ local function crearTarjetaArticulo(art: { [string]: any }, oroActual: number, o
 	local colorBoton: Color3
 	if yaTiene then
 		textoBoton = "YA TIENES"
+		colorBoton = MedievalUI.Paleta.MaderaClara
+	elseif requisito then
+		textoBoton = "BLOQUEADO (MISIÓN)"
 		colorBoton = MedievalUI.Paleta.MaderaClara
 	elseif puedeComprar then
 		textoBoton = string.format("COMPRAR (%d Oro)", precio)

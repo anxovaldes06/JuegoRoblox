@@ -54,7 +54,7 @@ local HUECOS_BARRA = { 3, 4, 5 }
 local FIJOS: { [string]: boolean } = { Escudo = true }
 -- Objetos del juego que nunca se borran desde la Papelera: son el arma y el escudo por defecto.
 -- (2026-12-05) El Baculo de Amatista (Mago Alfredo) tampoco: es un arma principal ganada con la mision.
-local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true, BaculoAmatista = true, LibroDeLosMuertos = true }
+local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true, BaculoAmatista = true, LibroDeLosMuertos = true, SetaMisteriosa = true }
 -- Armas principales reconocidas por nombre (aunque su Tool aun no haya llegado: reaparicion, guardado viejo)
 -- (2026-12-09) Hacha Vikinga y Arco Esqueleto (botin de los esqueletos vikingos): solo H1 o M1..M30, tambien al cargar
 local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true, HachaVikinga = true, ArcoEsqueleto = true }
@@ -752,6 +752,7 @@ EliminarObjetoInventario.OnServerEvent:Connect(function(player: Player, ranura: 
 			if item == "BaculoAmatista"
 				then "El Báculo de Amatista no se puede eliminar"
 				elseif item == "LibroDeLosMuertos" then "El Libro de los Muertos no se puede eliminar"
+				elseif item == "SetaMisteriosa" then "La Seta misteriosa es un objeto de misión: no se puede eliminar"
 				else "El arma principal y el escudo no se eliminan: cámbialos por otros"
 		)
 		return

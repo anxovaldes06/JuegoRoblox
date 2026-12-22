@@ -18,6 +18,7 @@
 --   7  | Espiritu Amatista    | 1350 |  95  |  15%   | 520 | 210
 --   7  | Guardian de Amatista | 1700 | 130  |  20%   | 560 | 230
 --   7  | Trol de las Cavernas | 1900 | 150  |  20%   | 600 | 250
+--   2  | Duende de Esporas    |  180 |  16  |   0%   |  45 |  18  (mision del Minero, Mushroom Forest; 2026-12-22)
 --   8  | Esqueleto Arquero    | 1450 | 110  |   5%   | 640 | 240
 --   8  | Esqueleto Guerrero   | 2100 | 160  |  15%   | 700 | 270
 -- Tras cambiarlo, en Edit: require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()
@@ -123,6 +124,7 @@ ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lej
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
 -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
 ConfigEnemigos.ORDEN = {
+	"DuendeEspora", -- antes que el alias "duende" (Goblin): no cuenta para el contrato de Duendes del Cazador
 	"EsqueletoGuerrero",
 	"EsqueletoArquero",
 	"GuardianAmatista",
@@ -138,6 +140,7 @@ ConfigEnemigos.ORDEN = {
 -- Orden de la curva de dificultad (de menor a mayor).
 ConfigEnemigos.ORDEN_DIFICULTAD = {
 	"Goblin",
+	"DuendeEspora",
 	"Bandido",
 	"Arana",
 	"Lobo",
@@ -157,6 +160,32 @@ local ALIAS: { [string]: string } = {
 }
 
 local TIPOS: { [string]: ConfigTipo } = {
+	-- (2026-12-22) Nv 2: guardia del Duende Rey (mision del Minero). Son 5 y estan a pocos studs unos de otros: aggro
+	-- corto y dano bajo para poder ir sacandolos de uno en uno.
+	DuendeEspora = {
+		nivel = 2,
+		nombreMostrar = "Duende de Esporas",
+		vidaMaxima = 180,
+		dano = 16,
+		resistencia = 0,
+		xp = 45,
+		oro = 18,
+		velocidad = 12,
+		alcance = 6,
+		cooldown = 1.8,
+		duracionAtaque = 0.9,
+		impacto = 0.45,
+		embestida = 14,
+		duracionEmbestida = 0.18,
+		salto = false,
+		potenciaSalto = 0,
+		knockback = 22,
+		knockbackVertical = 8,
+		sacudida = 0.3,
+		radianesPorStud = 0.7,
+		danoRespaldo = 16,
+		aggro = 16,
+	},
 	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
 	Goblin = {
 		nivel = 1,

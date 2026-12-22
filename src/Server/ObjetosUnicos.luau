@@ -73,6 +73,9 @@ local DEFINICIONES: { [string]: Definicion } = {
 	CascoVikingo = { nombre = "CascoVikingo", marca = "TieneCascoVikingo", visible = "Casco Vikingo", ranura = 0 },
 	HachaVikinga = { nombre = "HachaVikinga", marca = "TieneHachaVikinga", visible = "Hacha Vikinga", ranura = 1 },
 	ArcoEsqueleto = { nombre = "ArcoEsqueleto", marca = "TieneArcoEsqueleto", visible = "Arco Esqueleto", ranura = 1 },
+	-- (2026-12-22) Seta misteriosa: objeto de la mision del Minero (MisionMineroService la entrega, la repone y la
+	-- retira). No se elimina ni se guarda en el almacen de Paco.
+	SetaMisteriosa = { nombre = "SetaMisteriosa", marca = "TieneSetaMisteriosa", visible = "Seta misteriosa", ranura = 5 },
 }
 -- Invocadores de mascota (2026-12-04, ReplicatedStorage.Mascotas): se compran en el establo (SistemaMontura),
 -- los entrega SistemaMascotas y van a la ranura MASCOTA (AM1) de la mochila (ranura 0: nunca a la barra).

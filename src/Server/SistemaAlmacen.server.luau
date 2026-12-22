@@ -84,7 +84,7 @@ local MATERIALES: { [string]: string } = {
 	NucleoAmatista = "Núcleo de Amatista",
 }
 local ORDEN_MATERIALES = { "Tela", "Savia", "Cuarzo", "Carbon", "Hierro", "LingoteHierro", "Amatista", "NucleoAmatista" }
-local PROHIBIDOS: { [string]: boolean } = { Espada = true, Escudo = true }
+local PROHIBIDOS: { [string]: boolean } = { Espada = true, Escudo = true, SetaMisteriosa = true }
 
 local almacen: DataStore? = nil
 do
@@ -504,6 +504,9 @@ local function guardar(player: Player, e: Estado, datos: { [string]: any }): (bo
 	local tipo, id = datos.tipo, datos.id
 	if type(id) ~= "string" then
 		return false, "Objeto no valido"
+	end
+	if id == "SetaMisteriosa" then
+		return false, "Paco: «Esa seta me mira raro. Llévatela a su dueño.»"
 	end
 	if PROHIBIDOS[id] then
 		return false, "Paco: «La Espada y el Escudo te hacen falta ahí fuera; esos no los guardo.»"

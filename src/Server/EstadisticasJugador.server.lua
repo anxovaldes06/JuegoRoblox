@@ -134,6 +134,14 @@ local PERFIL_POR_DEFECTO = {
 	-- 1 = este jugador ya invoco al jefe en el altar del Cementerio: desde entonces los esqueletos del Cementerio
 	-- reaparecen con normalidad (modo farmeo) en cualquier servidor en el que este (SistemaCura).
 	JefeCementerioInvocado = 0,
+	-- (2026-12-22) Mision del Minero (MisionMineroService; estados en ReplicatedStorage.MisionMinero): 0 sin aceptar,
+	-- 1 cazando a los 5 Duendes de Esporas, 2 reclamar la seta al Duende Rey, 3 lleva la seta, 4 completada (tienda del
+	-- Minero abierta y duendes con reaparicion ilimitada). Los guardados antiguos empiezan en 0.
+	MisionMinero = 0,
+	-- Duendes de Esporas ya derrotados en la mision (mascara de bits 0..31, uno por duende)
+	DuendesEsporaDerrotados = 0,
+	-- 1 = lleva la Seta misteriosa (objeto unico de la mision; solo en el estado 3)
+	TieneSetaMisteriosa = 0,
 }
 
 -- Atributos del Player que reflejan campos del Perfil (los leen los clientes sin esperar a la carpeta)
@@ -303,6 +311,13 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 	local jefeCementerio = perfil:FindFirstChild("JefeCementerioInvocado") :: IntValue?
 	if jefeCementerio then
 		jefeCementerio.Value = math.clamp(jefeCementerio.Value, 0, 1)
+	end
+	-- (2026-12-22) Mision del Minero
+	for nombre, maximo in pairs({ MisionMinero = 4, DuendesEsporaDerrotados = 31, TieneSetaMisteriosa = 1 }) do
+		local v = perfil:FindFirstChild(nombre) :: IntValue?
+		if v then
+			v.Value = math.clamp(v.Value, 0, maximo)
+		end
 	end
 
 	player:SetAttribute("DatosCargados", ok)

@@ -63,6 +63,9 @@
       "Progresion": {
         "$path": "src/Shared/Progresion.luau"
       },
+      "MisionMinero": {
+        "$path": "src/Shared/MisionMinero.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -143,6 +146,9 @@
         },
         "DispararArco": {
           "$className": "RemoteEvent"
+        },
+        "UsarSetaMisteriosa": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -196,6 +202,9 @@
       },
       "Mineria": {
         "$path": "src/Server/Mineria.luau"
+      },
+      "MisionMineroService": {
+        "$path": "src/Server/MisionMineroService.luau"
       },
       "BotinEnemigos": {
         "$path": "src/Server/BotinEnemigos.luau"
@@ -294,6 +303,18 @@
         },
         "UsoPipa": {
           "$path": "src/Equipamiento/UsoPipa.client.luau"
+        }
+      },
+      "SetaMisteriosa": {
+        "$className": "Tool",
+        "$keepUnknowns": true,
+        "$properties": {
+          "CanBeDropped": false,
+          "RequiresHandle": true,
+          "ToolTip": "Seta misteriosa"
+        },
+        "UsoSeta": {
+          "$path": "src/Equipamiento/UsoSeta.client.luau"
         }
       },
       "HerramientasMapa": {
@@ -427,6 +448,9 @@
         },
         "DuendesEsporas": {
           "$path": "src/ServerStorage/HerramientasMapa/DuendesEsporas.luau"
+        },
+        "ModeloDuendeEspora": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModeloDuendeEspora.luau"
         },
         "ColocarMunecoPrueba": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarMunecoPrueba.luau"
@@ -612,6 +636,12 @@
         },
         "AnimacionEnemigos": {
           "$path": "src/Client/AnimacionEnemigos.client.luau"
+        },
+        "VisibilidadDuendes": {
+          "$path": "src/Client/VisibilidadDuendes.client.luau"
+        },
+        "EfectoSeta": {
+          "$path": "src/Client/EfectoSeta.client.luau"
         },
         "AnimacionJugadores": {
           "$path": "src/Client/AnimacionJugadores.client.luau"

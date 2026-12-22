@@ -26,6 +26,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ReaccionCombate = Remotes:WaitForChild("ReaccionCombate") :: RemoteEvent
 local AnimadorEnemigos = require(ReplicatedStorage:WaitForChild("AnimadorEnemigos"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
 
 local jugador = Players.LocalPlayer
 local DISTANCIA_MAXIMA = 180
@@ -1606,6 +1607,11 @@ end
 
 ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 	if type(datos) ~= "table" then
+		return
+	end
+	-- (2026-12-22) Duendes de Esporas que este jugador no ve: sin efectos del combate de otro. (Los golpes propios siempre:
+	-- el que remata a un duende deja de "necesitarlo" en ese mismo instante.)
+	if typeof(datos.modelo) == "Instance" and datos.atacante ~= jugador.UserId and not MisionMinero.visiblePara(jugador, datos.modelo) then
 		return
 	end
 	-- (2026-12-12) Efectos de nivel maximo de las armas (el vortice del baculo no tiene modelo)

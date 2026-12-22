@@ -42,6 +42,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+-- (2026-12-22) MisionMinero.visiblePara(player, modelo): los Duendes de Esporas solo existen para quien los necesita; ni
+-- golpean ni reciben golpes de los demas (para cualquier otro enemigo siempre es true)
+local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 -- (2026-12-05) Botin especial de las Minas de Amatista (Nucleo de Amatista y Amatista Reluciente)
 local BotinEnemigos = require(ServerScriptService:WaitForChild("BotinEnemigos"))
@@ -1348,7 +1351,7 @@ local function cobrarGolpe(player: Player, arma: string): boolean
 end
 
 local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
-	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") or not MisionMinero.visiblePara(player, modelo) then
 		return
 	end
 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
@@ -1507,6 +1510,9 @@ end
 	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
 		return nil, false, false
 	end
+	if not MisionMinero.visiblePara(player, modelo) then
+		return nil, false, false
+	end
 	local humEnemigo = modelo:FindFirstChildOfClass("Humanoid")
 	if not humEnemigo or humEnemigo.Health <= 0 then
 		return nil, false, false
@@ -1583,7 +1589,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 				local char = plr.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local humP = char and char:FindFirstChildOfClass("Humanoid")
-				if hrp and humP and humP.Health > 0 then
+				if hrp and humP and humP.Health > 0 and MisionMinero.visiblePara(plr, modelo) then
 					local d = (hrp.Position - raiz.Position).Magnitude
 					if d <= mejorDist then
 						mejorDist = d
@@ -1649,7 +1655,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 	end)
 end
 
-local function buscarEnemigoCercano(raizJugador: BasePart): Model?
+local function buscarEnemigoCercano(player: Player, raizJugador: BasePart): Model?
 	local mirar = raizJugador.CFrame.LookVector
 	local planoMirar = Vector3.new(mirar.X, 0, mirar.Z)
 	if planoMirar.Magnitude < 0.01 then
@@ -1661,7 +1667,7 @@ local function buscarEnemigoCercano(raizJugador: BasePart): Model?
 	local mejorDist = ALCANCE_MAXIMO
 
 	for modelo, activo in pairs(enemigosActivos) do
-		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") then
+		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") and MisionMinero.visiblePara(player, modelo) then
 			local hum = modelo:FindFirstChildOfClass("Humanoid")
 			local raizEnemigo = obtenerParteRaizEnemigo(modelo)
 			if hum and hum.Health > 0 and raizEnemigo then
@@ -1820,7 +1826,7 @@ end
 
 -- Golpe sin objetivo concreto: el enemigo o el muneco mas cercano delante del jugador
 local function golpearMasCercano(player: Player, raizJugador: BasePart, arma: string)
-	local enemigo = buscarEnemigoCercano(raizJugador)
+	local enemigo = buscarEnemigoCercano(player, raizJugador)
 	local muneco, distMuneco = buscarMunecoCercano(raizJugador)
 	if muneco then
 		local raizEnemigo = enemigo and obtenerParteRaizEnemigo(enemigo)
@@ -1931,7 +1937,7 @@ end
 -- registrarEnemigo da la XP / oro / botin a UltimoAtacante como con cualquier golpe).
 local function danoEfecto(player: Player, modelo: Model, cantidad: number, efecto: string)
 	local raiz = raizObjetivo(modelo)
-	if not raiz or cantidad <= 0 then
+	if not raiz or cantidad <= 0 or not MisionMinero.visiblePara(player, modelo) then
 		return
 	end
 	local dano = math.max(1, math.floor(cantidad * factorVulnerable(modelo) + 0.5))
@@ -2158,13 +2164,23 @@ local function enemigoDe(inst: Instance?): Model?
 	return nil
 end
 
+-- Enemigos que no existen para el jugador: sus rayos y flechas los atraviesan
+local function excluirInvisibles(player: Player, excluir: { Instance })
+	for modelo in pairs(enemigosActivos) do
+		if not MisionMinero.visiblePara(player, modelo) then
+			table.insert(excluir, modelo)
+		end
+	end
+end
+
 -- Traza el rayo: raycast desde `origen` en `direccion` (unitaria) hasta ALCANCE_BACULO. Las piezas solidas
 -- (paredes, terreno) lo cortan. Si no toca a un enemigo directamente se acepta el enemigo vivo mas cercano a la
 -- trayectoria (antes del corte) dentro de un pasillo estrecho, para perdonar la latencia y los modelos finos.
 -- Devuelve (punto de impacto, enemigo alcanzado o nil).
-local function trazarRayo(character: Model, origen: Vector3, direccion: Vector3, alcancePedido: number?): (Vector3, Model?)
+local function trazarRayo(player: Player, character: Model, origen: Vector3, direccion: Vector3, alcancePedido: number?): (Vector3, Model?)
 	local alcanceMax = alcancePedido or ALCANCE_BACULO
 	local excluir: { Instance } = { character }
+	excluirInvisibles(player, excluir)
 	local monturas = Workspace:FindFirstChild("Monturas")
 	if monturas then
 		table.insert(excluir, monturas)
@@ -2186,7 +2202,7 @@ local resultado = Workspace:Raycast(origen, direccion * alcanceMax, params)
 	local mejorT = math.huge
 	local mejorPunto = origen + direccion * largo
 	for modelo, activo in pairs(enemigosActivos) do
-		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") then
+		if activo and modelo.Parent and not modelo:GetAttribute("Muerto") and MisionMinero.visiblePara(player, modelo) then
 			local hum = modelo:FindFirstChildOfClass("Humanoid")
 			local raizEnemigo = obtenerParteRaizEnemigo(modelo)
 			if hum and hum.Health > 0 and raizEnemigo then
@@ -2222,7 +2238,7 @@ end
 
 -- Dano magico del rayo a un enemigo (respeta su resistencia; sin penetracion)
 local function aplicarRayoEnemigo(player: Player, modelo: Model, raizJugador: BasePart)
-	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") or not MisionMinero.visiblePara(player, modelo) then
 		return
 	end
 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
@@ -2305,7 +2321,7 @@ local costeB = costeEstaminaBaculo(player)
 		local origen = puntaBaculo(personaje, raizJugador)
 		local delta = apuntado - origen
 		local direccion = if delta.Magnitude > 0.5 then delta.Unit else raizJugador.CFrame.LookVector
-			local punto, objetivo = trazarRayo(personaje, origen, direccion, alcanceBaculo(player))
+			local punto, objetivo = trazarRayo(player, personaje, origen, direccion, alcanceBaculo(player))
 		if objetivo then
 			-- El rayo cae del cielo justo sobre el enemigo alcanzado
 			local raizEnemigo = obtenerParteRaizEnemigo(objetivo)
@@ -2461,7 +2477,7 @@ end
 
 -- Dano de una flecha a un enemigo (respeta su resistencia y su escudo frontal)
 local function aplicarFlechaEnemigo(player: Player, modelo: Model, raizJugador: BasePart, desde: Vector3)
-	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") then
+	if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") or not MisionMinero.visiblePara(player, modelo) then
 		return
 	end
 	local humanoid = modelo:FindFirstChildOfClass("Humanoid")
@@ -2503,6 +2519,7 @@ local function lanzarFlecha(player: Player, character: Model, raizJugador: BaseP
 	local piezas, desplazamientos, modelo = crearFlechaJugador()
 
 	local excluir: { Instance } = { contenedorFlechas() }
+	excluirInvisibles(player, excluir)
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr.Character then
 			table.insert(excluir, plr.Character)
@@ -2591,7 +2608,7 @@ local function lanzarFlecha(player: Player, character: Model, raizJugador: BaseP
 		local mejor: Model? = nil
 		local mejorT = math.huge
 		for enemigo, activo in pairs(enemigosActivos) do
-			if activo and enemigo.Parent and not enemigo:GetAttribute("Muerto") then
+			if activo and enemigo.Parent and not enemigo:GetAttribute("Muerto") and MisionMinero.visiblePara(player, enemigo) then
 				local raizEnemigo = obtenerParteRaizEnemigo(enemigo)
 				local hum = enemigo:FindFirstChildOfClass("Humanoid")
 				if raizEnemigo and hum and hum.Health > 0 then
