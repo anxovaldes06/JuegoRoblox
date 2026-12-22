@@ -9,7 +9,7 @@
 -- el Trol: un muro), y que los enemigos altos peguen mas fuerte porque la armadura ya no lleva al tope de
 -- mitigacion (Progresion: 3% por punto, tope 60%). XP pensada para 4-8 bajas por nivel con la curva nueva.
 --   Nv | Enemigo              | Vida | Dano | Resist | XP  | Oro
---   1  | Duende               |  140 |  20  |   0%   |  30 |  12
+--   1  | Duende               |  160 |  22  |   0%   |  30 |  12
 --   2  | Bandido              |  260 |  28  |   0%   |  60 |  24
 --   3  | Arana                |  380 |  40  |   0%   | 100 |  38
 --   4  | Lobo                 |  500 |  56  |  10%   | 150 |  55
@@ -18,7 +18,9 @@
 --   7  | Espiritu Amatista    | 1350 |  95  |  15%   | 520 | 210
 --   7  | Guardian de Amatista | 1700 | 130  |  20%   | 560 | 230
 --   7  | Trol de las Cavernas | 1900 | 150  |  20%   | 600 | 250
---   2  | Duende de Esporas    |  180 |  16  |   0%   |  45 |  18  (mision del Minero, Mushroom Forest; 2026-12-22)
+--   2  | Duende de Esporas    |  240 |  23  |   0%   |  52 |  20  (mision del Demoledor, Mushroom Forest)
+-- (2026-12-22) Los dos duendes suben un poco: 12 y 18 tajos sin mejoras (Bandido 19, Arana 28) y tumban en 5 golpes a
+-- un jugador de su nivel, como el Bandido; antes el de Esporas necesitaba 8 y no imponia.
 --   8  | Esqueleto Arquero    | 1450 | 110  |   5%   | 640 | 240
 --   8  | Esqueleto Guerrero   | 2100 | 160  |  15%   | 700 | 270
 -- Tras cambiarlo, en Edit: require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()
@@ -85,7 +87,8 @@ export type ConfigProyectil = {
 	tamano: number, -- diametro visible
 	alcanceMax: number, -- distancia maxima que recorre antes de disiparse
 	guiado: number, -- cuanto corrige la direccion hacia el objetivo (por segundo, 0 = recto)
-	estilo: string?, -- (2026-12-07) "orbe" (por defecto, orbe de amatista) o "flecha" (flecha con estela y parabola)
+	estilo: string?, -- "orbe" (por defecto, orbe de amatista), "flecha" (con estela y parabola) o "blanco" (hechizo del Chaman)
+	adelanto: number?, -- studs por delante de PuntoMagia donde nace (la pose de ataque adelanta el baston)
 	gravedad: number?, -- caida en studs/s^2 (flechas: trayectoria en parabola; se apunta compensandola)
 }
 
@@ -160,16 +163,16 @@ local ALIAS: { [string]: string } = {
 }
 
 local TIPOS: { [string]: ConfigTipo } = {
-	-- (2026-12-22) Nv 2: guardia del Duende Rey (mision del Minero). Son 5 y estan a pocos studs unos de otros: aggro
-	-- corto y dano bajo para poder ir sacandolos de uno en uno.
+	-- (2026-12-22) Nv 2: guardia del Duende Rey (mision del Demoledor). Son 5 y estan a pocos studs unos de otros: aggro
+	-- corto y ataques pausados para poder ir sacandolos de uno en uno. El Chaman (Variante5) ataca a distancia: VARIANTES.
 	DuendeEspora = {
 		nivel = 2,
 		nombreMostrar = "Duende de Esporas",
-		vidaMaxima = 180,
-		dano = 16,
+		vidaMaxima = 240,
+		dano = 23,
 		resistencia = 0,
-		xp = 45,
-		oro = 18,
+		xp = 52,
+		oro = 20,
 		velocidad = 12,
 		alcance = 6,
 		cooldown = 1.8,
@@ -183,15 +186,15 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 8,
 		sacudida = 0.3,
 		radianesPorStud = 0.7,
-		danoRespaldo = 16,
+		danoRespaldo = 23,
 		aggro = 16,
 	},
 	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
 	Goblin = {
 		nivel = 1,
 		nombreMostrar = "Duende",
-		vidaMaxima = 140,
-		dano = 20,
+		vidaMaxima = 160,
+		dano = 22,
 		resistencia = 0,
 		xp = 30,
 		oro = 12,
@@ -511,6 +514,25 @@ local TIPOS: { [string]: ConfigTipo } = {
 }
 ConfigEnemigos.TIPOS = TIPOS
 
+-- (2026-12-22) Variantes de un tipo (atributo TipoAnimacion del modelo): cambian solo IA y animacion. La vida, el dano y
+-- las recompensas son siempre las del tipo, que es lo que leen SistemaCombate y las barras de vida.
+local VARIANTES: { [string]: ConfigTipo } = {}
+do
+	-- Duende Chaman: carga el orbe del baston y lanza un hechizo blanco; si te acercas, retrocede
+	local chaman = table.clone(TIPOS.DuendeEspora)
+	chaman.aggro = 24
+	chaman.alcance = 21
+	chaman.cooldown = 2.8
+	chaman.duracionAtaque = 1.35
+	chaman.impacto = 0.9
+	chaman.embestida = 0
+	chaman.duracionEmbestida = 0
+	chaman.velocidad = 11
+	chaman.distanciaMinima = 8
+	chaman.proyectil = { velocidad = 34, radio = 2.2, tamano = 1.15, alcanceMax = 44, guiado = 1.2, estilo = "blanco", adelanto = 2.2 }
+	VARIANTES.DuendeEspora_Variante5 = chaman
+end
+
 -- Golems (cuarzo y carbon): mismo rig (planGolem) y comportamiento pesado.
 function ConfigEnemigos.esGolem(tipo: string?): boolean
 	return tipo == "Golem" or tipo == "GolemCarbon"
@@ -547,6 +569,12 @@ end
 
 function ConfigEnemigos.obtener(tipo: string): ConfigTipo
 	return TIPOS[tipo] or TIPOS.Bandido
+end
+
+-- Configuracion de un modelo concreto: la de su variante si la tiene; si no, la de su tipo
+function ConfigEnemigos.obtenerDe(modelo: Instance, tipo: string): ConfigTipo
+	local variante = modelo:GetAttribute("TipoAnimacion")
+	return (if type(variante) == "string" then VARIANTES[tipo .. "_" .. variante] else nil) or ConfigEnemigos.obtener(tipo)
 end
 
 --------------------------------------------------------------------------------

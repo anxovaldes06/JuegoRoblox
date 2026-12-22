@@ -788,6 +788,14 @@ local ONDA_AMATISTA: ColoresOnda = {
 	polvo1 = Color3.fromRGB(120, 86, 150),
 	polvo2 = Color3.fromRGB(60, 40, 80),
 }
+-- (2026-12-22) Hechizo blanco del Duende Chaman (estilo "blanco")
+local ONDA_BLANCA: ColoresOnda = {
+	anillo = Color3.fromRGB(240, 248, 255),
+	chispa1 = Color3.fromRGB(255, 255, 255),
+	chispa2 = Color3.fromRGB(190, 222, 255),
+	polvo1 = Color3.fromRGB(232, 238, 246),
+	polvo2 = Color3.fromRGB(176, 190, 208),
+}
 local COLORES_ONDA: { [string]: ColoresOnda } = {
 	GuardianAmatista = ONDA_AMATISTA,
 	EspirituAmatista = ONDA_AMATISTA, -- estallido del orbe magico
@@ -849,8 +857,15 @@ end
 -- Conjuro (Espiritu Amatista): un orbe de amatista se carga en el punto de magia durante 'duracion'
 -- (crece, gira y absorbe chispas hacia dentro) y el modelo destella en violeta. Justo al terminar, el
 -- servidor lanza el orbe real (IAEnemigos.lanzarProyectil). Solo visual.
-local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
-	destellar(modelo, Color3.fromRGB(190, 110, 255), duracion)
+-- (2026-12-22) estilo "blanco" (Duende Chaman): en blanco; y si el modelo tiene PuntoMagia, el orbe sigue a la punta del
+-- baston mientras lo alza.
+local function alConjuro(modelo: Model, punto: Vector3, duracion: number, blanco: boolean)
+	local medio = if blanco then Color3.fromRGB(214, 234, 255) else Color3.fromRGB(176, 96, 255)
+	local claro = if blanco then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(240, 214, 255)
+	local magia = modelo:FindFirstChild("PuntoMagia", true)
+	if not blanco then
+		destellar(modelo, Color3.fromRGB(190, 110, 255), duracion)
+	end
 	local orbe = Instance.new("Part")
 	orbe.Name = "ConjuroAmatista"
 	orbe.Shape = Enum.PartType.Ball
@@ -860,12 +875,12 @@ local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
 	orbe.CanTouch = false
 	orbe.CastShadow = false
 	orbe.Material = Enum.Material.Neon
-	orbe.Color = Color3.fromRGB(214, 150, 255)
+	orbe.Color = if blanco then claro else Color3.fromRGB(214, 150, 255)
 	orbe.Transparency = 0.2
 	orbe.Size = Vector3.one * 0.2
 	orbe.CFrame = CFrame.new(punto)
 	local luz = Instance.new("PointLight")
-	luz.Color = Color3.fromRGB(176, 96, 255)
+	luz.Color = medio
 	luz.Brightness = 0
 	luz.Range = 14
 	luz.Shadows = false
@@ -879,7 +894,7 @@ local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
 	halo.CanTouch = false
 	halo.CastShadow = false
 	halo.Material = Enum.Material.ForceField
-	halo.Color = Color3.fromRGB(176, 96, 255)
+	halo.Color = medio
 	halo.Size = Vector3.one * 0.4
 	halo.CFrame = CFrame.new(punto)
 	halo.Parent = contenedor()
@@ -889,7 +904,7 @@ local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
 	-- alrededor del punto y viajan hacia dentro (velocidad negativa con ShapeInOut = Outward)
 	local absorber = Instance.new("ParticleEmitter")
 	absorber.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	absorber.Color = ColorSequence.new(Color3.fromRGB(240, 214, 255), Color3.fromRGB(176, 96, 255))
+	absorber.Color = ColorSequence.new(claro, medio)
 	absorber.LightEmission = 1
 	absorber.Rate = 60
 	absorber.Lifetime = NumberRange.new(0.35, 0.5)
@@ -926,6 +941,11 @@ local function alConjuro(modelo: Model, punto: Vector3, duracion: number)
 			halo:Destroy()
 			esfera:Destroy()
 			return
+		end
+		if magia and magia:IsA("Attachment") and magia.Parent then
+			punto = magia.WorldPosition
+			orbe.CFrame = CFrame.new(punto)
+			esfera.CFrame = CFrame.new(punto)
 		end
 		halo.CFrame = CFrame.new(punto) * CFrame.Angles(t * 3, t * 5, 0)
 	end)
@@ -1672,9 +1692,9 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 		alBloqueado(modelo, punto, direccion, duracion)
 	elseif datos.tipo == "onda" then
 		local radio = if type(datos.radio) == "number" then math.clamp(datos.radio, 2, 30) else 10
-		alOnda(punto, radio, COLORES_ONDA[tipoDe(modelo)] or ONDA_BRASAS)
+		alOnda(punto, radio, if datos.estilo == "blanco" then ONDA_BLANCA else COLORES_ONDA[tipoDe(modelo)] or ONDA_BRASAS)
 	elseif datos.tipo == "conjuro" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 0.7
-		alConjuro(modelo, punto, duracion)
+		alConjuro(modelo, punto, duracion, datos.estilo == "blanco")
 	end
 end)

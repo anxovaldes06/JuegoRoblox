@@ -1,5 +1,5 @@
 --!strict
--- MisionMineroService (ModuleScript en ServerScriptService, 2026-12-22): autoridad de la cadena de mision del MINERO
+-- MisionMineroService (ModuleScript en ServerScriptService, 2026-12-22): autoridad de la cadena de mision del DEMOLEDOR
 -- (NPC_Demoledor), los 5 DUENDES DE ESPORAS, el DUENDE REY y la SETA MISTERIOSA. Los nombres y los estados estan en
 -- ReplicatedStorage.MisionMinero. Lo arranca SistemaNPCsChozas (dueno del NPC y de su tienda) con iniciar().
 --
@@ -24,6 +24,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
@@ -129,9 +130,9 @@ function MisionMineroService.completada(player: Player): boolean
 	return estadoDe(player) == ESTADO.Completada
 end
 
--- Texto del requisito si la tienda del Minero sigue bloqueada para el jugador; nil si ya puede comprar
+-- Texto del requisito si la tienda del Demoledor sigue bloqueada para el jugador; nil si ya puede comprar
 function MisionMineroService.requisitoTienda(player: Player): string?
-	return if MisionMineroService.completada(player) then nil else "Recupera la Seta misteriosa del Minero"
+	return if MisionMineroService.completada(player) then nil else "Recupera la Seta misteriosa del Demoledor"
 end
 
 --------------------------------------------------------------------------------
@@ -216,6 +217,13 @@ local function usarSeta(player: Player)
 		return
 	end
 	ultimoUso[player] = ahora
+	local seq = player:GetAttribute(MisionMinero.ATR_ANIM_SETA)
+	player:SetAttribute(MisionMinero.ATR_ANIM_SETA, (if type(seq) == "number" then seq else 0) + 1)
+	-- el mareo empieza con el primer mordisco; si para entonces ya no la tiene en la mano, no ha comido nada
+	task.wait(AnimacionesExtra.DURACION_SETA * AnimacionesExtra.MORDISCO_SETA)
+	if player.Character ~= personaje or hum.Health <= 0 or tool.Parent ~= personaje or estadoDe(player) ~= ESTADO.ConSeta_PendienteEntrega then
+		return
+	end
 	local turno = (turnoEfecto[player] or 0) + 1
 	turnoEfecto[player] = turno
 	player:SetAttribute(MisionMinero.ATR_EFECTO, true)
@@ -403,7 +411,7 @@ local ultimoPrompt: { [Player]: number } = {}
 
 local function dialogo(player: Player, id: string, datos: { [string]: any })
 	datos.id = id
-	datos.npc = if id == MisionMinero.DIALOGO_REY then "Duende Rey" else "Minero"
+	datos.npc = if id == MisionMinero.DIALOGO_REY then "Duende Rey" else "Demoledor"
 	vigente[player] = { id = id, hasta = os.clock() + VIGENCIA_DIALOGO }
 	AbrirDialogoNPC:FireClient(player, datos)
 end
@@ -466,7 +474,7 @@ local function hablarMinero(player: Player, estado: number)
 		dialogo(player, MisionMinero.DIALOGO_MINERO, {
 			titulo = "La seta robada",
 			frase = "«¡Ese olor a colores! La tienes, ¿verdad? Dime que no le has dado un mordisco...»",
-			objetivo = "Entrega la Seta misteriosa al Minero",
+			objetivo = "Entrega la Seta misteriosa al Demoledor",
 			estado = "MISIÓN CUMPLIDA",
 			opciones = {
 				{ id = "entregar", texto = "ENTREGAR SETA" },
@@ -512,8 +520,8 @@ local function hablarRey(player: Player, estado: number)
 	elseif estado == ESTADO.ConSeta_PendienteEntrega then
 		dialogo(player, MisionMinero.DIALOGO_REY, {
 			titulo = "El Duende Rey",
-			frase = "«Ya tienes la seta. Llévasela a tu minero y déjame llorar en paz.»",
-			objetivo = "Objetivo: entrega la Seta misteriosa al Minero",
+			frase = "«Ya tienes la seta. Llévasela a tu Demoledor y déjame llorar en paz.»",
+			objetivo = "Objetivo: entrega la Seta misteriosa al Demoledor",
 			estado = "EN CURSO",
 			boton = "CERRAR",
 		})
@@ -549,7 +557,7 @@ local function reclamar(player: Player)
 	end
 	cambiarEstado(player, ESTADO.ConSeta_PendienteEntrega)
 	reponer(player)
-	Aviso:FireClient(player, "Has recuperado la Seta misteriosa. Llévasela al Minero")
+	Aviso:FireClient(player, "Has recuperado la Seta misteriosa. Llévasela al Demoledor")
 end
 
 local function entregar(player: Player)
@@ -562,12 +570,12 @@ local function entregar(player: Player)
 	end
 	cambiarEstado(player, ESTADO.Completada)
 	quitarSeta(player)
-	Aviso:FireClient(player, "¡Misión completada! El Minero te abre su tienda")
+	Aviso:FireClient(player, "¡Misión completada! El Demoledor te abre su tienda")
 	dialogo(player, MisionMinero.DIALOGO_MINERO, {
 		titulo = "Trato hecho",
 		frase = "«¡Mi seta! Entera y sin mordiscos... o eso espero. Un trato es un trato: desde hoy mis picos y mis faroles están "
 			.. "a tu disposición.»",
-		objetivo = "Tienda del Minero desbloqueada: Pico y Linterna",
+		objetivo = "Tienda del Demoledor desbloqueada: Pico y Linterna",
 		estado = "MISIÓN COMPLETADA",
 		opciones = { OPCION_TIENDA, { id = "cerrar", texto = "CERRAR" } },
 	})
@@ -735,7 +743,7 @@ function MisionMineroService.iniciar(config: Config)
 		local prompt = npc:FindFirstChild(PROMPT_MINERO, true)
 		if prompt and prompt:IsA("ProximityPrompt") then
 			prompt.ActionText = "Hablar"
-			prompt.ObjectText = "Minero"
+			prompt.ObjectText = "Demoledor"
 		end
 	end
 

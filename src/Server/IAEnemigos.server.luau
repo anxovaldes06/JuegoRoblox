@@ -745,14 +745,14 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 	local plan: Plan = {}
 	local nucleo: BasePart = raiz
 	local cabezaBandido: BasePart? = nil
-	if tipo == "Arana" then
+	if tieneDatosRig(partes) then
+		nucleo = planPorDatos(raiz, marco, partes, plan)
+	elseif tipo == "Arana" then
 		nucleo = planArana(raiz, marco, partes, plan)
 	elseif ConfigEnemigos.esGolem(tipo) then
 		nucleo = planGolem(raiz, marco, partes, plan)
 	elseif tipo == "GuardianAmatista" or tipo == "EspirituAmatista" then
 		nucleo = planFlotante(raiz, marco, partes, plan)
-	elseif tieneDatosRig(partes) then
-		nucleo = planPorDatos(raiz, marco, partes, plan)
 	elseif tipo == "TrolCaverna" then
 		nucleo = planTrol(raiz, marco, partes, plan)
 	elseif tipo == "Lobo" then
@@ -1123,10 +1123,15 @@ end
 
 local COLOR_ORBE = Color3.fromRGB(196, 120, 255)
 local COLOR_ORBE_CLARO = Color3.fromRGB(240, 214, 255)
+-- (2026-12-22) Hechizo blanco del Duende Chaman (cfg.proyectil.estilo = "blanco")
+local COLOR_BLANCO = Color3.fromRGB(226, 240, 255)
+local COLOR_BLANCO_CLARO = Color3.fromRGB(255, 255, 255)
 
-local function crearOrbe(tamano: number, pos: Vector3): BasePart
+local function crearOrbe(tamano: number, pos: Vector3, blanco: boolean): BasePart
+	local COLOR_ORBE = if blanco then COLOR_BLANCO else COLOR_ORBE
+	local COLOR_ORBE_CLARO = if blanco then COLOR_BLANCO_CLARO else COLOR_ORBE_CLARO
 	local bola = Instance.new("Part")
-	bola.Name = "OrbeAmatista"
+	bola.Name = if blanco then "HechizoBlanco" else "OrbeAmatista"
 	bola.Shape = Enum.PartType.Ball
 	bola.Size = Vector3.one * tamano
 	bola.Material = Enum.Material.Neon
@@ -1152,7 +1157,7 @@ local function crearOrbe(tamano: number, pos: Vector3): BasePart
 	local estela = Instance.new("Trail")
 	estela.Attachment0 = a0
 	estela.Attachment1 = a1
-	estela.Lifetime = 0.35
+	estela.Lifetime = if blanco then 0.6 else 0.35
 	estela.LightEmission = 1
 	estela.FaceCamera = true
 	estela.Color = ColorSequence.new(COLOR_ORBE_CLARO, COLOR_ORBE)
@@ -1371,11 +1376,19 @@ local function lanzarProyectil(e: Enemigo, objetivo: Player)
 		lanzarFlecha(e, objetivo, p)
 		return
 	end
-	local origen = puntoMagia(e)
+	local blanco = p.estilo == "blanco"
+	local origen = puntoMagia(e) + frente(e) * (p.adelanto or 0)
 	local r = raizValida(objetivo)
 	local dir = if r then r.Position - origen else frente(e)
 	dir = if dir.Magnitude > 0.05 then dir.Unit else frente(e)
-	local bola = crearOrbe(p.tamano, origen)
+	local bola = crearOrbe(p.tamano, origen, blanco)
+	-- quien no ve al duende de la mision tampoco ve su hechizo (VisibilidadDuendes) ni choca con el
+	for _, atributo in ipairs({ MisionMinero.ATR_ES_DUENDE, MisionMinero.ATR_ID_DUENDE }) do
+		bola:SetAttribute(atributo, e.modelo:GetAttribute(atributo))
+	end
+	if e.modelo:GetAttribute(MisionMinero.ATR_ES_DUENDE) == true then
+		CollectionService:AddTag(bola, MisionMinero.ETIQUETA_DUENDE)
+	end
 	sonidoEnemigo(e, SONIDO_BRASAS, 0.8, 2)
 
 	local excluir: { Instance } = { e.modelo, contenedorProyectiles() }
@@ -1402,7 +1415,7 @@ local function lanzarProyectil(e: Enemigo, objetivo: Player)
 			conexion:Disconnect()
 		end
 		bola:Destroy()
-		ReaccionCombate:FireAllClients({ tipo = "onda", modelo = e.modelo, direccion = dir, punto = punto, radio = 4 })
+		ReaccionCombate:FireAllClients({ tipo = "onda", modelo = e.modelo, direccion = dir, punto = punto, radio = 4, estilo = p.estilo })
 	end
 	conexion = RunService.Heartbeat:Connect(function(dt: number)
 		if terminado then
@@ -1418,7 +1431,7 @@ local function lanzarProyectil(e: Enemigo, objetivo: Player)
 		local paso = dir * p.velocidad * dt
 		for _, plr in ipairs(Players:GetPlayers()) do
 			local rp = raizValida(plr)
-			if rp and distanciaSegmento(rp.Position, pos, pos + paso) <= p.radio then
+			if rp and distanciaSegmento(rp.Position, pos, pos + paso) <= p.radio and MisionMinero.visiblePara(plr, e.modelo) then
 				local dano, bloqueado, roto = aplicarDano(plr, e)
 				if dano ~= nil then
 					enviarFeedback(plr, e, rp.Position - pos, dano, bloqueado, roto)
@@ -1515,6 +1528,7 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 			punto = puntoMagia(e),
 			direccion = frente(e),
 			duracion = cfg.impacto,
+			estilo = cfg.proyectil.estilo,
 		})
 	end
 
@@ -1973,7 +1987,7 @@ local function prepararEnemigo(modelo: Model)
 	if not modelo.PrimaryPart then
 		modelo.PrimaryPart = raiz
 	end
-	local cfg = ConfigEnemigos.obtener(tipo)
+	local cfg = ConfigEnemigos.obtenerDe(modelo, tipo)
 
 	-- 0) Frente del modelo: atributo GiroFrontal explicito o deteccion por la cara (antes de montar el rig)
 	if type(modelo:GetAttribute("GiroFrontal")) ~= "number" then

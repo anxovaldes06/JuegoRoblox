@@ -10,7 +10,7 @@
 --     la ofrece otra vez. Nunca se entrega una segunda copia gratis ni se cobra dos veces.
 --   * Vuelve a entregar las herramientas compradas cuando Roblox recrea la Backpack (reaparicion,
 --     carga de la apariencia), y solo entonces.
---   * (2026-12-22) La tienda del Demoledor (el MINERO) esta bloqueada hasta completar su mision: MisionMineroService lleva
+--   * (2026-12-22) La tienda del Demoledor esta bloqueada hasta completar su mision: MisionMineroService lleva
 --     su prompt, sus dialogos y el estado; aqui se rechaza la compra y se marca cada articulo como bloqueado.
 --   * Uso del Pico (UsarPico): en el impacto pica la veta de Cuarzo/Carbon que tenga delante (Mineria),
 --     chispas y sonido de roca para todos.
@@ -396,7 +396,7 @@ local function conectarPrompt(tienda: Tienda, nombrePrompt: string)
 		tienda.remoteAbrir:FireClient(player, datosTienda(player, tienda, nil, nil))
 	end)
 end
--- El prompt HablarDemoledor lo atiende la mision del Minero, que abre la tienda desde su dialogo
+-- El prompt HablarDemoledor lo atiende su mision, que abre la tienda desde su dialogo
 MisionMineroService.iniciar({
 	npcMinero = npcDemoledor,
 	abrirTienda = function(player: Player, mensaje: string?)

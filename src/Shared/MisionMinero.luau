@@ -1,11 +1,11 @@
 --!strict
--- MisionMinero (ModuleScript en ReplicatedStorage, 2026-12-22): contrato COMPARTIDO de la cadena de mision del Minero
+-- MisionMinero (ModuleScript en ReplicatedStorage, 2026-12-22): contrato COMPARTIDO de la cadena de mision del Demoledor
 -- (NPC_Demoledor) y los Duendes de Esporas de Mushroom Forest. Aqui estan todos los nombres (campos del Perfil,
 -- atributos, remote, ids de dialogo) y la regla de quien ve a cada duende; la logica la lleva el servidor en
 -- ServerScriptService.MisionMineroService.
 --
 -- ESTADOS (Perfil.MisionMinero, IntValue 0..4; atributo MisionMineroEstado del Player con el nombre):
---   0 NoIniciada              -> los duendes no estan; la tienda del Minero esta bloqueada
+--   0 NoIniciada              -> los duendes no estan; la tienda del Demoledor esta bloqueada
 --   1 EnCurso_Caza            -> estan los que le faltan a ese jugador; no reaparecen para quien ya los derroto
 --   2 ListaParaReclamarSeta   -> los 5 derrotados; el Duende Rey devuelve la seta
 --   3 ConSeta_PendienteEntrega-> lleva la Seta misteriosa
@@ -43,6 +43,7 @@ MisionMinero.CAMPO_SETA = "TieneSetaMisteriosa"
 MisionMinero.ATR_ESTADO = "MisionMineroEstado" -- nombre del estado
 MisionMinero.ATR_DERROTADOS = "MisionMineroDerrotados" -- mascara de bits
 MisionMinero.ATR_EFECTO = "EfectoSetaActivo" -- true mientras dura el mareo
+MisionMinero.ATR_ANIM_SETA = "AnimSeta" -- secuencia: cambia cada vez que muerde la seta (AnimacionJugadores)
 
 -- Atributos de los modelos
 MisionMinero.ATR_ES_DUENDE = "EsDuendeEsporaMision"
@@ -65,7 +66,7 @@ MisionMinero.DIALOGO_REY = "DuendeRey"
 -- Seta misteriosa
 MisionMinero.SETA = "SetaMisteriosa"
 MisionMinero.DURACION_EFECTO = 15 -- s; volver a usarla lo renueva a 15 (no se acumula)
-MisionMinero.ENFRIAMIENTO_SETA = 1 -- s entre dos usos
+MisionMinero.ENFRIAMIENTO_SETA = 2.4 -- s entre dos usos (= AnimacionesExtra.DURACION_SETA: no se corta el mordisco)
 
 function MisionMinero.nombreEstado(estado: number): string
 	return NOMBRE_ESTADO[estado] or "NoIniciada"

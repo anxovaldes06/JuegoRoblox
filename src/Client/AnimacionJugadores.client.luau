@@ -12,6 +12,7 @@
 --   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
 --   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
 --   * AnimPipa      : number (seq)              -> calada de la pipa (SistemaAlquimista)
+--   * AnimSeta      : number (seq)              -> mordisco a la Seta misteriosa (MisionMineroService)
 --   * AnimPico      : Vector2(seq, procedural)  -> golpe de pico (SistemaNPCsChozas)
 --   * AnimFlautaPan : Vector2(seq, procedural)  -> melodia de la flauta: siempre suena; se anima si
 --                                                 procedural = 1 (con AnimationId el Animator ya replica)
@@ -153,6 +154,14 @@ local function alFumar(jugador: Player)
 	AnimacionesExtra.fumar(char)
 end
 
+local function alComerSeta(jugador: Player)
+	local char = personajeValido(jugador)
+	if not char or not cercano(char) then
+		return
+	end
+	AnimacionesExtra.comerSeta(char)
+end
+
 local function alPicar(jugador: Player)
 	local char = personajeValido(jugador)
 	local flag = flagDe(jugador:GetAttribute("AnimPico"))
@@ -226,6 +235,7 @@ local function vigilar(jugador: Player)
 		al("AnimBloqueo", alBloquear),
 		al("AnimVoltereta", alVoltereta),
 		al("AnimPipa", alFumar),
+		al("AnimSeta", alComerSeta),
 		al("AnimPico", alPicar),
 		al("AnimFlautaPan", alTocarFlauta),
 		al("LinternaEquipada", alCambiarLinterna),

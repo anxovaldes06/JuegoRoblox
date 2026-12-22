@@ -162,7 +162,7 @@ local function misionCura(player: Player): { [string]: any }?
 	}
 end
 
--- (2026-12-22) Mision del Minero (MisionMineroService): caza de los 5 Duendes de Esporas, reclamar la seta y entregarla
+-- (2026-12-22) Mision del Demoledor (MisionMineroService): caza de los 5 Duendes de Esporas, reclamar la seta y entregarla
 local function misionMinero(player: Player): { [string]: any }?
 	local E = MisionMinero.ESTADO
 	local estado = valorPerfil(player, MisionMinero.CAMPO_ESTADO)
@@ -175,9 +175,9 @@ local function misionMinero(player: Player): { [string]: any }?
 		mision = "Minero",
 		tipo = "historia",
 		titulo = if lista
-			then "Entrega la Seta misteriosa al Minero"
-			elseif estado == E.ListaParaReclamarSeta then "Minero: reclama la seta al Duende Rey"
-			else "Minero: derrota a los Duendes de Esporas",
+			then "Entrega la Seta misteriosa al Demoledor"
+			elseif estado == E.ListaParaReclamarSeta then "Demoledor: reclama la seta al Duende Rey"
+			else "Demoledor: derrota a los Duendes de Esporas",
 		progreso = hechos,
 		meta = MisionMinero.TOTAL,
 		textoCuenta = string.format("%d/%d", hechos, MisionMinero.TOTAL),

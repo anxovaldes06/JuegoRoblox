@@ -16,7 +16,7 @@ src/
   Shared/       ModuleScripts de ReplicatedStorage
 ```
 
-El arbol de arriba es un resumen; el inventario completo de los 134 archivos esta en `docs/ESTADO_ACTUAL.md`.
+El arbol de arriba es un resumen; el inventario completo de los 136 archivos esta en `docs/ESTADO_ACTUAL.md`.
 
 ## Comandos
 

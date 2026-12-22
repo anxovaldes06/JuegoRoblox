@@ -3180,7 +3180,7 @@ function ModelosEquipo.aplicarLibroDeLosMuertos(herramienta: Tool)
 end
 
 --------------------------------------------------------------------------------
--- SETA MISTERIOSA (objeto de la mision del Minero, 2026-12-22)
+-- SETA MISTERIOSA (objeto de la mision del Demoledor, 2026-12-22)
 --------------------------------------------------------------------------------
 -- Seta de sombrero violeta con motas Neon de colores, laminas claras y un anillo en el tallo. El Handle (invisible)
 -- es el puno: el tallo sale hacia +Y.

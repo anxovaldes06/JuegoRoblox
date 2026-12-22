@@ -129,46 +129,11 @@ local function crearArana(padre, x, z, yaw)
 	return CRIATURAS.modulo.arana(padre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), CRIATURAS:semilla())
 end
 
+-- (2026-12-22) Modelo de ModelosGolems (el mismo que coloca MejorarZonasEnemigos en un mapa ya construido)
 local function crearGolem(padre, x, z, yaw)
-	-- Vida = ConfigEnemigos.Golem.vidaMaxima (la barra de la vista previa en Edit coincide con la del juego)
-	local m, hrp, base = crearBaseEnemigo(padre, "Golem", "Golem de Cuarzo", x, z, yaw, V3(4.2, 6.4, 3.0), 3.2, 1500, 4.8)
-	local colPiedraG = rgb(104, 102, 112)
-	local colOscuraG = rgb(76, 74, 84)
-
-	for _, sx in ipairs({ -1.05, 1.05 }) do
-		local pierna = parte(m, "Pierna", V3(1.3, 2.7, 1.4), base * CF(sx, -1.85, 0), MAT.Rock, colOscuraG)
-		local pie = parte(m, "Pie", V3(1.45, 0.55, 1.75), base * CF(sx, -2.92, -0.15), MAT.Slate, colPiedraG)
-		soldar(hrp, pierna)
-		soldar(hrp, pie)
-	end
-
-	local torso = parte(m, "Torso", V3(3.6, 2.8, 2.2), base * CF(0, 0.8, 0), MAT.Rock, colPiedraG)
-	local nucleo = parte(m, "NucleoCuarzo", V3(1.1, 1.1, 0.4), base * CF(0, 0.85, -1.05) * CFrame.Angles(0, 0, rad(45)),
-		MAT.Neon, COL.CuarzoBrillo)
-	local cabeza = parte(m, "Head", V3(1.7, 1.4, 1.6), base * CF(0, 2.75, -0.15), MAT.Rock, colOscuraG)
-	soldar(hrp, torso)
-	soldar(hrp, nucleo)
-	soldar(hrp, cabeza)
-
-	local cr1 = parte(m, "CristalHombro1", V3(0.55, 1.5, 0.55), base * CF(1.6, 2.35, 0.1) * CFrame.Angles(rad(14), 0, rad(-22)),
-		MAT.Neon, COL.Cuarzo)
-	local cr2 = parte(m, "CristalHombro2", V3(0.4, 1.05, 0.4), base * CF(-1.55, 2.15, 0.2) * CFrame.Angles(rad(-10), 0, rad(24)),
-		MAT.Neon, COL.Cuarzo)
-	soldar(hrp, cr1)
-	soldar(hrp, cr2)
-
-	for _, sx in ipairs({ -0.38, 0.38 }) do
-		local ojo = parte(m, "Ojo", V3(0.28, 0.18, 0.12), base * CF(sx, 2.85, -0.96), MAT.Neon, COL.CuarzoBrillo, { CanCollide = false })
-		soldar(hrp, ojo)
-	end
-
-	for _, sx in ipairs({ -2.4, 2.4 }) do
-		local hombro = parte(m, "Hombro", V3(1.3, 1.3, 1.4), base * CF(sx * 0.9, 1.65, 0), MAT.Slate, colOscuraG)
-		local brazo = parte(m, "Brazo", V3(1.15, 3.1, 1.2), base * CF(sx, 0.0, -0.15) * CFrame.Angles(rad(8), 0, 0), MAT.Rock, colPiedraG)
-		soldar(hrp, hombro)
-		soldar(hrp, brazo)
-	end
-	return m
+	ocupar(x, z, 4.8)
+	local Golems = require(game:GetService("ServerStorage").HerramientasMapa.ModelosGolems)
+	return Golems.cuarzo(padre, CF(x, 0, z) * CFrame.Angles(0, yaw, 0), CRIATURAS:semilla())
 end
 
 local function crearLobo(padre, x, z, yaw)

@@ -171,6 +171,17 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 			local rz = j.lado * 0.06 * w - j.lado * 0.28 * c.prep - j.lado * 0.12 * c.golpe
 			return ANG(rx, 0, rz)
 		end,
+		-- (2026-12-22) Codos y cabeza de los golems nuevos (ModelosGolems, rig por datos); los antiguos no tienen estas juntas
+		Antebrazo = function(j, c)
+			local w = c.peso
+			local rx = 0.12 + 0.3 * w + sin(c.tiempo * 1.1 + j.lado) * 0.05 * (1 - w)
+			return ANG(rx + 0.25 * c.alerta + 0.35 * c.prep - 0.3 * c.golpe, 0, 0)
+		end,
+		Cabeza = function(_j, c)
+			local quieto = (1 - c.peso) * (1 - c.alerta)
+			local rx = sin(c.tiempo * 1.3 + 0.8) * 0.04 - 0.1 * c.prep + 0.26 * c.golpe
+			return ANG(rx, sin(c.tiempo * 0.45) * 0.45 * quieto, -sin(c.fase) * 0.06 * c.peso)
+		end,
 	},
 	------------------------------------------------------------------
 	Lobo = {
@@ -303,6 +314,12 @@ POSES.GolemCarbon = {
 	Brazo = function(j, c)
 		local normal = poseGolem.Brazo(j, c) * ANG(0.25 * c.prep, 0, 0)
 		return normal:Lerp(ANG(1.0, 0, -j.lado * 1.15), c.rodar)
+	end,
+	Antebrazo = function(j, c)
+		return poseGolem.Antebrazo(j, c):Lerp(ANG(1.5, 0, 0), c.rodar)
+	end,
+	Cabeza = function(j, c)
+		return poseGolem.Cabeza(j, c):Lerp(ANG(-0.8, 0, 0), c.rodar)
 	end,
 }
 
@@ -606,7 +623,7 @@ POSES.EsqueletoArquero = {
 }
 
 -- (2026-12-22) Duendes de Esporas (ModeloDuendeEspora): 5 variantes elegidas con el atributo TipoAnimacion del modelo.
--- Brazos y piernas van fundidos en la malla del Cuerpo, asi que cada variante se distingue por la postura del cuerpo
+-- MODELO SIN ARTICULAR (plantillas antiguas): brazos y piernas van fundidos en la malla del Cuerpo, asi que cada variante se distingue por la postura del cuerpo
 -- (pivota en los pies), el sombrero y el arma. Al andar todos van a saltitos, cada uno a su ritmo.
 local function esporas(_j: Junta, c: Contexto): CFrame
 	return CFrame.new(0, sin(c.tiempo * 1.2) * 0.25, 0) * ANG(0, c.tiempo * 0.5, 0)
@@ -698,10 +715,254 @@ POSES.DuendeEspora_Variante5 = {
 }
 POSES.DuendeEspora = POSES.DuendeEspora_Variante1 -- respaldo si TipoAnimacion falta o no existe
 
+-- (2026-12-22) Los mismos duendes con el modelo ARTICULADO (generar_duendes_esporas_v2.py; atributo RigArticulado):
+-- cabeza, brazos con codo y piernas. ModeloDuendeEspora.PIEZAS dice de quien cuelga cada junta. D = mano derecha, la
+-- del arma (j.arma). Los ejes de todas las juntas son los del rig, asi que un arma que cuelga del antebrazo hereda
+-- cuerpo + brazo + codo: enderezar() le resta esa suma para que la vara quede con la inclinacion que se pida.
+type Angulos = { cuerpo: number, brazo: number, codo: number }
+
+local function enderezar(a: Angulos, inclinacion: number): number
+	return inclinacion - a.cuerpo - a.brazo - a.codo
+end
+
+-- y, z: lo que se desplaza el cuerpo en la embestida; las piernas cuelgan del HRP y tienen que ir con el
+local function piernaDuende(j: Junta, c: Contexto, paso: number, golpe: number, y: number, z: number): CFrame
+	local ph = c.fase + (if j.lado > 0 then PI else 0)
+	return CFrame.new(0, y, z) * ANG(sin(ph) * paso * c.peso + j.lado * golpe * (c.golpe + 0.4 * c.prep), 0, 0)
+end
+
+-- La cabeza compensa la inclinacion y el giro del cuerpo (mira al jugador) y otea a los lados si esta tranquilo
+local function cabezaDuende(c: Contexto, rx: number, ry: number, ritmo: number): CFrame
+	local quieto = (1 - c.peso) * (1 - c.alerta)
+	return ANG(-rx * 0.8 + sin(c.tiempo * 1.7) * 0.03, -ry * 0.8 + sin(c.tiempo * ritmo) * 0.4 * quieto, sin(c.fase) * 0.06 * c.peso)
+end
+
+local function bamboleo(c: Contexto, alto: number): number
+	return abs(sin(c.fase)) * alto * c.peso + sin(c.tiempo * 1.8) * 0.03 * (1 - c.peso)
+end
+
+-- Variante1 (Guardian): mazo a dos tiempos. Lo apoya en el suelo, lo lleva en alto al perseguir y lo descarga por encima
+-- de la cabeza hasta el suelo.
+local function guardianCuerpo(c: Contexto): (number, number)
+	return -0.05 * c.alerta + 0.28 * c.prep - 0.5 * c.golpe, -0.12 * c.prep + 0.1 * c.golpe
+end
+local function guardianBrazo(c: Contexto): Angulos
+	local cuerpo = guardianCuerpo(c)
+	return {
+		cuerpo = cuerpo,
+		brazo = 0.15 + 0.35 * c.alerta + 1.75 * c.prep + 0.75 * c.golpe - sin(c.fase) * 0.15 * c.peso,
+		codo = 0.1 + 0.6 * c.alerta + 0.15 * c.prep - 0.5 * c.golpe,
+	}
+end
+POSES.DuendeEsporaArt_Variante1 = {
+	Cuerpo = function(_j, c)
+		local rx, ry = guardianCuerpo(c)
+		return pose(0, bamboleo(c, 0.22) - 0.12 * c.golpe, 0.15 * c.prep - 0.6 * c.golpe, rx, ry, sin(c.fase) * 0.09 * c.peso)
+	end,
+	Cabeza = function(_j, c)
+		local rx, ry = guardianCuerpo(c)
+		return cabezaDuende(c, rx, ry, 0.5)
+	end,
+	Pierna = function(j, c)
+		return piernaDuende(j, c, 0.55, 0.3, 0, 0.15 * c.prep - 0.6 * c.golpe)
+	end,
+	Brazo = function(j, c)
+		if j.arma then
+			return ANG(guardianBrazo(c).brazo, 0, j.lado * (0.1 + 0.3 * c.prep))
+		end
+		-- la otra mano aprieta el puno y acompana el golpe
+		return ANG(0.1 + 0.4 * c.alerta + sin(c.fase) * 0.4 * c.peso + 0.9 * c.prep + 0.3 * c.golpe, 0, j.lado * (0.06 + 0.35 * c.prep))
+	end,
+	Antebrazo = function(j, c)
+		return ANG(if j.arma then guardianBrazo(c).codo else 0.2 + 0.7 * c.alerta + 0.3 * c.prep, 0, 0)
+	end,
+	Arma = function(_j, c)
+		-- en reposo la cabeza del mazo descansa en el suelo; alzado va hacia arriba y atras; al golpear, horizontal y abajo
+		local inclinacion = -0.33 + 1.0 * c.alerta * (1 - c.golpe) + 1.35 * c.prep - 0.12 * c.golpe
+		return ANG(enderezar(guardianBrazo(c), inclinacion), 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante2 (Lancero): vigila con la lanza de pie; en guardia la baja hacia el jugador, recoge el codo y da una estocada.
+local function lanceroCuerpo(c: Contexto): (number, number)
+	return -0.08 * c.peso + 0.08 * c.prep - 0.28 * c.golpe, -0.45 * c.prep + 0.3 * c.golpe
+end
+local function lanceroBrazo(c: Contexto): Angulos
+	local cuerpo = lanceroCuerpo(c)
+	return { cuerpo = cuerpo, brazo = -0.1 * c.alerta - 0.75 * c.prep + 0.85 * c.golpe, codo = -0.1 * c.alerta + 0.3 * c.prep - 0.35 * c.golpe }
+end
+POSES.DuendeEsporaArt_Variante2 = {
+	Cuerpo = function(_j, c)
+		local rx, ry = lanceroCuerpo(c)
+		return pose(0, bamboleo(c, 0.3), 0.35 * c.prep - 1.2 * c.golpe, rx, ry, sin(c.fase) * 0.05 * c.peso)
+	end,
+	Cabeza = function(_j, c)
+		local rx, ry = lanceroCuerpo(c)
+		return cabezaDuende(c, rx, ry, 0.7)
+	end,
+	Pierna = function(j, c)
+		return piernaDuende(j, c, 0.75, -0.5, 0, 0.35 * c.prep - 1.2 * c.golpe)
+	end,
+	Brazo = function(j, c)
+		if j.arma then
+			return ANG(lanceroBrazo(c).brazo, 0, 0)
+		end
+		return ANG(0.55 * c.alerta + sin(c.fase) * 0.5 * c.peso + 0.7 * c.prep - 0.7 * c.golpe, 0, j.lado * (0.08 + 0.2 * c.alerta))
+	end,
+	Antebrazo = function(j, c)
+		return ANG(if j.arma then lanceroBrazo(c).codo else 0.15 + 0.6 * c.alerta, 0, 0)
+	end,
+	Arma = function(_j, c)
+		-- (-) = la punta hacia delante: 1.5 es la lanza horizontal apuntando al jugador
+		local inclinacion = sin(c.tiempo * 0.9) * 0.03 * (1 - c.alerta) - 1.15 * c.alerta * (1 - c.golpe) - 0.3 * c.prep - 1.5 * c.golpe
+		return ANG(enderezar(lanceroBrazo(c), inclinacion), 0.45 * c.prep - 0.3 * c.golpe, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante3 (Escudero): agazapado tras el escudo; lo aparta un instante y descarga el garrote.
+local function escuderoCuerpo(c: Contexto): (number, number)
+	return -0.06 - 0.12 * c.alerta + 0.2 * c.prep - 0.22 * c.golpe, 0.3 * c.alerta - 0.5 * c.prep + 0.35 * c.golpe
+end
+local function escuderoBrazo(c: Contexto): Angulos
+	local cuerpo = escuderoCuerpo(c)
+	return {
+		cuerpo = cuerpo,
+		brazo = 0.1 + 0.2 * c.alerta + 1.7 * c.prep + 0.9 * c.golpe - sin(c.fase) * 0.3 * c.peso,
+		codo = 0.2 + 0.7 * c.alerta + 0.3 * c.prep - 0.55 * c.golpe,
+	}
+end
+POSES.DuendeEsporaArt_Variante3 = {
+	Cuerpo = function(_j, c)
+		local rx, ry = escuderoCuerpo(c)
+		return pose(0, bamboleo(c, 0.2) - 0.18 * c.alerta, 0.15 * c.prep - 0.7 * c.golpe, rx, ry, 0)
+	end,
+	Cabeza = function(_j, c)
+		local rx, ry = escuderoCuerpo(c)
+		return cabezaDuende(c, rx, ry, 1.1)
+	end,
+	Pierna = function(j, c)
+		return piernaDuende(j, c, 0.6, 0.35, 0, 0.15 * c.prep - 0.7 * c.golpe)
+	end,
+	Brazo = function(j, c)
+		if j.arma then
+			return ANG(escuderoBrazo(c).brazo, 0, j.lado * (0.08 + 0.28 * c.prep))
+		end
+		-- brazo del escudo: al frente y cruzado hacia el centro en guardia; se abre al golpear
+		local guardia = c.alerta * (1 - 0.6 * c.prep - 0.7 * c.golpe)
+		return ANG(0.1 + 0.65 * guardia - sin(c.tiempo * 1.6) * 0.03, 0, j.lado * (0.05 - 0.3 * guardia + 0.35 * c.prep))
+	end,
+	Antebrazo = function(j, c)
+		return ANG(if j.arma then escuderoBrazo(c).codo else 0.1 + 0.75 * c.alerta * (1 - 0.5 * c.golpe), 0, 0)
+	end,
+	Escudo = function(_j, c)
+		-- la cara del escudo siempre de frente: deshace el giro del brazo que lo lleva
+		local guardia = c.alerta * (1 - 0.6 * c.prep - 0.7 * c.golpe)
+		local rx = escuderoCuerpo(c)
+		return ANG(-rx - (0.1 + 0.65 * guardia) - (0.1 + 0.75 * c.alerta * (1 - 0.5 * c.golpe)) + 0.12, -0.2 * c.alerta, 0)
+	end,
+	Arma = function(_j, c)
+		local inclinacion = 0.5 * c.alerta * (1 - c.golpe) + 1.9 * c.prep - 0.35 * c.golpe
+		return ANG(enderezar(escuderoBrazo(c), inclinacion), 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante4 (Acechador): encorvado con las garras por delante; salta y da un zarpazo cruzado, cada vez con una mano.
+POSES.DuendeEsporaArt_Variante4 = {
+	Cuerpo = function(_j, c)
+		local quieto = 1 - c.peso
+		local mano = if c.variante == 0 then 1 else -1
+		return pose(
+			sin(c.tiempo * 1.3) * 0.12 * quieto,
+			bamboleo(c, 0.4) - 0.15 * c.alerta - 0.2 * c.prep + 0.55 * c.golpe,
+			0.3 * c.prep - 1.2 * c.golpe,
+			-0.18 - 0.16 * c.alerta - 0.12 * c.prep + 0.06 * c.golpe,
+			mano * (-0.6 * c.prep + 0.65 * c.golpe),
+			sin(c.tiempo * 2.6) * 0.06 * quieto + sin(c.fase) * 0.12 * c.peso
+		)
+	end,
+	Cabeza = function(_j, c)
+		local mano = if c.variante == 0 then 1 else -1
+		return cabezaDuende(c, -0.18 - 0.16 * c.alerta, mano * (-0.6 * c.prep + 0.65 * c.golpe), 1.6)
+			* ANG(0, 0, sin(c.tiempo * 3.3) * 0.1 * (1 - c.prep - c.golpe))
+	end,
+	Pierna = function(j, c)
+		return piernaDuende(j, c, 0.9, 0.5, 0.55 * c.golpe, 0.3 * c.prep - 1.2 * c.golpe) * ANG(0.15 * c.alerta, 0, 0)
+	end,
+	Brazo = function(j, c)
+		local ataca = (j.lado > 0) == (c.variante == 0)
+		local base = 0.25 + 0.55 * c.alerta - j.lado * sin(c.fase) * 0.45 * c.peso + sin(c.tiempo * 3 + j.lado) * 0.05
+		if ataca then
+			return ANG(base + 0.9 * c.prep + 0.75 * c.golpe, 0, j.lado * (0.1 + 0.75 * c.prep - 0.4 * c.golpe))
+		end
+		return ANG(base + 0.2 * c.prep - 0.5 * c.golpe, 0, j.lado * (0.1 + 0.2 * c.golpe))
+	end,
+	Antebrazo = function(j, c)
+		local ataca = (j.lado > 0) == (c.variante == 0)
+		return ANG(0.45 + 0.5 * c.alerta + (if ataca then 0.5 * c.prep - 0.7 * c.golpe else 0), 0, 0)
+	end,
+	Esporas = esporas,
+}
+
+-- Variante5 (Chaman): levita con los pies colgando. Para lanzar el hechizo blanco alza el baston con las dos manos en alto
+-- (prep, mientras el orbe se carga) y lo apunta de golpe hacia el jugador, que es cuando el servidor lo dispara.
+local function chamanCuerpo(c: Contexto): (number, number)
+	return -0.1 * c.peso + 0.2 * c.prep - 0.3 * c.golpe, sin(c.tiempo * 0.6) * 0.12 * (1 - c.alerta) - 0.2 * c.prep + 0.22 * c.golpe
+end
+local function chamanBrazo(c: Contexto): Angulos
+	local cuerpo = chamanCuerpo(c)
+	return {
+		cuerpo = cuerpo,
+		brazo = sin(c.tiempo * 1.5) * 0.05 + 0.85 * c.prep + 0.6 * c.golpe,
+		codo = 0.1 * c.alerta + 0.55 * c.prep - 0.15 * c.golpe,
+	}
+end
+POSES.DuendeEsporaArt_Variante5 = {
+	Cuerpo = function(_j, c)
+		local rx, ry = chamanCuerpo(c)
+		local temblor = sin(c.tiempo * 38) * 0.02 * c.prep
+		return pose(temblor, 0.4 + sin(c.tiempo * 1.5) * 0.18 + 0.55 * c.prep - 0.1 * c.golpe, 0.2 * c.prep - 0.45 * c.golpe, rx, ry, 0)
+	end,
+	Cabeza = function(_j, c)
+		local rx, ry = chamanCuerpo(c)
+		return cabezaDuende(c, rx, ry, 0.6) * ANG(0.12 * c.prep, 0, 0)
+	end,
+	Pierna = function(j, c)
+		-- cuelgan del HRP: suben con el cuerpo para no separarse de el y se mecen con un desfase entre las dos
+		local y = 0.4 + sin(c.tiempo * 1.5) * 0.18 + 0.55 * c.prep - 0.1 * c.golpe
+		local rx = -0.2 - 0.35 * c.peso + sin(c.tiempo * 1.5 + j.lado * 0.7) * 0.12 - 0.25 * c.golpe * j.lado
+		return pose(0, y, 0.2 * c.prep - 0.45 * c.golpe, rx, 0, 0)
+	end,
+	Brazo = function(j, c)
+		if j.arma then
+			return ANG(chamanBrazo(c).brazo, 0, j.lado * (0.12 * c.prep - 0.1 * c.golpe))
+		end
+		-- la mano libre se alza temblando hacia el orbe y empuja al soltar el hechizo
+		local pulso = sin(c.tiempo * 31) * 0.05 * c.prep
+		return ANG(0.2 + sin(c.tiempo * 1.5 + 1) * 0.1 + 0.35 * c.alerta + 1.55 * c.prep + 1.1 * c.golpe + pulso, 0, j.lado * (0.12 + 0.25 * c.prep - 0.2 * c.golpe))
+	end,
+	Antebrazo = function(j, c)
+		return ANG(if j.arma then chamanBrazo(c).codo else 0.35 + 0.3 * c.alerta + 0.35 * c.prep - 0.45 * c.golpe, 0, 0)
+	end,
+	Arma = function(_j, c)
+		local inclinacion = sin(c.tiempo * 0.8) * 0.04 + 0.22 * c.prep - 0.8 * c.golpe
+		return ANG(enderezar(chamanBrazo(c), inclinacion), 0, 0)
+	end,
+	Bolsa = function(_j, c)
+		return ANG(sin(c.tiempo * 2.1) * 0.12, 0, sin(c.tiempo * 1.7) * 0.12)
+	end,
+	Esporas = function(_j, c)
+		return CFrame.new(0, 0.3 * c.prep, 0) * ANG(0, c.orbita, 0)
+	end,
+}
+
 -- Poses de un modelo: las de su variante (atributo TipoAnimacion) si las hay; si no, las de su tipo
 local function posesDe(modelo: Model, tipo: string): { [string]: FuncionPose }?
 	local variante = modelo:GetAttribute("TipoAnimacion")
-	return (if type(variante) == "string" then POSES[tipo .. "_" .. variante] else nil) or POSES[tipo]
+	local familia = if modelo:GetAttribute("RigArticulado") == true then tipo .. "Art" else tipo
+	return (if type(variante) == "string" then POSES[familia .. "_" .. variante] else nil) or POSES[familia] or POSES[tipo]
 end
 
 local AnimadorEnemigos = {}
@@ -750,7 +1011,7 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		modelo = modelo,
 		raiz = raiz,
 		tipo = tipo,
-		cfg = ConfigEnemigos.obtener(tipo),
+		cfg = ConfigEnemigos.obtenerDe(modelo, tipo),
 		poses = poses,
 		juntas = juntas,
 		fase = math.random() * PI * 2,

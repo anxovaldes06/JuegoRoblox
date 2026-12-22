@@ -2,8 +2,8 @@
 --[[
 DuendesEsporas (ModuleScript en ServerStorage.HerramientasMapa, 2026-12-11)
 
-Coloca los 6 Duendes de Esporas (diseño3d/DuendesEsporas/DuendesEsporas_6_Roblox.glb, generado por
-generar_duendes_esporas.py) en Mushroom Forest:
+Coloca los 6 Duendes de Esporas (diseño3d/DuendesEsporas/DuendesEsporas_v2_Roblox.glb, generado por
+generar_duendes_esporas_v2.py: guardias articulados; tambien vale el antiguo DuendesEsporas_6_Roblox.glb) en Mushroom Forest:
   * DuendeRey (con corona): SENTADO en el TronoDeSeta ya construido (MushroomForest.construirTrono). Su marcador
     DuendeRey_Pivote_CentroAsiento se hace coincidir con el centro de la cara superior de TronoDeSeta.AsientoTrono y
     mira hacia donde mira el asiento (la entrada del bosque). El Seat se desactiva (Disabled) para que nadie se siente
@@ -15,14 +15,15 @@ generar_duendes_esporas.py) en Mushroom Forest:
 Flujo (Command Bar):
 	1) Importar el .glb con el importador 3D de Studio y dejar el modelo en ServerStorage.PlantillasEnemigos (o en
 	   ServerStorage / Workspace: se busca por el nombre de sus mallas, "DuendeRey_Cuerpo", etc.).
-	2) require(game.ServerStorage.HerramientasMapa.DuendesEsporas).aplicar()
+	2) require(game.ServerStorage.HerramientasMapa.DuendesEsporas).aplicar()      -- aplicar(true) si ya habia plantillas
 	   -> crea las plantillas limpias en ServerStorage.PlantillasEnemigos.DuendesEsporas (una Model por duende, escalada
 	      con su marcador _Pivote_Escala = 10 studs, marcadores convertidos en Attachments) y los coloca.
 	MushroomForest.aplicar() llama a colocar() al final si ya existen las plantillas (regenerar el bosque no los pierde).
 
 Marcadores del .glb (tetraedros diminutos; aqui se convierten en Attachments del Cuerpo y se borran):
 	<Duende>_Pivote_Base / _Pivote_Asiento (suelo / apoyo en el cojin), _Pivote_Frente (2 studs delante),
-	_Pivote_Escala (10 studs por encima de la base), DuendeRey_Pivote_CentroAsiento (centro del cojin del trono).
+	_Pivote_Escala (10 studs por encima de la base), articulaciones de los guardias v2 (_Pivote_Cadera, _Cuello, _HombroD,
+	_CodoD, _ManoD, _MusloD... las lee ModeloDuendeEspora), DuendeRey_Pivote_CentroAsiento (centro del cojin del trono).
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -48,6 +49,7 @@ local FORMACION: { [string]: Puesto } = {
 
 local COLOR_ESPORA = Color3.fromRGB(255, 236, 150)
 local COLOR_ESPORA_AZUL = Color3.fromRGB(150, 232, 255)
+local COLOR_ORBE = Color3.fromRGB(232, 244, 255)
 
 --------------------------------------------------------------------------------
 -- Utilidades
@@ -76,7 +78,9 @@ end
 
 -- Modelo importado: el ancestro mas alto (bajo su contenedor) que contiene "DuendeRey_Cuerpo"; se ignoran las
 -- plantillas ya preparadas
+-- (si estan los dos .glb, el v2: es el que trae la pieza DuendeRey_Cuerpo junto a DuendeChaman_Orbe)
 function DuendesEsporas.buscarImportado(): Instance?
+	local antiguo: Instance? = nil
 	local plantillas = contenedorPlantillas(false)
 	for _, raiz in ipairs({ ServerStorage:FindFirstChild("PlantillasEnemigos"), ServerStorage, Workspace } :: { Instance? }) do
 		if raiz then
@@ -86,12 +90,15 @@ function DuendesEsporas.buscarImportado(): Instance?
 					while m.Parent and m.Parent ~= raiz and m.Parent ~= Workspace and m.Parent ~= ServerStorage do
 						m = m.Parent :: Instance
 					end
-					return m
+					if m:FindFirstChild("DuendeChaman_Orbe", true) then
+						return m
+					end
+					antiguo = antiguo or m
 				end
 			end
 		end
 	end
-	return nil
+	return antiguo
 end
 
 local paramsTerreno = RaycastParams.new()
@@ -175,7 +182,26 @@ local function prepararDuende(importado: Instance, nombre: string, destino: Inst
 		if p:IsA("BasePart") then
 			p.CanCollide = p.Name == "Cuerpo" or p.Name == "Escudo"
 			p.CanTouch = false
-			p.CastShadow = p.Name ~= "Esporas"
+			p.CastShadow = p.Name ~= "Esporas" and p.Name ~= "Orbe"
+			if p.Name == "Orbe" then
+				-- orbe del baston del Chaman: blanco luminoso (de ahi sale el hechizo)
+				for _, h in ipairs(p:GetChildren()) do
+					if h:IsA("SurfaceAppearance") then
+						h:Destroy()
+					end
+				end
+				if p:IsA("MeshPart") then
+					p.TextureID = ""
+				end
+				p.Material = Enum.Material.Neon
+				p.Color = COLOR_ORBE
+				local luzOrbe = Instance.new("PointLight")
+				luzOrbe.Color = COLOR_ORBE
+				luzOrbe.Brightness = 1.2
+				luzOrbe.Range = 10
+				luzOrbe.Shadows = false
+				luzOrbe.Parent = p
+			end
 			if p.Name == "Esporas" then
 				-- orbes luminosos: Neon sin textura, con luz tenue y alguna espora flotando
 				for _, h in ipairs(p:GetChildren()) do
@@ -233,7 +259,7 @@ function DuendesEsporas.prepararPlantillas(forzar: boolean?): (boolean, string)
 	-- el .glb importado no debe quedar en Workspace (se veria en el juego cerca del origen): se guarda intacto junto a
 	-- las plantillas como DuendesEsporas_GLB
 	if importado:IsDescendantOf(Workspace) then
-		importado.Name = "DuendesEsporas_GLB"
+		importado.Name = if importado:FindFirstChild("DuendeChaman_Orbe", true) then "DuendesEsporas_v2_GLB" else "DuendesEsporas_GLB"
 		importado.Parent = destino.Parent
 	end
 	local errores = {}

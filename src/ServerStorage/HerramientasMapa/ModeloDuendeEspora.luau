@@ -2,12 +2,15 @@
 --[[
 ModeloDuendeEspora (ModuleScript, 2026-12-22): convierte los 5 guardias estaticos del trono (DuendesEsporas.luau;
 plantillas en ServerStorage.PlantillasEnemigos.DuendesEsporas) en enemigos ConfigEnemigos.DuendeEspora para la mision
-del Minero (MisionMineroService). Mismo contrato que ModeloEsqueleto: HumanoidRootPart (unica pieza que colisiona),
+del Demoledor (MisionMineroService). Mismo contrato que ModeloEsqueleto: HumanoidRootPart (unica pieza que colisiona),
 Humanoid y piezas con RolIA / PadreIA / PivoteIA para IAEnemigos.planPorDatos.
 
-En las mallas de Blender los brazos y las piernas van fundidos en "Cuerpo": lo articulable es el cuerpo entero (pivota
-en los pies), el sombrero y las armas. Por eso caminan a saltitos y cada variante se distingue por su postura, su
-sombrero y su arma (AnimadorEnemigos.POSES.DuendeEspora_VarianteN).
+Dos generaciones de plantilla:
+  * ARTICULADA (DuendesEsporas_v2_Roblox.glb: tiene la pieza "Cabeza"): cabeza, brazos con codo y piernas, segun PIEZAS;
+    las articulaciones son los Attachments PivoteX que deja DuendesEsporas.luau en el Cuerpo. Atributo RigArticulado y
+    poses DuendeEsporaArt_VarianteN.
+  * ANTIGUA (DuendesEsporas_6_Roblox.glb): brazos y piernas fundidos en "Cuerpo"; solo se mueven el cuerpo entero (pivota
+    en los pies), el sombrero y las armas, segun DEFS. Poses DuendeEspora_VarianteN.
 
 Uso:  M.crear(padre, id, plantilla, cfSuelo)  -- cfSuelo: entre los pies; su LookVector es hacia donde mira
 ]]
@@ -33,6 +36,28 @@ local DEFS: { [string]: Def } = {
 	Bolsa = { rol = "Bolsa", pivote = 1 },
 }
 
+-- Plantilla articulada. rol = nil: pieza fija a `padre`. pivote: Attachment PivoteX del Cuerpo (nil = lo alto de la pieza)
+type Pieza = { rol: string?, padre: string?, pivote: string?, lado: number?, arma: boolean? }
+local PIEZAS: { [string]: Pieza } = {
+	Cuerpo = { rol = "Cuerpo", pivote = "Cadera" },
+	Cabeza = { rol = "Cabeza", padre = "Cuerpo", pivote = "Cuello" },
+	Sombrero = { padre = "Cabeza" },
+	Esporas = { rol = "Esporas", padre = "Cuerpo", pivote = "Cuello" },
+	PiernaD = { rol = "Pierna", pivote = "MusloD", lado = 1 },
+	PiernaI = { rol = "Pierna", pivote = "MusloI", lado = -1 },
+	BrazoD = { rol = "Brazo", padre = "Cuerpo", pivote = "HombroD", lado = 1, arma = true },
+	BrazoI = { rol = "Brazo", padre = "Cuerpo", pivote = "HombroI", lado = -1 },
+	AntebrazoD = { rol = "Antebrazo", padre = "BrazoD", pivote = "CodoD", lado = 1, arma = true },
+	AntebrazoI = { rol = "Antebrazo", padre = "BrazoI", pivote = "CodoI", lado = -1 },
+	Lanza = { rol = "Arma", padre = "AntebrazoD", pivote = "ManoD", lado = 1, arma = true },
+	Garrote = { rol = "Arma", padre = "AntebrazoD", pivote = "ManoD", lado = 1, arma = true },
+	Mazo = { rol = "Arma", padre = "AntebrazoD", pivote = "ManoD", lado = 1, arma = true },
+	Baston = { rol = "Arma", padre = "AntebrazoD", pivote = "ManoD", lado = 1, arma = true },
+	Orbe = { padre = "Baston" },
+	Escudo = { rol = "Escudo", padre = "AntebrazoI", pivote = "ManoI", lado = -1 },
+	Bolsa = { rol = "Bolsa", padre = "Cuerpo" },
+}
+
 local function pivoteIA(pieza: BasePart, mundo: Vector3)
 	local at = Instance.new("Attachment")
 	at.Name = "PivoteIA"
@@ -46,11 +71,31 @@ function ModeloDuendeEspora.crear(padre: Instance, id: number, plantilla: Model,
 	local cuerpo = m:FindFirstChild("Cuerpo") :: BasePart?
 	assert(cuerpo and cuerpo:IsA("BasePart"), "[ModeloDuendeEspora] la plantilla no tiene la pieza Cuerpo")
 
+	local articulado = m:FindFirstChild("Cabeza") ~= nil
+	local baston = m:FindFirstChild("Baston")
+	local tope = cfSuelo.Position.Y
 	for _, d in ipairs(m:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			d.CanCollide = false
 			d.CanTouch = false
+			if d == cuerpo or d.Name == "Cabeza" then
+				tope = math.max(tope, d.Position.Y + d.Size.Y / 2)
+			end
+			if articulado then
+				local pz = PIEZAS[d.Name]
+				if pz and pz.rol then
+					d:SetAttribute("RolIA", pz.rol)
+					d:SetAttribute("PadreIA", pz.padre)
+					d:SetAttribute("ConArma", pz.arma == true)
+					d:SetAttribute("LadoIA", pz.lado or 1)
+					local marca = if pz.pivote then cuerpo:FindFirstChild("Pivote" .. pz.pivote) else nil
+					pivoteIA(d, if marca and marca:IsA("Attachment") then marca.WorldPosition else d.Position + Vector3.new(0, d.Size.Y / 2, 0))
+				else
+					d:SetAttribute("SoldarA", if pz then pz.padre else "Cuerpo")
+				end
+				continue
+			end
 			local def = DEFS[d.Name]
 			if d == cuerpo then
 				d:SetAttribute("RolIA", "Cuerpo")
@@ -66,7 +111,16 @@ function ModeloDuendeEspora.crear(padre: Instance, id: number, plantilla: Model,
 		end
 	end
 
-	local alto = cuerpo.Size.Y
+	-- Punto del que sale el hechizo: el orbe del baston (o lo alto del baston en la plantilla antigua)
+	if baston and baston:IsA("BasePart") then
+		local orbe = m:FindFirstChild("Orbe")
+		local punta = Instance.new("Attachment")
+		punta.Name = "PuntoMagia"
+		punta.Parent = baston
+		punta.WorldPosition = if orbe and orbe:IsA("BasePart") then orbe.Position else baston.Position + Vector3.new(0, baston.Size.Y * 0.44, 0)
+	end
+
+	local alto = math.max(2, tope - cfSuelo.Position.Y) -- hasta lo alto de la cabeza, sin el sombrero
 	local hrp = Instance.new("Part")
 	hrp.Name = "HumanoidRootPart"
 	hrp.Size = Vector3.new(3.2, alto, 2.4)
@@ -89,6 +143,7 @@ function ModeloDuendeEspora.crear(padre: Instance, id: number, plantilla: Model,
 	m.Name = nombre
 	m:SetAttribute("TipoEnemigo", MisionMinero.TIPO_ENEMIGO)
 	m:SetAttribute("GiroFrontal", 0)
+	m:SetAttribute("RigArticulado", if articulado then true else nil)
 	m:SetAttribute(MisionMinero.ATR_ES_DUENDE, true)
 	m:SetAttribute(MisionMinero.ATR_ID_DUENDE, nombre)
 	m:SetAttribute(MisionMinero.ATR_ANIMACION, "Variante" .. id)

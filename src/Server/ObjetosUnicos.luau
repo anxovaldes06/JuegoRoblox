@@ -73,7 +73,7 @@ local DEFINICIONES: { [string]: Definicion } = {
 	CascoVikingo = { nombre = "CascoVikingo", marca = "TieneCascoVikingo", visible = "Casco Vikingo", ranura = 0 },
 	HachaVikinga = { nombre = "HachaVikinga", marca = "TieneHachaVikinga", visible = "Hacha Vikinga", ranura = 1 },
 	ArcoEsqueleto = { nombre = "ArcoEsqueleto", marca = "TieneArcoEsqueleto", visible = "Arco Esqueleto", ranura = 1 },
-	-- (2026-12-22) Seta misteriosa: objeto de la mision del Minero (MisionMineroService la entrega, la repone y la
+	-- (2026-12-22) Seta misteriosa: objeto de la mision del Demoledor (MisionMineroService la entrega, la repone y la
 	-- retira). No se elimina ni se guarda en el almacen de Paco.
 	SetaMisteriosa = { nombre = "SetaMisteriosa", marca = "TieneSetaMisteriosa", visible = "Seta misteriosa", ranura = 5 },
 }

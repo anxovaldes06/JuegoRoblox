@@ -7,11 +7,12 @@
 --   * el jugador local se anima al instante desde Voltereta / UsoPipa / UsoPico / UsoFlautaPan;
 --   * los demas jugadores se animan desde AnimacionJugadores, que escucha los atributos del Player que
 --     publica el servidor: AnimVoltereta = Vector2(seq, tipo) (SistemaCombate), AnimPipa = seq
---     (SistemaAlquimista), AnimPico y AnimFlautaPan = Vector2(seq, procedural) (SistemaNPCsChozas).
+--     (SistemaAlquimista), AnimSeta = seq (MisionMineroService), AnimPico y AnimFlautaPan = Vector2(seq, procedural) (SistemaNPCsChozas).
 -- Cada reproduccion es por (personaje, fuente): nunca toca otro personaje y al terminar o cortarse
 -- limpia SOLO su fuente en AnimacionJugador (las juntas vuelven al reposo/Animator).
 -- Si se configura un AnimationId real en los LocalScripts se usa el Animator (que ya se replica solo).
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -254,10 +255,10 @@ local FOTOGRAMAS: { { any } } = {
 AnimacionesExtra.CALADAS_PIPA = { { 0.1, 0.28 }, { 0.62, 0.74 } }
 AnimacionesExtra.EXHALACIONES_PIPA = { { 0.34, 0.55 }, { 0.79, 0.95 } }
 
-local function poseEn(u: number): Pose
-	for i = 1, #FOTOGRAMAS - 1 do
-		local t0, p0 = FOTOGRAMAS[i][1], FOTOGRAMAS[i][2]
-		local t1, p1 = FOTOGRAMAS[i + 1][1], FOTOGRAMAS[i + 1][2]
+local function poseEn(u: number, fotogramas: { { any } }): Pose
+	for i = 1, #fotogramas - 1 do
+		local t0, p0 = fotogramas[i][1], fotogramas[i][2]
+		local t1, p1 = fotogramas[i + 1][1], fotogramas[i + 1][2]
 		if u <= t1 then
 			local k = math.clamp((u - t0) / math.max(1e-3, t1 - t0), 0, 1)
 			return mezclar(p0, p1, suave(k))
@@ -267,7 +268,7 @@ local function poseEn(u: number): Pose
 end
 
 local function posePipa(personaje: Model, u: number)
-	local p = poseEn(u)
+	local p = poseEn(u, FOTOGRAMAS)
 	local F = "pipa"
 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
@@ -282,6 +283,101 @@ end
 function AnimacionesExtra.fumar(personaje: Model)
 	reproducir(personaje, "pipa", AnimacionesExtra.DURACION_PIPA, posePipa, function(p, u)
 		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PIPA) ~= nil
+	end)
+end
+
+--------------------------------------------------------------------------------
+-- SETA MISTERIOSA (2026-12-22): se la lleva a la boca derecha, da dos mordiscos (la cabeza baja a por ella y vuelve),
+-- mastica con la mejilla y se queda un instante mirando al cielo cuando sube el mareo. Mismas juntas que la pipa.
+--------------------------------------------------------------------------------
+
+AnimacionesExtra.DURACION_SETA = 2.4
+AnimacionesExtra.MORDISCO_SETA = 0.36 -- fraccion en la que cae el primer mordisco (el servidor enciende entonces el mareo)
+AnimacionesExtra.NOMBRE_SETA = "SetaMisteriosa"
+
+-- Angulos medidos en Play sobre el avatar: en SETA_BOCA la tapa queda a 0,1 studs de la boca y casi vertical.
+local SETA_ACERCA: Pose = { w = 1, giro = 1.05, alza = 0.3, codo = 1.2, muneca = -0.1, cuello = 0.08, pecho = 0.05 }
+local SETA_BOCA: Pose = { w = 1, giro = 1.2, alza = 0.6, codo = 1.2, muneca = 0, cuello = -0.12, pecho = -0.05 }
+local SETA_MASTICA: Pose = { w = 1, giro = 1.0, alza = 0.3, codo = 1.15, muneca = -0.05, cuello = 0.08, pecho = 0.02 }
+local SETA_UY: Pose = { w = 1, giro = 0.6, alza = 0.3, codo = 1.0, muneca = 0, cuello = 0.38, pecho = 0.12 }
+
+local FOTOGRAMAS_SETA: { { any } } = {
+	{ 0.0, REPOSO },
+	{ 0.2, SETA_ACERCA },
+	{ 0.32, SETA_ACERCA },
+	{ 0.36, SETA_BOCA },
+	{ 0.44, SETA_MASTICA },
+	{ 0.54, SETA_MASTICA },
+	{ 0.6, SETA_BOCA },
+	{ 0.68, SETA_MASTICA },
+	{ 0.8, SETA_UY },
+	{ 0.9, SETA_UY },
+	{ 1.0, REPOSO },
+}
+local MORDISCOS_SETA = { 0.36, 0.6 }
+
+local function poseSeta(personaje: Model, u: number)
+	local p = poseEn(u, FOTOGRAMAS_SETA)
+	local F = "seta"
+	-- masticar: la cabeza sube y baja deprisa entre los dos mordiscos y despues del segundo
+	local mastica = if u > 0.42 and u < 0.8 then math.sin(u * AnimacionesExtra.DURACION_SETA * 24) * 0.05 else 0
+	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles(p.cuello + mastica, 0, 0))
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(p.pecho, 0, 0))
+	controlarJuntas(personaje, F, { "HombroDer", "CodoDer", "MunecaDer" }, p.w)
+end
+
+-- Migas de colores y crujido en la boca
+local function mordisco(personaje: Model)
+	local cabeza = personaje:FindFirstChild("Head")
+	if not cabeza or not cabeza:IsA("BasePart") then
+		return
+	end
+	local boca = Instance.new("Attachment")
+	boca.Name = "BocadoSeta"
+	boca.Position = Vector3.new(0, -cabeza.Size.Y * 0.25, -cabeza.Size.Z * 0.55)
+	boca.Parent = cabeza
+	local migas = Instance.new("ParticleEmitter")
+	migas.Texture = "rbxasset://textures/particles/SquareParticle.png"
+	migas.Color = ColorSequence.new(Color3.fromRGB(170, 84, 206), Color3.fromRGB(236, 224, 198))
+	migas.Lifetime = NumberRange.new(0.4, 0.8)
+	migas.Speed = NumberRange.new(2, 5)
+	migas.SpreadAngle = Vector2.new(60, 60)
+	migas.EmissionDirection = Enum.NormalId.Front
+	migas.Acceleration = Vector3.new(0, -22, 0)
+	migas.Rotation = NumberRange.new(0, 360)
+	migas.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.11), NumberSequenceKeypoint.new(1, 0.04) })
+	migas.Enabled = false
+	migas.Parent = boca
+	migas:Emit(14)
+	local s = Instance.new("Sound")
+	s.SoundId = "rbxasset://sounds/action_footsteps_plastic.mp3" -- incluido en el cliente; agudo y corto suena a crujido
+	s.TimePosition = 0.05
+	s.PlaybackSpeed = 1.9 + math.random() * 0.3
+	s.Volume = 0.7
+	s.RollOffMaxDistance = 40
+	s.Parent = boca
+	s:Play()
+	task.delay(0.22, function()
+		s:Stop()
+	end)
+	Debris:AddItem(boca, 1.2)
+end
+
+-- Se corta sola si deja de llevar la seta en la mano
+function AnimacionesExtra.comerSeta(personaje: Model)
+	local dados = 0
+	reproducir(personaje, "seta", AnimacionesExtra.DURACION_SETA, function(p, u)
+		poseSeta(p, u)
+		local siguiente = MORDISCOS_SETA[dados + 1]
+		if siguiente and u >= siguiente then
+			dados += 1
+			mordisco(p)
+		end
+	end, function(p, u)
+		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_SETA) ~= nil
 	end)
 end
 

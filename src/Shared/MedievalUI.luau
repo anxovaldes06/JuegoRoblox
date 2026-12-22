@@ -275,7 +275,7 @@ local DESCRIPCIONES: { [string]: string } = {
 	LibroDeLosMuertos = "Grimorio antiguo entregado por el Cura. Úsalo de noche en el altar de la cruz y la rosa negra del cementerio. No se puede eliminar.",
 	HachaVikinga = "Botín del Esqueleto Guerrero. Arma principal (hueco 1): hachazos más fuertes que la espada y más rápidos que la maza.",
 	ArcoEsqueleto = "Botín del Esqueleto Arquero. Arma principal (hueco 1): dispara flechas reales hacia donde apuntas (hasta 70 studs).",
-	SetaMisteriosa = "OBJETO DE MISIÓN. La seta que le robaron al Minero. Equípala y haz clic para darle un mordisquito: 15 segundos de mareo de colores. No se gasta, no se vende y no se puede eliminar.",
+	SetaMisteriosa = "OBJETO DE MISIÓN. La seta que le robaron al Demoledor. Equípala y haz clic para darle un mordisquito: 15 segundos de mareo de colores. No se gasta, no se vende y no se puede eliminar.",
 }
 
 -- Objetos especiales de MISION (borde y etiqueta propios en la mochila; el Mercader no los compra)

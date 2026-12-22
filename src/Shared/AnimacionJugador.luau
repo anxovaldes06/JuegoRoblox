@@ -1,7 +1,7 @@
 --!strict
 -- AnimacionJugador (solo cliente): mezcla animaciones procedurales sobre las juntas de un personaje.
 --
--- Cada fuente ("escudo", "espada", "pipa", "pico", "flauta", "voltereta") aporta una rotacion por junta,
+-- Cada fuente ("escudo", "espada", "pipa", "seta", "pico", "flauta", "voltereta") aporta una rotacion por junta,
 -- expresada en los ejes de Part0 (X derecha, Y arriba, -Z delante). El modulo las multiplica en un orden
 -- fijo, de modo que varias fuentes pueden mover juntas compartidas (p. ej. la cintura) sin pisarse.
 -- Las contribuciones pueden llevar traslacion (p. ej. Raiz: agacharse).
@@ -53,7 +53,7 @@ local AnimacionJugador = {}
 
 -- Orden de composicion. Toda fuente que use el modulo DEBE estar aqui (si no, sus rotaciones se ignoran).
 -- "montura" (pose de jinete, AnimacionesExtra.montar) va la primera: los tajos y la guardia se suman encima.
-local ORDEN_FUENTES = { "montura", "escudo", "espada", "pipa", "pico", "flauta", "voltereta", "linterna" }
+local ORDEN_FUENTES = { "montura", "escudo", "espada", "pipa", "seta", "pico", "flauta", "voltereta", "linterna" }
 AnimacionJugador.FUENTES = ORDEN_FUENTES
 
 local rigs: { [Model]: Rig } = {}

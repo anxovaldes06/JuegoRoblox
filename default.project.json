@@ -452,6 +452,12 @@
         "ModeloDuendeEspora": {
           "$path": "src/ServerStorage/HerramientasMapa/ModeloDuendeEspora.luau"
         },
+        "ModelosGolems": {
+          "$path": "src/ServerStorage/HerramientasMapa/ModelosGolems.luau"
+        },
+        "MejorarZonasEnemigos": {
+          "$path": "src/ServerStorage/HerramientasMapa/MejorarZonasEnemigos.luau"
+        },
         "ColocarMunecoPrueba": {
           "$path": "src/ServerStorage/HerramientasMapa/ColocarMunecoPrueba.luau"
         }

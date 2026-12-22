@@ -63,6 +63,18 @@ local function aplicar(modelo: Model, d: Duende)
 end
 
 local function registrar(inst: Instance)
+	if inst:IsA("BasePart") then
+		-- hechizo del Chaman en vuelo (IAEnemigos): dura un par de segundos, no hace falta seguirlo
+		if not MisionMinero.visiblePara(jugador, inst) then
+			inst.LocalTransparencyModifier = 1
+			for _, d in ipairs(inst:GetDescendants()) do
+				if d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Trail") then
+					d.Enabled = false
+				end
+			end
+		end
+		return
+	end
 	if not inst:IsA("Model") or duendes[inst] then
 		return
 	end
