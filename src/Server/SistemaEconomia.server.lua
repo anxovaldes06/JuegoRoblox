@@ -93,6 +93,7 @@ end
 -- (2026-12-09) Rebalanceo: las mejoras de la Herreria suben algo mas por nivel (la curva de Oro por baja es
 -- ahora mas plana arriba) para que cada nivel cueste ~3-4 bajas de tu tramo. Antes 85 + 65 por nivel.
 local NIVEL_MAX_ARMA = 10
+local NIVEL_MAX_REFUERZO = require(ReplicatedStorage:WaitForChild("Progresion")).NIVEL_MAX_REFUERZO
 local DATOS_GUADANA = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")).RECOMPENSAS.guadana
 local BONO_DANO_MEJORA = 4
 local NIVEL_MATERIAL_ARMA = 5 -- a partir de Nv.5 (para subir a Nv.6..10) pide Oro + material
@@ -133,6 +134,9 @@ local function materialMejoraArma(equipoId: string, nivelActual: number): CosteM
 		return nil
 	end
 	local tramo = nivelActual - NIVEL_MATERIAL_ARMA + 1 -- 1 en Nv.5->6 ... 5 en Nv.9->10
+	if equipoId == "Casco" or equipoId == "Coraza" or equipoId == "Pernera" then
+		tramo = math.ceil(tramo / 2) -- son tres piezas: 1, 1, 2, 2 y 3 lingotes
+	end
 	if equipoId == "Baculo" or equipoId == "Guadana" then
 		return { campo = "Amatista", nombre = "Amatista", cantidad = tramo * 2 }
 	elseif equipoId == "Arco" then
@@ -206,7 +210,7 @@ local function generarHerreria(player: Player)
 			{
 				id = "Espada",
 				nombre = string.format("Forjar Espada (Nivel %d -> %d)", nvEspada, nvEspada + 1),
-				detalle = string.format("Aumenta +4 de dano con espada (Bono actual: +%d)", nvEspada * 4),
+				detalle = string.format("Aumenta +4 de daño con espada (Bono actual: +%d)", nvEspada * 4),
 				costoOro = cEspada,
 				puede = oroActual >= cEspada,
 			},
@@ -236,9 +240,10 @@ local function cercaDeNPC(player: Player, nombre: string, alcance: number): bool
 	return (raiz.Position - npc:GetPivot().Position).Magnitude <= alcance
 end
 
-local function cobrarMejoraArma(player: Player, equipoId: string, nivelActual: number, costoOro: number): boolean
-	if nivelActual >= NIVEL_MAX_ARMA then
-		Aviso:FireClient(player, "Este equipo ya está al nivel máximo (Nv.10)")
+local function cobrarMejoraArma(player: Player, equipoId: string, nivelActual: number, costoOro: number, maximo: number?): boolean
+	local tope = maximo or NIVEL_MAX_ARMA
+	if nivelActual >= tope then
+		Aviso:FireClient(player, string.format("Este equipo ya está al nivel máximo (Nv.%d)", tope))
 		return false
 	end
 	if valorStat(player, "Oro") < costoOro then
@@ -352,11 +357,9 @@ local function forjarEquipo(player: Player, equipoId: any)
 			return
 		end
 		local costo = precioMejoraArmadura(player, equipoId)
-		if oroActual < costo then
-			Aviso:FireClient(player, "Oro insuficiente para reforzar la armadura")
+		if not cobrarMejoraArma(player, equipoId, nivelMejoraArmadura(player, equipoId), costo, NIVEL_MAX_REFUERZO) then
 			return
 		end
-		sumarStat(player, "Oro", -costo)
 		sumarPerfil(player, def.campo, 1)
 		Aviso:FireClient(
 			player,
@@ -379,7 +382,7 @@ MejorarHerreria.OnServerEvent:Connect(function(player: Player, equipoId: any)
 	end
 	cooldownForja[player] = ahora
 	if not cercaDeNPC(player, "NPC_Herrero", ALCANCE_HERRERO) then
-		Aviso:FireClient(player, "Acercate al Herrero para forjar")
+		Aviso:FireClient(player, "Acércate al Herrero para forjar")
 		return
 	end
 	forjarEquipo(player, equipoId)
@@ -423,21 +426,21 @@ end
 -- No pasa por ObjetosUnicos: es un contador del Perfil, no una Tool unica.
 local function comprarPocion(player: Player): boolean
 	if player:GetAttribute("DatosCargados") ~= true then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return false
 	end
 	if valor(player, "Pociones") >= MAX_POCIONES then
-		Aviso:FireClient(player, string.format("Llevas el maximo de pociones (%d)", MAX_POCIONES))
+		Aviso:FireClient(player, string.format("Llevas el máximo de pociones (%d)", MAX_POCIONES))
 		return false
 	end
 	local costo = precioPocion()
 	if valorStat(player, "Oro") < costo then
-		Aviso:FireClient(player, "Oro insuficiente para la Pocion de Curacion")
+		Aviso:FireClient(player, "Oro insuficiente para la Poción de Curación")
 		return false
 	end
 	sumarStat(player, "Oro", -costo)
 	sumarPerfil(player, "Pociones", 1)
-	Aviso:FireClient(player, string.format("Pocion de Curacion comprada (-%d Oro). Bebela desde la barra de pociones [R]", costo))
+	Aviso:FireClient(player, string.format("Poción de Curación comprada (-%d Oro). Bébela desde la barra de pociones [R]", costo))
 	return true
 end
 
@@ -522,7 +525,7 @@ local function usarPocion(player: Player, tipo: string, hueco: number?)
 		return
 	end
 	if player:GetAttribute("DatosCargados") ~= true then
-		avisoPocion(player, "Tus datos aun se estan cargando")
+		avisoPocion(player, "Tus datos aún se están cargando")
 		return
 	end
 	local character = player.Character
@@ -551,7 +554,7 @@ local function usarPocion(player: Player, tipo: string, hueco: number?)
 	}
 	if def.id == "Curacion" then
 		if hum.Health >= hum.MaxHealth then
-			avisoPocion(player, "Ya tienes la vida al maximo")
+			avisoPocion(player, "Ya tienes la vida al máximo")
 			return
 		end
 		usos[def.id] = ahora
@@ -560,7 +563,7 @@ local function usarPocion(player: Player, tipo: string, hueco: number?)
 		hum.Health = math.min(hum.MaxHealth, hum.Health + curacionPocion(hum))
 		datos.curado = math.floor(hum.Health - antes + 0.5)
 		datos.restantes = valor(player, def.campo)
-		Aviso:FireClient(player, string.format("Pocion usada: +%d HP (quedan %d)", datos.curado, datos.restantes))
+		Aviso:FireClient(player, string.format("Poción usada: +%d HP (quedan %d)", datos.curado, datos.restantes))
 	else
 		usos[def.id] = ahora
 		local renovada = Pociones.activo(player, def.id)
@@ -698,11 +701,11 @@ do
 	end
 	bindable.OnInvoke = function(player: any, tipo: any, n: any): (boolean, any)
 		if typeof(player) ~= "Instance" or not player:IsA("Player") then
-			return false, "jugador no valido"
+			return false, "jugador no válido"
 		end
 		local def = Pociones.definicion(tipo)
 		if not def then
-			return false, "tipo de pocion no valido"
+			return false, "tipo de poción no válido"
 		end
 		local p = perfil(player)
 		local v = p and p:FindFirstChild(def.campo)
@@ -738,7 +741,7 @@ local function generarCatalogo(player: Player)
 	local items = {
 		{
 			id = "Pocion",
-			nombre = "Pocion de Curacion",
+			nombre = "Poción de Curación",
 			detalle = string.format("Cura el %d%% de la vida (min. %d HP). Tienes %d [R]", math.floor(FRACCION_CURACION * 100 + 0.5), CURACION_MINIMA, valor(player, "Pociones")),
 			costoOro = precioPocion(),
 			puede = oroActual >= precioPocion() and valor(player, "Pociones") < MAX_POCIONES,
@@ -753,7 +756,7 @@ local function generarCatalogo(player: Player)
 		{
 			id = "Estamina",
 			nombre = "Elixir de Estamina",
-			detalle = string.format("Nivel %d (+10 Estamina maxima)", valor(player, "Estamina")),
+			detalle = string.format("Nivel %d (+10 Estamina máxima)", valor(player, "Estamina")),
 			costoOro = precioEstamina(player),
 			puede = oroActual >= precioEstamina(player),
 		},
@@ -970,7 +973,7 @@ local function procesarRecoleccion(player: Player, modelo: Model)
 	end
 	-- Veta agotada a golpe de Pico (Mineria): no se puede recolectar hasta que se regenere
 	if modelo:GetAttribute("Agotada") == true then
-		Aviso:FireClient(player, "Esta veta esta agotada: espera a que vuelva a brillar")
+		Aviso:FireClient(player, "Esta veta está agotada: espera a que vuelva a brillar")
 		return
 	end
 
@@ -1352,16 +1355,24 @@ local function seccionArmaduras(player: Player): { [string]: any }
 		local def = MEJORA_ARMADURA[tipo]
 		local nivel = nivelMejoraArmadura(player, tipo)
 		local costo = precioMejoraArmadura(player, tipo)
+		local alMaximo = nivel >= NIVEL_MAX_REFUERZO
+		local mat = if alMaximo then nil else materialMejoraArma(tipo, nivel)
+		local tieneMat = not mat or valor(player, mat.campo) >= mat.cantidad
 		table.insert(opciones, {
 			id = tipo,
-			nombre = string.format("Refuerzo de %s · Nv.%d", def.pieza, nivel),
-			descripcion = "+1 Defensa a la pieza puesta en la ranura de " .. string.lower(def.pieza) .. ".",
-			detalleTexto = string.format("Nv.%d → Nv.%d  ·  Defensa +%d", nivel, nivel + 1, nivel + 1),
+			nombre = string.format("Refuerzo de %s · Nv.%d/%d", def.pieza, nivel, NIVEL_MAX_REFUERZO),
+			descripcion = "+1 Defensa por nivel con " .. (if tipo == "Casco" then "un casco puesto." elseif tipo == "Coraza" then "una coraza puesta." else "unas perneras puestas."),
+			detalleTexto = if alMaximo
+				then string.format("Defensa +%d (Máximo)", nivel)
+				else string.format("Defensa +%d → +%d", nivel, nivel + 1),
 			vista = iconoArmadura(player, tipo),
-			costeTexto = string.format("%d Oro", costo),
-			estado = if oro >= costo then "DISPONIBLE" else "ORO INSUFICIENTE",
-			textoBoton = "REFORZAR",
-			habilitado = oro >= costo,
+			costeTexto = textoCosteArma(costo, mat, alMaximo),
+			estado = if alMaximo then "AL MÁXIMO"
+				elseif oro < costo then "ORO INSUFICIENTE"
+				elseif not tieneMat and mat then "FALTA " .. string.upper(mat.nombre)
+				else "DISPONIBLE",
+			textoBoton = if alMaximo then "MÁXIMO" else "REFORZAR",
+			habilitado = not alMaximo and oro >= costo and tieneMat,
 		})
 	end
 	return { id = "Armaduras", nombre = "ARMADURAS", opciones = opciones }
@@ -1454,7 +1465,7 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 		return
 	end
 	if not cercaDeNPC(player, nombreNPC, ALCANCE_HERRERO) then
-		Aviso:FireClient(player, "Acercate al NPC para usar el menu")
+		Aviso:FireClient(player, "Acércate al NPC para usar el menú")
 		return
 	end
 

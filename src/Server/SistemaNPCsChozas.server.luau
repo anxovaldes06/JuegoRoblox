@@ -227,13 +227,13 @@ type Tienda = {
 
 local TIENDA_DEMOLEDOR: Tienda = {
 	titulo = "DEMOLEX - DEMOLEDOR",
-	subtitulo = "Herramientas pesadas de mineria",
+	subtitulo = "Herramientas pesadas de minería",
 	articulos = {
 		{
 			tool = picoTool,
 			nombre = "Pico de Minero",
 			descripcion = string.format(
-				"Pico de hierro forjado con mango de nogal. Equipalo (tecla %d) y haz clic junto a una veta para picar Cuarzo o Carbon.",
+				"Pico de hierro forjado con mango de nogal. Equípalo (tecla %d) y haz clic junto a una veta para picar Cuarzo o Carbón.",
 				RANURA_PICO
 			),
 			precio = PRECIO_PICO,
@@ -242,7 +242,7 @@ local TIENDA_DEMOLEDOR: Tienda = {
 		{
 			tool = linternaTool,
 			nombre = "Linterna de Minero",
-			descripcion = "Farol de aceite con vela en su globo de cristal. Equipala desde la barra rapida o la mochila y haz clic para encenderla o apagarla.",
+			descripcion = "Farol de aceite con vela en su globo de cristal. Equípalo desde la barra rápida o la mochila y haz clic para encenderlo o apagarlo.",
 			precio = PRECIO_LINTERNA,
 			ranura = RANURA_LINTERNA,
 		},
@@ -253,14 +253,14 @@ local TIENDA_DEMOLEDOR: Tienda = {
 }
 
 local TIENDA_MEDICO: Tienda = {
-	titulo = "CHOZA DEL MEDICO BRUJO",
+	titulo = "CHOZA DEL MÉDICO BRUJO",
 	subtitulo = "Reliquias sonoras y espirituales",
 	articulos = {
 		{
 			tool = flautaTool,
 			nombre = "Flauta de Pan",
 			descripcion = string.format(
-				"Zampona de siete canas bendecida. Equipala (tecla %d) y haz clic para tocar una melodia calmante.",
+				"Zampoña de siete cañas bendecida. Equípala (tecla %d) y haz clic para tocar una melodía calmante.",
 				RANURA_FLAUTA
 			),
 			precio = PRECIO_FLAUTA,
@@ -329,9 +329,9 @@ local function procesarCompra(player: Player, tienda: Tienda, art: Articulo)
 		local marca = ObjetosUnicos.marcaDe(player, nombreTool)
 		local requisito = if tienda.requisito then tienda.requisito(player) else nil
 		if player:GetAttribute("DatosCargados") ~= true or not oro or not marca then
-			responder("Tus datos aun se estan cargando", false)
+			responder("Tus datos aún se están cargando", false)
 		elseif not cercaDe(player, tienda.npc) then
-			responder("Acercate mas para comerciar", false)
+			responder("Acércate más para comerciar", false)
 		elseif requisito then
 			responder("Tienda bloqueada: " .. requisito, false)
 		elseif ObjetosUnicos.sincronizar(player, nombreTool) then
@@ -350,7 +350,7 @@ local function procesarCompra(player: Player, tienda: Tienda, art: Articulo)
 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
 				return nil
 			end
-			responder(string.format("%s comprado (-%d Oro). Equipalo con la tecla %d", art.nombre, art.precio, art.ranura), true)
+			responder(string.format("%s comprado (-%d Oro). Equípalo con la tecla %d", art.nombre, art.precio, art.ranura), true)
 			Aviso:FireClient(player, string.format("Nueva herramienta en la ranura %d: %s", art.ranura, art.nombre))
 		end
 		return nil

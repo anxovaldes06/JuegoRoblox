@@ -26,6 +26,7 @@ local Workspace = game:GetService("Workspace")
 
 local AnimacionesExtra = require(ReplicatedStorage:WaitForChild("AnimacionesExtra"))
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 
@@ -441,7 +442,7 @@ local function hablarMinero(player: Player, estado: number)
 			frase = "«¡Maldita sea mi suerte! Un duende de Mushroom Forest me ha robado la seta con extrañas propiedades que "
 				.. "encontré en lo más hondo de la mina. Se la habrá llevado a su rey, que la guarda tras cinco guardias. "
 				.. "Hasta que no la recupere no pienso vender ni un clavo. ¿Me la traes?»",
-			objetivo = "Derrota a los 5 duendes y trae la seta. Recompensa: abre su tienda",
+			objetivo = string.format("Derrota a los 5 duendes y trae la seta. Recompensa: abre su tienda, %s · Nivel recomendado: %d", Progresion.textoRecompensa("Demoledor"), Progresion.MISIONES.Demoledor.nivel),
 			estado = "NUEVA MISIÓN",
 			opciones = {
 				{ id = "aceptar", texto = "ACEPTAR MISIÓN" },
@@ -570,12 +571,13 @@ local function entregar(player: Player)
 	end
 	cambiarEstado(player, ESTADO.Completada)
 	quitarSeta(player)
-	Aviso:FireClient(player, "¡Misión completada! El Demoledor te abre su tienda")
+	Progresion.pagarMision(player, "Demoledor")
+	Aviso:FireClient(player, "¡Misión completada! " .. Progresion.textoRecompensa("Demoledor") .. ". El Demoledor te abre su tienda")
 	dialogo(player, MisionMinero.DIALOGO_MINERO, {
 		titulo = "Trato hecho",
 		frase = "«¡Mi seta! Entera y sin mordiscos... o eso espero. Un trato es un trato: desde hoy mis picos y mis faroles están "
 			.. "a tu disposición.»",
-		objetivo = "Tienda del Demoledor desbloqueada: Pico y Linterna",
+		objetivo = "Recompensa: " .. Progresion.textoRecompensa("Demoledor") .. " · Tienda desbloqueada: Pico y Linterna",
 		estado = "MISIÓN COMPLETADA",
 		opciones = { OPCION_TIENDA, { id = "cerrar", texto = "CERRAR" } },
 	})
@@ -603,7 +605,7 @@ local function alPrompt(player: Player, id: string)
 	conCerrojo(player, function()
 		local estado = estadoDe(player)
 		if not estado then
-			Aviso:FireClient(player, "Tus datos aun se estan cargando")
+			Aviso:FireClient(player, "Tus datos aún se están cargando")
 		elseif id == MisionMinero.DIALOGO_REY then
 			hablarRey(player, estado)
 		else

@@ -46,6 +46,7 @@ local Workspace = game:GetService("Workspace")
 
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -594,7 +595,7 @@ local function hablar(player: Player)
 	local mision = valorPerfil(player, CAMPO_MISION)
 	local esqueletos = valorPerfil(player, CAMPO_ESQUELETOS)
 	if player:GetAttribute("DatosCargados") ~= true or not jinete or not mision or not esqueletos then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 
@@ -603,7 +604,7 @@ local function hablar(player: Player)
 		dialogo(player, {
 			titulo = "El Cura",
 			frase = "No tengo nada que decirte ahora mismo.",
-			objetivo = "",
+			objetivo = "Quizá más adelante, cuando el Caballero Jinete y el Mago Alfredo hayan hecho las paces",
 			estado = "",
 			boton = "CERRAR",
 		})
@@ -615,7 +616,7 @@ local function hablar(player: Player)
 		dialogo(player, {
 			titulo = "Los muertos no descansan",
 			frase = FRASE_ENCARGO,
-			objetivo = "Misión: derrota a los 5 esqueletos del Cementerio (3 guerreros y 2 arqueros)",
+			objetivo = string.format("Misión: derrota a los 5 esqueletos del Cementerio (3 guerreros y 2 arqueros) · Nivel recomendado: %d", Progresion.MISIONES.Cura.nivel),
 			estado = "NUEVA MISIÓN",
 			opciones = {
 				{ id = "aceptar", texto = "ACEPTAR MISIÓN" },
@@ -630,6 +631,7 @@ local function hablar(player: Player)
 		if n >= TOTAL then
 			-- Estado 3: mision cumplida -> recompensa (mismo frame: marca, mision y entrega)
 			mision.Value = COMPLETADA
+			Progresion.pagarMision(player, "Cura")
 			local entregado = darLibro(player)
 			dialogo(player, {
 				titulo = "El descanso de los muertos",
@@ -637,8 +639,8 @@ local function hablar(player: Player)
 					.. "Muertos. Lo he custodiado en la sacristía durante años, temiendo el día en que hiciera falta. "
 					.. "Llévalo de noche al altar de la cruz y la rosa negra del Cementerio. Que Dios te acompañe.»",
 				objetivo = if entregado
-					then "Recompensa: Libro de los Muertos (en tu mochila [B])"
-					else "Recompensa: Libro de los Muertos (te llegará al reaparecer)",
+					then "Recompensa: Libro de los Muertos (en tu mochila [B]), " .. Progresion.textoRecompensa("Cura")
+					else "Recompensa: Libro de los Muertos (te llegará al reaparecer), " .. Progresion.textoRecompensa("Cura"),
 				estado = "MISIÓN CUMPLIDA",
 				boton = "CONTINUAR",
 			})
@@ -942,7 +944,7 @@ local function invocarEnAltar(player: Player, prompt: ProximityPrompt)
 		return
 	end
 	if player:GetAttribute("DatosCargados") ~= true then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 	if encuentroActivo then

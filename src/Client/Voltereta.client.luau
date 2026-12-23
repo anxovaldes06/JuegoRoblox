@@ -20,6 +20,13 @@
 -- arco de la derecha (ControladorInputs.botonTactil("Rodar"), justo encima del boton de saltar, sin pisarlo):
 -- su velo muestra el enfriamiento y avisa en rojo "SIN EST." si no hay estamina. Se oculta a caballo.
 
+-- (2026-12-23) DASH SOMBRIO: con el Vestido de la Parca puesto, teletransporte corto entre humo negro (16 studs, 7 s de
+-- recarga, 25 de estamina; constantes en AnimacionesExtra.DASH).
+--   PC: doble toque a W/A/S/D (o flechas arriba/abajo) hacia donde te quieres mover. Movil: boton propio "SOMBRA" en el
+--   arco, hacia donde apunta el joystick (quieto = hacia delante). Mando: pulsar el stick izquierdo (L3).
+--   No atraviesa paredes ni salta precipicios: recorre el camino por tramos siguiendo el suelo y se queda en el ultimo
+--   punto libre. Si pasa a traves de enemigos y NPC. No se puede en el aire, a caballo, con el escudo alzado ni rodando.
+
 local ANIMACIONES: { [string]: string } = {
 	Adelante = "", -- <-- AnimationId voltereta hacia delante
 	Atras = "", -- <-- AnimationId voltereta hacia atras
@@ -37,6 +44,7 @@ local Players = game:GetService("Players")
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
@@ -46,6 +54,7 @@ local AnimacionCombateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitFor
 
 local ACCION = "Voltereta"
 local COSTE_POR_DEFECTO = 20
+local COSTE_DASH_REFERENCIA = 18 -- COSTE_VOLTERETA base del servidor: CosteVoltereta / 18 = rebaja de las pociones
 
 local listaEn = 0
 local avisoEstaminaHasta = 0
@@ -217,6 +226,198 @@ local function rodar()
 	end)
 end
 
+--------------------------------------------------------------------------------
+-- DASH SOMBRIO (Vestido de la Parca)
+--------------------------------------------------------------------------------
+
+local DASH = AnimacionesExtra.DASH
+local DashSombra = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DashSombra") :: RemoteEvent
+local VENTANA_DOBLE = 0.27 -- s maximos entre las dos pulsaciones
+local TOQUE_CORTO = 0.2 -- s: la primera pulsacion tiene que ser un toque, no ir andando
+local PASO_DASH = 1.6 -- studs de cada tramo
+local ESCALON = 2.4 -- studs que puede subir en un tramo
+local CAIDA = 6 -- studs que puede bajar en un tramo (mas = precipicio: se queda en el borde)
+local dashListoEn = 0
+player:SetAttribute("DashCooldown", DASH.enfriamiento)
+
+local function llevaVestido(): boolean
+	local char = player.Character
+	return char ~= nil and char:FindFirstChild(DASH.pieza) ~= nil
+end
+
+local function costeDash(): number
+	return DASH.estamina * (costeVoltereta() / COSTE_DASH_REFERENCIA)
+end
+
+local function hayEstaminaDash(): boolean
+	local actual = player:GetAttribute("EstaminaActual")
+	return type(actual) ~= "number" or actual >= costeDash()
+end
+
+-- Ultimo punto libre hacia `direccion`: tramo a tramo, cuerpo contra paredes y rayo al suelo.
+local function destinoDash(char: Model, hum: Humanoid, raiz: BasePart, direccion: Vector3): Vector3?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.CollisionGroup = raiz.CollisionGroup
+	params.RespectCanCollide = true
+	params.IgnoreWater = false
+	local excluir: { Instance } = { char }
+	params.FilterDescendantsInstances = excluir
+	-- Los seres vivos (enemigos, NPC, jugadores) no son pared: se quitan del filtro y se repite
+	local function lanzar(consulta: () -> RaycastResult?): RaycastResult?
+		for _ = 1, 12 do
+			local r = consulta()
+			if not r then
+				return nil
+			end
+			local ser: Model? = r.Instance:FindFirstAncestorOfClass("Model")
+			while ser and not ser:FindFirstChildOfClass("Humanoid") do
+				ser = ser:FindFirstAncestorOfClass("Model")
+			end
+			if not ser then
+				return r
+			end
+			table.insert(excluir, ser)
+			params.FilterDescendantsInstances = excluir
+		end
+		return consulta()
+	end
+	local alturaRaiz = hum.HipHeight + raiz.Size.Y / 2
+	local caja = Vector3.new(1.8, 3.6, 1.8)
+	local centroCaja = 0.7 + caja.Y / 2 -- por encima de los bordillos
+	local pies = raiz.Position - Vector3.new(0, alturaRaiz, 0)
+	local recorrido = 0
+	while recorrido < DASH.distancia - 0.01 do
+		local avance = direccion * math.min(PASO_DASH, DASH.distancia - recorrido)
+		local arriba = pies + Vector3.new(0, ESCALON + 0.3, 0)
+		local suelo = lanzar(function()
+			return Workspace:Raycast(arriba + avance, Vector3.new(0, -(ESCALON + 0.3 + CAIDA), 0), params)
+		end)
+		if not suelo or suelo.Material == Enum.Material.Water or suelo.Normal.Y < 0.5 then
+			break
+		end
+		local sube = math.max(0, suelo.Position.Y - pies.Y)
+		local desde = CFrame.new(pies + Vector3.new(0, centroCaja, 0))
+		if sube > 0.05 and lanzar(function()
+			return Workspace:Blockcast(desde, caja, Vector3.new(0, sube, 0), params)
+		end) then
+			break
+		end
+		if lanzar(function()
+			return Workspace:Blockcast(desde + Vector3.new(0, sube, 0), caja, avance, params)
+		end) then
+			break
+		end
+		pies = suelo.Position
+		recorrido += avance.Magnitude
+	end
+	if recorrido < DASH.minimo then
+		return nil
+	end
+	return pies + Vector3.new(0, alturaRaiz + 0.05, 0)
+end
+
+local function dash(direccion: Vector3?)
+	if rodando or os.clock() < dashListoEn or not llevaVestido() or ControladorInputs.hayMenuAbierto() then
+		return
+	end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local raiz = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or hum.Health <= 0 or not raiz or not raiz:IsA("BasePart") or raiz.Anchored then
+		return
+	end
+	local estado = hum:GetState()
+	if hum.Sit or hum.SeatPart or player:GetAttribute("Montado") == true or player:GetAttribute("Bloqueando") == true
+		or hum.FloorMaterial == Enum.Material.Air
+		or estado == Enum.HumanoidStateType.Swimming
+		or estado == Enum.HumanoidStateType.Climbing
+		or estado == Enum.HumanoidStateType.Ragdoll then
+		return
+	end
+	if not hayEstaminaDash() then
+		player:SetAttribute("DashSinEstamina", os.clock())
+		return
+	end
+	local dir = plano(direccion or hum.MoveDirection)
+	if dir == Vector3.zero then
+		dir = plano(raiz.CFrame.LookVector)
+	end
+	local destino = destinoDash(char, hum, raiz, dir)
+	if not destino then
+		return -- pared o borde pegados: no se gasta
+	end
+	dashListoEn = os.clock() + DASH.enfriamiento
+	player:SetAttribute("DashListoEn", dashListoEn)
+
+	local origen = raiz.Position
+	AnimacionesExtra.dashSombra(char, origen, destino)
+	char:PivotTo(CFrame.lookAt(destino, destino + dir) * raiz.CFrame:ToObjectSpace(char:GetPivot()))
+	raiz.AssemblyLinearVelocity = dir * 14
+	DashSombra:FireServer(origen, destino)
+
+	-- La camara no salta: recorre la distancia en un instante
+	local inicio = os.clock()
+	local conexion: RBXScriptConnection
+	conexion = RunService.Heartbeat:Connect(function()
+		local u = (os.clock() - inicio) / 0.18
+		if u >= 1 or not raiz.Parent then
+			conexion:Disconnect()
+			hum.CameraOffset = Vector3.zero
+			return
+		end
+		hum.CameraOffset = raiz.CFrame:VectorToObjectSpace((origen - destino) * (1 - u) ^ 2)
+	end)
+end
+
+-- PC: doble toque de una direccion. Se compara con la camara, igual que al andar; si se mantiene otra tecla
+-- (W + doble D) el dash sale en diagonal.
+do
+	local TECLAS: { [Enum.KeyCode]: Vector2 } = {
+		[Enum.KeyCode.W] = Vector2.new(0, 1),
+		[Enum.KeyCode.Up] = Vector2.new(0, 1),
+		[Enum.KeyCode.S] = Vector2.new(0, -1),
+		[Enum.KeyCode.Down] = Vector2.new(0, -1),
+		[Enum.KeyCode.A] = Vector2.new(-1, 0),
+		[Enum.KeyCode.D] = Vector2.new(1, 0),
+	}
+	local ultimaTecla: Enum.KeyCode? = nil
+	local pulsadaEn, toqueEn = 0, -1
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		local tecla = input.KeyCode
+		if tecla == Enum.KeyCode.ButtonL3 then
+			dash(nil)
+			return
+		end
+		if not TECLAS[tecla] or UserInputService:GetFocusedTextBox() then
+			return
+		end
+		local ahora = os.clock()
+		local doble = tecla == ultimaTecla and toqueEn > 0 and ahora - pulsadaEn <= VENTANA_DOBLE
+		ultimaTecla, pulsadaEn, toqueEn = tecla, ahora, -1
+		if not doble then
+			return
+		end
+		ultimaTecla = nil
+		local suma = Vector2.zero
+		for t, v in pairs(TECLAS) do
+			if t == tecla or UserInputService:IsKeyDown(t) then
+				suma += v
+			end
+		end
+		local camara = Workspace.CurrentCamera
+		local frente = plano(if camara then camara.CFrame.LookVector else Vector3.zero)
+		if frente ~= Vector3.zero and suma.Magnitude > 0 then
+			dash(frente * suma.Y + frente:Cross(Vector3.yAxis) * suma.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if input.KeyCode == ultimaTecla then
+			toqueEn = if os.clock() - pulsadaEn <= TOQUE_CORTO then os.clock() else -1
+		end
+	end)
+end
+
 -- A caballo (atributo Montado o sentado en la silla) Shift es el GALOPE de ControlMontura: la voltereta no
 -- se dispara y la tecla se deja pasar (ControlMontura lee IsKeyDown, que no depende de CAS).
 local function vaMontado(): boolean
@@ -286,6 +487,10 @@ end)
 -- muestra mientras haya pantalla tactil (el Emulador de Studio la activa a mitad de partida).
 do
 	ControladorInputs.asignarBotonTactil("Rodar", script, "🌀", "RODAR", rodar, nil)
+	ControladorInputs.asignarBotonTactil("Sombra", script, "💨", "SOMBRA", function()
+		dash(nil)
+	end, nil)
+	local MORADO = Color3.fromRGB(150, 96, 214)
 	local ROJO = Color3.fromRGB(226, 76, 76)
 	local acumulado = 0
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -306,6 +511,18 @@ do
 			ControladorInputs.estadoBotonTactil("Rodar", resto / COOLDOWN, string.format("%.1fs", resto), nil, nil)
 		else
 			ControladorInputs.estadoBotonTactil("Rodar", 0, "RODAR", nil, nil)
+		end
+		-- Dash sombrio: el boton solo existe con el Vestido de la Parca puesto
+		local vestido = llevaVestido()
+		player:SetAttribute("DashDisponible", vestido) -- atributo local (lo lee la Hotbar)
+		ControladorInputs.mostrarBotonTactil("Sombra", vestido and hum ~= nil and not hum.Sit, script)
+		local restoDash = dashListoEn - os.clock()
+		if restoDash > 0 then
+			ControladorInputs.estadoBotonTactil("Sombra", restoDash / DASH.enfriamiento, string.format("%.1fs", restoDash), nil, nil)
+		elseif not hayEstaminaDash() then
+			ControladorInputs.estadoBotonTactil("Sombra", 0.6, "SIN EST.", ROJO, ROJO)
+		else
+			ControladorInputs.estadoBotonTactil("Sombra", 0, "SOMBRA", MORADO, nil)
 		end
 	end)
 end

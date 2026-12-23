@@ -269,7 +269,8 @@ function ModeloComercianteClandestino.construir(cfSuelo: CFrame): Model
 	P("AbrigoCuelloGalon", V3(1.46, 0.05, 0.12), tb * CF(0, 1.31, 0.7) * CFrame.Angles(rad(8), 0, 0), MAT.Fabric, c.ribete)
 	for _, s in ipairs({ -1, 1 }) do
 		local n = if s < 0 then "Izq" else "Der"
-		P("Hombro" .. n, V3(1.02, 1.02, 1.02), tb * CF(s * 1.32, 0.84, 0), MAT.Fabric, c.abrigo, { Shape = Enum.PartType.Ball })
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro" .. n, V3(0.96, 0.8, 0.98), tb * CF(s * 1.42, 0.62, 0), MAT.Fabric, c.abrigo)
 		P("AbrigoCuelloLado" .. n, V3(0.1, 0.34, 0.7), tb * CF(s * 0.7, 1.1, 0.26), MAT.Fabric, c.abrigoOscuro)
 		-- Delantero: pano, forro asomando en el canto y galon dorado
 		P("AbrigoPecho" .. n, V3(0.66, 2.0, 0.14), tb * CF(s * 0.72, 0, -0.55), MAT.Fabric, c.abrigo)
@@ -495,10 +496,10 @@ function ModeloComercianteClandestino.construir(cfSuelo: CFrame): Model
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = if lado < 0 then "Izq" else "Der"
 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), MAT.Fabric, c.abrigo)
-		P("CosturaManga" .. n, V3(0.03, 1.2, 0.9), sh * CF(lado * 0.44, -0.6, 0), MAT.Fabric, oscurecer(c.abrigo, 0.68))
+		P("BrazoSup" .. n, V3(0.88, 1.0, 0.88), sh * CF(0, -0.725, 0), MAT.Fabric, c.abrigo)
+		P("CosturaManga" .. n, V3(0.03, 0.95, 0.9), sh * CF(lado * 0.44, -0.725, 0), MAT.Fabric, oscurecer(c.abrigo, 0.68))
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.Fabric, c.abrigo, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.82, 0.72, 0.82), codo * CFrame.Angles(p2 / 2, 0, 0), MAT.Fabric, c.abrigo)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), MAT.Fabric, c.abrigo)
 		P("Puno" .. n, V3(0.86, 0.24, 0.86), el * CF(0, -1.04, 0), MAT.Fabric, c.abrigoOscuro)

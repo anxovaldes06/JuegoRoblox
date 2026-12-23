@@ -28,6 +28,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 local VenenoJugador = require(game:GetService("ServerScriptService"):WaitForChild("VenenoJugador"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -196,12 +197,41 @@ local function filtrar(partes: { BasePart }, nombre: string): { BasePart }
 	return r
 end
 
--- ARANA: Torax (Cuerpo) -> Femur -> Tibia. Abdomen, Head y Ojos van soldados al Torax.
+-- ARANA: Torax (Cuerpo) -> Femur -> Tibia. Head y Ojos van soldados al Torax.
+-- (2026-12-23) El abdomen se articula en el pedicelo y los queliceros (con su colmillo y su gota) en la cabeza.
 local function planArana(raiz: BasePart, marco: CFrame, partes: { BasePart }, plan: Plan): BasePart
 	local torax = buscarParte(partes, { "Torax", "Torso", "Cuerpo" })
 	local nucleo = torax or raiz
 	if torax then
 		plan[torax] = { padre = raiz, motor = true, rol = "Cuerpo", pivote = torax.Position }
+	end
+
+	local pedicelo = buscarParte(partes, { "Pedicelo" })
+	local abdomen = buscarParte(partes, { "Abdomen" })
+	if pedicelo and abdomen then
+		plan[abdomen] = { padre = nucleo, motor = true, rol = "Abdomen", pivote = pedicelo.Position }
+		for _, nombre in ipairs({ "AbdomenTrasero", "ManchaAbdomen", "Hilera" }) do
+			for _, p in ipairs(partes) do
+				if p.Name == nombre then
+					plan[p] = { padre = abdomen, motor = false }
+				end
+			end
+		end
+	end
+	local queliceros: { BasePart } = {}
+	for _, p in ipairs(partes) do
+		if p.Name == "Quelicero" then
+			table.insert(queliceros, p)
+			plan[p] = { padre = nucleo, motor = true, rol = "Quelicero", pivote = superior(p), lado = ladoDe(marco, p.Position) }
+		end
+	end
+	for _, p in ipairs(partes) do
+		if p.Name == "Colmillo" or p.Name == "GotaVeneno" then
+			local q = masCercana(queliceros, p.Position)
+			if q then
+				plan[p] = { padre = q, motor = false }
+			end
+		end
 	end
 
 	type InfoFemur = { pivote: Vector3, lejano: Vector3, lado: number, z: number, indice: number }
@@ -962,9 +992,8 @@ local function danoRespaldo(player: Player, e: Enemigo): (number?, boolean, bool
 	end
 	local extra = player:GetAttribute("DefensaArmadura") -- armadura equipada (SistemaInventario)
 	local defensa = math.max(1, valorPerfil(player, "Defensa")) + (if type(extra) == "number" then math.max(0, extra) else 0)
-	-- (2026-12-09) Misma formula que SistemaCombate (ReplicatedStorage.Progresion: 3% por punto, tope 60%)
-	local mitigacion = math.min(0.6, (defensa - 1) * 0.03)
-	local final = math.max(1, math.floor(dano * (1 - mitigacion)))
+	-- Misma formula que SistemaCombate
+	local final = math.max(1, math.floor(dano * (1 - Progresion.mitigacion(defensa))))
 	hum:TakeDamage(final)
 	return final, false, false
 end
@@ -2112,8 +2141,17 @@ local function prepararEnemigo(modelo: Model)
 	}
 	modelo:SetAttribute("Rodando", nil)
 	modelo:SetAttribute("Guardia", nil)
-	-- (2026-12-23) Los esqueletos salen de la tumba (pose de AnimadorEnemigos): hasta entonces ni se mueven ni atacan
-	if tipo == "EsqueletoGuerrero" or tipo == "EsqueletoArquero" then
+	-- (2026-12-23) Animacion de muerte: SistemaCombate deja el cuerpo a la vista estos segundos
+	if type(modelo:GetAttribute("MuerteLenta")) ~= "number" then
+		modelo:SetAttribute("MuerteLenta", ConfigEnemigos.DURACION_MUERTE[tipo])
+	end
+	-- Los esqueletos salen de la tumba siempre; el resto hace su aparicion al volver (pose de AnimadorEnemigos).
+	-- Hasta entonces ni se mueven ni atacan.
+	if
+		tipo == "EsqueletoGuerrero"
+		or tipo == "EsqueletoArquero"
+		or (modelo:GetAttribute("Reaparecido") == true and ConfigEnemigos.DURACION_MUERTE[tipo] ~= nil)
+	then
 		modelo:SetAttribute("NacioEn", Workspace:GetServerTimeNow())
 		modelo:SetAttribute("AturdidoHasta", ahora + ConfigEnemigos.DURACION_NACER)
 		e.proximoAtaque = ahora + ConfigEnemigos.DURACION_NACER + 0.6

@@ -62,8 +62,8 @@ local function construirModelo(nombre: string): Model?
 	local ok = pcall(function()
 		if nombre == "Pico" then
 			ModelosEquipo.aplicarPico(falso)
-		elseif nombre == "PipaDeFumar" then
-			ModelosEquipo.aplicarPipa(falso)
+		elseif nombre == "VaritaBurbujas" then
+			ModelosEquipo.aplicarVarita(falso)
 		elseif nombre == "FlautaDePan" then
 			ModelosEquipo.aplicarFlautaPan(falso)
 		elseif nombre == "Linterna" then

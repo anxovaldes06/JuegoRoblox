@@ -226,7 +226,7 @@ end
 -- OBJETOS: NOMBRE VISIBLE Y VISTA 3D (compartido por Hotbar e Inventario)
 -- ============================================================================
 local NOMBRES_OBJETOS: { [string]: string } = {
-	PipaDeFumar = "Pipa de Fumar",
+	VaritaBurbujas = "Varita de Burbujas",
 	Pico = "Pico de Minero",
 	Linterna = "Linterna Antigua",
 	FlautaDePan = "Flauta de Pan",
@@ -278,7 +278,8 @@ local DESCRIPCIONES: { [string]: string } = {
 	HachaVikinga = "Botín del Esqueleto Guerrero. Arma principal (hueco 1): hachazos más fuertes que la espada y más rápidos que la maza.",
 	ArcoEsqueleto = "Botín del Esqueleto Arquero. Arma principal (hueco 1): dispara flechas reales hacia donde apuntas (hasta 70 studs).",
 	GuadanaEspectral = "Botín de La Parca. Arma principal (hueco 1): tres golpes amplios que además lanzan una hoz morada a media distancia y, con [G], una lanza espectral que atraviesa a 3 enemigos (30 de estamina, cada 4 s). Se mejora en el Herrero.",
-	VestidoParca = "Botín de La Parca. Túnica negra de cuerpo entero para la ranura de Coraza: +11 de Defensa. Tapa el casco y las perneras, que siguen dando su Defensa.",
+	VestidoParca = "Botín de La Parca. Túnica negra de cuerpo entero para la ranura de Coraza: +11 de Defensa. Tapa el casco y las perneras, que siguen dando su Defensa. DASH SOMBRÍO: pulsa dos veces una dirección (botón SOMBRA en móvil) y te desvaneces en humo 16 pasos más allá (25 de estamina, cada 7 s).",
+	VaritaBurbujas = "Varita del Alquimista (tecla 3). Haz clic para soplar burbujas de colores que ven todos los jugadores.",
 	SetaMisteriosa = "OBJETO DE MISIÓN. La seta que le robaron al Demoledor. Equípala y haz clic para darle un mordisquito: 15 segundos de mareo de colores. No se gasta, no se vende y no se puede eliminar.",
 }
 
@@ -615,8 +616,8 @@ end
 function MedievalUI.giroVista(nombre: string): CFrame
 	if nombre == "Espada" then
 		return CFrame.Angles(0, 0, math.rad(-45))
-	elseif nombre == "PipaDeFumar" then
-		return CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-45))
+	elseif nombre == "VaritaBurbujas" then
+		return CFrame.Angles(0, 0, math.rad(-32)) * CFrame.Angles(0, math.rad(78), 0)
 	elseif nombre == "Pico" then
 		return CFrame.Angles(math.rad(12), math.rad(30), math.rad(-42))
 	elseif nombre == "Linterna" then
@@ -658,7 +659,7 @@ end
 -- Copia visual de una Tool (sin scripts, particulas, estelas ni luces) lista para un ViewportFrame.
 function MedievalUI.modeloDeTool(tool: Tool): Model?
 	local visual = tool:FindFirstChild("VisualEspada")
-		or tool:FindFirstChild("VisualPipa")
+		or tool:FindFirstChild("VisualVarita")
 		or tool:FindFirstChild("VisualPico")
 		or tool:FindFirstChild("VisualLinterna")
 		or tool:FindFirstChild("VisualFlautaPan")
@@ -694,7 +695,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 	-- (2026-12-04) El giro del icono tiene que salir SIEMPRE respecto a los ejes del propio objeto (los del
 	-- Handle), si no giroVista lo presenta cada vez de una forma. Antes el modelo heredaba el WorldPivot del
 	-- visual, que en un Model sin PrimaryPart es fijo en el mundo y no sigue a las piezas: tras equipar y
-	-- guardar la Tool (mano, montura, funda...) la Pipa, el Pico o la Maza salian girados al azar. Tampoco
+	-- guardar la Tool (mano, montura, funda...) la Varita, el Pico o la Maza salian girados al azar. Tampoco
 	-- vale el Handle de la Tool: en la mochila del cliente su CFrame puede ir desfasado de las piezas.
 	local handle = tool:FindFirstChild("Handle")
 	local handlePieza: BasePart? = if handle and handle:IsA("BasePart") then handle else nil
@@ -724,7 +725,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 			modelo.WorldPivot = CFrame.new(refLinterna.Position) * giro
 		end
 	elseif copia:IsA("Model") and copia.PrimaryPart then
-		-- Espada, Maza, Pico, Pipa, Flauta: ModelosEquipo deja el pivote del visual en el marco del Handle
+		-- Espada, Maza, Pico, Varita, Flauta: ModelosEquipo deja el pivote del visual en el marco del Handle
 		-- (PrimaryPart + PivotOffset), que viaja con las piezas
 		modelo.WorldPivot = copia:GetPivot()
 	elseif handlePieza then

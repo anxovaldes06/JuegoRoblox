@@ -19,6 +19,9 @@ local Workspace = game:GetService("Workspace")
 local HunterQuestService = require(ServerScriptService:WaitForChild("HunterQuestService"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
+local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
+local ArmaduraHierro = require(ReplicatedStorage:WaitForChild("ArmaduraHierro"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -186,6 +189,64 @@ local function misionMinero(player: Player): { [string]: any }?
 	}
 end
 
+-- (2026-12-23) GUIA de la historia: cuando no hay ninguna mision de historia en curso, una fila del HUD dice cual es el
+-- siguiente paso de la cadena (Demoledor -> Pico -> armaduras -> Jinete y Mago -> Cura -> La Parca). Se ensena al
+-- acercarse al nivel recomendado, para no mandar a un novato a las Minas de Amatista.
+local MARGEN_NIVEL_GUIA = 2
+local function tieneTodas(player: Player, orden: { string }): number
+	local n = 0
+	for _, nombre in ipairs(orden) do
+		if valorPerfil(player, "Tiene" .. nombre) ~= 0 then -- -1 = guardada en el almacen de Paco
+			n += 1
+		end
+	end
+	return n
+end
+
+local function guiaHistoria(player: Player): { [string]: any }?
+	local nivelJugador = stat(player, "Nivel")
+	local nivel = if nivelJugador then nivelJugador.Value else 1
+	local M = Progresion.MISIONES
+	local titulo: string, cuenta: string, progreso: number, meta: number = "", "", 0, 1
+	local recomendado = 1
+
+	if valorPerfil(player, MisionMinero.CAMPO_ESTADO) == MisionMinero.ESTADO.NoIniciada then
+		titulo, recomendado = "Siguiente: habla con el Demoledor", M.Demoledor.nivel
+	elseif valorPerfil(player, "MisionJineteMago") == 0 then
+		local cuarzo, hierro = tieneTodas(player, ArmaduraCuarzo.ORDEN), tieneTodas(player, ArmaduraHierro.ORDEN)
+		if valorPerfil(player, "TienePico") == 0 then
+			titulo = "Siguiente: compra el Pico al Demoledor"
+		elseif cuarzo < #ArmaduraCuarzo.ORDEN then
+			titulo, progreso, meta = "Siguiente: armadura de Cuarzo (Picapedrero)", cuarzo, #ArmaduraCuarzo.ORDEN
+			cuenta = string.format("%d/%d", cuarzo, meta)
+		elseif hierro < #ArmaduraHierro.ORDEN then
+			titulo, progreso, meta = "Siguiente: armadura de Hierro (Herrería)", hierro, #ArmaduraHierro.ORDEN
+			cuenta = string.format("%d/%d", hierro, meta)
+		else
+			titulo, recomendado = "Siguiente: habla con el Caballero Jinete", M.JineteMago.nivel
+		end
+	elseif valorPerfil(player, "MisionJineteMago") == 4 and valorPerfil(player, "MisionCura") == 0 then
+		titulo, recomendado = "Siguiente: habla con el Cura de la iglesia", M.Cura.nivel
+	elseif valorPerfil(player, "MisionCura") == 2 and valorPerfil(player, "JefeCementerioInvocado") == 0 then
+		titulo, recomendado = "La Parca: invócala de noche en el altar del Cementerio", M.Parca.nivel
+	else
+		return nil
+	end
+	if nivel < recomendado - MARGEN_NIVEL_GUIA then
+		return nil
+	end
+	return {
+		mision = "Guia",
+		tipo = "historia",
+		titulo = titulo,
+		progreso = progreso,
+		meta = meta,
+		textoCuenta = if cuenta ~= "" then cuenta elseif recomendado > 1 then string.format("Nv. %d", recomendado) else "",
+		lista = false,
+		prioridad = 1.7,
+	}
+end
+
 -- Todos los contratos de caza abiertos o listos para entregar (varios a la vez). El HUD los lista en este orden:
 -- primero los listos para entregar, luego el contrato que el jugador tocó por última vez y después el resto.
 local function listarMisiones(player: Player): { { [string]: any } }
@@ -236,6 +297,12 @@ local function listarMisiones(player: Player): { { [string]: any } }
 	local minero = misionMinero(player)
 	if minero then
 		table.insert(lista, minero)
+	end
+	if not (historia or cura or minero) then
+		local guia = guiaHistoria(player)
+		if guia then
+			table.insert(lista, guia)
+		end
 	end
 
 	table.sort(lista, function(a, b)
@@ -411,7 +478,8 @@ local function alEntrarJugador(player: Player)
 				end
 			end)
 		end
-		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista", "MisionCura", "EsqueletosCementerio", MisionMinero.CAMPO_ESTADO, MisionMinero.CAMPO_DERROTADOS }) do
+		for _, campo in ipairs({ "MisionJineteMago", "NucleoAmatista", "MisionCura", "EsqueletosCementerio", MisionMinero.CAMPO_ESTADO, MisionMinero.CAMPO_DERROTADOS,
+			"JefeCementerioInvocado", "TienePico", "TieneCascoCuarzo", "TieneCorazaCuarzo", "TienePernerasCuarzo", "TieneCascoHierro", "TieneCorazaHierro", "TienePernerasHierro" }) do
 			task.spawn(function()
 				local v = perfil:WaitForChild(campo, 10)
 				if v and v:IsA("IntValue") then

@@ -205,7 +205,7 @@ local function crearTarjeta(id: string, orden: number): Tarjeta?
 	lblDesc.TextYAlignment = Enum.TextYAlignment.Top
 	local lblEstado = MedievalUI.etiqueta(marco, "Estado", "", UDim2.fromScale(0.36, 0.57), UDim2.fromScale(0.61, 0.1), Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo, izq)
 
-	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.36, 0.71), UDim2.fromScale(0.6, 0.23), Paleta.VerdeActivo)
+	local boton = MedievalUI.botonMedieval(marco, "Forjar", "", UDim2.fromScale(0.36, 0.69), UDim2.fromScale(0.6, 0.21), Paleta.VerdeActivo)
 
 	local t: Tarjeta = {
 		id = id,

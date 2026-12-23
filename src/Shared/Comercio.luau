@@ -2,7 +2,7 @@
 -- Comercio (ReplicatedStorage.Comercio): precio de venta de los materiales de recoleccion en el Mercader y
 -- metadatos para la interfaz (nombre visible y descripcion). Es la unica fuente de verdad de los precios de
 -- VENTA: SistemaEconomia los aplica y el MenuNPCs solo los muestra.
--- Lo que el Mercader NO compra: herramientas (Pico, Linterna, Pipa, Flauta), armas y armaduras (esas se
+-- Lo que el Mercader NO compra: herramientas (Pico, Linterna, Varita, Flauta), armas y armaduras (esas se
 -- funden/forjan en la Herreria) ni objetos unicos (maza).
 --
 -- Balance (2026-12-01): precio x1.2 respecto a la primera tienda y el LingoteHierro paga la fundicion

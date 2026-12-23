@@ -324,7 +324,7 @@ local function construirInterfaz(pizarra: BasePart)
 
 	textoVacio = texto(pergamino, {
 		Name = "SinHeroes",
-		Text = "Aun no hay heroes... !se el primero!",
+		Text = "Aún no hay héroes... ¡sé el primero!",
 		Font = Enum.Font.SourceSansItalic,
 		TextColor3 = C_TINTA_SUAVE,
 		Position = UDim2.fromScale(0.1, 0.5),

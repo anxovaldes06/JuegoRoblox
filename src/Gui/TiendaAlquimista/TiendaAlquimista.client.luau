@@ -138,7 +138,7 @@ local lblMensaje = crear("TextLabel", {
 
 local esperando = false
 
-local function vistaPipa(padre: Instance)
+local function vistaVarita(padre: Instance)
 	local vista = crear("ViewportFrame", {
 		Size = UDim2.fromOffset(92, 92),
 		Position = UDim2.fromOffset(10, 10),
@@ -149,13 +149,13 @@ local function vistaPipa(padre: Instance)
 	}, padre)
 	redondear(vista, 10)
 	local herramienta = Instance.new("Tool")
-	ModelosEquipo.aplicarPipa(herramienta)
+	ModelosEquipo.aplicarVarita(herramienta)
 	local modelo = Instance.new("Model")
-	local visual = herramienta:FindFirstChild("VisualPipa")
+	local visual = herramienta:FindFirstChild("VisualVarita")
 	if visual then
 		visual.Parent = modelo
 	end
-	modelo:PivotTo(CFrame.Angles(math.rad(-90), math.rad(-60), 0))
+	modelo:PivotTo(CFrame.Angles(0, 0, math.rad(-32)) * CFrame.Angles(0, math.rad(78), 0))
 	modelo.Parent = vista
 	local camara = Instance.new("Camera")
 	camara.FieldOfView = 30
@@ -176,8 +176,8 @@ local function crearTarjeta(orden: number, a: { [string]: any })
 	}, lista)
 	redondear(tarjeta, 12)
 
-	if a.id == "PipaDeFumar" then
-		vistaPipa(tarjeta)
+	if a.id == "VaritaBurbujas" then
+		vistaVarita(tarjeta)
 	end
 
 	crear("TextLabel", {
@@ -215,7 +215,7 @@ local function crearTarjeta(orden: number, a: { [string]: any })
 
 	local comprado = a.comprado == true
 	local puede = a.puede == true
-	local textoBoton = if comprado then "YA LA TIENES" elseif puede then "COMPRAR PIPA DE FUMAR" else "ORO INSUFICIENTE"
+	local textoBoton = if comprado then "YA LA TIENES" elseif puede then "COMPRAR VARITA" else "ORO INSUFICIENTE"
 	local boton = crear("TextButton", {
 		Name = "Comprar",
 		AnchorPoint = Vector2.new(1, 0.5),

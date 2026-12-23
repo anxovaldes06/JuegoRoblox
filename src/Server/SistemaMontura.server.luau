@@ -269,7 +269,7 @@ local function motivoNoMontar(player: Player, hum: Humanoid, raiz: BasePart): st
 	end
 	local estructura = dentroDeEstructura(raiz.Position, excluir)
 	if estructura then
-		return "No cabe un caballo aqui dentro: sal al exterior"
+		return "No cabe un caballo aquí dentro: sal al exterior"
 	end
 	return nil
 end
@@ -477,7 +477,7 @@ local guardar: (player: Player, motivo: string?) -> ()
 
 local function invocar(player: Player): (boolean, string?)
 	if not tieneMontura(player) then
-		return false, "Aun no tienes caballo: compralo al Caballero Jinete del establo"
+		return false, "Aún no tienes caballo: cómpralo al Caballero Jinete del establo"
 	end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -492,7 +492,7 @@ local function invocar(player: Player): (boolean, string?)
 	local frente = horizontal(raiz.CFrame.LookVector)
 	local centro = buscarHueco(char, raiz, frente)
 	if not centro then
-		return false, "No hay sitio para tu caballo aqui"
+		return false, "No hay sitio para tu caballo aquí"
 	end
 	local caderaY = caderaEnRaiz(char, raiz)
 	local modelo, raizCaballo, asiento, malla = crearCaballo(player, centro, frente)
@@ -804,7 +804,7 @@ local function comprarCaballo(player: Player)
 	local perfil = player:FindFirstChild("Perfil")
 	local marca = perfil and perfil:FindFirstChild("TieneMontura")
 	if player:GetAttribute("DatosCargados") ~= true or not oro or not oro:IsA("IntValue") or not marca or not marca:IsA("IntValue") then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 	local precio = ConfigMontura.PRECIO_CABALLO
@@ -828,7 +828,7 @@ local function comprarMascota(player: Player, nombre: string)
 	end
 	local b = comprarMascotaBindable
 	if not b then
-		Aviso:FireClient(player, "La tienda de mascotas no esta disponible")
+		Aviso:FireClient(player, "La tienda de mascotas no está disponible")
 		return
 	end
 	local ok, exito, mensaje = pcall(function()
@@ -853,7 +853,7 @@ AccionMenuNPC.OnServerEvent:Connect(function(player: Player, tipo: any, idAccion
 	end
 	ultimaAccion[player] = ahora
 	if not cercaDelJinete(player) then
-		Aviso:FireClient(player, "Acercate al Caballero Jinete para usar el establo")
+		Aviso:FireClient(player, "Acércate al Caballero Jinete para usar el establo")
 		return
 	end
 	if not establoAbierto(player) then
@@ -884,11 +884,11 @@ end)
 -- SistemaMascotas).
 local function abrirEstablo(player: Player): boolean
 	if player:GetAttribute("DatosCargados") ~= true then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return false
 	end
 	if not cercaDelJinete(player) then
-		Aviso:FireClient(player, "Acercate al Caballero Jinete para usar el establo")
+		Aviso:FireClient(player, "Acércate al Caballero Jinete para usar el establo")
 		return false
 	end
 	ultimaAccion[player] = os.clock()

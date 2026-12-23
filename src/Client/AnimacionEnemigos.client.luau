@@ -27,6 +27,16 @@ local function registrar(inst: Instance)
 		return
 	end
 	pendientes[modelo] = true
+	-- (2026-12-23) Los que reaparecen no se ven hasta que empieza su animacion (los duendes: VisibilidadDuendes)
+	local ocultas: { BasePart } = {}
+	if modelo:GetAttribute("Reaparecido") == true and modelo:GetAttribute("EsDuendeEsporaMision") ~= true then
+		for _, d in ipairs(modelo:GetDescendants()) do
+			if d:IsA("BasePart") and d.LocalTransparencyModifier == 0 then
+				d.LocalTransparencyModifier = 1
+				table.insert(ocultas, d)
+			end
+		end
+	end
 	task.spawn(function()
 		-- Con StreamingEnabled las piezas pueden llegar un poco despues
 		local limite = os.clock() + 10
@@ -38,11 +48,19 @@ local function registrar(inst: Instance)
 			if type(tipo) == "string" then
 				local estado = AnimadorEnemigos.crear(modelo, tipo)
 				if estado then
+					for _, d in ipairs(ocultas) do
+						d.LocalTransparencyModifier = 0
+					end
+					table.clear(ocultas)
+					AnimadorEnemigos.actualizar(estado, 1 / 60)
 					activos[modelo] = estado
 					break
 				end
 			end
-			task.wait(0.25)
+			task.wait(0.05)
+		end
+		for _, d in ipairs(ocultas) do
+			d.LocalTransparencyModifier = 0
 		end
 		pendientes[modelo] = nil
 	end)

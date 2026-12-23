@@ -240,11 +240,11 @@ local function procesarCompra(player: Player, nombre: string)
 		local pico = perfil and perfil:FindFirstChild("TienePico")
 		local tienePico = pico ~= nil and pico:IsA("IntValue") and (pico.Value == 1 or pico.Value == ObjetosUnicos.EN_ALMACEN)
 		if player:GetAttribute("DatosCargados") ~= true or not cuarzo or not marca then
-			responder("Tus datos aun se estan cargando", false)
+			responder("Tus datos aún se están cargando", false)
 		elseif not tienePico then
 			responder("Necesitas el Pico de Minero del Demoledor para forjar armadura de cuarzo", false)
 		elseif not cercaDelNPC(player) then
-			responder("Acercate mas al Picapedrero para comerciar", false)
+			responder("Acércate más al Picapedrero para comerciar", false)
 		elseif ObjetosUnicos.sincronizar(player, nombre) then
 			responder(string.format("Ya tienes %s: no puedes forjar otra mientras la tengas", def.visible), false)
 		elseif cuarzo.Value < def.coste then
@@ -260,7 +260,7 @@ local function procesarCompra(player: Player, nombre: string)
 				responder("No se pudo entregar ahora mismo; vuelve a intentarlo", false)
 				return nil
 			end
-			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya esta en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
+			responder(string.format("Has forjado: %s (-%d Cuarzo). Ya está en su ranura de armadura (%s)", def.visible, def.coste, def.tipo), true)
 			Aviso:FireClient(player, string.format("%s en tu mochila [B]: +%d Defensa equipada", def.visible, def.defensa))
 		end
 		return nil

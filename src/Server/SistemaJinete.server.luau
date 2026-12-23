@@ -33,6 +33,7 @@ local Workspace = game:GetService("Workspace")
 local ArmaduraCuarzo = require(ReplicatedStorage:WaitForChild("ArmaduraCuarzo"))
 local ArmaduraHierro = require(ReplicatedStorage:WaitForChild("ArmaduraHierro"))
 local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
+local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
 
 -- Sitio del jinete si hay que crearlo: suelo bajo el caballo y punto hacia el que mira
 local POSICION = Vector3.new(-172.2, 0, 136.8)
@@ -221,7 +222,7 @@ end
 local function hablar(player: Player)
 	local mision = valorPerfil(player, CAMPO_MISION)
 	if player:GetAttribute("DatosCargados") ~= true or not mision then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 
@@ -232,11 +233,12 @@ local function hablar(player: Player)
 
 	if mision.Value == VOLVER_JINETE then
 		mision.Value = COMPLETADA
+		Progresion.pagarMision(player, "JineteMago")
 		dialogo(
 			player,
 			"El perdón del Mago",
 			"«¡El Mago Alfredo me ha perdonado! Gracias, amigo. Desde hoy mi establo está abierto para ti: caballos y mascotas.»",
-			"Recompensa: el establo del Caballero Jinete ya vende caballo y mascotas",
+			"Recompensa: " .. Progresion.textoRecompensa("JineteMago") .. " · El establo ya vende caballo y mascotas",
 			"MISIÓN COMPLETADA"
 		)
 		return
@@ -273,7 +275,7 @@ local function hablar(player: Player)
 		player,
 		"El perdón del Mago",
 		"«Le negué mi ayuda al Mago Alfredo cuando buscaba un objeto en las Cuevas de Amatista. Ve a su torre y pídele que me perdone; hasta entonces mi establo seguirá cerrado.»",
-		"Objetivo: habla con el Mago Alfredo en su torre",
+		string.format("Objetivo: habla con el Mago Alfredo en su torre · Nivel recomendado: %d", Progresion.MISIONES.JineteMago.nivel),
 		"NUEVA MISIÓN"
 	)
 end

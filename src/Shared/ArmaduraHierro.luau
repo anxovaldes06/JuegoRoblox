@@ -14,7 +14,7 @@
 --   * Coste en Lingotes de Hierro: Casco 15, Coraza 25, Perneras 10 (50 en total = 50 Hierro + 50 Carbon).
 --   * Defensa estrictamente escalonada y SUPERIOR al cuarzo (Coraza 5 > Casco 3 > Perneras 2):
 --       Coraza de Hierro 8 > Casco de Hierro 5 > Perneras de Hierro 3   (set completo +16)
---     Se suma a Perfil.Defensa en la mitigacion de SistemaCombate (4% por punto, tope 65% en total).
+--     Se suma a Perfil.Defensa en la mitigacion de SistemaCombate (Progresion.mitigacion).
 --   * Marcas del Perfil (TieneCascoHierro, TieneCorazaHierro, TienePernerasHierro): compra unica mientras se
 --     posea; si la pieza se borra o se pierde vuelve a 0 y el yunque la vuelve a ofrecer.
 --   * PROGRESION (2026-12-01): cada pieza de hierro solo se puede forjar si el jugador TIENE (en ese momento)
@@ -62,7 +62,7 @@ local PIEZAS: { [string]: Pieza } = {
 		defensa = 5,
 		marca = "TieneCascoHierro",
 		requiere = "CascoCuarzo",
-		descripcion = "Yelmo de placas de hierro forjado con visera ranurada, cerco y remaches de laton y puas en la cresta.",
+		descripcion = "Yelmo de placas de hierro forjado con visera ranurada, cerco y remaches de latón y púas en la cresta.",
 	},
 	CorazaHierro = {
 		nombre = "CorazaHierro",
@@ -73,7 +73,7 @@ local PIEZAS: { [string]: Pieza } = {
 		defensa = 8,
 		marca = "TieneCorazaHierro",
 		requiere = "CorazaCuarzo",
-		descripcion = "Peto y espaldar de hierro batido, hombreras dobles con pua, umbo pectoral y faldar de lamas.",
+		descripcion = "Peto y espaldar de hierro batido, hombreras dobles con púa, umbo pectoral y faldar de lamas.",
 	},
 	PernerasHierro = {
 		nombre = "PernerasHierro",
@@ -84,7 +84,7 @@ local PIEZAS: { [string]: Pieza } = {
 		defensa = 3,
 		marca = "TienePernerasHierro",
 		requiere = "PernerasCuarzo",
-		descripcion = "Quijotes, rodilleras y grebas de hierro con correas de cuero y remaches de laton.",
+		descripcion = "Quijotes, rodilleras y grebas de hierro con correas de cuero y remaches de latón.",
 	},
 }
 ArmaduraHierro.PIEZAS = PIEZAS

@@ -8,7 +8,7 @@
 --     y "no". ContinuarDialogoNPC("Paco", opcion) solo vale si se le mostro el dialogo y sigue a <= 18 studs.
 --   * Capacidad: PAGINAS (5) x RANURAS_POR_PAGINA (30) = 150 ranuras "P1_S1" .. "P5_S30". Cada ranura guarda una
 --     herramienta unica ({ t = "tool", id }) o un monton de un material ({ t = "mat", id, n }).
---       - Herramientas: cualquier objeto unico (ObjetosUnicos: Pipa, Pico, Flauta, Linterna, armaduras de cuarzo y
+--       - Herramientas: cualquier objeto unico (ObjetosUnicos: Varita, Pico, Flauta, Linterna, armaduras de cuarzo y
 --         hierro, Maza, Baculo, invocadores de mascota). Al guardarlo su marca del Perfil pasa a EN_ALMACEN (-1): sigue
 --         siendo suyo (no se compra otro), no se reentrega al reaparecer y el inventario no lo da por perdido. Al
 --         retirarlo la marca vuelve a 1 y se entrega con la plantilla registrada (ObjetosUnicos.plantilla).
@@ -341,7 +341,7 @@ local function cargar(player: Player): ({ [string]: Ranura }, boolean)
 		for id, r in pairs(datos.r) do
 			if ranuraValida(id) and type(r) == "table" and type(r.id) == "string" then
 				if r.t == "tool" then
-					ranuras[id] = { t = "tool", id = r.id }
+					ranuras[id] = { t = "tool", id = ObjetosUnicos.idActual(r.id) }
 				elseif r.t == "mat" and MATERIALES[r.id] and type(r.n) == "number" and r.n >= 1 then
 					ranuras[id] = { t = "mat", id = r.id, n = math.floor(r.n) }
 				end
@@ -503,7 +503,7 @@ end
 local function guardar(player: Player, e: Estado, datos: { [string]: any }): (boolean, string)
 	local tipo, id = datos.tipo, datos.id
 	if type(id) ~= "string" then
-		return false, "Objeto no valido"
+		return false, "Objeto no válido"
 	end
 	if id == "SetaMisteriosa" then
 		return false, "Paco: «Esa seta me mira raro. Llévatela a su dueño.»"
@@ -521,7 +521,7 @@ local function guardar(player: Player, e: Estado, datos: { [string]: any }): (bo
 		end
 		local marca = ObjetosUnicos.marcaDe(player, id)
 		if not marca then
-			return false, "Tus datos aun se estan cargando"
+			return false, "Tus datos aún se están cargando"
 		end
 		local destino = destinoPara(e, "tool", id, datos)
 		if not destino then
@@ -558,7 +558,7 @@ local function guardar(player: Player, e: Estado, datos: { [string]: any }): (bo
 		end
 		return true, string.format("Guardado: %s x%d", MATERIALES[id], n)
 	end
-	return false, "Objeto no valido"
+	return false, "Objeto no válido"
 end
 
 local function retirar(player: Player, e: Estado, datos: { [string]: any }): (boolean, string)
@@ -632,7 +632,7 @@ local function mover(e: Estado, datos: { [string]: any }): (boolean, string)
 		end
 	end
 	if not ranuraValida(hasta) or hasta == desde then
-		return false, "Destino no valido"
+		return false, "Destino no válido"
 	end
 	local destino = e.ranuras[hasta :: string]
 	if destino and destino.t == "mat" and origen.t == "mat" and destino.id == origen.id then
@@ -671,7 +671,7 @@ AccionAlmacenPaco.OnServerEvent:Connect(function(player: Player, accion: any, da
 		return
 	end
 	if player:GetAttribute("DatosCargados") ~= true or not e.cargado or not e.reconciliado then
-		responder(player, e, "Tus datos aun se estan cargando", false)
+		responder(player, e, "Tus datos aún se están cargando", false)
 		return
 	end
 	if not cerca(player) then
@@ -714,7 +714,7 @@ end)
 local function hablar(player: Player)
 	local e = estados[player.UserId]
 	if player:GetAttribute("DatosCargados") ~= true or not e or not e.cargado or not e.reconciliado then
-		Aviso:FireClient(player, "Paco: «Un momento, viajero, estoy buscando tus llaves...» (tus datos aun se estan cargando)")
+		Aviso:FireClient(player, "Paco: «Un momento, viajero, estoy buscando tus llaves...» (tus datos aún se están cargando)")
 		return
 	end
 	if not e.puedeGuardar then

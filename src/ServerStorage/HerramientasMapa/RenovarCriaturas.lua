@@ -8,15 +8,17 @@ USO: pega este archivo en la Command Bar y pulsa Enter, o ejecuta:
   loadstring(game.ServerStorage.HerramientasMapa.RenovarCriaturas.Source)()
 Se puede deshacer con Ctrl+Z.
 
-  * Enemigos: cualquier Model "Lobo", "Goblin" o "Arana" con Humanoid dentro de Workspace.MapaMedieval
-    y Workspace.EnemigosMision. El nuevo se apoya en el Terrain bajo su HumanoidRootPart, con el mismo
+  * Enemigos: cualquier Model "Lobo", "Goblin", "Bandido", "Arana", "TrolCaverna", "GuardianAmatista" o "EspirituAmatista"
+    (2026-12-23) con Humanoid dentro de Workspace.MapaMedieval y Workspace.EnemigosMision. El nuevo se apoya en el Terrain bajo su HumanoidRootPart, con el mismo
     giro (respeta el atributo GiroFrontal de los modelos viejos) y en la misma carpeta.
   * Nodos de Tela: los Model "NodoTela_N" de MapaMedieval.ZonaTela.NodosTela (mismo nombre, sitio y giro).
     Los arboles con tela (ArbolConTela_N) no se tocan.
   * Campamento goblin: (re)crea MapaMedieval.ZonaGoblins.EstacasYTaparrabos (tendedero de taparrabos,
     estacas defensivas, estacas trofeo y pila de estacas), comprobando que cada elemento no choque con
     nada; los que no caben se saltan.
-  * Lo ya renovado (atributo ModeloVersion = 2) se salta: ejecutarlo dos veces no duplica nada.
+  * Guardias del Duende Rey (2026-12-23): los 5 duendes de Workspace["Mushroom Forest"].DuendesEsporas, en su mismo sitio y
+    con su nombre (ModeloDuendeEspora.estatico; en Play MisionMineroService los cambia por los vivos).
+  * Lo ya renovado (atributo ModeloVersion al dia) se salta: ejecutarlo dos veces no duplica nada.
   * Si reconstruyes el mapa, el constructor ya usa estos modelos (no hace falta volver a ejecutarlo).
 Se carga ModelosCriaturas con loadstring (y no con require) para usar siempre la version actual del modulo.
 ]]
@@ -68,10 +70,24 @@ local function cfSueloDe(modelo: Model): CFrame?
 	return CFrame.lookAt(p, p + mirar.Unit)
 end
 
+-- Otro modulo de HerramientasMapa en su version actual (el clon no usa la cache de require)
+local function cargarModulo(nombre: string): any
+	local m = (herramientas :: Instance):FindFirstChild(nombre)
+	assert(m and m:IsA("ModuleScript"), "falta HerramientasMapa." .. nombre)
+	return (require :: any)(m:Clone())
+end
+
 local CONSTRUCTORES: { [string]: (padre: Instance, cf: CFrame, semilla: number?) -> Model } = {
 	Lobo = ModelosCriaturas.lobo,
 	Goblin = ModelosCriaturas.goblin,
+	Bandido = ModelosCriaturas.bandido,
 	Arana = ModelosCriaturas.arana,
+	TrolCaverna = ModelosCriaturas.trol,
+	GuardianAmatista = ModelosCriaturas.guardian,
+	EspirituAmatista = function(padre: Instance, cf: CFrame, _semilla: number?): Model
+		local m = (cargarModulo("ModeloEspirituAmatista").crear(padre, nil, cf))
+		return m
+	end,
 }
 
 local CollectionService = game:GetService("CollectionService")
@@ -90,6 +106,7 @@ local NO_HEREDAR: { [string]: boolean } = {
 	Rodando = true,
 	AturdidoHasta = true,
 	UltimoAtacante = true,
+	ModeloVersion = true,
 }
 local function heredar(viejo: Model, nuevo: Model)
 	for clave, valor in pairs(viejo:GetAttributes()) do
@@ -103,7 +120,7 @@ local function heredar(viejo: Model, nuevo: Model)
 end
 
 local grabacion = ChangeHistoryService:TryBeginRecording("RenovarCriaturas")
-local cuenta: { [string]: number } = { Lobo = 0, Goblin = 0, Arana = 0, NodoTela = 0, saltados = 0 }
+local cuenta: { [string]: number } = { Lobo = 0, Goblin = 0, Bandido = 0, Arana = 0, TrolCaverna = 0, GuardianAmatista = 0, EspirituAmatista = 0, NodoTela = 0, Duende = 0, saltados = 0 }
 
 local ok, resultado = pcall(function()
 	-- 1) Enemigos
@@ -121,7 +138,7 @@ local ok, resultado = pcall(function()
 		end
 	end
 	for i, viejo in ipairs(viejos) do
-		if viejo:GetAttribute("ModeloVersion") == VERSION then
+		if viejo:GetAttribute("ModeloVersion") == (ModelosCriaturas.VERSIONES[viejo.Name] or VERSION) then
 			cuenta.saltados += 1
 			continue
 		end
@@ -173,6 +190,33 @@ local ok, resultado = pcall(function()
 		local _, n = ModelosCriaturas.decorarCampamentoGoblin(zonaGoblins, centroSuelo, anguloPuerta, 20261128)
 		colocados = n
 	end
+
+	-- 4) Guardias del Duende Rey
+	local bosque = workspace:FindFirstChild("Mushroom Forest")
+	local guardias = bosque and bosque:FindFirstChild("DuendesEsporas")
+	if guardias then
+		local Duendes = cargarModulo("ModeloDuendeEspora")
+		for id, nombre in ipairs(Duendes.PLANTILLAS) do
+			local viejo = guardias:FindFirstChild(nombre)
+			if not viejo or not viejo:IsA("Model") then
+				continue
+			elseif viejo:GetAttribute("ModeloVersion") == ModelosCriaturas.VERSIONES.DuendeEspora then
+				cuenta.saltados += 1
+				continue
+			end
+			local nuevo = Duendes.estatico(guardias, id, viejo:GetPivot())
+			heredar(viejo, nuevo)
+			viejo:Destroy()
+			cuenta.Duende += 1
+		end
+		local rey = guardias:FindFirstChild("DuendeRey")
+		if rey and rey:IsA("Model") and rey:GetAttribute("ModeloVersion") ~= ModelosCriaturas.VERSIONES.DuendeRey then
+			local nuevo = Duendes.rey(guardias, rey:GetPivot())
+			heredar(rey, nuevo)
+			rey:Destroy()
+			cuenta.Duende += 1
+		end
+	end
 	return colocados
 end)
 
@@ -183,10 +227,15 @@ if not ok then
 	error("[RenovarCriaturas] " .. tostring(resultado))
 end
 print(string.format(
-	"[RenovarCriaturas] %d lobos, %d goblins, %d aranas y %d nodos de tela renovados (%d ya estaban); %d elementos de estacas/taparrabos en el campamento goblin",
+	"[RenovarCriaturas] %d lobos, %d goblins, %d bandidos, %d aranas, %d troles, %d guardianes, %d espiritus, %d duendes de esporas y %d nodos de tela renovados (%d ya estaban); %d elementos de estacas/taparrabos en el campamento goblin",
 	cuenta.Lobo,
 	cuenta.Goblin,
+	cuenta.Bandido,
 	cuenta.Arana,
+	cuenta.TrolCaverna,
+	cuenta.GuardianAmatista,
+	cuenta.EspirituAmatista,
+	cuenta.Duende,
 	cuenta.NodoTela,
 	cuenta.saltados,
 	resultado :: number

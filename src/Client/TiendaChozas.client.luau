@@ -35,8 +35,8 @@ fondo.BackgroundTransparency = 0.45
 fondo.BorderSizePixel = 0
 fondo.Parent = gui
 
-local panel = MedievalUI.panelMadera(fondo, "PanelTienda", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.46, 0.52), Vector2.new(0.5, 0.5))
-local limitesPanel = MedievalUI.limitarTamano(panel, Vector2.new(330, 290), Vector2.new(580, 440))
+local panel = MedievalUI.panelMadera(fondo, "PanelTienda", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.46, 0.62), Vector2.new(0.5, 0.5))
+local limitesPanel = MedievalUI.limitarTamano(panel, Vector2.new(330, 340), Vector2.new(580, 470))
 
 local lblTitulo = MedievalUI.etiqueta(
 	panel,
@@ -66,7 +66,7 @@ local lblSubtitulo = MedievalUI.etiqueta(
 	"Subtitulo",
 	"",
 	UDim2.fromScale(0.05, 0.15),
-	UDim2.fromScale(0.60, 0.07),
+	UDim2.fromScale(0.50, 0.07),
 	MedievalUI.Paleta.TextoSecundario,
 	MedievalUI.Fuentes.Cuerpo,
 	Enum.TextXAlignment.Left
@@ -76,8 +76,8 @@ local lblOro = MedievalUI.etiqueta(
 	panel,
 	"Oro",
 	"Oro: 0",
-	UDim2.fromScale(0.66, 0.15),
-	UDim2.fromScale(0.29, 0.07),
+	UDim2.fromScale(0.56, 0.15),
+	UDim2.fromScale(0.28, 0.07),
 	MedievalUI.Paleta.Oro,
 	MedievalUI.Fuentes.Negrita,
 	Enum.TextXAlignment.Right
@@ -281,23 +281,23 @@ local function ajustarDisposicion(cantidad: number)
 		lblTitulo.Size = UDim2.fromScale(0.76, 0.08)
 		btnCerrar.Size = UDim2.fromScale(0.09, 0.08)
 		lblSubtitulo.Position = UDim2.fromScale(0.05, 0.13)
-		lblSubtitulo.Size = UDim2.fromScale(0.60, 0.055)
-		lblOro.Position = UDim2.fromScale(0.66, 0.13)
-		lblOro.Size = UDim2.fromScale(0.29, 0.055)
+		lblSubtitulo.Size = UDim2.fromScale(0.50, 0.055)
+		lblOro.Position = UDim2.fromScale(0.56, 0.13)
+		lblOro.Size = UDim2.fromScale(0.28, 0.055)
 		listaArticulos.Position = UDim2.fromScale(0.05, 0.20)
 		listaArticulos.Size = UDim2.fromScale(0.90, 0.67)
 		lblMensaje.Position = UDim2.fromScale(0.05, 0.89)
 		lblMensaje.Size = UDim2.fromScale(0.90, 0.08)
 	else
-		panel.Size = UDim2.fromScale(0.46, 0.52)
-		limitesPanel.MinSize = Vector2.new(330, 290)
-		limitesPanel.MaxSize = Vector2.new(580, 440)
+		panel.Size = UDim2.fromScale(0.46, 0.62) -- (2026-12-23) mas alto: la tarjeta (186 px) entra entera
+		limitesPanel.MinSize = Vector2.new(330, 340)
+		limitesPanel.MaxSize = Vector2.new(580, 470)
 		lblTitulo.Size = UDim2.fromScale(0.76, 0.11)
 		btnCerrar.Size = UDim2.fromScale(0.09, 0.11)
 		lblSubtitulo.Position = UDim2.fromScale(0.05, 0.15)
-		lblSubtitulo.Size = UDim2.fromScale(0.60, 0.07)
-		lblOro.Position = UDim2.fromScale(0.66, 0.15)
-		lblOro.Size = UDim2.fromScale(0.29, 0.07)
+		lblSubtitulo.Size = UDim2.fromScale(0.50, 0.07)
+		lblOro.Position = UDim2.fromScale(0.56, 0.15)
+		lblOro.Size = UDim2.fromScale(0.28, 0.07)
 		listaArticulos.Position = UDim2.fromScale(0.05, 0.24)
 		listaArticulos.Size = UDim2.fromScale(0.90, 0.56)
 		lblMensaje.Position = UDim2.fromScale(0.05, 0.83)

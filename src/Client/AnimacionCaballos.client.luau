@@ -19,6 +19,13 @@
 	    segun la velocidad horizontal (AssemblyLinearVelocity, que replica la fisica del jinete), cuerpo que
 	    sube y baja, cabeza que cabecea al galope y cola levantada al correr. Parado: respira, mira y mueve
 	    la cola como el del jinete.
+	    (2026-12-23) MARCHA NUEVA: tres aires de verdad en lugar de un seno por pata. Paso (4 tiempos, lateral),
+	    trote (2 tiempos, diagonales) y galope (pies, manos y suspension), con transiciones suaves entre ellos.
+	    Cada pata tiene APOYO (el casco va pegado al suelo hacia atras a velocidad constante) y VUELO (se recoge
+	    y se adelanta); el cuerpo bota y cabecea a contratiempo sin arrastrar los cascos, se inclina en las curvas,
+	    frena sentandose atras y el jinete acompana el ritmo con la cintura.
+	  - (2026-12-23) GESTOS en reposo para todos: respiracion, descansar una pata trasera, escarbar con la mano y
+	    sacudir la cabeza. El caballo del Caballero Jinete no mueve el cuerpo (lleva encima al NPC, que es fijo).
 	Todos los modelos deben tener ModelStreamingMode = Atomic (StreamingEnabled esta activo) para que
 	lleguen al cliente con todos sus huesos cuando aparece la etiqueta.
 	Se escribe Bone.CFrame / BasePart.CFrame solo en este cliente; el servidor no ve nada.
@@ -31,6 +38,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local ConfigMontura = require(ReplicatedStorage:WaitForChild("ConfigMontura"))
+local AnimacionJugador = require(ReplicatedStorage:WaitForChild("AnimacionJugador"))
 
 local DISTANCIA = 140
 
@@ -64,7 +72,7 @@ end
 --------------------------------------------------------------------------------
 
 -- lat / arriba: ejes "derecha del caballo" y "vertical del mundo" en el espacio local del hueso en reposo
-type Hueso = { hueso: Bone, reposo: CFrame, lat: Vector3, arriba: Vector3 }
+type Hueso = { hueso: Bone, reposo: CFrame, lat: Vector3, arriba: Vector3, adelante: Vector3 }
 
 type Establo = {
 	modelo: Model,
@@ -74,7 +82,11 @@ type Establo = {
 	cola1: Hueso?,
 	cola2: Hueso?,
 	cuerpo: Hueso?,
-	patas: { Hueso }, -- FL, FR, BL, BR (solo monturas de jugador)
+	patas: { Hueso }, -- FL, FR, BL, BR
+	gesto: string, -- "" | "descansar" | "escarbar" | "sacudir" (en reposo)
+	tGesto: number,
+	pataGesto: number, -- indice en patas
+	proximoGesto: number, -- s que faltan para el siguiente
 	lateral: Vector3, -- eje "derecha" del caballo en mundo (en reposo)
 	frente: Vector3,
 	signoBajar: number,
@@ -93,8 +105,11 @@ type Establo = {
 	cabezaComer: number?,
 	ultimoIntento: number,
 	-- marcha (solo monturas)
-	paso: number, -- fase de la zancada (rad)
+	paso: number, -- fase de la zancada (0..1)
 	marcha: number, -- 0 parado .. 1 galope (suavizado)
+	aceleracion: number, -- studs/s^2 (suavizada; negativa = frena)
+	giro: number, -- rad/s de giro (suavizado; + izquierda)
+	jinete: Model?, -- personaje que lo monta (para que acompane el ritmo)
 	velocidad: number, -- studs/s (suavizada)
 	-- salto (solo monturas, 2026-12-05)
 	aire: boolean, -- en pleno salto o caida
@@ -149,6 +164,7 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 			reposo = x.CFrame,
 			lat = mundo:VectorToObjectSpace(lateral),
 			arriba = mundo:VectorToObjectSpace(Vector3.yAxis),
+			adelante = mundo:VectorToObjectSpace(frente),
 		}
 	end
 
@@ -161,12 +177,10 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 	local signoPata = if casco:Dot(frente) > 0 then 1 else -1
 
 	local patas: { Hueso } = {}
-	if modo == "montura" then
-		for _, nombre in ipairs({ "leg_FL", "leg_FR", "leg_BL", "leg_BR" }) do
-			local hp = h(b(nombre))
-			if hp then
-				table.insert(patas, hp)
-			end
+	for _, nombre in ipairs({ "leg_FL", "leg_FR", "leg_BL", "leg_BR" }) do
+		local hp = h(b(nombre))
+		if hp then
+			table.insert(patas, hp)
 		end
 	end
 
@@ -180,8 +194,12 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 		cabeza = h(cabeza) :: Hueso,
 		cola1 = h(b("tail1")),
 		cola2 = h(b("tail2")),
-		cuerpo = if modo == "montura" then h(b("body")) else nil,
+		cuerpo = if modo ~= "jinete" then h(b("body")) else nil,
 		patas = patas,
+		gesto = "",
+		tGesto = 0,
+		pataGesto = 3,
+		proximoGesto = 3 + math.random() * 5,
 		lateral = lateral,
 		frente = frente,
 		signoBajar = signo,
@@ -198,8 +216,11 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 		cuelloComer = nil,
 		cabezaComer = nil,
 		ultimoIntento = -math.huge,
-		paso = math.random() * math.pi * 2,
+		paso = math.random(),
 		marcha = 0,
+		aceleracion = 0,
+		giro = 0,
+		jinete = nil,
 		velocidad = 0,
 		aire = false,
 		bajando = false,
@@ -221,9 +242,18 @@ local function registrarEstablo(modelo: Instance, modo: string): boolean
 	return true
 end
 
+local FUENTE_RITMO = "monturaRitmo" -- fuente de AnimacionJugador: la cintura del jinete sigue la zancada
+local function soltarJinete(e: Establo)
+	if e.jinete and e.jinete.Parent then
+		AnimacionJugador.limpiarFuente(e.jinete, FUENTE_RITMO)
+	end
+	e.jinete = nil
+end
+
 local function quitarEstablo(modelo: Instance)
 	local e = establos[modelo :: Model]
 	if e then
+		soltarJinete(e)
 		local lista = { e.cuello, e.cabeza, e.cola1, e.cola2, e.cuerpo }
 		for _, p in ipairs(e.patas) do
 			table.insert(lista, p)
@@ -309,6 +339,53 @@ local function poner(hx: Hueso, eje: Vector3, angulo: number, extra: CFrame?)
 	hx.hueso.CFrame = if extra then cf * extra else cf
 end
 
+-- Igual, pero ademas sube `alza` studs el hueso por la vertical del mundo (recoger una pata, botar el cuerpo)
+local function ponerAlzado(hx: Hueso, angulo: number, alza: number)
+	hx.hueso.CFrame = hx.reposo * CFrame.new(hx.arriba * alza) * CFrame.fromAxisAngle(hx.lat, angulo)
+end
+
+-- GESTOS EN REPOSO (2026-12-23). `peso` = 1 parado .. 0 en marcha. Devuelve el giro extra de la cabeza (sacudida),
+-- el cabeceo extra del cuello y, por pata, angulo (+ adelanta) y alzada.
+local GESTOS = { descansar = 6.5, escarbar = 2.4, sacudir = 1.1 } :: { [string]: number }
+local function animarGesto(e: Establo, t: number, dt: number, peso: number, permitido: boolean): (number, number, number, number)
+	if e.gesto == "" then
+		if not permitido or peso < 0.95 then
+			return 0, 0, 0, 0
+		end
+		e.proximoGesto -= dt
+		if e.proximoGesto <= 0 then
+			local x = math.random()
+			local nuevo: string = if x < 0.5 then "descansar" elseif x < 0.75 then "sacudir" else "escarbar"
+			e.gesto = nuevo
+			e.tGesto = 0
+			e.pataGesto = if nuevo == "escarbar" then math.random(1, 2) else math.random(3, 4)
+		end
+		return 0, 0, 0, 0
+	end
+	-- Si echa a andar (o baja a comer) a mitad de un gesto, este acaba enseguida
+	e.tGesto += dt * (if permitido and peso > 0.95 then 1 else 6)
+	local dur = GESTOS[e.gesto]
+	local p = e.tGesto / dur
+	if p >= 1 then
+		e.gesto = ""
+		e.proximoGesto = 4 + math.random() * 7
+		return 0, 0, 0, 0
+	end
+	local gesto: string = e.gesto
+	local w = suave(p * 5) * suave((1 - p) * 5) * peso
+	if gesto == "sacudir" then
+		local fuerza = sin(p * math.pi) * peso
+		return rad(20) * sin(p * math.pi * 7) * fuerza, rad(9) * fuerza, 0, 0
+	elseif gesto == "escarbar" then
+		-- tres zarpazos: la mano se adelanta recogida y rasca hacia atras pegada al suelo
+		local c = (p * 3) % 1
+		local ang = if c < 0.45 then suave(c / 0.45) else 1 - suave((c - 0.45) / 0.55)
+		local alza = if c < 0.45 then sin(c / 0.45 * math.pi) else 0
+		return 0, rad(10) * w, rad(24) * ang * w, 0.32 * alza * w
+	end
+	return 0, rad(3) * w, rad(9) * w, 0.12 * w + 0.02 * sin(t * 2) * w
+end
+
 local function animarCola(e: Establo, t: number, dt: number, alzada: number)
 	local c1, c2 = e.cola1, e.cola2
 	if not c1 then
@@ -369,6 +446,32 @@ local function animarEstablo(e: Establo, t: number, dt: number)
 		cuelloAng += rad(2) * sin(t * 1.1 + f)
 		cabezaAng += rad(3) * sin(t * 0.7 + f * 2)
 		giroLado = rad(10) * sin(t * 0.35 + f)
+	end
+
+	-- (2026-12-23) Cuerpo y patas: respira cargando el peso de un lado a otro, adelanta una mano para llegar a la
+	-- paja y, de pie, algun gesto. El cuerpo se mueve sin arrastrar los cascos.
+	local sacudida, cabeceo, angGesto, alzaGesto = animarGesto(e, t, dt, 1, e.estado == "mirar")
+	giroLado += sacudida
+	cuelloAng += cabeceo
+	local respira = 0.035 * sin(t * 1.3 + f)
+	local cuerpo = e.cuerpo
+	if cuerpo then
+		cuerpo.hueso.CFrame = cuerpo.reposo * CFrame.new(cuerpo.arriba * respira)
+	else
+		respira = 0
+	end
+	for i, pata in ipairs(e.patas) do
+		local ang, alza = 0, -respira
+		if i == 1 then
+			ang += rad(9) * bajada
+		elseif i == 2 then
+			ang -= rad(4) * bajada
+		end
+		if i == e.pataGesto then
+			ang += angGesto
+			alza += alzaGesto
+		end
+		ponerAlzado(pata, e.signoPata * ang, alza)
 	end
 
 	poner(e.cuello, e.cuello.lat, s * cuelloAng)
@@ -499,76 +602,148 @@ local function poseSalto(campo: string, sube: number): number
 	return cima + ((BAJADA :: any)[campo] - cima) * -sube
 end
 
+-- AIRES (2026-12-23). Desfase de cada pata (FL, FR, BL, BR) en fracciones de zancada; los valores de un aire y del
+-- siguiente estan elegidos cerca para que la transicion sea un cambio de ritmo y no un tropezon.
+--   apoyo = parte de la zancada con el casco en el suelo; amp = grados; alza = studs que se recoge la pata en vuelo;
+--   zancada = largos de caballo por ciclo.
+type Aire = { desfase: { number }, apoyo: number, amp: number, alza: number, zancada: number }
+local PASO: Aire = { desfase = { 0.25, 0.75, 1, 0.5 }, apoyo = 0.62, amp = 18, alza = 0.3, zancada = 0.85 }
+local TROTE: Aire = { desfase = { 0.25, 0.75, 0.75, 0.25 }, apoyo = 0.48, amp = 25, alza = 0.55, zancada = 1.3 }
+local GALOPE: Aire = { desfase = { 0.17, 0.3, 0.75, -0.13 }, apoyo = 0.3, amp = 37, alza = 0.7, zancada = 1.8 }
+
+local function mezclar(a: number, b: number, c: number, aTrote: number, aGalope: number): number
+	local x = a + (b - a) * aTrote
+	return x + (c - x) * aGalope
+end
+
+-- Pata en la fase `f` (0..1): x = +1 casco delante .. -1 detras; alza = 0 apoyada .. 1 recogida
+local function cicloPata(f: number, apoyo: number): (number, number)
+	if f < apoyo then
+		return 1 - 2 * f / apoyo, 0
+	end
+	local k = (f - apoyo) / (1 - apoyo)
+	return -cos(k * math.pi), sin(k * math.pi)
+end
+
+-- El jinete acompana: se echa adelante al galopar, bota con la zancada y compensa el salto
+local function ritmoJinete(e: Establo, inclinar: number, ladeo: number)
+	local asiento = e.modelo:FindFirstChild("AsientoMontura", true)
+	local hum = if asiento and asiento:IsA("Seat") then asiento.Occupant else nil
+	local personaje = if hum then hum.Parent else nil
+	if personaje ~= e.jinete then
+		soltarJinete(e)
+		e.jinete = if personaje and personaje:IsA("Model") then personaje else nil
+	end
+	if e.jinete then
+		AnimacionJugador.establecer(e.jinete, FUENTE_RITMO, "Cintura", CFrame.Angles(inclinar, 0, ladeo))
+	end
+end
+
 -- Montura de jugador: patas segun la velocidad horizontal (y pose de salto en el aire)
 local function animarMontura(e: Establo, t: number, dt: number)
 	local v = e.malla.AssemblyLinearVelocity
 	actualizarSalto(e, v.Y, dt)
 	local s0 = e.salto
 	local sube = e.subida
-	local objetivo = Vector3.new(v.X, 0, v.Z).Magnitude
-	e.velocidad += (objetivo - e.velocidad) * math.min(1, dt * 8)
+	local anterior = e.velocidad
+	e.velocidad += (Vector3.new(v.X, 0, v.Z).Magnitude - e.velocidad) * math.min(1, dt * 8)
 	local vel = e.velocidad
+	e.aceleracion += ((vel - anterior) / math.max(dt, 1e-3) - e.aceleracion) * math.min(1, dt * 7)
+	e.giro += (clamp(e.malla.AssemblyAngularVelocity.Y, -4, 4) - e.giro) * math.min(1, dt * 7)
 	local largo = math.max(4, e.malla.Size.X)
+	local escala = largo / 9 -- la montura mide ~9 studs de largo: las alzadas estan medidas para ella
 	-- 0 parado .. ~0.3 paso (14) .. ~0.7 trote (30) .. 1 galope (44), ConfigMontura
-	local marchaObjetivo = clamp(vel / 44, 0, 1)
-	e.marcha += (marchaObjetivo - e.marcha) * math.min(1, dt * 5)
+	e.marcha += (clamp(vel / 44, 0, 1) - e.marcha) * math.min(1, dt * 5)
 	local m = e.marcha
-	-- Zancada: mas larga cuanto mas rapido (0.8 largos de caballo al paso, 1.5 al galope) para que las patas
-	-- no se vuelvan un borron
-	e.paso = (e.paso + vel * dt * (2 * math.pi) / (largo * (0.8 + 0.7 * m))) % (2 * math.pi)
-	local fase = e.paso
-	local galope = clamp((vel - 34) / 8, 0, 1)
-	local amp = rad(6 + 24 * m) * clamp(vel / 3, 0, 1)
-	-- Trote: diagonales (FL+BR / FR+BL). Galope: manos casi juntas y pies juntos, a contratiempo.
-	local desfases = {
-		{ 0, 0 }, -- FL
-		{ math.pi, 0.55 }, -- FR
-		{ math.pi, math.pi + 0.2 }, -- BL
-		{ 0, math.pi + 0.75 }, -- BR
-	}
-	-- Salto: pose del aire mezclada con la marcha; al caer, impacto que amortigua (manos frenando, pies bajo el
-	-- cuerpo, pecho que cede y cabeza que sube). Patas algo desacompasadas (una mano y un pie van por delante).
+	local aTrote = suave((vel - 16) / 8)
+	local aGalope = suave((vel - 33) / 7)
+	-- Al girar en el sitio tambien da pasos
+	local andar = math.max(vel, math.abs(e.giro) * 2.6)
+	local mueve = clamp(andar / 3.5, 0, 1)
+	e.paso = (e.paso + andar * dt / (largo * mezclar(PASO.zancada, TROTE.zancada, GALOPE.zancada, aTrote, aGalope))) % 1
+	local z = e.paso
+	local apoyo = mezclar(PASO.apoyo, TROTE.apoyo, GALOPE.apoyo, aTrote, aGalope)
+	local amp = rad(mezclar(PASO.amp, TROTE.amp, GALOPE.amp, aTrote, aGalope)) * mueve * clamp(0.45 + vel / 20, 0.45, 1)
+	local recoge = mezclar(PASO.alza, TROTE.alza, GALOPE.alza, aTrote, aGalope) * mueve * escala
+	local suelo = 1 - s0
+	local quieto = 1 - clamp(andar / 3, 0, 1)
+	local frena = clamp((-e.aceleracion - 14) / 26, 0, 1) * clamp(vel / 10, 0, 1) * suelo
 	local imp = suave(e.impacto)
+	local dosPi = 2 * math.pi
+
+	-- CUERPO: baja en cada apoyo (dos veces por zancada), al galope cabecea (pecho arriba cuando empujan los pies y
+	-- abajo cuando reciben las manos) y en las curvas se inclina hacia dentro
+	local bote = (-0.035 * (1 - aTrote) * cos(4 * math.pi * z)
+		- 0.09 * aTrote * (1 - aGalope) * cos(4 * math.pi * z)
+		- 0.13 * aGalope * cos(4 * math.pi * (z - 0.3))) * mueve * escala
+	bote = (bote + 0.03 * sin(t * 1.3 + e.fase) * quieto) * suelo - 0.03 * largo * imp - 0.12 * frena * escala
+	local pecho = rad(4.5) * aGalope * cos(dosPi * (z - 0.3)) * suelo + rad(5) * frena
+	pecho += rad(poseSalto("cuerpo", sube)) * s0 - rad(4) * imp
+	local alabeo = (clamp(-e.giro * vel * 0.0016, -rad(6), rad(6)) + rad(1.6) * (1 - aTrote) * mueve * sin(dosPi * z)) * suelo
+	local cuerpo = e.cuerpo
+	if cuerpo then
+		cuerpo.hueso.CFrame = cuerpo.reposo
+			* CFrame.new(cuerpo.arriba * bote)
+			* CFrame.fromAxisAngle(cuerpo.lat, -e.signoBajar * pecho)
+			* CFrame.fromAxisAngle(cuerpo.adelante, alabeo)
+	end
+
+	-- PATAS: ciclo del aire + pose del salto + impacto + gestos. Cuelgan del cuerpo: se les resta su bote para que el
+	-- casco no se hunda ni se despegue.
+	local sacudida, cabeceoGesto, angGesto, alzaGesto = animarGesto(e, t, dt, quieto * suelo, true)
 	local manosAire = rad(poseSalto("manos", sube))
 	local piesAire = rad(poseSalto("pies", sube))
 	for i, pata in ipairs(e.patas) do
-		local d = desfases[i]
-		local desfase = d[1] + (d[2] - d[1]) * galope
-		local ang = amp * sin(fase + desfase)
 		local delantera = i <= 2
+		local desfase = mezclar(PASO.desfase[i], TROTE.desfase[i], GALOPE.desfase[i], aTrote, aGalope)
+		local x, alza = cicloPata((z + desfase) % 1, apoyo)
+		local ang = amp * x + (if delantera then rad(6) else rad(14)) * frena
+		alza = alza * recoge
+		if i == e.pataGesto then
+			ang += angGesto
+			alza += alzaGesto
+		end
 		if s0 > 0.001 then
 			local escalonado = rad(if delantera then 6 else 4) * (if i % 2 == 1 then 1 else -1)
-			local aire = (if delantera then manosAire else piesAire) + escalonado
-			ang = ang * (1 - s0) + aire * s0
+			ang = ang * suelo + ((if delantera then manosAire else piesAire) + escalonado) * s0
+			alza = alza * suelo + (if delantera then 0.35 else 0.15) * escala * s0
 		end
-		if imp > 0.001 then
-			ang += (if delantera then rad(-10) else rad(12)) * imp
-		end
-		poner(pata, pata.lat, e.signoPata * ang)
+		ang += (if delantera then rad(-10) else rad(12)) * imp
+		ponerAlzado(pata, e.signoPata * ang, alza - bote)
 	end
-	-- Cuerpo: dos rebotes por zancada; en el salto el pecho sube al despegar y baja al caer; al aterrizar cede
-	local cuerpo = e.cuerpo
-	if cuerpo then
-		local rebote = 0.012 * largo * m * (0.5 + 0.5 * cos(2 * fase)) * (1 - s0) - 0.03 * largo * imp
-		local pecho = rad(poseSalto("cuerpo", sube)) * s0 - rad(4) * imp
-		local cabeceo = rad(2.5) * galope * sin(fase) * (1 - s0) - e.signoBajar * pecho
-		cuerpo.hueso.CFrame = cuerpo.reposo * CFrame.new(cuerpo.arriba * rebote) * CFrame.fromAxisAngle(cuerpo.lat, cabeceo)
-	end
-	-- Cabeza y cuello: parado mira a los lados; en marcha cabecea con la zancada
+
+	-- CUELLO Y CABEZA: parado mira a los lados; al paso cabecea dos veces por zancada; al galope se estira y se mueve a
+	-- contratiempo del pecho; en las curvas mira hacia dentro y al frenar levanta la cabeza
 	local f = e.fase
 	local s = e.signoBajar
-	local quieto = 1 - clamp(vel / 4, 0, 1)
-	local cuelloAng = rad(2) * sin(t * 1.1 + f) * quieto + (rad(5) * m + rad(6) * galope * sin(fase + 0.6))
-	local cabezaAng = rad(3) * sin(t * 0.7 + f * 2) * quieto - rad(8) * m * (1 - galope) + rad(4) * galope * sin(fase + 1.2)
-	local giroLado = rad(10) * sin(t * 0.35 + f) * quieto
+	local pasea = mueve * (1 - aTrote)
+	local cuelloAng = rad(2) * sin(t * 1.1 + f) * quieto
+		+ rad(4) * pasea * sin(4 * math.pi * z)
+		+ rad(3) * aTrote * (1 - aGalope) * cos(4 * math.pi * z)
+		+ aGalope * (rad(13) + rad(7) * cos(dosPi * (z - 0.38)))
+		- rad(12) * frena
+		+ cabeceoGesto
+	local cabezaAng = rad(3) * sin(t * 0.7 + f * 2) * quieto
+		- rad(2.5) * pasea * sin(4 * math.pi * z - 0.7)
+		- rad(6) * aTrote * (1 - aGalope)
+		- aGalope * (rad(8) + rad(4) * cos(dosPi * (z - 0.3)))
+		+ rad(8) * frena
+	local giroLado = rad(10) * sin(t * 0.35 + f) * quieto + clamp(e.giro * 0.14, -rad(16), rad(16)) + sacudida
 	-- Salto: cuello y cabeza segun la fase (bascula en la cima); al aterrizar la cabeza sube para equilibrar
-	cuelloAng = cuelloAng * (1 - s0) + rad(poseSalto("cuello", sube)) * s0 - rad(8) * imp
-	cabezaAng = cabezaAng * (1 - s0) + rad(poseSalto("cabeza", sube)) * s0 - rad(6) * imp
-	giroLado *= 1 - s0
-	poner(e.cuello, e.cuello.lat, s * cuelloAng)
-	poner(e.cabeza, e.cabeza.lat, s * cabezaAng, if giroLado ~= 0 then CFrame.fromAxisAngle(e.cabeza.arriba, giroLado) else nil)
+	cuelloAng = cuelloAng * suelo + rad(poseSalto("cuello", sube)) * s0 - rad(8) * imp
+	cabezaAng = cabezaAng * suelo + rad(poseSalto("cabeza", sube)) * s0 - rad(6) * imp
+	giroLado *= suelo
+	poner(e.cuello, e.cuello.lat, s * cuelloAng, CFrame.fromAxisAngle(e.cuello.arriba, giroLado * 0.35))
+	poner(e.cabeza, e.cabeza.lat, s * cabezaAng, CFrame.fromAxisAngle(e.cabeza.arriba, giroLado * 0.65))
+
 	-- Cola: levantada al correr y tendida detras en el aire
 	animarCola(e, t, dt, math.max(m, poseSalto("cola", sube) * s0))
+
+	-- Jinete: - = hacia delante
+	local cintura = -rad(3) * aTrote * (1 - aGalope) * (1 + cos(4 * math.pi * z))
+		- aGalope * (rad(11) + rad(5) * cos(dosPi * (z - 0.3)))
+	cintura = cintura * suelo - rad(12) * s0 * sube + rad(6) * frena - rad(10) * imp
+	ritmoJinete(e, cintura, -alabeo * 0.7)
 end
 
 --------------------------------------------------------------------------------

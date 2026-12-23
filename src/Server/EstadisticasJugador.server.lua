@@ -87,7 +87,7 @@ local PERFIL_POR_DEFECTO = {
 	HuecoPocion3 = 3,
 	HuecoPocion4 = 4,
 	HuecoPocionActivo = 1,
-	TienePipa = 0, -- 1 = compro la Pipa de fumar al Alquimista (SistemaAlquimista la entrega al aparecer)
+	TieneVaritaBurbujas = 0, -- 1 = compro la Varita de Burbujas al Alquimista (SistemaAlquimista la entrega al aparecer)
 	TienePico = 0, -- 1 = compro el Pico al Demoledor (SistemaNPCsChozas lo entrega al aparecer)
 	TieneFlautaPan = 0, -- 1 = compro la Flauta de Pan al Medico Brujo (SistemaNPCsChozas la entrega al aparecer)
 	TieneLinterna = 0,
@@ -255,6 +255,16 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 		local vieja = if ok and type(datos) == "table" and type(datos.perfil) == "table" then datos.perfil.TieneZanahoriaDorada else nil
 		if zanahoria.Value < 1 and type(vieja) == "number" and vieja >= 1 then
 			zanahoria.Value = 1
+		end
+	end
+
+	-- (2026-12-23) La Varita de Burbujas sustituye a un objeto retirado del Alquimista: quien lo compro conserva la suya
+	-- (1 = comprada, -1 = guardada en el almacen de Paco)
+	local varita = perfil:FindFirstChild("TieneVaritaBurbujas")
+	if varita and varita:IsA("IntValue") and ok and type(datos) == "table" and type(datos.perfil) == "table" then
+		local vieja = datos.perfil.TienePipa
+		if datos.perfil.TieneVaritaBurbujas == nil and type(vieja) == "number" then
+			varita.Value = math.clamp(vieja, -1, 1)
 		end
 	end
 
@@ -497,7 +507,7 @@ GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any
 		if estamina then
 			puntos.Value -= 1
 			estamina.Value += BONO_ESTAMINA_PUNTO
-			Aviso:FireClient(player, "Estamina maxima aumentada (+10)")
+			Aviso:FireClient(player, "Estamina máxima aumentada (+10)")
 		end
 	elseif atributo == "Vida" then
 		local vida = perfil:FindFirstChild("Vida") :: IntValue?
@@ -505,7 +515,7 @@ GastarPuntoAtributo.OnServerEvent:Connect(function(player: Player, atributo: any
 			puntos.Value -= 1
 			vida.Value += BONO_VIDA_PUNTO
 			aplicarVida(player, true)
-			Aviso:FireClient(player, "Vida maxima aumentada (+25)")
+			Aviso:FireClient(player, "Vida máxima aumentada (+25)")
 		end
 	elseif atributo == "Defensa" then
 		local defensa = perfil:FindFirstChild("Defensa") :: IntValue?

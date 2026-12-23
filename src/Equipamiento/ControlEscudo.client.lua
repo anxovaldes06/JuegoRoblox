@@ -242,7 +242,7 @@ local function alzar()
 		return
 	end
 	if ahoraServidor() < listoEn then
-		mostrarMensaje("ESCUDO: AUN RECARGANDO", C_ENFRIANDO, 0.6)
+		mostrarMensaje("ESCUDO: AÚN RECARGANDO", C_ENFRIANDO, 0.6)
 		return
 	end
 	local estamina = player:GetAttribute("EstaminaActual")

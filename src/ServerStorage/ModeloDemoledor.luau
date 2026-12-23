@@ -206,7 +206,8 @@ function ModeloDemoledor.construir(cfSuelo: CFrame): Model
 	-- TORSO, ROPA DE MINERO (CAMISA + CHALECO + TIRANTES)
 	local torso = P("Torso", V3(2.08, 2.0, 1.06), tb, MAT.Fabric, c.camisa, { CanCollide = true })
 	for _, s in ipairs({ -1, 1 }) do
-		P("Hombro", V3(1.04, 1.04, 1.04), tb * CF(s * 1.34, 0.84, 0), MAT.Fabric, c.camisa, { Shape = Enum.PartType.Ball })
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro", V3(1.0, 0.8, 1.02), tb * CF(s * 1.48, 0.62, 0), MAT.Fabric, c.camisa)
 		P("ChalecoFrente" .. (s < 0 and "I" or "D"), V3(0.82, 1.88, 0.12), tb * CF(s * 0.62, 0.04, -0.56), MAT.Leather, c.chaleco)
 		P("Tirante" .. (s < 0 and "I" or "D"), V3(0.22, 1.92, 0.15), tb * CF(s * 0.52, 0.04, -0.58), MAT.Leather, c.cinto)
 		P("HebillaTirante" .. (s < 0 and "I" or "D"), V3(0.26, 0.16, 0.18), tb * CF(s * 0.52, -0.48, -0.59), MAT.Metal, LATON)
@@ -269,10 +270,11 @@ function ModeloDemoledor.construir(cfSuelo: CFrame): Model
 
 	-- CASCO DE MINERO CON FOCO LUMINOSO
 	local hc = cab * CFrame.Angles(rad(-3), 0, rad(-2))
-	P("CascoCopa", V3(1.42, 0.72, 1.44), hc * CF(0, 0.68, 0), MAT.Metal, c.casco, { Shape = Enum.PartType.Ball })
-	cilindroCF(m, "CascoAla", hc * CF(0, 0.54, -0.04), 0.82, 0.09, MAT.Metal, oscurecer(c.casco, 0.84))
-	P("CascoCresta", V3(0.18, 0.24, 1.3), hc * CF(0, 0.96, 0), MAT.Metal, LATON)
-	P("CascoBanda", V3(1.36, 0.12, 1.38), hc * CF(0, 0.62, 0), MAT.Leather, c.cinto)
+	P("CascoCopa", V3(1.34, 0.36, 1.36), hc * CF(0, 0.8, 0), MAT.Metal, c.casco)
+	P("CascoCima", V3(1.0, 0.18, 1.02), hc * CF(0, 1.06, 0), MAT.Metal, c.casco)
+	P("CascoAla", V3(1.6, 0.09, 1.7), hc * CF(0, 0.54, -0.06), MAT.Metal, oscurecer(c.casco, 0.84))
+	P("CascoCresta", V3(0.2, 0.18, 1.14), hc * CF(0, 1.12, 0), MAT.Metal, LATON)
+	P("CascoBanda", V3(1.38, 0.12, 1.4), hc * CF(0, 0.62, 0), MAT.Leather, c.cinto)
 	local focoCasco = cilindroCF(m, "CascoFoco", hc * CF(0, 0.78, -0.7) * CFrame.Angles(rad(90), 0, 0), 0.22, 0.22, MAT.Metal, LATON)
 	cilindroCF(m, "CascoFocoCristal", hc * CF(0, 0.78, -0.8) * CFrame.Angles(rad(90), 0, 0), 0.16, 0.04, MAT.Neon, c.luz)
 	local luzCasco = Instance.new("PointLight")
@@ -286,10 +288,10 @@ function ModeloDemoledor.construir(cfSuelo: CFrame): Model
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.48, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.92, 1.12, 0.92), sh * CF(0, -0.54, 0), MAT.Fabric, c.camisa)
+		P("BrazoSup" .. n, V3(0.92, 0.88, 0.92), sh * CF(0, -0.66, 0), MAT.Fabric, c.camisa)
 		P("Remango" .. n, V3(0.96, 0.22, 0.96), sh * CF(0, -1.04, 0), MAT.Fabric, oscurecer(c.camisa, 0.84))
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.82, 0.72, 0.82), codo * CFrame.Angles(p2 / 2, 0, 0), MAT.SmoothPlastic, c.piel)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.76, 1.12, 0.76), el * CF(0, -0.54, 0), MAT.SmoothPlastic, c.piel)
 		P("GuantePuno" .. n, V3(0.84, 0.26, 0.84), el * CF(0, -1.0, 0), MAT.Leather, oscurecer(c.guante, 0.85))

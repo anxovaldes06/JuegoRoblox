@@ -244,10 +244,8 @@ end
 
 -- Defensa con la que se mitiga el dano: Perfil.Defensa (minimo 1) + la armadura equipada en A1..A3
 -- (atributo DefensaArmadura que publica SistemaInventario: Coraza de Cuarzo 5 > Casco 3 > Perneras 2).
--- (2026-12-09) Valores en ReplicatedStorage.Progresion: 3% por punto, tope 60% (antes 4% y 65%)
+-- La formula esta en ReplicatedStorage.Progresion.mitigacion (la misma que ensena el panel de atributos)
 local Progresion = require(ReplicatedStorage:WaitForChild("Progresion"))
-local MITIGACION_POR_PUNTO = Progresion.MITIGACION_POR_PUNTO
-local MITIGACION_MAXIMA = Progresion.MITIGACION_MAXIMA
 
 local function defensaTotal(player: Player): number
 	local extra = player:GetAttribute("DefensaArmadura")
@@ -1248,7 +1246,7 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 		return danoReducido, true, guardiaRota
 	end
 
-	local mitigacion = math.min(MITIGACION_MAXIMA, (defensaTotal(player) - 1) * MITIGACION_POR_PUNTO)
+	local mitigacion = Progresion.mitigacion(defensaTotal(player))
 	-- (2026-12-09) Pocion de Aumento de Defensa: x0.75 sobre lo que queda tras Defensa y armadura
 	local danoFinal = math.max(1, math.floor(danoReducido * (1 - mitigacion) * Pociones.factorDanoRecibido(player)))
 	hum:TakeDamage(danoFinal)
@@ -1724,6 +1722,7 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 				local nuevo = proto:Clone()
 				nuevo.Name = modelo.Name
 				nuevo:SetAttribute("PrototipoId", protoId)
+				nuevo:SetAttribute("Reaparecido", true) -- (2026-12-23) IAEnemigos: hace su animacion de aparicion
 				nuevo:PivotTo(pivotOriginal)
 				nuevo.Parent = carpetaPadre
 				modelo:Destroy()
@@ -3029,7 +3028,7 @@ EscudoEstado.OnServerEvent:Connect(function(player: Player, activar: any)
 			return
 		end
 		if not escudoEnMano(player) then
-			Aviso:FireClient(player, "El escudo esta en tu espalda: equipalo con la tecla 2")
+			Aviso:FireClient(player, "El escudo está en tu espalda: equípalo con la tecla 2")
 			sincronizar(player, "enfundado")
 			return
 		end
@@ -3109,6 +3108,53 @@ local function registrarVoltereta(player: Player, tipo: number, procedural: bool
 		v.seq += 1
 		player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
 	end
+end
+
+-- (2026-12-23) DASH SOMBRIO (Vestido de la Parca). Como la voltereta, el cliente se mueve al instante (la fisica de su
+-- personaje es suya) y avisa con origen y destino. Aqui se valida (vestido puesto, vivo, a pie, sin guardia, distancia,
+-- enfriamiento y estamina), se cobra, se da la esquiva y se publica para que los demas clientes vean el humo.
+do
+	local DASH = require(ReplicatedStorage:WaitForChild("AnimacionesExtra")).DASH
+	local DashSombra = asegurarRemote("DashSombra")
+	local ultimos: { [Player]: { t: number, seq: number } } = setmetatable({}, { __mode = "k" }) :: any
+	local function valido(v: any): boolean
+		return typeof(v) == "Vector3" and v == v and v.Magnitude < 1e5
+	end
+	DashSombra.OnServerEvent:Connect(function(player: Player, desde: any, hasta: any)
+		local character = player.Character
+		local hum = character and character:FindFirstChildOfClass("Humanoid")
+		local raiz = character and character:FindFirstChild("HumanoidRootPart")
+		if not character or not hum or hum.Health <= 0 or not raiz or not raiz:IsA("BasePart") or not valido(desde) or not valido(hasta) then
+			return
+		end
+		local e = obtenerEstado(player)
+		if not character:FindFirstChild(DASH.pieza) or hum.Sit or player:GetAttribute("Montado") == true or e.bloqueando then
+			return
+		end
+		if (hasta - desde).Magnitude > DASH.distancia * 1.6 or math.min((raiz.Position - desde).Magnitude, (raiz.Position - hasta).Magnitude) > 20 then
+			return
+		end
+		local u = ultimos[player] or { t = -math.huge, seq = 0 }
+		ultimos[player] = u
+		local ahora = os.clock()
+		if ahora - u.t < DASH.enfriamiento - 0.3 then
+			return -- margen por latencia
+		end
+		if e.estamina < costeEstaminaReal(player, DASH.estamina) - 0.5 then
+			Aviso:FireClient(player, "Estamina insuficiente para el dash")
+			sincronizar(player, "sin_estamina_voltereta")
+			return
+		end
+		gastarEstamina(e, DASH.estamina)
+		sincronizar(player, nil)
+		u.t = ahora
+		u.seq += 1
+		local previa = player:GetAttribute("EsquivaHasta")
+		player:SetAttribute("EsquivaHasta", math.max(if type(previa) == "number" then previa else 0, ahora + DASH.esquiva))
+		player:SetAttribute("DashDesde", desde)
+		player:SetAttribute("DashHasta", hasta)
+		player:SetAttribute("AnimDash", u.seq)
+	end)
 end
 
 -- Animaciones de combate (tajo y voltereta): se validan y se publican para el resto de clientes.

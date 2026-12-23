@@ -599,7 +599,7 @@ local function mostrarMisiones(lista: { { [string]: any } })
 		extra.Size = UDim2.new(1, 0, 0, 12)
 		extra.BackgroundTransparency = 1
 		extra.FontFace = FUENTE_MED
-		extra.Text = string.format("y %d mision%s mas", resto, if resto == 1 then "" else "es")
+		extra.Text = string.format("y %d %s más", resto, if resto == 1 then "misión" else "misiones")
 		extra.TextColor3 = C_SUB
 		extra.TextSize = 11
 		extra.TextXAlignment = Enum.TextXAlignment.Center

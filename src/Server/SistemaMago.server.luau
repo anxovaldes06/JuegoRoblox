@@ -270,7 +270,7 @@ local function hablar(player: Player)
 	local mision = valorPerfil(player, CAMPO_MISION)
 	local nucleo = valorPerfil(player, CAMPO_NUCLEO)
 	if player:GetAttribute("DatosCargados") ~= true or not mision or not nucleo then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 
@@ -337,7 +337,7 @@ end
 
 local function comprarBaculo(player: Player): (boolean, string)
 	if player:GetAttribute("DatosCargados") ~= true then
-		return false, "Tus datos aun se estan cargando"
+		return false, "Tus datos aún se están cargando"
 	end
 	if cantidad(player, CAMPO_MISION) < VOLVER_JINETE then
 		return false, "La tienda del Mago Alfredo aún está cerrada para ti"
@@ -351,7 +351,7 @@ local function comprarBaculo(player: Player): (boolean, string)
 	local amatista = valorPerfil(player, MATERIAL)
 	local marca = ObjetosUnicos.marcaDe(player, NOMBRE_BACULO)
 	if not amatista or not marca then
-		return false, "Tus datos aun se estan cargando"
+		return false, "Tus datos aún se están cargando"
 	end
 	if amatista.Value < PRECIO_AMATISTA then
 		return false, string.format("Te faltan %d de Amatista", PRECIO_AMATISTA - amatista.Value)

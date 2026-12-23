@@ -1102,7 +1102,7 @@ local function mover(origen: string, destino: string)
 	-- Materiales (nunca a la barra), armadura (solo su ranura) y mascota (solo la suya): igual que el servidor
 	local valido, motivo = movimientoValido(origen, destino)
 	if not valido then
-		mostrarAviso(motivo or "Movimiento no valido")
+		mostrarAviso(motivo or "Movimiento no válido")
 		return
 	end
 	ranurasLocales[origen] = otro

@@ -263,11 +263,11 @@ local function fundir(player: Player)
 	local ok, err = pcall(function(): string?
 		local p = horno
 		if player:GetAttribute("DatosCargados") ~= true then
-			Aviso:FireClient(player, "Tus datos aun se estan cargando")
+			Aviso:FireClient(player, "Tus datos aún se están cargando")
 			return nil
 		end
 		if not p or not cerca(player, p, ArmaduraHierro.ALCANCE_HORNO) then
-			Aviso:FireClient(player, "Acercate mas al horno de la Herreria")
+			Aviso:FireClient(player, "Acércate más al horno de la Herrería")
 			return nil
 		end
 		local entradas = ArmaduraHierro.FUNDICION.entradas
@@ -275,7 +275,7 @@ local function fundir(player: Player)
 		local vCarbon = valorPerfil(player, "Carbon")
 		local vLingote = valorPerfil(player, ArmaduraHierro.FUNDICION.salida)
 		if not vHierro or not vCarbon or not vLingote then
-			Aviso:FireClient(player, "Tus datos aun se estan cargando")
+			Aviso:FireClient(player, "Tus datos aún se están cargando")
 			return nil
 		end
 		if vHierro.Value < entradas.Hierro or vCarbon.Value < entradas.Carbon then
@@ -407,14 +407,14 @@ local function procesarForja(player: Player, nombre: string)
 			return nil
 		end
 		if player:GetAttribute("DatosCargados") ~= true or not lingotes or not marca then
-			responder("Tus datos aun se estan cargando", false)
+			responder("Tus datos aún se están cargando", false)
 		elseif not cerca(player, yunque, ArmaduraHierro.ALCANCE_YUNQUE) then
-			responder("Acercate mas al yunque para forjar", false)
+			responder("Acércate más al yunque para forjar", false)
 		elseif ObjetosUnicos.sincronizar(player, nombre) then
 			responder(string.format("Ya tienes %s: no puedes forjar otra mientras la tengas", def.visible), false)
 		elseif #faltanDeCuarzo(player, nombre) > 0 then
 			responder(
-				string.format("Bloqueada: antes necesitas %s (forjala con el Picapedrero)", table.concat(faltanDeCuarzo(player, nombre), ", ")),
+				string.format("Bloqueada: antes necesitas %s (fórjala con el Picapedrero)", table.concat(faltanDeCuarzo(player, nombre), ", ")),
 				false
 			)
 		elseif lingotes.Value < def.coste then
@@ -433,7 +433,7 @@ local function procesarForja(player: Player, nombre: string)
 			-- SistemaInventario la pone en su ranura (A1/A2/A3) si esta libre; si no (p. ej. con la pieza de
 			-- cuarzo puesta) queda en la mochila para cambiarla a mano
 			responder(
-				string.format("Has forjado: %s (-%d Lingotes). Va a su ranura (%s) si esta libre; si no, a tu mochila [B]", def.visible, def.coste, def.tipo),
+				string.format("Has forjado: %s (-%d Lingotes). Va a su ranura (%s) si está libre; si no, a tu mochila [B]", def.visible, def.coste, def.tipo),
 				true
 			)
 			Aviso:FireClient(player, string.format("%s forjada: +%d Defensa al ponerla en su ranura de armadura [B]", def.visible, def.defensa))

@@ -1,6 +1,6 @@
 --!strict
 -- ObjetosUnicos (ModuleScript en ServerScriptService): unica fuente de verdad sobre la POSESION de las
--- herramientas que solo se pueden tener una vez (Pipa, Pico, Flauta de Pan, Linterna, Maza con pinchos), de
+-- herramientas que solo se pueden tener una vez (Varita, Pico, Flauta de Pan, Linterna, Maza con pinchos), de
 -- las piezas de armadura (Casco, Coraza y Perneras de Cuarzo y de Hierro, ver ReplicatedStorage.ArmaduraCuarzo
 -- y ReplicatedStorage.ArmaduraHierro) y de los invocadores de mascota (ReplicatedStorage.Mascotas).
 --
@@ -8,7 +8,7 @@
 --   1. la Tool esta en su Backpack o en su personaje;
 --   2. SistemaInventario la tiene apuntada en una ranura (Player.InventarioDatos M1..M30 / H3..H5 / A1..A3),
 --      lo que cubre el instante de la reaparicion, cuando la Tool aun no se ha vuelto a entregar;
---   3. su marca de Perfil (TienePipa, TienePico, TieneFlautaPan, TieneLinterna, TieneCascoCuarzo,
+--   3. su marca de Perfil (TieneVaritaBurbujas, TienePico, TieneFlautaPan, TieneLinterna, TieneCascoCuarzo,
 --      TieneCorazaCuarzo, TienePernerasCuarzo) vale 1 y el personaje esta reapareciendo (la Tool se esta
 --      recreando).
 -- Si la marca vale 1 pero el objeto no esta en ningun sitio con el personaje vivo y estable, el objeto
@@ -44,8 +44,12 @@ export type Definicion = {
 	ranura: number, -- hueco preferido de la Hotbar (0 = no va en la barra: armadura)
 }
 
+-- (2026-12-23) Objetos que han cambiado de id: SistemaInventario y SistemaAlmacen traducen las partidas guardadas con el
+-- nombre viejo (y EstadisticasJugador, su marca de Perfil). No borrar: sin esto quien lo tenia lo perderia.
+local RENOMBRADOS: { [string]: string } = { PipaDeFumar = "VaritaBurbujas" }
+
 local DEFINICIONES: { [string]: Definicion } = {
-	PipaDeFumar = { nombre = "PipaDeFumar", marca = "TienePipa", visible = "Pipa de fumar", ranura = 3 },
+	VaritaBurbujas = { nombre = "VaritaBurbujas", marca = "TieneVaritaBurbujas", visible = "Varita de Burbujas", ranura = 3 },
 	Pico = { nombre = "Pico", marca = "TienePico", visible = "Pico de Minero", ranura = 4 },
 	FlautaDePan = { nombre = "FlautaDePan", marca = "TieneFlautaPan", visible = "Flauta de Pan", ranura = 5 },
 	Linterna = { nombre = "Linterna", marca = "TieneLinterna", visible = "Linterna de Minero", ranura = 4 },
@@ -102,6 +106,11 @@ local CARPETA_INVENTARIO = "InventarioDatos"
 -- Cerrojo por jugador y objeto: dos entregas en el mismo frame no pueden clonar dos Tools.
 local entregando: { [Player]: { [string]: boolean } } = {}
 local aparecio: { [Player]: number } = {}
+
+-- Id vigente de un objeto guardado con un nombre antiguo
+function ObjetosUnicos.idActual(id: string): string
+	return RENOMBRADOS[id] or id
+end
 
 function ObjetosUnicos.es(nombre: string): boolean
 	return DEFINICIONES[nombre] ~= nil

@@ -253,6 +253,7 @@ MedievalUI.redondear(indicadorRodar, 0.18)
 local bordeRodar = MedievalUI.borde(indicadorRodar, MedievalUI.Paleta.Oro, 1.8)
 
 local veloRodar = Instance.new("Frame")
+veloRodar.Name = "Velo"
 veloRodar.AnchorPoint = Vector2.new(0, 1)
 veloRodar.Position = UDim2.fromScale(0, 1)
 veloRodar.Size = UDim2.fromScale(1, 0)
@@ -265,6 +266,60 @@ veloRodar.Parent = indicadorRodar
 -- (2026-12-09) La voltereta pasa de Q a LeftShift (Q cambia de hueco de pocion; ver BarraPociones)
 MedievalUI.etiqueta(indicadorRodar, "TeclaQ", "SHIFT", UDim2.fromScale(0.06, 0.12), UDim2.fromScale(0.88, 0.4), MedievalUI.Paleta.OroBrillante, MedievalUI.Fuentes.Negrita)
 local lblSubRodar = MedievalUI.etiqueta(indicadorRodar, "SubQ", "RODAR", UDim2.fromScale(0.08, 0.56), UDim2.fromScale(0.84, 0.3), MedievalUI.Paleta.TextoSecundario, MedievalUI.Fuentes.Cuerpo)
+
+-- (2026-12-23) Dash sombrio (Vestido de la Parca): mismo cuadro a la derecha de SHIFT, solo con el vestido puesto
+local indicadorDash = indicadorRodar:Clone()
+indicadorDash.Name = "IndicadorDash"
+indicadorDash.Position = UDim2.fromScale(0.735, 0.975)
+indicadorDash.Visible = false
+indicadorDash.Parent = gui
+local bordeDash = indicadorDash:FindFirstChildOfClass("UIStroke") :: UIStroke
+local veloDash = indicadorDash:FindFirstChild("Velo") :: Frame
+local lblSubDash = indicadorDash:FindFirstChild("SubQ") :: TextLabel;
+(indicadorDash:FindFirstChild("TeclaQ") :: TextLabel).Text = "WASD"
+lblSubDash.Text = "x2 DASH"
+
+local function refrescarDash()
+	indicadorDash.Visible = player:GetAttribute("DashDisponible") == true and not ControladorInputs.esTactil()
+	if not indicadorDash.Visible then
+		return
+	end
+	local listo, total = player:GetAttribute("DashListoEn"), player:GetAttribute("DashCooldown")
+	local resto = if type(listo) == "number" then math.max(0, listo - os.clock()) else 0
+	local intento = player:GetAttribute("DashSinEstamina")
+	local sinEstamina = type(intento) == "number" and os.clock() - intento < 1
+	veloDash.Size = UDim2.fromScale(1, if type(total) == "number" and total > 0 then math.clamp(resto / total, 0, 1) else 0)
+	bordeDash.Color = if sinEstamina then MedievalUI.Paleta.RojoCerrar elseif resto > 0 then MedievalUI.Paleta.OroApagado else Color3.fromRGB(150, 96, 214)
+	lblSubDash.Text = if sinEstamina then "SIN EST." elseif resto > 0 then string.format("%.1fs", resto) else "x2 DASH"
+	lblSubDash.TextColor3 = if sinEstamina then MedievalUI.Paleta.RojoCerrar else MedievalUI.Paleta.TextoSecundario
+end
+
+-- (2026-12-23) Ataque especial de la Guadana Espectral (tecla G, ControlArma): solo con la guadana en la mano. Se pone
+-- a la derecha del ultimo indicador visible (SHIFT o el dash)
+local indicadorLanza = indicadorRodar:Clone()
+indicadorLanza.Name = "IndicadorLanza"
+indicadorLanza.Visible = false
+indicadorLanza.Parent = gui
+local bordeLanza = indicadorLanza:FindFirstChildOfClass("UIStroke") :: UIStroke
+local veloLanza = indicadorLanza:FindFirstChild("Velo") :: Frame
+local lblSubLanza = indicadorLanza:FindFirstChild("SubQ") :: TextLabel;
+(indicadorLanza:FindFirstChild("TeclaQ") :: TextLabel).Text = "G"
+lblSubLanza.Text = "ESPECIAL"
+local DISPARO_GUADANA = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")).RECOMPENSAS.guadana.disparo
+
+local function refrescarLanza()
+	local personaje = player.Character
+	indicadorLanza.Visible = personaje ~= nil and personaje:FindFirstChild("GuadanaEspectral") ~= nil and not ControladorInputs.esTactil()
+	if not indicadorLanza.Visible then
+		return
+	end
+	indicadorLanza.Position = UDim2.fromScale(if indicadorDash.Visible then 0.775 else 0.735, 0.975)
+	local hasta = player:GetAttribute("LanzaGuadanaHasta")
+	local resto = if type(hasta) == "number" then math.max(0, hasta - workspace:GetServerTimeNow()) else 0
+	veloLanza.Size = UDim2.fromScale(1, math.clamp(resto / DISPARO_GUADANA.enfriamiento, 0, 1))
+	bordeLanza.Color = if resto > 0 then MedievalUI.Paleta.OroApagado else Color3.fromRGB(150, 96, 214)
+	lblSubLanza.Text = if resto > 0 then string.format("%.1fs", resto) else "ESPECIAL"
+end
 
 -- ============================================================================
 -- PREVISUALIZACIÓN 3D EN VIEWPORTFRAME
@@ -530,6 +585,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 	-- Sincronizar indicador visual de Voltereta (Q): enfriamiento y estamina (cada voltereta cuesta
 	-- Player.CosteVoltereta; sin estamina suficiente el borde se pone rojo y no se rueda). En tactil no se ve
 	-- (hay boton "Rodar"); se mira cada frame porque el Emulador de Studio activa el tactil a mitad de partida.
+	refrescarDash()
+	refrescarLanza()
 	indicadorRodar.Visible = not ControladorInputs.esTactil()
 	if indicadorRodar.Visible then
 		local listaEn = player:GetAttribute("VolteretaListaEn")

@@ -789,45 +789,12 @@ function ModelosEquipo.crearEscudoEnfundado(nivel: number): Model
 end
 
 --------------------------------------------------------------------------------
--- PIPA DE FUMAR
+-- VARITA DE BURBUJAS (2026-12-23)
 --------------------------------------------------------------------------------
--- Ejes del modelo (relativos al Handle): la boquilla mira a +Y (hacia la boca), la cazoleta queda
--- en -Y con la abertura hacia -Z. Tool.Grip coloca el Handle en la mano (ver SistemaAlquimista).
--- Humo: un unico ParticleEmitter "Humo" en el Attachment "Cazoleta" (el extremo de la pipa). Empieza
--- apagado; lo enciende el servidor al usarla y suelta bocanadas con Emit. "Boquilla" (la punta que va a
--- la boca) es solo una referencia para colocar la animacion.
-
-local function emisorHumo(padre: Attachment, nombre: string, ritmo: number, tam: number): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Name = nombre
-	e.Enabled = false
-	e.Rate = ritmo
-	e.Lifetime = NumberRange.new(1.6, 2.6)
-	e.Speed = NumberRange.new(0.6, 1.4)
-	e.SpreadAngle = Vector2.new(18, 18)
-	e.Acceleration = V3(0.3, 1.6, 0)
-	e.Drag = 1.2
-	e.RotSpeed = NumberRange.new(-40, 40)
-	e.Rotation = NumberRange.new(0, 360)
-	e.LightInfluence = 0.6
-	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	e.Color = ColorSequence.new(rgb(235, 235, 240), rgb(170, 170, 180))
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, tam * 0.25),
-		NumberSequenceKeypoint.new(0.4, tam),
-		NumberSequenceKeypoint.new(1, tam * 1.8),
-	})
-	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(0.5, 0.75),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	e.Parent = padre
-	return e
-end
-
--- (Re)construye el aspecto de la Tool "PipaDeFumar" alrededor de su Handle.
-function ModelosEquipo.aplicarPipa(herramienta: Tool)
+-- Ejes del modelo (relativos al Handle): el mango sube por +Y y el aro queda arriba. El plano del aro va girado
+-- -60 grados sobre el mango: en la pose de soplar (AnimacionesExtra) queda de cara a la boca. "Aro" (Attachment en el
+-- centro del aro) es de donde salen las burbujas, que dibuja cada cliente.
+function ModelosEquipo.aplicarVarita(herramienta: Tool)
 	local handleInst = herramienta:FindFirstChild("Handle")
 	local handle: BasePart
 	if handleInst and handleInst:IsA("BasePart") then
@@ -847,10 +814,10 @@ function ModelosEquipo.aplicarPipa(herramienta: Tool)
 	handle.Anchored = false
 	herramienta.RequiresHandle = true
 	herramienta.CanBeDropped = false
-	herramienta.ToolTip = "Pipa de fumar"
+	herramienta.ToolTip = "Varita de Burbujas"
 
 	for _, hijo in ipairs(herramienta:GetChildren()) do
-		if hijo:IsA("Model") and hijo.Name == "VisualPipa" then
+		if hijo:IsA("Model") and hijo.Name == "VisualVarita" then
 			hijo:Destroy()
 		end
 	end
@@ -861,77 +828,39 @@ function ModelosEquipo.aplicarPipa(herramienta: Tool)
 	end
 
 	local visual = Instance.new("Model")
-	visual.Name = "VisualPipa"
+	visual.Name = "VisualVarita"
 	visual.Parent = herramienta
 	local base = handle.CFrame
 
-	local madera = rgb(104, 62, 34)
-	local maderaOscura = rgb(66, 38, 22)
-	local ebano = rgb(28, 24, 22)
-	local laton = rgb(196, 160, 82)
+	local madera, laton = rgb(122, 78, 46), rgb(214, 170, 72)
+	local morado, lila = rgb(112, 40, 176), rgb(206, 160, 255)
 
 	local function pieza(nombre: string, tam: Vector3, local_: CFrame, mat: Enum.Material, color: Color3, extra: Extra?): BasePart
 		local p = crear(visual, nombre, tam, base * local_, mat, color, extra)
 		soldar(handle, p)
 		return p
 	end
-	-- cilindro con su eje a lo largo de Y local
-	local function cil(nombre: string, largo: number, radio: number, centro: CFrame, mat: Enum.Material, color: Color3, reflejo: number?): BasePart
-		return pieza(nombre, V3(largo, radio * 2, radio * 2), centro * ANG(0, 0, PI / 2), mat, color, {
-			forma = Enum.PartType.Cylinder,
-			reflejo = reflejo,
-		})
+
+	-- Mango cuadrado con dos aros de laton y un remate de amatista
+	pieza("Mango", V3(0.12, 0.92, 0.12), CF(0, 0.1, 0), MAT.Wood, madera)
+	pieza("AnilloBajo", V3(0.17, 0.07, 0.17), CF(0, -0.3, 0), MAT.Metal, laton)
+	pieza("AnilloAlto", V3(0.17, 0.07, 0.17), CF(0, 0.52, 0), MAT.Metal, laton)
+	pieza("Remate", V3(0.16, 0.16, 0.16), CF(0, -0.42, 0) * ANG(0, PI / 4, 0), MAT.SmoothPlastic, morado)
+
+	-- Aro de ocho bloques y pelicula de jabon
+	local radio = 0.33
+	local centro = CF(0, 0.95, 0) * ANG(0, rad(-60), 0)
+	for i = 0, 7 do
+		pieza("Aro" .. i, V3(0.3, 0.1, 0.12), centro * ANG(0, 0, i * PI / 4) * CF(0, radio, 0), MAT.SmoothPlastic, if i % 2 == 0 then morado else lila)
+	end
+	for i, color in ipairs({ rgb(150, 225, 255), rgb(255, 180, 236) }) do
+		pieza("Pelicula" .. i, V3(0.5, 0.5, 0.02), centro * ANG(0, 0, (i - 1) * PI / 4) * CF(0, 0, (i - 1.5) * 0.02), MAT.SmoothPlastic, color, { transparencia = 0.6 })
 	end
 
-	-- Cana (de la boquilla a la cazoleta), anillo de laton y boquilla de ebano
-	cil("Cana", 0.95, 0.065, CF(0, 0.05, 0), MAT.Wood, madera)
-	cil("AnilloLaton", 0.08, 0.085, CF(0, 0.5, 0), MAT.Metal, laton, 0.25)
-	cil("Boquilla", 0.34, 0.05, CF(0, 0.7, 0), MAT.SmoothPlastic, ebano)
-	pieza("BoquillaPunta", V3(0.1, 0.05, 0.13), CF(0, 0.88, 0), MAT.SmoothPlastic, ebano)
-
-	-- Codo curvado y cazoleta (abertura hacia -Z)
-	cil("Codo", 0.22, 0.085, CF(0, -0.46, -0.06) * ANG(rad(-35), 0, 0), MAT.Wood, madera)
-	local yCaz, zCaz = -0.56, -0.26
-	pieza("Cazoleta", V3(0.36, 0.36, 0.42), CF(0, yCaz, zCaz) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Wood, madera, {
-		forma = Enum.PartType.Cylinder,
-	})
-	pieza("CazoletaFondo", V3(0.3, 0.3, 0.3), CF(0, yCaz, zCaz + 0.17), MAT.Wood, maderaOscura, { forma = Enum.PartType.Ball })
-	pieza("AroCazoleta", V3(0.05, 0.4, 0.4), CF(0, yCaz, zCaz - 0.2) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Metal, laton, {
-		forma = Enum.PartType.Cylinder,
-		reflejo = 0.25,
-	})
-	pieza("Tabaco", V3(0.03, 0.26, 0.26), CF(0, yCaz, zCaz - 0.215) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Grass, rgb(120, 70, 30), {
-		forma = Enum.PartType.Cylinder,
-	})
-
-	-- Brasa: brillo tenue que el servidor aviva mientras se fuma
-	local brasa = pieza("Brasa", V3(0.02, 0.18, 0.18), CF(0, yCaz, zCaz - 0.225) * ANG(PI / 2, 0, 0) * ANG(0, 0, PI / 2), MAT.Neon, rgb(255, 120, 40), {
-		forma = Enum.PartType.Cylinder,
-		transparencia = 0.6,
-	})
-	local luz = Instance.new("PointLight")
-	luz.Name = "LuzBrasa"
-	luz.Color = rgb(255, 140, 60)
-	luz.Brightness = 0
-	luz.Range = 4
-	luz.Shadows = false
-	luz.Parent = brasa
-
-	-- Boquilla: solo como referencia (la punta que va a la boca); no echa humo
-	local boquilla = Instance.new("Attachment")
-	boquilla.Name = "Boquilla"
-	boquilla.Position = V3(0, 0.92, 0)
-	boquilla.Parent = handle
-
-	-- El humo sale solo del extremo de la pipa (la abertura de la cazoleta). El +Y del Attachment
-	-- apunta hacia fuera de la abertura (-Z del Handle), que es la direccion de emision.
-	local cazoleta = Instance.new("Attachment")
-	cazoleta.Name = "Cazoleta"
-	cazoleta.CFrame = CF(0, yCaz, zCaz - 0.24) * ANG(-PI / 2, 0, 0)
-	cazoleta.Parent = handle
-	local humo = emisorHumo(cazoleta, "Humo", 5, 0.4)
-	humo.SpreadAngle = Vector2.new(10, 10)
-	humo.Speed = NumberRange.new(0.5, 1.1)
+	local aro = Instance.new("Attachment")
+	aro.Name = "Aro"
+	aro.CFrame = centro
+	aro.Parent = handle
 
 	fijarPivoteVisual(visual, handle)
 end
@@ -1104,7 +1033,7 @@ end
 -- FLAUTA DE PAN
 --------------------------------------------------------------------------------
 -- Ejes del modelo (relativos al Handle): las boquillas superiores de los 7 tubos quedan alineadas
--- cerca de y = +0.90 (misma altura de boca que la Pipa) y los tubos caen escalonados hacia -Y.
+-- cerca de y = +0.90 (misma altura de boca que la Varita) y los tubos caen escalonados hacia -Y.
 
 function ModelosEquipo.aplicarFlautaPan(herramienta: Tool)
 	local handleInst = herramienta:FindFirstChild("Handle")

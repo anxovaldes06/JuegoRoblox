@@ -170,8 +170,8 @@ end
 
 crearFilaAtributo(64, "Vida", "VIDA", "+25 Salud maxima", Color3.fromRGB(236, 96, 102))
 crearFilaAtributo(130, "Estamina", "ESTAMINA", "+10 Estamina maxima", Color3.fromRGB(92, 236, 152))
-crearFilaAtributo(196, "Defensa", "DEFENSA", "+1 Mitigacion de dano", Color3.fromRGB(116, 184, 255))
-crearFilaAtributo(262, "Fuerza", "FUERZA", "+3 Dano base en combate", Color3.fromRGB(255, 134, 114))
+crearFilaAtributo(196, "Defensa", "DEFENSA", "+1 Defensa (+2% vida efectiva)", Color3.fromRGB(116, 184, 255))
+crearFilaAtributo(262, "Fuerza", "FUERZA", "+3 Daño base en combate", Color3.fromRGB(255, 134, 114))
 
 --------------------------------------------------------------------------------
 -- Actualizacion de estado

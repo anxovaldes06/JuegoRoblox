@@ -25,7 +25,7 @@ local FUENTES: { [string]: string } = {
 	GuardianAmatista = "GuardianAmatista",
 	EspirituAmatista = "EspirituAmatista",
 	Esqueleto = "EsqueletoGuerrero",
-	DuendeEspora = "DuendeLancero", -- PlantillasEnemigos.DuendesEsporas
+	DuendeEspora = "DuendeLancero", -- lo construye ModeloDuendeEspora
 }
 
 local function buscarModelo(prefijo: string): Model?
@@ -81,6 +81,14 @@ local function construir()
 	for clave, prefijo in pairs(FUENTES) do
 		if not carpeta:FindFirstChild(clave) then
 			local origen = buscarModelo(prefijo)
+			if clave == "DuendeEspora" then
+				-- (2026-12-23) el duende se construye por codigo (id 2 = Lancero); la plantilla vieja es solo el respaldo
+				local ok, modelo = pcall(function(): Model
+					local M = (require :: any)((ServerStorage:WaitForChild("HerramientasMapa") :: any):WaitForChild("ModeloDuendeEspora"))
+					return M.crear(Instance.new("Folder"), 2, nil, CFrame.new())
+				end)
+				origen = if ok then modelo else origen
+			end
 			if origen and clave == "Esqueleto" then
 				-- (2026-12-23) la plantilla es solo la malla importada: el equipo y las piernas los pone ModeloEsqueleto
 				local ok, modelo = pcall(function(): Model

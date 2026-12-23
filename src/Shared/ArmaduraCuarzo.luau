@@ -7,7 +7,7 @@
 --     A3 Pernera. Solo cuenta (Defensa y modelo sobre el personaje) mientras esta en su ranura.
 --   * Coste en Cuarzo (Perfil.Cuarzo): Casco 30, Coraza 60, Perneras 20.
 --   * Defensa estrictamente escalonada: Coraza (5) > Casco (3) > Perneras (2). Se suma a Perfil.Defensa en
---     la mitigacion de SistemaCombate (cada punto = 4% menos de dano, tope 65% en total).
+--     la mitigacion de SistemaCombate (Progresion.mitigacion).
 --   * La marca del Perfil (TieneCascoCuarzo, TieneCorazaCuarzo, TienePernerasCuarzo) guarda la compra;
 --     si la pieza se borra o se pierde vuelve a 0 y el Picapedrero la vende otra vez.
 
@@ -47,7 +47,7 @@ local PIEZAS: { [string]: Pieza } = {
 		coste = 60,
 		defensa = 5,
 		marca = "TieneCorazaCuarzo",
-		descripcion = "Peto y espaldar de cuarzo tallado sobre armazon de acero, hombreras con puntas de cristal y faldar.",
+		descripcion = "Peto y espaldar de cuarzo tallado sobre armazón de acero, hombreras con puntas de cristal y faldar.",
 	},
 	PernerasCuarzo = {
 		nombre = "PernerasCuarzo",

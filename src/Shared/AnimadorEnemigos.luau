@@ -25,6 +25,8 @@ type Junta = {
 	arma: boolean, -- Bandido: este brazo sostiene el cuchillo (atributo ConArma del Motor6D)
 	pieza: string, -- nombre de la pieza que mueve (clave de los clips)
 	actual: CFrame,
+	raiz: boolean, -- cuelga del HumanoidRootPart
+	alto: number, -- altura de su pivote sobre el suelo, en reposo
 }
 
 type FuncionPose = (j: Junta, c: Contexto) -> CFrame
@@ -89,8 +91,18 @@ export type Estado = {
 	telaRumbo: number,
 	velTelaX: number,
 	velTelaZ: number,
-	-- (2026-12-23) Esqueletos
-	huesos: boolean, -- usa nacer / muerte / grito
+	-- (2026-12-23) Todos menos los de clips: aparicion, grito y muerte
+	vivo: boolean,
+	perfil: any, -- Perfil (nil en los esqueletos: lo llevan sus poses)
+	suelo: number, -- altura del suelo respecto al HumanoidRootPart
+	alto: number, -- altura total del modelo
+	altoCuerpo: number, -- altura del pivote del cuerpo sobre el suelo
+	frente: CFrame, -- giro del frente del modelo respecto al HumanoidRootPart (GiroFrontal)
+	partes: { BasePart }, -- lo que se desvanece
+	fundido: number, -- 0 visible .. 1 desvanecido
+	hilo: BasePart?, -- seda de la que baja la Arana
+	pisada: number,
+	impactoVisto: boolean,
 	marcha: number, -- 1 avanzando .. -1 retrocediendo (el Arquero camina hacia atras cuando te acercas)
 	gritoInicio: number?,
 	muerteInicio: number?,
@@ -146,10 +158,12 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 		Cuerpo = function(_j, c)
 			local w = c.peso
 			local y = sin(c.fase * 2) * 0.06 * w + sin(c.tiempo * 1.7) * 0.03 * (1 - w)
-			y += 0.12 * c.prep - 0.12 * c.golpe
-			local z = 0.45 * c.prep - 1.2 * c.golpe -- se echa atras y embiste hacia delante
-			local rx = 0.22 * c.prep - 0.16 * c.golpe -- se encabrita y luego baja la cabeza
-			return pose(0, y, z, rx, 0, 0)
+			-- ataque 1: se echa atras y embiste a morder; ataque 2: se encabrita y clava las dos patas de delante
+			local v = c.variante
+			y += (0.12 + 0.5 * v) * c.prep - (0.12 + 0.1 * v) * c.golpe + 0.3 * c.grito
+			local z = (0.45 - 0.1 * v) * c.prep - (1.2 - 0.3 * v) * c.golpe
+			local rx = (0.22 + 0.4 * v) * c.prep - (0.16 + 0.12 * v) * c.golpe + 0.38 * c.grito
+			return pose(0, y, z, rx, sin(c.fase) * 0.05 * w, sin(c.tiempo * 26) * 0.03 * c.grito)
 		end,
 		Femur = function(j, c)
 			local w = c.peso
@@ -159,7 +173,8 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 			elevar += sin(c.tiempo * 3 + j.indice * 1.3 + j.lado) * 0.03 * (1 - w) * j.lado
 			local delantera = if j.indice == 1 then 1 elseif j.indice == 2 then 0.45 else 0
 			local trasera = if j.indice >= 3 then 1 else 0
-			elevar += j.lado * (0.95 * c.prep * delantera - 0.2 * c.golpe * delantera)
+			elevar += j.lado * ((0.95 + 0.35 * c.variante) * c.prep * delantera - 0.2 * c.golpe * delantera)
+			elevar += j.lado * (1.05 + sin(c.tiempo * 24 + j.lado) * 0.14) * c.grito * delantera
 			avance += j.lado * (0.4 * c.golpe * delantera - 0.35 * c.golpe * trasera + 0.15 * c.prep * trasera)
 			return ANG(0, avance, elevar)
 		end,
@@ -168,8 +183,18 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 			local ph = faseArana(j, c)
 			local plegar = -j.lado * max(0, cos(ph)) * 0.45 * w
 			local delantera = if j.indice == 1 then 1 elseif j.indice == 2 then 0.45 else 0
-			plegar += -j.lado * 0.7 * c.prep * delantera + j.lado * 0.35 * c.golpe * delantera
-			return ANG(0, 0, plegar)
+			plegar += -j.lado * 0.7 * c.prep * delantera + j.lado * (0.35 + 0.3 * c.variante) * c.golpe * delantera
+			return ANG(0, 0, plegar - j.lado * 0.3 * c.grito * delantera)
+		end,
+		-- (2026-12-23) Abdomen que late y se queda atras, y queliceros que se abren para morder (IAEnemigos.planArana)
+		Abdomen = function(_j, c)
+			local w = c.peso
+			local late = sin(c.tiempo * 1.7 + 0.9) * 0.04 * (1 - w)
+			return ANG(late + sin(c.fase * 2 - 0.8) * 0.06 * w - 0.2 * c.prep + 0.3 * c.golpe - 0.25 * c.grito + c.telaX * 0.3 - 0.3 * c.muerte, sin(c.fase - 0.6) * 0.1 * w + c.telaZ * 0.35, 0)
+		end,
+		Quelicero = function(j, c)
+			local abre = 0.06 + max(0, sin(c.tiempo * 2.3)) * 0.08 + 0.55 * c.prep + 0.4 * c.grito
+			return ANG(0.5 * c.prep - 0.35 * c.golpe + 0.4 * c.grito, 0, j.lado * (abre - 0.15 * c.golpe))
 		end,
 	},
 	------------------------------------------------------------------
@@ -178,9 +203,12 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 			local w = c.peso
 			local y = -abs(sin(c.fase)) * 0.2 * w + sin(c.tiempo * 1.3) * 0.05 * (1 - w)
 			y += 0.1 * c.prep - 0.35 * c.golpe
-			local balanceo = sin(c.fase) * 0.07 * w
-			local rx = 0.2 * c.prep - 0.32 * c.golpe - 0.05 * c.alerta
-			return pose(0, y, -0.3 * c.golpe, rx, 0, balanceo)
+			local balanceo = sin(c.fase) * 0.09 * w
+			-- ataque 2: gancho con el brazo derecho, girando todo el torso
+			local v = c.variante
+			local rx = (0.2 - 0.12 * v) * c.prep - (0.32 - 0.1 * v) * c.golpe - 0.05 * c.alerta - 0.04 * w + 0.2 * c.grito
+			local ry = sin(c.fase) * 0.07 * w + v * (-0.6 * c.prep + 0.65 * c.golpe)
+			return pose(0, y, -0.3 * c.golpe, rx, ry, balanceo + sin(c.tiempo * 26) * 0.02 * c.grito)
 		end,
 		Pierna = function(j, c)
 			local w = c.peso
@@ -193,20 +221,33 @@ local POSES: { [string]: { [string]: FuncionPose } } = {
 			local w = c.peso
 			local ph = c.fase + (if j.lado > 0 then PI else 0)
 			local rx = -sin(ph) * 0.34 * w + sin(c.tiempo * 1.1 + j.lado) * 0.04 * (1 - w)
-			rx += 2.75 * c.prep + 1.15 * c.golpe -- ambos brazos arriba y golpe vertical
-			local rz = j.lado * 0.06 * w - j.lado * 0.28 * c.prep - j.lado * 0.12 * c.golpe
+			local v = c.variante
+			local p, h = c.prep * (1 - v), c.golpe * (1 - v)
+			rx += 2.75 * p + 1.15 * h -- ambos brazos arriba y golpe vertical
+			local rz = j.lado * 0.06 * w - j.lado * 0.28 * p - j.lado * 0.12 * h
+			-- grito: se golpea el pecho con los punos, uno tras otro
+			local puno = max(0, sin(c.tiempo * 15 + (if j.lado > 0 then 0 else PI)))
+			rx += (0.55 + 0.45 * puno) * c.grito
+			rz += -j.lado * 0.35 * c.grito
+			if v > 0 then
+				if j.lado > 0 then
+					return ANG(0, -0.75 * c.prep + 0.7 * c.golpe, 0) * ANG(rx + 1.15 * c.prep + 1.5 * c.golpe, 0, rz + 0.5 * c.prep)
+				end
+				rx += 0.75 * c.prep - 0.7 * c.golpe
+				rz -= 0.35 * c.golpe
+			end
 			return ANG(rx, 0, rz)
 		end,
 		-- (2026-12-22) Codos y cabeza de los golems nuevos (ModelosGolems, rig por datos); los antiguos no tienen estas juntas
 		Antebrazo = function(j, c)
 			local w = c.peso
 			local rx = 0.12 + 0.3 * w + sin(c.tiempo * 1.1 + j.lado) * 0.05 * (1 - w)
-			return ANG(rx + 0.25 * c.alerta + 0.35 * c.prep - 0.3 * c.golpe, 0, 0)
+			return ANG(rx + 0.25 * c.alerta + (0.35 + 0.6 * c.variante) * c.prep - 0.3 * c.golpe + 1.25 * c.grito, 0, 0)
 		end,
 		Cabeza = function(_j, c)
 			local quieto = (1 - c.peso) * (1 - c.alerta)
-			local rx = sin(c.tiempo * 1.3 + 0.8) * 0.04 - 0.1 * c.prep + 0.26 * c.golpe
-			return ANG(rx, sin(c.tiempo * 0.45) * 0.45 * quieto, -sin(c.fase) * 0.06 * c.peso)
+			local rx = sin(c.tiempo * 1.3 + 0.8) * 0.04 - 0.1 * c.prep + 0.26 * c.golpe + 0.3 * c.grito
+			return ANG(rx, sin(c.tiempo * 0.45) * 0.45 * quieto + c.variante * (0.45 * c.prep - 0.5 * c.golpe), -sin(c.fase) * 0.06 * c.peso)
 		end,
 	},
 	------------------------------------------------------------------
@@ -357,14 +398,16 @@ POSES.GolemCarbon = {
 POSES.GuardianAmatista = {
 	Cuerpo = function(_j, c)
 		local w = c.peso
-		local y = sin(c.tiempo * 1.6) * 0.22 + 0.45 * c.prep - 0.55 * c.golpe
-		local rx = -0.16 * w + 0.28 * c.prep - 0.38 * c.golpe
+		local y = sin(c.tiempo * 1.6) * 0.22 + 0.45 * c.prep - 0.55 * c.golpe + 0.5 * c.grito
+		local rx = -0.16 * w + 0.28 * c.prep - 0.38 * c.golpe + 0.18 * c.grito
+		-- ataque 2: gira sobre si mismo al descargar el pulso
+		local ry = c.variante * (-0.7 * c.prep + 0.5 * c.golpe)
 		local rz = sin(c.tiempo * 0.9) * 0.05 + sin(c.fase) * 0.04 * w
-		return pose(0, y, -0.45 * c.golpe, rx, 0, rz)
+		return pose(0, y, -0.45 * c.golpe, rx, ry, rz)
 	end,
 	Cabeza = function(_j, c)
-		local rx = sin(c.tiempo * 1.1) * 0.05 + 0.12 * c.prep - 0.22 * c.golpe
-		local ry = sin(c.tiempo * 0.6) * 0.22 * (1 - c.alerta)
+		local rx = sin(c.tiempo * 1.1) * 0.05 + 0.12 * c.prep - 0.22 * c.golpe + 0.25 * c.grito
+		local ry = sin(c.tiempo * 0.6) * 0.22 * (1 - c.alerta) + c.variante * (0.6 * c.prep - 0.4 * c.golpe)
 		return ANG(rx, ry, sin(c.tiempo * 0.8) * 0.04)
 	end,
 	Brazo = function(j, c)
@@ -372,8 +415,9 @@ POSES.GuardianAmatista = {
 		local ondula = sin(c.tiempo * 1.4 + j.lado)
 		local rx = 0.18 + ondula * 0.08 - 0.35 * w
 		local rz = j.lado * (0.14 + ondula * 0.05)
-		rx += 2.6 * c.prep + 0.95 * c.golpe -- arriba y luego descarga al frente
-		rz += j.lado * (0.35 * c.prep + 0.5 * c.golpe) -- abiertos en el pulso
+		local v = c.variante
+		rx += (2.6 - 1.5 * v) * c.prep + (0.95 + 0.3 * v) * c.golpe + 0.5 * c.grito -- arriba y luego descarga al frente
+		rz += j.lado * ((0.35 + 0.9 * v) * c.prep + (0.5 - 0.35 * v) * c.golpe + 1.1 * c.grito) -- abiertos en el pulso
 		return ANG(rx, 0, rz)
 	end,
 	Cola = function(_j, c)
@@ -383,7 +427,7 @@ POSES.GuardianAmatista = {
 		return ANG(rx, 0, rz)
 	end,
 	Orbe = function(j, c)
-		local y = sin(c.tiempo * 2 + j.indice * 2.1) * 0.3 + 0.8 * c.prep - 0.3 * c.golpe
+		local y = sin(c.tiempo * 2 + j.indice * 2.1) * 0.3 + 0.8 * c.prep - 0.3 * c.golpe + 0.6 * c.grito
 		return CFrame.new(0, y, 0) * ANG(0, c.orbita, 0)
 	end,
 }
@@ -395,15 +439,15 @@ POSES.GuardianAmatista = {
 POSES.EspirituAmatista = {
 	Cuerpo = function(_j, c)
 		local w = c.peso
-		local temblor = sin(c.tiempo * 31) * 0.035 * c.prep
-		local y = sin(c.tiempo * 1.8) * 0.3 + 0.4 * c.prep - 0.25 * c.golpe
-		local rx = -0.14 * w + 0.32 * c.prep - 0.5 * c.golpe + temblor
+		local temblor = sin(c.tiempo * 31) * 0.035 * (c.prep + 1.6 * c.grito)
+		local y = sin(c.tiempo * 1.8) * 0.3 + 0.4 * c.prep - 0.25 * c.golpe + 0.7 * c.grito
+		local rx = -0.14 * w + 0.35 * c.grito + 0.32 * c.prep - 0.5 * c.golpe + temblor
 		local ry = sin(c.tiempo * 0.7) * 0.08 * (1 - c.alerta)
 		local rz = sin(c.tiempo * 1.1) * 0.06 + sin(c.tiempo * 27) * 0.03 * c.prep
 		return pose(0, y, -0.7 * c.golpe + 0.25 * c.prep, rx, ry, rz)
 	end,
 	Llama = function(_j, c)
-		local aviva = c.prep + c.golpe
+		local aviva = c.prep + c.golpe + c.grito
 		local rx = sin(c.tiempo * 5.3) * (0.04 + 0.06 * aviva)
 		local ry = sin(c.tiempo * 2.3) * 0.18 + sin(c.tiempo * 9) * 0.35 * c.prep
 		local rz = sin(c.tiempo * 4.1) * (0.05 + 0.07 * aviva)
@@ -429,15 +473,17 @@ POSES.TrolCaverna = {
 	-- torso no se separa de las piernas.
 	Cuerpo = function(_j, c)
 		local w = c.peso
-		local rx = -0.08 * w + 0.2 * c.prep - 0.36 * c.golpe + sin(c.tiempo * 1.2) * 0.015 * (1 - w)
-		local ry = sin(c.fase) * 0.06 * w
+		local v = c.variante
+		-- ataque 2: reves con el brazo libre antes de volver a alzar la maza
+		local rx = -0.08 * w + (0.2 - 0.12 * v) * c.prep - (0.36 - 0.14 * v) * c.golpe + sin(c.tiempo * 1.2) * 0.015 * (1 - w) + 0.18 * c.grito
+		local ry = sin(c.fase) * 0.06 * w + v * (0.5 * c.prep - 0.55 * c.golpe)
 		local rz = sin(c.fase) * 0.06 * w
 		return ANG(rx, ry, rz)
 	end,
 	Cabeza = function(_j, c)
 		local w = c.peso
-		local rx = sin(c.tiempo * 0.9) * 0.04 * (1 - w) + 0.3 * c.prep - 0.22 * c.golpe
-		local ry = sin(c.tiempo * 0.45) * 0.25 * (1 - w) * (1 - c.alerta)
+		local rx = sin(c.tiempo * 0.9) * 0.04 * (1 - w) + 0.3 * c.prep - 0.22 * c.golpe + 0.42 * c.grito
+		local ry = sin(c.tiempo * 0.45) * 0.25 * (1 - w) * (1 - c.alerta) + sin(c.tiempo * 17) * 0.08 * c.grito + c.variante * (-0.35 * c.prep + 0.4 * c.golpe)
 		return ANG(rx, ry, sin(c.fase) * 0.05 * w)
 	end,
 	Pierna = function(j, c)
@@ -456,24 +502,27 @@ POSES.TrolCaverna = {
 		local w = c.peso
 		if j.arma then
 			local rx = 0.05 - sin(c.fase) * 0.22 * w + sin(c.tiempo * 1.1) * 0.03 * (1 - w)
-			rx += 2.7 * c.prep + 1.15 * c.golpe
-			return ANG(rx, 0, 0)
+			local v = 1 - c.variante
+			rx += 2.7 * c.prep * v + 1.15 * c.golpe * v - 0.45 * c.golpe * c.variante + 0.5 * c.grito
+			return ANG(rx, 0, j.lado * 0.5 * c.grito)
 		end
 		local rx = 0.05 - sin(c.fase + PI) * 0.35 * w
-		rx += -0.35 * c.prep + 0.4 * c.golpe -- contrapeso
-		local rz = j.lado * (0.04 + 0.3 * c.prep)
-		return ANG(rx, 0, rz)
+		local v = c.variante
+		rx += (-0.35 + 1.45 * v) * c.prep + (0.4 + 1.05 * v) * c.golpe + 0.5 * c.grito -- contrapeso (o reves)
+		local rz = j.lado * (0.04 + (0.3 + 0.55 * v) * c.prep + 0.6 * c.grito)
+		return ANG(0, v * (0.35 * c.prep - 0.75 * c.golpe), 0) * ANG(rx, 0, rz)
 	end,
 	Antebrazo = function(j, c)
 		local w = c.peso
 		if j.arma then
-			return ANG(0.1 + 0.15 * w + 0.35 * c.prep + 0.1 * c.golpe, 0, 0)
+			local v = 1 - c.variante
+			return ANG(0.1 + 0.15 * w + 0.35 * c.prep * v + 0.1 * c.golpe * v + 0.5 * c.grito, 0, 0)
 		end
-		return ANG(0.15 + 0.25 * w + 0.45 * c.prep + 0.35 * c.golpe, 0, 0)
+		return ANG(0.15 + 0.25 * w + (0.45 + 0.6 * c.variante) * c.prep + (0.35 - 0.25 * c.variante) * c.golpe + 0.7 * c.grito, 0, 0)
 	end,
 	Muneca = function(_j, c)
 		local w = c.peso
-		return ANG(sin(c.fase) * 0.12 * w + sin(c.tiempo * 1.3) * 0.04 * (1 - w) - 1.0 * c.prep - 1.35 * c.golpe, 0, 0)
+		return ANG(sin(c.fase) * 0.12 * w + sin(c.tiempo * 1.3) * 0.04 * (1 - w) - (1.0 * c.prep + 1.35 * c.golpe) * (1 - c.variante), 0, 0)
 	end,
 }
 
@@ -781,101 +830,12 @@ POSES.EsqueletoArquero.Flecha = function(_j, c)
 	return CFrame.new(0, 1.65 * tension, 0)
 end
 
--- (2026-12-22) Duendes de Esporas (ModeloDuendeEspora): 5 variantes elegidas con el atributo TipoAnimacion del modelo.
--- MODELO SIN ARTICULAR (plantillas antiguas): brazos y piernas van fundidos en la malla del Cuerpo, asi que cada variante se distingue por la postura del cuerpo
--- (pivota en los pies), el sombrero y el arma. Al andar todos van a saltitos, cada uno a su ritmo.
 local function esporas(_j: Junta, c: Contexto): CFrame
 	return CFrame.new(0, sin(c.tiempo * 1.2) * 0.25, 0) * ANG(0, c.tiempo * 0.5, 0)
 end
 
-local function saltitos(c: Contexto, alto: number): number
-	return abs(sin(c.fase)) * alto * c.peso
-end
-
--- Variante1 (Guardian): firme y pesado, respira hondo; ataca con un cabezazo de todo el cuerpo.
-POSES.DuendeEspora_Variante1 = {
-	Cuerpo = function(_j, c)
-		local quieto = 1 - c.peso
-		return pose(0, saltitos(c, 0.35), 0.3 * c.prep - 1.1 * c.golpe, 0.22 * c.prep - 0.55 * c.golpe, 0, sin(c.fase) * 0.1 * c.peso + sin(c.tiempo * 0.9) * 0.03 * quieto)
-	end,
-	Cabeza = function(_j, c)
-		return pose(0, sin(c.tiempo * 1.8) * 0.06, 0, 0.12 * c.prep - 0.25 * c.golpe, 0, 0)
-	end,
-	Esporas = esporas,
-}
-
--- Variante2 (Lancero): otea girandose a los lados; echa la lanza atras y da una estocada larga.
-POSES.DuendeEspora_Variante2 = {
-	Cuerpo = function(_j, c)
-		local quieto = (1 - c.peso) * (1 - c.alerta)
-		local ry = sin(c.tiempo * 0.7) * 0.35 * quieto - 0.4 * c.prep + 0.3 * c.golpe
-		return pose(0, saltitos(c, 0.45), 0.35 * c.prep - 1.4 * c.golpe, -0.08 * c.peso - 0.16 * c.golpe, ry, 0)
-	end,
-	Cabeza = function(_j, c)
-		return ANG(-0.05 * c.alerta, sin(c.tiempo * 0.7 + 0.6) * 0.2, 0)
-	end,
-	Arma = function(_j, c)
-		-- guardia: la lanza baja hacia delante al perseguir; estocada horizontal
-		local rx = -0.5 * c.alerta - 0.45 * c.prep - 0.75 * c.golpe
-		return pose(0, 0, 0.8 * c.prep - 1.9 * c.golpe, rx, 0, 0)
-	end,
-	Esporas = esporas,
-}
-
--- Variante3 (Escudero): agazapado tras el escudo; lo alza al prepararse y descarga el garrote.
-POSES.DuendeEspora_Variante3 = {
-	Cuerpo = function(_j, c)
-		local agacha = 0.1 + 0.12 * c.alerta
-		return pose(0, saltitos(c, 0.25), 0.2 * c.prep - 0.7 * c.golpe, -agacha + 0.2 * c.prep - 0.22 * c.golpe, 0.25 * c.alerta - 0.3 * c.prep + 0.35 * c.golpe, sin(c.tiempo * 2.2) * 0.02)
-	end,
-	Cabeza = function(_j, c)
-		return pose(0, -0.12 * c.alerta, 0, 0.08 * c.alerta, sin(c.tiempo * 1.1) * 0.12 * (1 - c.alerta), 0)
-	end,
-	Escudo = function(_j, c)
-		return pose(0, 0.35 * c.alerta + 0.25 * c.prep - 0.2 * c.golpe, -0.2 * c.alerta, 0, 0, sin(c.tiempo * 1.6) * 0.05)
-	end,
-	Arma = function(_j, c)
-		return pose(0, 0.6 * c.prep, 0, 1.1 * c.prep - 1.5 * c.golpe, 0, 0)
-	end,
-	Esporas = esporas,
-}
-
--- Variante4 (Acechador): inclinado y nervioso, se mece y ladea el sombrero; ataca con un salto rapido en giro.
-POSES.DuendeEspora_Variante4 = {
-	Cuerpo = function(_j, c)
-		local quieto = 1 - c.peso
-		local rz = sin(c.tiempo * 2.6) * 0.09 * quieto + sin(c.fase) * 0.16 * c.peso
-		return pose(sin(c.tiempo * 1.3) * 0.2 * quieto, saltitos(c, 0.6) + 0.9 * c.golpe, 0.4 * c.prep - 1.3 * c.golpe, -0.2 - 0.12 * c.prep, 0.7 * c.prep - 0.8 * c.golpe, rz)
-	end,
-	Cabeza = function(_j, c)
-		return ANG(0, 0, sin(c.tiempo * 3.3) * 0.1 + 0.12 * c.alerta)
-	end,
-	Esporas = esporas,
-}
-
--- Variante5 (Chaman): levita en trance con las esporas girando; alza el baston y lo clava delante.
-POSES.DuendeEspora_Variante5 = {
-	Cuerpo = function(_j, c)
-		local y = 0.3 + sin(c.tiempo * 1.5) * 0.2 + 0.5 * c.prep - 0.3 * c.golpe
-		return pose(0, y, -0.5 * c.golpe, 0.18 * c.prep - 0.28 * c.golpe - 0.08 * c.peso, sin(c.tiempo * 0.6) * 0.12, 0)
-	end,
-	Cabeza = function(_j, c)
-		return ANG(sin(c.tiempo * 1.5) * 0.06, sin(c.tiempo * 0.6) * 0.25, 0)
-	end,
-	Arma = function(_j, c)
-		return pose(0, sin(c.tiempo * 1.5 + 1) * 0.12 + 1.1 * c.prep - 0.5 * c.golpe, -0.5 * c.golpe, 0.25 * c.prep - 0.6 * c.golpe, 0, sin(c.tiempo * 0.8) * 0.08)
-	end,
-	Bolsa = function(_j, c)
-		return ANG(sin(c.tiempo * 2.1) * 0.12, 0, sin(c.tiempo * 1.7) * 0.12)
-	end,
-	Esporas = function(_j, c)
-		return CFrame.new(0, 0.3 * c.prep, 0) * ANG(0, c.orbita, 0)
-	end,
-}
-POSES.DuendeEspora = POSES.DuendeEspora_Variante1 -- respaldo si TipoAnimacion falta o no existe
-
--- (2026-12-22) Los mismos duendes con el modelo ARTICULADO (generar_duendes_esporas_v2.py; atributo RigArticulado):
--- cabeza, brazos con codo y piernas. ModeloDuendeEspora.PIEZAS dice de quien cuelga cada junta. D = mano derecha, la
+-- (2026-12-22) Duendes de Esporas (ModelosCriaturas.duendeEspora): 5 oficios elegidos con el atributo TipoAnimacion del
+-- modelo; cabeza, brazos con codo y piernas. Lo comun a todos (orejas, sombrero...) esta en DUENDE_COMUN. D = mano derecha, la
 -- del arma (j.arma). Los ejes de todas las juntas son los del rig, asi que un arma que cuelga del antebrazo hereda
 -- cuerpo + brazo + codo: enderezar() le resta esa suma para que la vara quede con la inclinacion que se pida.
 type Angulos = { cuerpo: number, brazo: number, codo: number }
@@ -1282,6 +1242,636 @@ POSES.JefeParca.Capa = function(j, c)
 	return telaCortejo(j, c, 0.13, 0.05)
 end
 
+-- ====================================================================================================================
+-- (2026-12-23) GOBLIN, BANDIDO y LOBO v3 (ModelosCriaturas, RigArticulado): mismas convenciones que los esqueletos.
+-- Dos ataques que alternan (c.variante); la muerte, la aparicion y el desvanecido los pone PERFILES, mas abajo.
+-- ====================================================================================================================
+type Ataques = { p1: number, h1: number, p2: number, h2: number, a: number, r: number, q: number }
+local function pesosAtaque(c: Contexto): Ataques
+	local v = c.variante
+	local libre = math.max(0, 1 - c.prep - c.golpe)
+	local r = c.grito * libre
+	return {
+		p1 = c.prep * (1 - v), h1 = c.golpe * (1 - v), p2 = c.prep * v, h2 = c.golpe * v,
+		a = c.alerta * (libre - r) * 0.9, r = r, q = 1 - math.min(1, c.peso),
+	}
+end
+
+type Bipedo = { largo: number, zancada: number, rodilla: number, bote: number, apoyo: (Contexto) -> Apoyo }
+
+local function baja(b: Bipedo, c: Contexto, ap: Apoyo): number
+	local w = c.peso
+	return -b.largo * (1 - cos(ap.flexion)) - b.largo * (1 - cos(ap.paso)) * 0.7
+		+ (abs(cos(c.fase)) - 0.55) * b.bote * w
+		+ sin(c.tiempo * 1.9) * 0.02 * (1 - w)
+end
+local function muslo(b: Bipedo, j: Junta, c: Contexto, ap: Apoyo): number
+	local ph = c.fase + (if j.lado > 0 then PI else 0)
+	return ap.flexion + ap.paso * (if j.lado < 0 then 1 else -1) + sin(ph) * b.zancada * c.peso + 0.08 * c.peso
+end
+local function rodilla(b: Bipedo, j: Junta, c: Contexto, ap: Apoyo): number
+	local ph = c.fase + (if j.lado > 0 then PI else 0)
+	return -2 * ap.flexion - max(0, cos(ph + 0.35)) * b.rodilla * c.peso - 0.1 * c.peso - (if j.lado > 0 then 0.4 * ap.paso else 0)
+end
+
+-- Piernas, pies y telas de un bipedo de carne y hueso
+local function piernasBipedo(b: Bipedo): { [string]: FuncionPose }
+	return {
+		Pierna = function(j, c)
+			local ap = b.apoyo(c)
+			return pose(0, baja(b, c, ap), 0, muslo(b, j, c, ap), 0, j.lado * (0.04 + 0.12 * ap.flexion))
+		end,
+		Espinilla = function(j, c)
+			return ANG(rodilla(b, j, c, b.apoyo(c)), 0, 0)
+		end,
+		Pie = function(j, c)
+			local ap = b.apoyo(c)
+			local ph = c.fase + (if j.lado > 0 then PI else 0)
+			return ANG(-(muslo(b, j, c, ap) + rodilla(b, j, c, ap)) * 0.85 - max(0, cos(ph + 0.35)) * 0.4 * c.peso, 0, 0)
+		end,
+		Falda = function(j, c)
+			local ap = b.apoyo(c)
+			local zancada = abs(sin(c.fase)) * c.peso * b.zancada * 1.2 + 0.8 * abs(ap.paso) + 0.6 * ap.flexion
+			local aire = sin(c.tiempo * 1.9 + j.indice * 1.5) * 0.04
+			if j.indice == 1 then
+				return ANG(0.55 * zancada + aire + max(-0.05, c.telaX * 0.5), 0, c.telaZ * 0.35)
+			end
+			return ANG(-0.4 * zancada - 0.1 * c.peso + aire + math.min(0.05, c.telaX * 0.6), 0, c.telaZ * 0.35)
+		end,
+		Capa = function(j, c)
+			return telaCortejo(j, c, 0.15, 0.035)
+		end,
+		Colgante = function(_j, c)
+			return ANG(math.min(0.06, c.telaX * 0.5) + sin(c.fase * 2) * 0.06 * c.peso, 0, c.telaZ * 0.5)
+		end,
+	}
+end
+
+-- ---------------------------------------------------------------------------------------------------------- Goblin ---
+-- Nervioso: en reposo olisquea y se rasca; persigue a saltitos con el garrote al hombro y las orejas hacia atras.
+--   ataque 1: garrotazo saltando desde arriba | ataque 2: barrido a la altura de las rodillas
+--   grito: salta en el sitio sacudiendo el garrote
+local function brincoGoblin(c: Contexto): number
+	return abs(sin(c.tiempo * 10)) * 0.42 * c.grito * (1 - c.prep - c.golpe)
+end
+local BIPEDO_GOBLIN: Bipedo = {
+	largo = 1.26, zancada = 0.8, rodilla = 1.2, bote = 0.34,
+	apoyo = function(c)
+		local q = pesosAtaque(c)
+		return {
+			flexion = 0.12 + 0.34 * q.p1 + 0.18 * q.h1 + 0.36 * q.p2 + 0.4 * q.h2 + 0.22 * q.a * q.q + 0.5 * c.nacer,
+			paso = -0.1 * q.p1 + 0.5 * q.h1 - 0.15 * q.p2 + 0.4 * q.h2 + 0.15 * q.a * q.q,
+		}
+	end,
+}
+POSES.GoblinArt = piernasBipedo(BIPEDO_GOBLIN)
+POSES.GoblinArt.Pierna = function(j, c)
+	local b, ap = BIPEDO_GOBLIN, BIPEDO_GOBLIN.apoyo(c)
+	return pose(0, baja(b, c, ap) + brincoGoblin(c) + 0.35 * c.golpe * (1 - c.variante), 0, muslo(b, j, c, ap), 0, j.lado * (0.06 + 0.2 * ap.flexion))
+end
+POSES.GoblinArt.Cuerpo = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local rx = -0.16 * w - 0.1 * q.a + 0.34 * q.p1 - 0.62 * q.h1 - 0.12 * q.p2 - 0.42 * q.h2 + 0.12 * q.r + sin(c.tiempo * 1.9) * 0.02
+	local ry = sin(c.fase) * 0.2 * w - 0.25 * q.p1 + 0.3 * q.h1 - 0.85 * q.p2 + 0.75 * q.h2
+	local rz = sin(c.fase) * 0.1 * w + sin(c.tiempo * 10) * 0.12 * q.r
+	return pose(0, baja(BIPEDO_GOBLIN, c, BIPEDO_GOBLIN.apoyo(c)) + brincoGoblin(c) + 0.35 * q.h1, -0.12 * q.h1, rx, ry, rz)
+end
+POSES.GoblinArt.Cabeza = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local quieto = q.q * (1 - c.alerta)
+	-- mira a un lado, para, mira al otro; de vez en cuando levanta la nariz y olisquea
+	local mirada = math.clamp(sin(c.tiempo * 0.55) * 2.2, -1, 1) * 0.55
+	local olfateo = max(0, sin(c.tiempo * 0.37)) ^ 6
+	local rx = 0.12 * w + 0.1 * q.a - 0.2 * q.p1 + 0.42 * q.h1 + 0.2 * q.h2 + 0.32 * q.r + (0.28 * olfateo + sin(c.tiempo * 16) * 0.04 * olfateo) * quieto
+	return ANG(rx, mirada * quieto - sin(c.fase) * 0.12 * w + 0.2 * q.p1 - 0.25 * q.h1 + 0.7 * q.p2 - 0.55 * q.h2, sin(c.tiempo * 0.8) * 0.1 * quieto + sin(c.tiempo * 21) * 0.06 * q.r)
+end
+POSES.GoblinArt.Oreja = function(j, c)
+	-- hacia atras al correr y con el vuelo del cuerpo; en reposo, tics
+	local tic = max(0, sin(c.tiempo * 1.3 + j.lado * 1.9)) ^ 14
+	return ANG(0, -j.lado * (0.5 * c.peso - c.telaX * 0.6 - 0.25 * c.grito), j.lado * (sin(c.fase * 2) * 0.18 * c.peso + 0.35 * tic - 0.25 * c.prep + 0.2 * c.grito - 0.5 * c.muerte))
+end
+POSES.GoblinArt.Brazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	if j.arma then
+		local agita = sin(c.tiempo * 20)
+		local rx = mezcla(0.12 - sin(c.fase) * 0.5 * w, { 2.8, q.p1 }, { 0.85, q.h1 }, { 0.85, q.p2 }, { 0.95, q.h2 }, { 0.75 - sin(c.fase) * 0.25 * w, q.a }, { 2.5 + 0.35 * agita, q.r })
+		local giro = mezcla(0, { -1.25, q.p2 }, { 0.75, q.h2 })
+		return ANG(0, giro, 0) * ANG(rx, 0, j.lado * mezcla(0.12, { 0.3, q.p1 }, { -0.2, q.h1 }, { 0.3, q.a }, { 0.25, q.r }))
+	end
+	-- la mano libre: se rasca la barriga en reposo, garra abierta al atacar
+	local rasca = max(0, sin(c.tiempo * 0.41 + 1)) ^ 5 * q.q * (1 - c.alerta)
+	local rx = mezcla(0.1 - sin(c.fase + PI) * 0.6 * w + 0.45 * rasca, { 1.3, q.p1 }, { -0.5, q.h1 }, { 0.7, q.p2 }, { -0.4, q.h2 }, { 0.75, q.a }, { 1.9, q.r })
+	return ANG(rx, 0, j.lado * mezcla(0.14 - 0.3 * rasca, { 0.3, q.p1 }, { 0.8, q.h1 }, { -0.2, q.p2 }, { 0.8, q.h2 }, { 0.3, q.a }, { 0.7, q.r }))
+end
+POSES.GoblinArt.Antebrazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	if j.arma then
+		return ANG(mezcla(0.3 + 0.5 * w, { 1.0, q.p1 }, { 0.15, q.h1 }, { 0.6, q.p2 }, { 0.1, q.h2 }, { 1.25, q.a }, { 0.5, q.r }), 0, 0)
+	end
+	local rasca = max(0, sin(c.tiempo * 0.41 + 1)) ^ 5 * q.q * (1 - c.alerta)
+	return ANG(mezcla(0.35 + 0.6 * w + rasca * (1.2 + sin(c.tiempo * 13) * 0.25), { 0.8, q.p1 }, { 0.5, q.h1 }, { 1.1, q.p2 }, { 0.4, q.h2 }, { 1.1, q.a }, { 0.8, q.r }), 0, 0)
+end
+POSES.GoblinArt.Muneca = function(_j, c)
+	local q = pesosAtaque(c)
+	return ANG(mezcla(-0.35 + sin(c.fase) * 0.12 * c.peso, { -0.2, q.p1 }, { -1.35, q.h1 }, { -1.3, q.p2 }, { -1.2, q.h2 }, { 0.1, q.a }, { -0.7, q.r }), 0, 0)
+end
+
+-- --------------------------------------------------------------------------------------------------------- Bandido ---
+-- Espadachin: guardia de lado con el sable delante, tajo descendente y estocada con zancada larga.
+--   grito: alza el sable y llama a los suyos con la otra mano
+local BIPEDO_BANDIDO: Bipedo = {
+	largo = 2.42, zancada = 0.72, rodilla = 1.25, bote = 0.3,
+	apoyo = function(c)
+		local q = pesosAtaque(c)
+		return {
+			flexion = 0.22 * q.p1 + 0.3 * q.h1 + 0.34 * q.p2 + 0.36 * q.h2 + 0.2 * q.a * q.q + 0.05 * q.r + 0.7 * c.nacer,
+			paso = -0.12 * q.p1 + 0.5 * q.h1 - 0.28 * q.p2 + 0.72 * q.h2 + 0.26 * q.a * q.q,
+		}
+	end,
+}
+POSES.BandidoArt = piernasBipedo(BIPEDO_BANDIDO)
+POSES.BandidoArt.Cuerpo = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local rx = -0.2 * w - 0.06 * q.a + 0.2 * q.p1 - 0.42 * q.h1 + 0.08 * q.p2 - 0.36 * q.h2 + 0.1 * q.r + 0.25 * c.nacer * -1 + sin(c.tiempo * 1.7) * 0.015
+	local ry = sin(c.fase) * 0.16 * w + 0.32 * q.a * q.q - 0.5 * q.p1 + 0.5 * q.h1 - 0.55 * q.p2 + 0.45 * q.h2
+	return pose(0, baja(BIPEDO_BANDIDO, c, BIPEDO_BANDIDO.apoyo(c)), -0.18 * q.h2, rx, ry, sin(c.fase) * 0.05 * w)
+end
+POSES.BandidoArt.Cabeza = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local quieto = q.q * (1 - c.alerta)
+	local vigila = math.clamp(sin(c.tiempo * 0.42) * 1.8, -1, 1) * 0.5
+	return ANG(0.13 * w - 0.14 * q.p1 + 0.3 * q.h1 + 0.28 * q.h2 + 0.2 * q.r + sin(c.tiempo * 1.7 + 0.6) * 0.02, vigila * quieto - sin(c.fase) * 0.1 * w - 0.28 * q.a * q.q + 0.45 * q.p1 - 0.42 * q.h1 + 0.5 * q.p2 - 0.4 * q.h2, 0)
+end
+POSES.BandidoArt.Brazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	if j.arma then
+		local rx = mezcla(0.08 - sin(c.fase) * 0.45 * w, { 2.75, q.p1 }, { 0.8, q.h1 }, { -0.35, q.p2 }, { 1.5, q.h2 }, { 0.65 - sin(c.fase) * 0.2 * w, q.a }, { 2.85, q.r })
+		local giro = mezcla(0, { -0.35, q.p1 }, { 0.55, q.h1 }, { -0.25, q.p2 }, { 0.1, q.h2 })
+		return ANG(0, giro, 0) * ANG(rx, 0, j.lado * mezcla(0.1, { 0.35, q.p1 }, { -0.25, q.h1 }, { 0.3, q.p2 }, { -0.1, q.h2 }, { 0.12, q.a }, { 0.1, q.r }))
+	end
+	-- mano libre: cubre el pecho en guardia y se va atras para equilibrar la estocada
+	local rx = mezcla(0.06 - sin(c.fase + PI) * 0.55 * w, { 0.9, q.p1 }, { -0.4, q.h1 }, { 1.2, q.p2 }, { -0.9, q.h2 }, { 0.55, q.a }, { 1.5 + 0.3 * sin(c.tiempo * 9), q.r })
+	return ANG(rx, 0, j.lado * mezcla(0.1, { 0.2, q.p1 }, { 0.55, q.h1 }, { -0.1, q.p2 }, { 0.5, q.h2 }, { -0.1, q.a }, { 0.35, q.r }))
+end
+POSES.BandidoArt.Antebrazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	if j.arma then
+		return ANG(mezcla(0.25 + 0.55 * w, { 0.95, q.p1 }, { 0.15, q.h1 }, { 1.9, q.p2 }, { 0.05, q.h2 }, { 1.05, q.a }, { 0.2, q.r }), 0, 0)
+	end
+	return ANG(mezcla(0.3 + 0.65 * w, { 0.8, q.p1 }, { 0.6, q.h1 }, { 0.8, q.p2 }, { 0.3, q.h2 }, { 1.5, q.a }, { 0.5, q.r }), 0, 0)
+end
+POSES.BandidoArt.Muneca = function(_j, c)
+	local q = pesosAtaque(c)
+	-- en la estocada la hoja va recta al frente (suma de hombro, codo y muneca = 0)
+	local rx = mezcla(-0.75 + sin(c.fase) * 0.1 * c.peso, { -0.3, q.p1 }, { -1.3, q.h1 }, { -1.5, q.p2 }, { -1.55, q.h2 }, { -1.05, q.a }, { -1.5, q.r })
+	return ANG(rx, 0, 0) * ANG(0, 0, 0.5 * q.h1)
+end
+
+-- ------------------------------------------------------------------------------------------------------------ Lobo ---
+-- Galope con el lomo que se encoge y se estira (Cuerpo y Grupa giran al reves), orejas pegadas al craneo y cola de timon.
+--   ataque 1: se agazapa y salta a morder | ataque 2: dentellada baja con sacudida de cabeza
+--   grito: se planta y aulla al cielo
+type Galope = { f: number, w: number, trote: number }
+local function galope(c: Contexto): Galope
+	local w = math.min(1, c.peso)
+	local g = suave((w - 0.35) / 0.4) -- por debajo trota, por encima galopa
+	return { f = c.fase, w = w, trote = 1 - g }
+end
+POSES.LoboArt = {
+	Cuerpo = function(_j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local gal = g.w * (1 - g.trote)
+		local acecho = c.alerta * (1 - g.w)
+		local y = sin(g.f + 0.4) * 0.26 * gal + abs(sin(g.f)) * 0.07 * g.w * g.trote + sin(c.tiempo * 2) * 0.03 * (1 - g.w)
+		y += -0.12 * acecho - 0.4 * q.p1 + 0.5 * q.h1 - 0.24 * q.p2 - 0.12 * q.h2 - 0.05 * q.r - 0.55 * c.nacer
+		local rx = cos(g.f + 0.4) * 0.17 * gal - 0.05 * acecho - 0.16 * q.p1 + 0.36 * q.h1 - 0.14 * q.p2 - 0.1 * q.h2 + 0.14 * q.r
+		return pose(0, y, 0.45 * q.p1 - 0.9 * q.h1 + 0.3 * q.p2 - 0.55 * q.h2, rx, sin(c.tiempo * 24) * 0.05 * q.h2, sin(g.f) * 0.03 * g.w)
+	end,
+	Grupa = function(_j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local gal = g.w * (1 - g.trote)
+		-- encogido: la grupa se mete debajo; estirado: se alza
+		return ANG(-cos(g.f - 0.5) * 0.3 * gal + 0.2 * q.p1 - 0.35 * q.h1 + 0.1 * q.p2 - 0.12 * q.r, sin(g.f) * 0.07 * g.w * g.trote, 0)
+	end,
+	Cabeza = function(_j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local quieto = (1 - g.w) * (1 - c.alerta)
+		local mira = math.clamp(sin(c.tiempo * 0.5) * 1.8, -1, 1) * 0.5
+		local olfatea = max(0, sin(c.tiempo * 0.31 + 2)) ^ 4
+		local rx = -cos(g.f + 0.4) * 0.14 * g.w - 0.12 * g.w - 0.2 * c.alerta * (1 - g.w) - 0.62 * olfatea * quieto
+		rx += 0.2 * q.p1 - 0.25 * q.h1 + 0.1 * q.p2 - 0.3 * q.h2 + 1.05 * q.r
+		return pose(0, 0, -0.2 * c.golpe, rx, (mira * (1 - olfatea) + sin(c.tiempo * 9) * 0.06 * olfatea) * quieto + sin(c.tiempo * 26) * 0.32 * q.h2, sin(c.tiempo * 23) * 0.2 * q.h2)
+	end,
+	Hocico = function(_j, c)
+		local q = pesosAtaque(c)
+		local jadeo = (0.1 + 0.07 * sin(c.tiempo * 11)) * math.min(1, c.peso + c.alerta * 0.5)
+		return ANG(-(jadeo + 0.6 * c.prep + 0.12 * c.golpe + 0.5 * q.r + 0.18 * c.muerte), 0, 0)
+	end,
+	Oreja = function(j, c)
+		local atras = math.min(1, 0.7 * c.peso + c.prep + c.golpe + 0.8 * c.grito)
+		local tic = max(0, sin(c.tiempo * 1.1 + j.lado * 2.3)) ^ 16
+		return ANG(0.75 * atras, 0, -j.lado * (0.15 * atras + 0.4 * tic))
+	end,
+	Cola = function(j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local onda = sin(c.tiempo * (2.2 + 5 * g.w) - j.indice * 0.9)
+		local alza = 0.34 * g.w + 0.16 * c.alerta - 0.12 * q.p1 + 0.2 * q.h1 - 0.1 * q.r
+		return ANG(alza * (if j.indice == 1 then 1 else 0.45) + sin(g.f - j.indice * 0.8) * 0.12 * g.w, onda * (0.1 + 0.05 * j.indice) + c.telaZ * 0.5, 0)
+	end,
+	Pata = function(j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local delante = j.indice == 1
+		-- trote: diagonales; galope: las dos de delante casi juntas y las traseras en contrafase
+		local trote = g.f + (if (j.lado > 0) == delante then 0 else PI)
+		local gal = g.f + (if delante then 0 else PI * 0.9) + j.lado * 0.28
+		local paso = sin(trote) * 0.5 * g.trote + sin(gal) * 0.95 * (1 - g.trote)
+		local rx = paso * g.w
+		local agacha = (0.22 * c.alerta * (1 - g.w) + 0.55 * q.p1 + 0.4 * q.p2 + 0.65 * c.nacer) * (if delante then 1.35 else 1)
+		if delante then
+			rx += agacha + 1.25 * q.h1 + 0.7 * q.h2 + (0.12 + 0.12 * j.lado) * q.r
+		else
+			rx += agacha * 0.8 - 1.0 * q.h1 - 0.5 * q.h2 - 0.1 * q.r
+		end
+		return ANG(rx, 0, j.lado * 0.05 * (q.p1 + q.p2))
+	end,
+	Cana = function(j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local delante = j.indice == 1
+		local trote = g.f + (if (j.lado > 0) == delante then 0 else PI)
+		local gal = g.f + (if delante then 0 else PI * 0.9) + j.lado * 0.28
+		local alza = max(0, cos(trote)) * g.trote + max(0, cos(gal)) * 1.35 * (1 - g.trote)
+		local agacha = (0.22 * c.alerta * (1 - g.w) + 0.55 * q.p1 + 0.4 * q.p2 + 0.65 * c.nacer) * (if delante then 1.35 else 1)
+		-- delante la cana dobla hacia atras (rx < 0); detras la rodilla dobla tambien hacia atras y el corvejon compensa
+		return ANG(-alza * 0.95 * g.w - agacha * 1.9 - (if delante then 0.35 * q.h1 else -0.5 * q.h1), 0, 0)
+	end,
+	Zarpa = function(j, c)
+		local g, q = galope(c), pesosAtaque(c)
+		local delante = j.indice == 1
+		local gal = g.f + (if delante then 0 else PI * 0.9) + j.lado * 0.28
+		local agacha = (0.22 * c.alerta * (1 - g.w) + 0.55 * q.p1 + 0.4 * q.p2 + 0.65 * c.nacer) * (if delante then 1.35 else 1)
+		return ANG((if delante then -0.7 else 0.75) * max(0, cos(gal)) * g.w + agacha * 1.15 + 0.4 * c.golpe * (if delante then 1 else -1), 0, 0)
+	end,
+}
+
+-- ------------------------------------------------------------------------------------------------- Trol (modelo v2) ---
+-- Mole lenta: arrastra los punos, se balancea de lado a lado y resopla. En reposo se rasca la panza y husmea.
+--   ataque 1: alza la maza por encima de la cabeza y la estrella contra el suelo | ataque 2: barrido de lado a lado
+--   grito: se golpea el pecho y ruge
+local BIPEDO_TROL: Bipedo = {
+	largo = 2.8, zancada = 0.5, rodilla = 0.85, bote = 0.3,
+	apoyo = function(c)
+		local q = pesosAtaque(c)
+		return {
+			flexion = 0.08 + 0.12 * q.p1 + 0.42 * q.h1 + 0.24 * q.p2 + 0.34 * q.h2 + 0.14 * q.a * q.q + 0.16 * q.r,
+			paso = -0.14 * q.p1 + 0.36 * q.h1 - 0.2 * q.p2 + 0.4 * q.h2 + 0.12 * q.a * q.q,
+		}
+	end,
+}
+POSES.TrolCavernaArt = piernasBipedo(BIPEDO_TROL)
+POSES.TrolCavernaArt.Cuerpo = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local aire = sin(c.tiempo * 1.3) * (1 - w)
+	local rx = -0.12 * w - 0.05 * q.a + 0.26 * q.p1 - 0.5 * q.h1 + 0.02 * q.p2 - 0.26 * q.h2 + 0.24 * q.r + aire * 0.022
+	local ry = sin(c.fase) * 0.16 * w - 0.2 * q.p1 + 0.22 * q.h1 - 0.8 * q.p2 + 0.7 * q.h2
+	return pose(0, baja(BIPEDO_TROL, c, BIPEDO_TROL.apoyo(c)) + aire * 0.04, -0.3 * q.h1, rx, ry, sin(c.fase) * 0.11 * w)
+end
+POSES.TrolCavernaArt.Cabeza = function(_j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local quieto = q.q * (1 - c.alerta)
+	local mira = math.clamp(sin(c.tiempo * 0.38) * 1.7, -1, 1) * 0.42
+	local husmea = max(0, sin(c.tiempo * 0.29 + 2)) ^ 6 * quieto
+	local rx = 0.1 * w + 0.06 * q.a - 0.2 * q.p1 + 0.34 * q.h1 + 0.16 * q.h2 + 0.3 * q.r + (0.22 + sin(c.tiempo * 13) * 0.05) * husmea
+	return ANG(rx, mira * quieto - sin(c.fase) * 0.12 * w + 0.16 * q.p1 - 0.18 * q.h1 + 0.65 * q.p2 - 0.55 * q.h2 + sin(c.tiempo * 21) * 0.09 * q.r, -sin(c.fase) * 0.07 * w)
+end
+POSES.TrolCavernaArt.Hocico = function(_j, c)
+	local q = pesosAtaque(c)
+	local mastica = max(0, sin(c.tiempo * 0.5)) * abs(sin(c.tiempo * 4.5)) * 0.08 * (1 - c.alerta)
+	return ANG(-(0.03 + mastica + 0.1 * c.peso * abs(sin(c.fase)) + 0.26 * c.prep + 0.1 * c.golpe + 0.5 * q.r + 0.3 * c.muerte), 0, 0)
+end
+POSES.TrolCavernaArt.Oreja = function(j, c)
+	local tic = max(0, sin(c.tiempo * 0.9 + j.lado * 2.1)) ^ 18
+	return ANG(0, -j.lado * (0.25 * c.peso + 0.3 * c.grito), j.lado * (sin(c.fase * 2) * 0.1 * c.peso + 0.35 * tic - 0.2 * c.prep))
+end
+POSES.TrolCavernaArt.Brazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	local bal = sin(c.fase + (if j.lado > 0 then 0 else PI))
+	if j.arma then
+		local rx = mezcla(0.12 - bal * 0.38 * w, { 2.7, q.p1 }, { 0.95, q.h1 }, { 0.8, q.p2 }, { 1.0, q.h2 }, { 0.5 - bal * 0.2 * w, q.a }, { 1.2, q.r })
+		local giro = mezcla(0, { -1.15, q.p2 }, { 0.85, q.h2 })
+		return ANG(0, giro, 0) * ANG(rx, 0, j.lado * mezcla(0.08, { 0.12, q.p1 }, { -0.2, q.h1 }, { 0.2, q.p2 }, { 0.22, q.a }, { 1.0, q.r }))
+	end
+	-- mano libre: se rasca la panza en reposo; en el grito se golpea el pecho
+	local rasca = max(0, sin(c.tiempo * 0.33 + 1)) ^ 5 * q.q * (1 - c.alerta)
+	local pecho = abs(sin(c.tiempo * 11))
+	local rx = mezcla(0.1 - bal * 0.42 * w + 0.5 * rasca, { 1.5, q.p1 }, { 0.2, q.h1 }, { 0.75, q.p2 }, { -0.5, q.h2 }, { 0.5, q.a }, { 0.85 + 0.3 * pecho, q.r })
+	return ANG(rx, 0, j.lado * mezcla(0.1 - 0.35 * rasca, { 0.35, q.p1 }, { 0.55, q.h1 }, { 0.1, q.p2 }, { 0.6, q.h2 }, { 0.3, q.a }, { -0.15 + 0.3 * pecho, q.r }))
+end
+POSES.TrolCavernaArt.Antebrazo = function(j, c)
+	local w, q = c.peso, pesosAtaque(c)
+	if j.arma then
+		return ANG(mezcla(0.25 + 0.25 * w, { 0.7, q.p1 }, { 0.12, q.h1 }, { 0.5, q.p2 }, { 0.1, q.h2 }, { 0.9, q.a }, { 0.9, q.r }), 0, 0)
+	end
+	local rasca = max(0, sin(c.tiempo * 0.33 + 1)) ^ 5 * q.q * (1 - c.alerta)
+	return ANG(mezcla(0.25 + 0.3 * w + rasca * (1.15 + sin(c.tiempo * 10) * 0.2), { 0.7, q.p1 }, { 0.5, q.h1 }, { 1.0, q.p2 }, { 0.4, q.h2 }, { 0.8, q.a }, { 1.9, q.r }), 0, 0)
+end
+POSES.TrolCavernaArt.Muneca = function(_j, c)
+	local q = pesosAtaque(c)
+	-- la maza baja casi hasta el suelo en reposo y queda horizontal al terminar el golpe
+	return ANG(mezcla(-0.5 + sin(c.fase) * 0.08 * c.peso, { -0.5, q.p1 }, { -1.25, q.h1 }, { -1.2, q.p2 }, { -1.0, q.h2 }, { -0.55, q.a }, { -0.3, q.r }), 0, 0)
+end
+
+-- --------------------------------------------------------------------------------------------- Guardian (modelo v2) ---
+-- Flota erguido y solemne; la cola de cristal y el faldon de esquirlas van por detras del movimiento y el halo gira.
+--   ataque 1: alza los dos punos y los descarga (pulso en area) | ataque 2: abre los brazos y da una palmada al frente
+--   grito: se arquea con los brazos en cruz y el halo se acelera
+local function flotaGuardian(c: Contexto, q: Ataques): number
+	return sin(c.tiempo * 1.5) * 0.24 + 0.75 * q.p1 - 1.0 * q.h1 + 0.35 * q.p2 - 0.35 * q.h2 + 0.55 * q.r
+end
+POSES.GuardianAmatistaArt = {
+	Cuerpo = function(_j, c)
+		local w, q = c.peso, pesosAtaque(c)
+		local rx = -0.2 * w - 0.05 * q.a + 0.26 * q.p1 - 0.46 * q.h1 + 0.14 * q.p2 - 0.3 * q.h2 + 0.24 * q.r
+		return pose(0, flotaGuardian(c, q), -0.4 * q.h1 - 0.5 * q.h2, rx, sin(c.tiempo * 0.5) * 0.12 * (1 - c.alerta) - 0.12 * q.p1 + 0.12 * q.h1, sin(c.tiempo * 0.9) * 0.035 + c.telaZ * 0.25)
+	end,
+	Cabeza = function(_j, c)
+		local w, q = c.peso, pesosAtaque(c)
+		local ry = math.clamp(sin(c.tiempo * 0.45) * 1.6, -1, 1) * 0.4 * (1 - c.alerta) * (1 - w)
+		return ANG(0.14 * w - 0.18 * q.p1 + 0.3 * q.h1 + 0.2 * q.h2 + 0.24 * q.r + sin(c.tiempo * 1.5 + 0.7) * 0.03, ry, sin(c.tiempo * 29) * 0.03 * q.r)
+	end,
+	Brazo = function(j, c)
+		local w, q = c.peso, pesosAtaque(c)
+		local rx = mezcla(0.1 + sin(c.tiempo * 1.5 + j.lado * 0.6) * 0.06 - 0.4 * w, { 2.85, q.p1 }, { 0.95, q.h1 }, { 0.95, q.p2 }, { 1.45, q.h2 }, { 0.45 - 0.2 * w, q.a }, { 0.5, q.r })
+		local rz = mezcla(0.14 + sin(c.tiempo * 1.5) * 0.03, { 0.25, q.p1 }, { 0.12, q.h1 }, { 1.2, q.p2 }, { -0.3, q.h2 }, { 0.34, q.a }, { 1.35, q.r })
+		return ANG(rx, 0, j.lado * rz)
+	end,
+	Antebrazo = function(_j, c)
+		local w, q = c.peso, pesosAtaque(c)
+		return ANG(mezcla(0.3 + 0.1 * w, { 0.45, q.p1 }, { 0.1, q.h1 }, { 0.8, q.p2 }, { 0.3, q.h2 }, { 0.95, q.a }, { 0.5, q.r }), 0, 0)
+	end,
+	Cola = function(j, c)
+		local i = j.indice
+		return ANG(-0.16 * c.peso + math.clamp(c.telaX * 0.3, -0.3, 0.3) + sin(c.tiempo * 1.9 - i * 0.9) * 0.07 + 0.18 * c.prep - 0.12 * c.golpe, 0, sin(c.tiempo * 1.4 - i * 0.8) * 0.08 + c.telaZ * 0.3)
+	end,
+	Esquirla = function(j, c)
+		local a = j.indice * PI / 3
+		local abre = 0.05 + 0.12 * c.peso + 0.5 * c.prep + 0.2 * c.golpe + 0.55 * c.grito + sin(c.tiempo * 2 + j.indice * 1.3) * 0.05
+		return CFrame.fromAxisAngle(Vector3.new(-sin(a), 0, cos(a)), abre)
+	end,
+	Halo = function(_j, c)
+		return CFrame.new(0, 0, 0.35 * c.golpe) * ANG(0, 0, c.orbita)
+	end,
+	Orbe = function(j, c)
+		local y = sin(c.tiempo * 1.3 + j.indice * 1.7) * 0.4 + 0.9 * c.prep - 1.4 * c.golpe * (1 - c.variante) + 0.6 * c.grito
+		return CFrame.new(0, y, 0) * ANG(0, c.orbita * (if j.indice % 2 == 0 then 1 else -1), 0)
+	end,
+	Aura = function(_j, c)
+		return ANG(0, -c.orbita, 0)
+	end,
+}
+
+-- --------------------------------------------------------------------------------------------- Espiritu (modelo v2) ---
+-- Fantasma burlon: se mece dibujando un ocho, mira de reojo y a ratos da una vuelta sobre si mismo.
+--   hechizo 1: junta la energia entre las manos y la empuja | hechizo 2: gira entero y la lanza por encima del hombro
+--   grito: se estremece y se eleva
+local function vueltaEspiritu(c: Contexto, q: Ataques): number
+	-- giro completo en la carga del hechizo 2, y una pirueta de vez en cuando en reposo
+	local u = suave(math.clamp((sin(c.tiempo * 0.31) - 0.9) / 0.1, 0, 1)) * (1 - c.alerta) * q.q
+	return -PI * 2 * (q.p2 + q.h2) * (1 - c.muerte) + 0.6 * u * sin(c.tiempo * 6)
+end
+POSES.EspirituAmatistaArt = {
+	Cuerpo = function(_j, c)
+		local w, q = c.peso, pesosAtaque(c)
+		local temblor = sin(c.tiempo * 33) * 0.05 * (c.prep * 0.6 + q.r)
+		local x = sin(c.tiempo * 0.9) * 0.34 * (1 - w) * (1 - 0.6 * c.alerta)
+		local y = sin(c.tiempo * 1.8) * 0.28 + 0.45 * c.prep - 0.3 * c.golpe + 0.7 * q.r
+		local rx = -0.24 * w + 0.3 * q.p1 - 0.42 * q.h1 + 0.16 * q.p2 - 0.4 * q.h2 + 0.22 * q.r
+		return pose(x + temblor, y, 0.35 * c.prep - 0.6 * c.golpe, rx, vueltaEspiritu(c, q) + sin(c.tiempo * 0.7) * 0.25 * (1 - c.alerta), sin(c.tiempo * 0.9 + 0.8) * 0.12 * (1 - w) + sin(c.fase) * 0.1 * w)
+	end,
+	Llama = function(_j, c)
+		local viva = c.prep + c.golpe + c.grito
+		return CFrame.new(0, 0.08 * viva, 0) * ANG(sin(c.tiempo * 3.1) * 0.045 - 0.1 * c.peso, c.tiempo * 0.5 % (PI * 2), sin(c.tiempo * 2.3) * 0.045 + sin(c.tiempo * 21) * 0.03 * viva)
+	end,
+	Cola = function(j, c)
+		-- tres tramos encadenados: la onda baja del manto a la punta
+		local i = j.indice
+		return ANG(-0.1 * c.peso + math.clamp(c.telaX * 0.2, -0.2, 0.2) + sin(c.tiempo * 2.4 - i * 0.9) * 0.08 + 0.1 * c.prep - 0.1 * c.golpe, 0, sin(c.tiempo * 1.9 - i * 0.8) * 0.09 + c.telaZ * 0.2)
+	end,
+	Orbe = function(j, c)
+		-- la nube de chispas (1) sube y gira; los tres cristales van en sentido contrario, se elevan al cargar y salen
+		-- disparados hacia delante con el hechizo (hacen de manos: el espiritu no tiene brazos)
+		if j.indice == 1 then
+			return CFrame.new(0, sin(c.tiempo * 1.1) * 0.3 + 0.5 * c.prep, 0) * ANG(0, c.orbita, 0)
+		end
+		return CFrame.new(0, sin(c.tiempo * 1.4 + j.indice * 2.1) * 0.45 * (1 - c.prep) + 1.5 * c.prep + 0.6 * c.grito, 0.4 * c.prep - 1.9 * c.golpe) * ANG(0.1 * sin(c.tiempo + j.indice), -c.orbita * (1 + 0.6 * c.grito), 0)
+	end,
+	Aura = function(_j, c)
+		return ANG(0, -c.orbita, 0)
+	end,
+}
+
+-- ------------------------------------------------------------------------------------- Duendes de Esporas (modelo v3) ---
+-- Lo que se mueve igual en los cinco oficios: orejas, sombrero que bota, falda de hojas y bolsa. El saludo de guerra
+-- (grito) se suma encima de la pose de cada uno.
+local DUENDE_COMUN: { [string]: FuncionPose } = {
+	Oreja = function(j, c)
+		local tic = max(0, sin(c.tiempo * 1.4 + j.lado * 1.7)) ^ 14
+		return ANG(0, -j.lado * (0.42 * c.peso - c.telaX * 0.5 - 0.3 * c.grito), j.lado * (sin(c.fase * 2) * 0.16 * c.peso + 0.35 * tic - 0.3 * c.prep + 0.25 * c.grito - 0.4 * c.muerte))
+	end,
+	Sombrero = function(_j, c)
+		-- va un pelin por detras del cuerpo: se levanta al caer y se aplasta al subir
+		local bote = sin(c.fase * 2 - 0.9) * 0.06 * c.peso + abs(sin(c.tiempo * 10)) * 0.12 * c.grito
+		return pose(0, max(0, bote) + 0.16 * c.golpe, 0, 0.07 * c.prep - 0.12 * c.golpe + c.telaX * 0.12, sin(c.tiempo * 0.9) * 0.05, c.telaZ * 0.15 + sin(c.fase) * 0.06 * c.peso)
+	end,
+	Falda = function(j, c)
+		local s = if j.indice == 1 then 1 else -1
+		return ANG(s * (abs(sin(c.fase)) * 0.4 * c.peso + 0.18 * c.golpe) + sin(c.tiempo * 2 + j.indice) * 0.04 + c.telaX * 0.25, 0, c.telaZ * 0.3)
+	end,
+	Bolsa = function(_j, c)
+		return ANG(sin(c.fase * 2) * 0.22 * c.peso + sin(c.tiempo * 1.7) * 0.05 + c.telaX * 0.3, 0, sin(c.fase) * 0.2 * c.peso)
+	end,
+	Colgante = function(_j, c)
+		return ANG(math.min(0.1, c.telaX * 0.5) + sin(c.fase * 2) * 0.1 * c.peso + sin(c.tiempo * 1.6) * 0.04, 0, c.telaZ * 0.5 + sin(c.tiempo * 1.1) * 0.04)
+	end,
+}
+for i = 1, 5 do
+	local poses = POSES["DuendeEsporaArt_Variante" .. i]
+	for rol, fn in pairs(DUENDE_COMUN) do
+		poses[rol] = fn
+	end
+	-- grito: salta en el sitio agitando los brazos (el Chaman solo se eleva)
+	local cuerpo, pierna, brazo, cabeza = poses.Cuerpo, poses.Pierna, poses.Brazo, poses.Cabeza
+	local function brinco(c: Contexto): number
+		local g = c.grito * max(0, 1 - c.prep - c.golpe)
+		return if i == 5 then 0.5 * g else abs(sin(c.tiempo * 9)) * 0.55 * g
+	end
+	poses.Cuerpo = function(j, c)
+		return CFrame.new(0, brinco(c), 0) * cuerpo(j, c)
+	end
+	poses.Pierna = function(j, c)
+		return CFrame.new(0, brinco(c), 0) * pierna(j, c) * ANG(0, 0, j.lado * 0.18 * c.grito)
+	end
+	poses.Brazo = function(j, c)
+		local g = c.grito * max(0, 1 - c.prep - c.golpe)
+		return brazo(j, c) * ANG((if j.arma then 0.9 else 1.7) * g + sin(c.tiempo * 18 + j.lado) * 0.2 * g, 0, j.lado * 0.4 * g)
+	end
+	poses.Cabeza = function(j, c)
+		return cabeza(j, c) * ANG(0.25 * c.grito, 0, sin(c.tiempo * 20) * 0.07 * c.grito)
+	end
+end
+POSES.DuendeEsporaArt = POSES.DuendeEsporaArt_Variante1 -- respaldo si TipoAnimacion falta o no existe
+
+-- ====================================================================================================================
+-- (2026-12-23) VIDA DE CADA ENEMIGO: como aparece, como avisa y como muere. Vale para cualquier modelo: se aplica encima de
+-- su pose, moviendo de una pieza las juntas que cuelgan del HumanoidRootPart (el resto las sigue).
+--   nacer : "tierra" brota del suelo | "hilo" baja colgada de su seda | "humo" se materializa agazapado
+--   muerte: "espalda" cae de espaldas | "lado" se desploma de costado | "volcada" patas arriba | "derrumbe" se desmorona a
+--           trozos | "cristal" se precipita al suelo | "espectro" se eleva girando y se apaga
+-- Los esqueletos tienen sus propias poses (muerteEsqueleto) y la Parca y su cortejo, sus clips.
+-- ====================================================================================================================
+type Perfil = { nacer: string, muerte: string, pesado: boolean?, polvo: Color3?, lacio: { [string]: FuncionPose }? }
+
+local BIPEDO_LACIO: { [string]: FuncionPose } = {
+	Cabeza = function(_j, c)
+		return ANG(-0.1, 0.55 * c.muerte, 0.12)
+	end,
+	Brazo = function(j, c)
+		return ANG(0.15 + 0.2 * j.lado, 0, j.lado * 1.25 * c.muerte)
+	end,
+	Antebrazo = function(j)
+		return ANG(0.35 - 0.2 * j.lado, 0, 0)
+	end,
+	Muneca = function()
+		return ANG(-0.5, 0.6, 0)
+	end,
+	Pierna = function(j)
+		return ANG(0.22 + 0.2 * j.lado, 0, j.lado * 0.2)
+	end,
+	Espinilla = function(j)
+		return ANG(-0.35 - 0.3 * j.lado, 0, 0)
+	end,
+	Pie = function(j)
+		return ANG(-0.3, j.lado * -0.3, 0)
+	end,
+}
+
+-- Golems y Trol: cada bloque se suelta y cae a plomo desde su altura (j.alto)
+local function trozo(x: number, z: number, rx: number, rz: number, retraso: number, resto: number): FuncionPose
+	return function(j, c)
+		local k = caida(c.muerte, retraso)
+		-- lo que cuelga del torso ya ha bajado con el
+		local cae = if j.raiz then j.alto - resto else (j.alto - resto) * 0.42
+		return pose(x * j.lado * k, -max(0, cae) * k, z * k, rx * k, 0, rz * j.lado * k)
+	end
+end
+local GOLEM_LACIO: { [string]: FuncionPose } = {
+	Cuerpo = trozo(0, -0.3, -0.42, 0.16, 0.14, 1.9),
+	Cabeza = trozo(0.5, -2.2, -1.3, 0.5, 0, 1.0),
+	Brazo = trozo(1.5, -0.5, 0.9, 0.95, 0.05, 1.2),
+	Antebrazo = trozo(0.6, -0.4, 0.6, -0.5, 0.1, 1.4),
+	Pierna = trozo(0.9, 0.5, 0.5, 0.75, 0.1, 1.5),
+}
+
+local PERFILES: { [string]: Perfil } = {
+	Goblin = { nacer = "humo", muerte = "espalda", lacio = BIPEDO_LACIO },
+	Bandido = { nacer = "humo", muerte = "espalda", lacio = BIPEDO_LACIO },
+	DuendeEspora = { nacer = "tierra", muerte = "espalda", polvo = Color3.fromRGB(168, 130, 190), lacio = BIPEDO_LACIO },
+	Lobo = {
+		nacer = "humo", muerte = "lado",
+		lacio = {
+			Cabeza = function(_j: Junta, _c: Contexto)
+				return ANG(-0.3, 0.25, 0)
+			end,
+			Pata = function(j: Junta, _c: Contexto)
+				return ANG(if j.indice == 1 then 0.35 else -0.3, 0, -j.lado * 0.12)
+			end,
+			Cana = function(_j: Junta, _c: Contexto)
+				return ANG(-0.5, 0, 0)
+			end,
+			Zarpa = function(j: Junta, _c: Contexto)
+				return ANG(if j.indice == 1 then -0.3 else 0.4, 0, 0)
+			end,
+		},
+	},
+	Arana = {
+		nacer = "hilo", muerte = "volcada",
+		lacio = {
+			-- las patas se encogen sobre el vientre, con un ultimo temblor
+			Femur = function(j: Junta, c: Contexto)
+				return ANG(0, 0, j.lado * (0.55 + sin(c.tiempo * 30 + j.indice) * 0.12 * (1 - c.muerte)))
+			end,
+			Tibia = function(j: Junta, _c: Contexto)
+				return ANG(0, 0, -j.lado * 1.15)
+			end,
+		},
+	},
+	Golem = { nacer = "tierra", muerte = "derrumbe", pesado = true, polvo = Color3.fromRGB(122, 116, 136), lacio = GOLEM_LACIO },
+	GolemCarbon = { nacer = "tierra", muerte = "derrumbe", pesado = true, polvo = Color3.fromRGB(62, 56, 58), lacio = GOLEM_LACIO },
+	TrolCaverna = { nacer = "tierra", muerte = "espalda", pesado = true, polvo = Color3.fromRGB(112, 96, 78), lacio = BIPEDO_LACIO },
+	GuardianAmatista = {
+		nacer = "humo", muerte = "cristal", polvo = Color3.fromRGB(176, 120, 236),
+		lacio = {
+			Brazo = function(j: Junta, _c: Contexto)
+				return ANG(0.4, 0, j.lado * 1.2)
+			end,
+			Cabeza = function(_j: Junta, _c: Contexto)
+				return ANG(-0.4, 0.4, 0)
+			end,
+			Antebrazo = function(j: Junta, _c: Contexto)
+				return ANG(0.5 + 0.2 * j.lado, 0, 0)
+			end,
+			Halo = function(_j: Junta, c: Contexto)
+				return CFrame.new(0, 0, 0.5 * c.muerte) * ANG(0.5 * c.muerte, 0, c.orbita)
+			end,
+			Orbe = function(j: Junta, c: Contexto)
+				-- los cristales pierden la orbita y caen alrededor
+				local k = caida(c.muerte, 0.08 * (j.indice % 4))
+				return CFrame.new(0, if j.raiz then -max(0, j.alto - 1) * k else -0.6 * k, 0) * ANG(0, c.orbita, 0)
+			end,
+		},
+	},
+	EspirituAmatista = { nacer = "humo", muerte = "espectro", polvo = Color3.fromRGB(196, 130, 255) },
+}
+
+-- Movimiento de todo el cuerpo (en ejes del rig, con el origen en el HumanoidRootPart). nil = ninguno.
+local function movimientoEntero(e: Estado): CFrame?
+	local p, c = e.perfil, e.ctx
+	if not p then
+		return nil
+	end
+	local s = e.suelo
+	if c.muerte > 0 then
+		local m = c.muerte
+		local fondo, ancho = e.raiz.Size.Z / 2, e.raiz.Size.X / 2
+		if p.muerte == "espalda" then
+			-- primero le fallan las rodillas y luego cae como un tronco
+			local k = caida(m, 0.1)
+			return CFrame.new(0, s, fondo) * ANG(1.5 * k, 0, 0.1 * k) * CFrame.new(0, -s, -fondo * (1 - 0.3 * k))
+		elseif p.muerte == "lado" then
+			local k = caida(m, 0.06)
+			return CFrame.new(ancho, s, 0) * ANG(0.05 * k, 0.12 * k, -1.5 * k) * CFrame.new(-ancho, -s, 0)
+		elseif p.muerte == "volcada" then
+			local k = suave(m / 0.45)
+			local alto = e.altoCuerpo
+			return CFrame.new(0, s + alto + (1.65 - alto) * k + sin(math.min(1, m / 0.45) * PI) * 1.8, 0) * ANG(0, 0, PI * k) * CFrame.new(0, -s - alto, 0)
+		elseif p.muerte == "cristal" then
+			local k = caida(m, 0.05)
+			local alto = e.altoCuerpo
+			return CFrame.new(0, s + alto + (1.1 - alto) * k, -0.8 * k) * ANG(-1.35 * k, 0.4 * k, 0.12 * k) * CFrame.new(0, -s - alto, 0)
+		elseif p.muerte == "espectro" then
+			return CFrame.new(sin(m * 13) * 0.5 * m, 5.5 * m * m, 0) * ANG(0, 11 * m * m, 0)
+		end
+		return if m < 0.12 then CFrame.new(sin(e.tiempo * 60) * 0.12, 0, 0) else nil
+	elseif c.nacer > 0 then
+		local n = c.nacer
+		if p.nacer == "tierra" then
+			return CFrame.new(sin(e.tiempo * 47) * 0.06 * n, -(e.alto + 0.4) * n * n, 0) * ANG(0, 0, sin(e.tiempo * 23) * 0.05 * n)
+		elseif p.nacer == "hilo" then
+			return CFrame.new(0, 15 * n * n, 0) * ANG(0.25 * n, n * 4, sin(e.tiempo * 5) * 0.08 * n)
+		end
+	end
+	return nil
+end
+
 -- Clips de Blender convertidos una sola vez a CFrame (los comparten todos los modelos del mismo tipo)
 type ClipListo = { dur: number, bucle: boolean, tiempos: { number }, poses: { { [string]: CFrame } } }
 local clipsListos: { [string]: { [string]: ClipListo } } = {}
@@ -1348,6 +1938,60 @@ local AnimadorEnemigos = {}
 -- Estados por modelo (para que ReaccionesCombate pueda pedir una reaccion a un enemigo concreto)
 local porModelo: { [Model]: Estado } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Soplo de tierra, humo o polvo de cristal a los pies (se lanza con Emit): lo llevan todos los que no lo traen ya
+local function crearTierra(e: Estado): ParticleEmitter
+	local at = Instance.new("Attachment")
+	at.Name = "PuntoTierra"
+	at.Position = Vector3.new(0, e.suelo + 0.15, 0)
+	at.Parent = e.raiz
+	local color = (e.perfil and e.perfil.polvo) or Color3.fromRGB(134, 118, 98)
+	local f = Instance.new("ParticleEmitter")
+	f.Name = "TierraIA"
+	f.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	f.Color = ColorSequence.new(color, color:Lerp(Color3.new(0, 0, 0), 0.3))
+	f.Enabled = false
+	local grande = if e.perfil and e.perfil.pesado then 1.7 else 1
+	f.Lifetime = NumberRange.new(0.45, 0.95)
+	f.Speed = NumberRange.new(3 * grande, 7 * grande)
+	f.SpreadAngle = Vector2.new(70, 70)
+	f.EmissionDirection = Enum.NormalId.Top
+	f.Acceleration = Vector3.new(0, -14, 0)
+	f.Drag = 2.5
+	f.Rotation = NumberRange.new(0, 360)
+	f.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6 * grande), NumberSequenceKeypoint.new(1, 1.9 * grande) })
+	f.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	f.Parent = at
+	return f
+end
+
+-- Estela del arma para los modelos importados que no la traen (maza del Trol): del extremo mas lejano a la muneca hacia dentro
+local function crearEstela(e: Estado): Trail?
+	for _, j in ipairs(e.juntas) do
+		local arma = j.motor.Part1
+		if j.rol == "Muneca" and arma then
+			local t, piv = arma.Size, j.motor.C1.Position
+			local eje = if t.X >= t.Y and t.X >= t.Z then Vector3.xAxis elseif t.Y >= t.Z then Vector3.yAxis else Vector3.zAxis
+			local punta = eje * t:Dot(eje) / 2 * (if piv:Dot(eje) > 0 then -1 else 1)
+			local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+			a.Name, b.Name = "EstelaA", "EstelaB"
+			a.Position, b.Position = punta, punta * 0.25
+			a.Parent, b.Parent = arma, arma
+			local tr = Instance.new("Trail")
+			tr.Name = "EstelaIA"
+			tr.Attachment0, tr.Attachment1 = a, b
+			tr.Color = ColorSequence.new(Color3.fromRGB(232, 222, 200), Color3.fromRGB(150, 132, 104))
+			tr.LightInfluence = 0.5
+			tr.Lifetime = 0.2
+			tr.MinLength = 0.05
+			tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+			tr.Enabled = false
+			tr.Parent = arma
+			return tr
+		end
+	end
+	return nil
+end
+
 function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 	local raiz = modelo.PrimaryPart or modelo:FindFirstChild("HumanoidRootPart")
 	if not raiz or not raiz:IsA("BasePart") then
@@ -1358,6 +2002,8 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		return nil
 	end
 
+	local cadera = modelo:GetAttribute("AlturaCaderaIA")
+	local suelo = -raiz.Size.Y / 2 - (if type(cadera) == "number" then cadera else 0)
 	local juntas: { Junta } = {}
 	for _, d in ipairs(modelo:GetDescendants()) do
 		if d:IsA("Motor6D") then
@@ -1377,6 +2023,8 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 					arma = if type(conArma) == "boolean" then conArma else ladoNum > 0,
 					pieza = if d.Part1 then d.Part1.Name else "",
 					actual = IDENTIDAD,
+					raiz = d.Part0 == raiz,
+					alto = if d.Part0 then raiz.CFrame:PointToObjectSpace((d.Part0.CFrame * base).Position).Y - suelo else 0,
 				})
 			end
 		end
@@ -1420,7 +2068,17 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		telaRumbo = 0,
 		velTelaX = 0,
 		velTelaZ = 0,
-		huesos = tipo == "EsqueletoGuerrero" or tipo == "EsqueletoArquero",
+		vivo = ClipsPrimerJefe[tipo] == nil,
+		perfil = PERFILES[tipo],
+		suelo = suelo,
+		alto = modelo:GetExtentsSize().Y,
+		altoCuerpo = 2,
+		frente = IDENTIDAD,
+		partes = {},
+		fundido = 0,
+		hilo = nil,
+		pisada = 0,
+		impactoVisto = false,
 		marcha = 1,
 		gritoInicio = nil,
 		muerteInicio = nil,
@@ -1432,11 +2090,16 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 	for _, j in ipairs(juntas) do
 		if j.rol == "Cuerpo" then
 			estado.torso = j.motor.Part1
+			estado.altoCuerpo = j.alto
 		end
 	end
 	for _, d in ipairs(modelo:GetDescendants()) do
 		if d:IsA("BasePart") and d.Name == "Flecha" then
 			table.insert(estado.flecha, d)
+		elseif d:IsA("BasePart") then
+			if d ~= raiz and d.Transparency < 1 then
+				table.insert(estado.partes, d)
+			end
 		elseif d:IsA("PointLight") and d.Parent and d.Parent.Name == "AlmaIA" then
 			estado.alma = d
 		elseif d:IsA("Trail") and d.Name == "EstelaIA" then
@@ -1444,6 +2107,14 @@ function AnimadorEnemigos.crear(modelo: Model, tipo: string): Estado?
 		elseif d:IsA("ParticleEmitter") and d.Name == "TierraIA" then
 			estado.tierra = d
 		end
+	end
+	local giro = modelo:GetAttribute("GiroFrontal")
+	if type(giro) == "number" and giro ~= 0 then
+		estado.frente = ANG(0, math.rad(giro), 0)
+	end
+	if estado.vivo then
+		estado.tierra = estado.tierra or crearTierra(estado)
+		estado.estela = estado.estela or crearEstela(estado)
 	end
 	porModelo[modelo] = estado
 	return estado
@@ -1579,11 +2250,55 @@ local function actualizarConClips(e: Estado, clips: { [string]: ClipListo }, dt:
 	end
 end
 
--- (2026-12-23) Esqueletos: salida de la tumba, grito, desarme, luz del alma, estela del hacha y tierra.
--- Devuelve true si la pose se aplica sin suavizar (los tiempos ya vienen dados).
+-- Desvanecido local (solo en este cliente)
+local function fundir(e: Estado, f: number)
+	if math.abs(f - e.fundido) < 0.03 and not (f == 0 and e.fundido ~= 0) and not (f == 1 and e.fundido ~= 1) then
+		return
+	end
+	e.fundido = f
+	for _, p in ipairs(e.partes) do
+		p.LocalTransparencyModifier = f
+	end
+end
+
+-- Seda de la que se descuelga la Arana al reaparecer
+local function tejerHilo(e: Estado, visible: boolean)
+	local torso = e.torso
+	if not visible or not torso then
+		if e.hilo then
+			e.hilo:Destroy()
+			e.hilo = nil
+		end
+		return
+	end
+	local h: BasePart
+	if e.hilo then
+		h = e.hilo
+	else
+		h = Instance.new("Part")
+		h.Name = "HiloIA"
+		h.Anchored = true
+		h.CanCollide = false
+		h.CanQuery = false
+		h.CanTouch = false
+		h.CastShadow = false
+		h.Material = Enum.Material.SmoothPlastic
+		h.Color = Color3.fromRGB(236, 236, 242)
+		h.Transparency = 0.25
+		h.Parent = e.modelo
+		e.hilo = h
+	end
+	local abajo = torso.Position + Vector3.new(0, 0.6, 0)
+	local arriba = math.max(abajo.Y + 1, e.raiz.Position.Y + 34)
+	h.Size = Vector3.new(0.07, arriba - abajo.Y, 0.07)
+	h.CFrame = CFrame.new(abajo.X, (arriba + abajo.Y) / 2, abajo.Z)
+end
+
+-- (2026-12-23) Aparicion, grito, muerte, luz del alma, estela del arma, polvo y desvanecido.
+-- Devuelve true si la pose se aplica sin suavizar (esqueletos: los tiempos ya vienen dados).
 local DURACION_NACER = ConfigEnemigos.DURACION_NACER
 local DURACION_GRITO = 0.95
-local function actualizarHuesos(e: Estado, dt: number, golpe: number): boolean
+local function actualizarVida(e: Estado, dt: number, golpe: number): boolean
 	local c, modelo = e.ctx, e.modelo
 	moverTelas(e, dt)
 	local nacio = modelo:GetAttribute("NacioEn")
@@ -1592,9 +2307,27 @@ local function actualizarHuesos(e: Estado, dt: number, golpe: number): boolean
 
 	local lenta = modelo:GetAttribute("MuerteLenta")
 	if modelo:GetAttribute("Muerto") == true and type(lenta) == "number" then
+		if not e.muerteInicio then
+			-- la barra de vida no se queda flotando sobre los restos
+			for _, d in ipairs(modelo:GetDescendants()) do
+				if d:IsA("BillboardGui") and d.Name == "BarraVida" then
+					d.Enabled = false
+				end
+			end
+		end
 		local inicio = e.muerteInicio or e.tiempo
 		e.muerteInicio = inicio
-		c.muerte = math.clamp((e.tiempo - inicio) / (lenta * 0.8), 0.001, 1)
+		local t = (e.tiempo - inicio) / lenta
+		c.muerte = math.clamp(t / 0.8, 0.001, 1)
+		c.grito = 0
+		e.gritoInicio = nil
+		-- los restos se desvanecen antes de que el servidor los oculte
+		fundir(e, if e.perfil and e.perfil.muerte == "espectro" then math.clamp((t - 0.2) / 0.6, 0, 1) else math.clamp((t - 0.82) / 0.16, 0, 1))
+	elseif e.perfil and e.perfil.nacer == "humo" then
+		fundir(e, math.clamp((c.nacer - 0.35) / 0.6, 0, 1))
+	end
+	if e.perfil and e.perfil.nacer == "hilo" then
+		tejerHilo(e, c.nacer > 0)
 	end
 
 	if e.gritoInicio then
@@ -1619,8 +2352,24 @@ local function actualizarHuesos(e: Estado, dt: number, golpe: number): boolean
 			e.polvo = 0.5
 			e.tierra:Emit(12)
 		end
+		-- los pesados levantan polvo a cada pisoton y al descargar el golpe
+		if e.perfil and e.perfil.pesado and c.muerte == 0 then
+			local pie = math.floor((e.fase + PI / 2) / PI)
+			if pie ~= e.pisada then
+				e.pisada = pie
+				if e.peso > 0.4 and c.rodar < 0.1 then
+					e.tierra:Emit(3)
+				end
+			end
+			if golpe > 0.96 and not e.impactoVisto then
+				e.impactoVisto = true
+				e.tierra:Emit(14)
+			elseif golpe < 0.3 then
+				e.impactoVisto = false
+			end
+		end
 	end
-	return c.nacer > 0 or c.muerte > 0
+	return e.perfil == nil and (c.nacer > 0 or c.muerte > 0)
 end
 
 function AnimadorEnemigos.actualizar(e: Estado, dt: number)
@@ -1638,14 +2387,17 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 	if e.ultimaPos then
 		local d = plano - (e.ultimaPos :: Vector3)
 		instantanea = math.min(60, d.Magnitude / dt)
-		if e.huesos and instantanea > 2 then
-			e.marcha += ((if d:Dot(e.raiz.CFrame.LookVector) < 0 then -1 else 1) - e.marcha) * math.min(1, dt * 8)
+		if e.vivo and instantanea > 2 then
+			e.marcha += ((if d:Dot((e.raiz.CFrame * e.frente).LookVector) < 0 then -1 else 1) - e.marcha) * math.min(1, dt * 8)
 		end
 	end
 	e.ultimaPos = plano
 	e.velocidad += (instantanea - e.velocidad) * math.min(1, dt * 8)
 	e.tiempo += dt
 
+	if e.modelo:GetAttribute("Muerto") == true then
+		e.ataqueInicio = nil -- quien muere a mitad de un golpe no lo termina
+	end
 	-- Ataque sincronizado por el servidor
 	local seq = e.modelo:GetAttribute("AtaqueSeq")
 	if type(seq) == "number" and seq ~= e.ataqueSeq then
@@ -1689,7 +2441,7 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 
 	local estadoIA = e.modelo:GetAttribute("EstadoIA")
 	local alertaObjetivo = if estadoIA == "Perseguir" or estadoIA == "Atacar" or estadoIA == "Guardia" then 1 else 0
-	if e.huesos and alertaObjetivo == 1 and e.alerta < 0.05 then
+	if e.vivo and alertaObjetivo == 1 and e.alerta < 0.05 then
 		e.gritoInicio = e.tiempo
 	end
 	e.alerta += (alertaObjetivo - e.alerta) * math.min(1, dt * 3)
@@ -1738,14 +2490,26 @@ function AnimadorEnemigos.actualizar(e: Estado, dt: number)
 		actualizarConClips(e, e.clips, dt)
 		return
 	end
-	if e.huesos and actualizarHuesos(e, dt, golpe) then
+	if actualizarVida(e, dt, golpe) then
 		alpha = 1
 	end
+	local entero = movimientoEntero(e)
+	if entero then
+		entero = e.frente * entero * e.frente:Inverse()
+	end
+	local lacio = if c.muerte > 0 and e.perfil then e.perfil.lacio else nil
+	local kLacio = suave(c.muerte * 5)
 	for _, j in ipairs(e.juntas) do
 		local fn = poses[j.rol]
 		if fn and j.motor.Parent then
-			j.actual = j.actual:Lerp(fn(j, c), alpha)
-			j.motor.C0 = j.base * j.actual * desplazamientoReaccion(e, j.rol)
+			local meta = fn(j, c)
+			local rendida = lacio and lacio[j.rol]
+			if rendida then
+				meta = meta:Lerp(rendida(j, c), kLacio)
+			end
+			j.actual = j.actual:Lerp(meta, alpha)
+			local c0 = j.base * j.actual * desplazamientoReaccion(e, j.rol)
+			j.motor.C0 = if entero and j.raiz and j.rol ~= "Aura" then entero * c0 else c0
 		end
 	end
 end

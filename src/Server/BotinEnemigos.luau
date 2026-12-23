@@ -42,6 +42,10 @@ local ObjetosUnicos = require(ServerScriptService:WaitForChild("ObjetosUnicos"))
 local BotinEnemigos = {}
 
 BotinEnemigos.PROBABILIDAD = 0.10
+-- (2026-12-23) Mientras el Mago Alfredo te pide el Nucleo (MisionJineteMago = 2) sale mas y el sexto Guardian lo suelta
+-- seguro: con un 10% a secas uno de cada cinco jugadores seguia sin el tras quince Guardianes.
+BotinEnemigos.PROBABILIDAD_NUCLEO_MISION = 0.30
+BotinEnemigos.GUARDIANES_ASEGURADO = 6
 BotinEnemigos.PROBABILIDAD_VIKINGA = 0.15 -- por objeto, independiente
 BotinEnemigos.DEFENSA_CASCO_VIKINGO = 6 -- (Casco de Cuarzo 3, Casco de Hierro 5)
 BotinEnemigos.NUCLEO = "NucleoAmatista" -- IntValue del Perfil
@@ -293,7 +297,7 @@ local function entregarUnico(player: Player, id: string): (boolean, string)
 		return false, "datos del jugador sin cargar"
 	end
 	if ObjetosUnicos.sincronizar(player, id) then
-		return false, if ObjetosUnicos.enAlmacen(player, id) then "ya lo tiene (guardado en el almacen de Paco)" else "ya lo tiene"
+		return false, if ObjetosUnicos.enAlmacen(player, id) then "ya lo tiene (guardado en el almacén de Paco)" else "ya lo tiene"
 	end
 	local marca = ObjetosUnicos.marcaDe(player, id)
 	if not marca then
@@ -420,10 +424,10 @@ do
 	end
 	funcion.OnInvoke = function(player: any, id: any): (boolean, string)
 		if typeof(player) ~= "Instance" or not player:IsA("Player") then
-			return false, "player no valido"
+			return false, "player no válido"
 		end
 		if type(id) ~= "string" or not PLANTILLAS[id] then
-			return false, "id no valido (CascoVikingo, HachaVikinga, ArcoEsqueleto, GuadanaEspectral o VestidoParca)"
+			return false, "id no válido (CascoVikingo, HachaVikinga, ArcoEsqueleto, GuadanaEspectral o VestidoParca)"
 		end
 		local ok, entregado, motivo = pcall(entregarUnico, player, id)
 		if not ok then
@@ -434,6 +438,20 @@ do
 		end
 		return entregado == true, tostring(motivo)
 	end
+end
+
+local guardianesSinNucleo: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local function probabilidadNucleo(player: Player): number?
+	local perfil = player:FindFirstChild("Perfil")
+	local mision = perfil and perfil:FindFirstChild("MisionJineteMago")
+	local nucleos = perfil and perfil:FindFirstChild(BotinEnemigos.NUCLEO)
+	if not (mision and mision:IsA("IntValue") and mision.Value == 2 and nucleos and nucleos:IsA("IntValue") and nucleos.Value == 0) then
+		guardianesSinNucleo[player] = nil
+		return nil
+	end
+	local n = (guardianesSinNucleo[player] or 0) + 1
+	guardianesSinNucleo[player] = n
+	return if n >= BotinEnemigos.GUARDIANES_ASEGURADO then 1 else BotinEnemigos.PROBABILIDAD_NUCLEO_MISION
 end
 
 -- Llamado por SistemaCombate al morir un enemigo. Devuelve el botin soltado (o nil).
@@ -460,7 +478,11 @@ function BotinEnemigos.alDerrotar(player: Player, modelo: Model, tipo: string?):
 	if not botin then
 		return soltado
 	end
-	if math.random() >= probabilidad() then
+	local base: number? = nil
+	if botin.id == BotinEnemigos.NUCLEO then
+		base = probabilidadNucleo(player)
+	end
+	if math.random() >= probabilidad(base) then
 		return nil
 	end
 	local raiz = raizDe(modelo)

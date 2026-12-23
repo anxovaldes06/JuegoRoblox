@@ -11,7 +11,7 @@
 --     atributos de Player.InventarioDatos (M1..M30, H1..H5, A1..A3 = nombre del objeto o "").
 --   * Solo se puede tener en la mano un objeto que este en un hueco 3-5: si se equipa uno que esta
 --     en la mochila (o se mueve a la mochila mientras esta en la mano) vuelve a la Backpack.
---   * Objetos unicos (Pipa, Pico, Flauta; ver ObjetosUnicos): al eliminarlos o al PERDERLOS (la Tool
+--   * Objetos unicos (Varita, Pico, Flauta; ver ObjetosUnicos): al eliminarlos o al PERDERLOS (la Tool
 --     desaparece con el personaje vivo y estable) su marca del Perfil vuelve a 0, asi no se vuelven a
 --     entregar solos y la tienda permite comprarlos de nuevo. Si aparece una segunda copia se destruye.
 --   * Materiales apilables (Carbon, Cuarzo): no son Tools; ocupan UNA ranura de la mochila mientras el
@@ -240,7 +240,7 @@ local function admiteEn(player: Player, id: string, nombre: string?): (boolean, 
 		end
 		return true, nil
 	end
-	-- (2026-12-04, noche) H3-H5 son para herramientas (pico, pipa, flauta...). Un arma principal o un
+	-- (2026-12-04, noche) H3-H5 son para herramientas (pico, varita, flauta...). Un arma principal o un
 	-- escudo solo van a su hueco 1/2 o a la mochila, nunca a la barra rapida.
 	if esHueco(id) and (esArmaPrincipal(player, nombre) or esEscudo(player, nombre)) then
 		return false, "El arma principal va en el hueco 1 y el escudo en el 2 (o en la mochila)"
@@ -406,7 +406,7 @@ local function devolverALaMochila(player: Player, tool: Tool, avisar: boolean)
 		if tool.Parent and tool.Parent == player.Character then
 			tool.Parent = mochila
 			if avisar then
-				Aviso:FireClient(player, string.format("%s esta en la mochila: ponlo en un hueco 3-5 para usarlo", nombreVisible(tool.Name)))
+				Aviso:FireClient(player, string.format("%s está en la mochila: ponlo en un hueco 3-5 para usarlo", nombreVisible(tool.Name)))
 			end
 		end
 	end)
@@ -637,7 +637,7 @@ local function cargar(player: Player): ({ [string]: string }, boolean)
 		for id, nombre in pairs(datos.r) do
 			if type(id) == "string" and IDS_VALIDOS[id] and type(nombre) == "string" then
 				-- Migracion de mascotas: la Zanahoria Dorada pasa a Carmesí; el Hada y el Dragón se retiran.
-				nombre = MASCOTAS_RENOMBRADAS[nombre] or nombre
+				nombre = MASCOTAS_RENOMBRADAS[nombre] or ObjetosUnicos.idActual(nombre)
 				-- El Escudo heraldico solo en H2. La Espada, en H1 o en cualquier ranura de la mochila
 				-- (antes se descartaba su ranura al reconectar y desaparecia del inventario).
 				local permitido = not FIJOS[nombre] or (id == "H2" and nombre == "Escudo")
@@ -718,7 +718,7 @@ MoverObjetoInventario.OnServerEvent:Connect(function(player: Player, origen: any
 	local okDestino, motivoDestino = admiteEn(player, destino, item)
 	local okOrigen, motivoOrigen = admiteEn(player, origen, otro)
 	if not okDestino or not okOrigen then
-		Aviso:FireClient(player, motivoDestino or motivoOrigen or "Movimiento no valido")
+		Aviso:FireClient(player, motivoDestino or motivoOrigen or "Movimiento no válido")
 		publicar(e)
 		return
 	end

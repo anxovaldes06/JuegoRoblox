@@ -1,12 +1,12 @@
 --!strict
--- AnimacionesExtra (solo cliente): voltereta, pipa, pico y flauta de pan procedurales para CUALQUIER
+-- AnimacionesExtra (solo cliente): voltereta, varita, pico y flauta de pan procedurales para CUALQUIER
 -- personaje. (El servidor solo lee de aqui las constantes de duracion.)
 --
 -- Igual que AnimacionCombate con los tajos: los cambios de juntas que hace un cliente no se replican,
 -- asi que cada cliente anima a todos los personajes visibles:
---   * el jugador local se anima al instante desde Voltereta / UsoPipa / UsoPico / UsoFlautaPan;
+--   * el jugador local se anima al instante desde Voltereta / UsoVarita / UsoPico / UsoFlautaPan;
 --   * los demas jugadores se animan desde AnimacionJugadores, que escucha los atributos del Player que
---     publica el servidor: AnimVoltereta = Vector2(seq, tipo) (SistemaCombate), AnimPipa = seq
+--     publica el servidor: AnimVoltereta = Vector2(seq, tipo) (SistemaCombate), AnimVarita = seq
 --     (SistemaAlquimista), AnimSeta = seq (MisionMineroService), AnimPico y AnimFlautaPan = Vector2(seq, procedural) (SistemaNPCsChozas).
 -- Cada reproduccion es por (personaje, fuente): nunca toca otro personaje y al terminar o cortarse
 -- limpia SOLO su fuente en AnimacionJugador (las juntas vuelven al reposo/Animator).
@@ -24,8 +24,8 @@ local AnimacionesExtra = {}
 
 AnimacionesExtra.TIPOS_VOLTERETA = { "Adelante", "Atras", "Izquierda", "Derecha" }
 AnimacionesExtra.DURACION_VOLTERETA = 0.5
-AnimacionesExtra.DURACION_PIPA = 4
-AnimacionesExtra.NOMBRE_PIPA = "PipaDeFumar"
+AnimacionesExtra.DURACION_VARITA = 4
+AnimacionesExtra.NOMBRE_VARITA = "VaritaBurbujas"
 AnimacionesExtra.DURACION_PICO = 0.8
 AnimacionesExtra.IMPACTO_PICO = 0.5 -- fraccion de DURACION_PICO en la que la punta golpea (servidor: mineria)
 AnimacionesExtra.NOMBRE_PICO = "Pico"
@@ -42,6 +42,17 @@ AnimacionesExtra.DURACION_FLAUTA = 4.5
 AnimacionesExtra.ENTRADA_FLAUTA = 0.12 -- fraccion: tiempo de llevarla a la boca (y de bajarla al final)
 AnimacionesExtra.NOMBRE_FLAUTA = "FlautaDePan"
 
+-- (2026-12-23) DASH SOMBRIO del Vestido de la Parca: teletransporte corto entre humo negro. Lo ejecuta Voltereta (el
+-- mismo sitio que la esquiva) y lo cobra SistemaCombate (remote DashSombra).
+AnimacionesExtra.DASH = {
+	distancia = 16, -- studs: lo mismo que avanza una voltereta, pero al instante
+	minimo = 4, -- con menos sitio libre no se hace (ni se cobra)
+	enfriamiento = 7, -- s (la voltereta: 1.5)
+	estamina = 25, -- la voltereta: 18
+	esquiva = 0.35, -- s de esquiva frente a La Parca y su cortejo (la voltereta: 0.45)
+	pieza = "ArmaduraParca_Coraza", -- modelo que viste el servidor: si esta en el personaje, hay dash
+}
+
 -- Melodia de la flauta: pistas de la Creator Store con licencia (APM, publicas). Se prueban en orden:
 -- si una no carga a tiempo o falla, se usa la siguiente; si fallan todas solo se ven las notas.
 AnimacionesExtra.SONIDOS_FLAUTA = {
@@ -51,7 +62,7 @@ AnimacionesExtra.SONIDOS_FLAUTA = {
 }
 local ESPERA_CARGA_SONIDO = 2.5 -- s maximos esperando a que cargue una pista antes de probar otra
 
--- Una reproduccion activa por personaje y fuente ("voltereta" / "pipa" / "pico" / "flauta")
+-- Una reproduccion activa por personaje y fuente ("voltereta" / "varita" / "pico" / "flauta")
 local activas: { [Model]: { [string]: RBXScriptConnection } } = {}
 -- Agarres de la flauta modificados (Weld RightGrip -> C1 original) para restaurarlos al terminar
 local agarres: { [Model]: { weld: Weld, c1: CFrame } } = {}
@@ -182,6 +193,80 @@ local function mezclar(a: { [string]: number }, b: { [string]: number }, k: numb
 end
 
 --------------------------------------------------------------------------------
+-- DASH SOMBRIO: silueta negra que se deshace en el origen, estela y nube de humo en los dos extremos
+--------------------------------------------------------------------------------
+
+local HUMO_NEGRO = ColorSequence.new(Color3.fromRGB(14, 11, 20), Color3.fromRGB(44, 26, 64))
+
+local function nubeNegra(punto: Vector3, cantidad: number, tam: number, vida: number)
+	local ancla = Instance.new("Part")
+	ancla.Name = "HumoDash"
+	ancla.Anchored, ancla.CanCollide, ancla.CanTouch, ancla.CanQuery = true, false, false, false
+	ancla.Transparency = 1
+	ancla.Size = Vector3.new(2, 4, 2)
+	ancla.CFrame = CFrame.new(punto)
+	local e = Instance.new("ParticleEmitter")
+	e.Enabled = false
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = HUMO_NEGRO
+	e.LightEmission, e.LightInfluence = 0, 0.4
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, tam * 0.5), NumberSequenceKeypoint.new(0.3, tam), NumberSequenceKeypoint.new(1, tam * 1.5) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(vida * 0.6, vida)
+	e.Speed = NumberRange.new(1, 5)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Drag = 3
+	e.Acceleration = Vector3.new(0, 2.5, 0)
+	e.Rotation = NumberRange.new(0, 360)
+	e.RotSpeed = NumberRange.new(-70, 70)
+	e.Parent = ancla
+	ancla.Parent = workspace
+	e:Emit(cantidad)
+	Debris:AddItem(ancla, vida + 0.3)
+	return ancla
+end
+
+-- origen / destino: posicion de la raiz antes y despues. Se llama con el personaje aun en el origen (jugador local) o
+-- ya movido (los demas): la silueta se coloca siempre en el origen.
+function AnimacionesExtra.dashSombra(personaje: Model, origen: Vector3, destino: Vector3)
+	local raiz = personaje:FindFirstChild("HumanoidRootPart")
+	if raiz and raiz:IsA("BasePart") then
+		local desplaza = origen - raiz.Position
+		for _, p in ipairs(personaje:GetChildren()) do
+			if p:IsA("BasePart") and p ~= raiz then
+				local s = Instance.new("Part")
+				s.Name = "SiluetaDash"
+				s.Anchored, s.CanCollide, s.CanTouch, s.CanQuery, s.CastShadow = true, false, false, false, false
+				s.Material = Enum.Material.SmoothPlastic
+				s.Color = Color3.fromRGB(12, 9, 18)
+				s.Transparency = 0.25
+				s.Size = p.Size * 1.08
+				s.CFrame = p.CFrame + desplaza
+				s.Parent = workspace
+				TweenService:Create(s, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Transparency = 1,
+					Size = s.Size * 0.6,
+					CFrame = s.CFrame + Vector3.new(0, 0.8, 0),
+				}):Play()
+				Debris:AddItem(s, 0.5)
+			end
+		end
+	end
+	local ancla = nubeNegra(origen, 26, 3.4, 0.9)
+	for i = 1, 4 do
+		nubeNegra(origen:Lerp(destino, i / 5), 5, 2.2, 0.55)
+	end
+	nubeNegra(destino, 16, 2.6, 0.6)
+	local sonido = Instance.new("Sound")
+	sonido.SoundId = "rbxasset://sounds/swordslash.wav"
+	sonido.PlaybackSpeed = 0.55
+	sonido.Volume = 0.6
+	sonido.RollOffMaxDistance = 90
+	sonido.Parent = ancla
+	sonido:Play()
+end
+
+--------------------------------------------------------------------------------
 -- VOLTERETA: giro completo de la raiz con el cuerpo encogido
 --------------------------------------------------------------------------------
 
@@ -223,37 +308,34 @@ function AnimacionesExtra.voltereta(personaje: Model, tipo: string | number)
 end
 
 --------------------------------------------------------------------------------
--- PIPA: fotogramas clave (fraccion de DURACION_PIPA)
---   subir a la boca -> calada (pecho y cabeza se elevan) -> apartarla y soltar el humo -> segunda
---   calada -> bajarla. Pose "Boca": angulos buscados en Studio midiendo el Attachment "Boquilla"
---   respecto a la cabeza (R15): la boquilla queda en la boca y la cazoleta cuelga ante el pecho.
+-- VARITA DE BURBUJAS (2026-12-23): fotogramas clave (fraccion de DURACION_VARITA)
+--   subir la varita ante la boca -> coger aire -> soplar (salen burbujas del aro) -> otra vez -> bajarla.
+--   Pose "SOPLA" calculada con las juntas del R15: el aro queda a 0.55 studs de la boca, vertical y de cara a ella.
 --------------------------------------------------------------------------------
 
 type Pose = { [string]: number }
 
 local REPOSO: Pose = { w = 0, giro = 0, alza = 0, codo = 0, muneca = 0, cuello = 0, pecho = 0 }
-local BOCA: Pose = { w = 1, giro = 1.2, alza = 0.55, codo = 1.5, muneca = -1.8, cuello = 0.04, pecho = 0 }
 -- cuello/pecho positivos = cabeza y pecho hacia arriba (rotacion en X de la junta)
-local CALADA: Pose = { w = 1, giro = 1.2, alza = 0.6, codo = 1.5, muneca = -1.8, cuello = 0.16, pecho = 0.07 }
-local APARTADA: Pose = { w = 1, giro = 0.85, alza = 0.3, codo = 1.25, muneca = -1.3, cuello = 0.3, pecho = 0.03 }
+local AIRE: Pose = { w = 1, giro = 1.0, alza = 0.5, codo = 0.45, muneca = 0.5, cuello = 0.16, pecho = 0.08 }
+local SOPLA: Pose = { w = 1, giro = 1.05, alza = 0.49, codo = 0.54, muneca = 0.48, cuello = -0.05, pecho = -0.05 }
 
 local FOTOGRAMAS: { { any } } = {
 	{ 0.0, REPOSO },
-	{ 0.1, BOCA },
-	{ 0.28, CALADA },
-	{ 0.36, APARTADA },
-	{ 0.54, APARTADA },
-	{ 0.62, BOCA },
-	{ 0.74, CALADA },
-	{ 0.8, APARTADA },
-	{ 0.93, APARTADA },
+	{ 0.12, AIRE },
+	{ 0.2, AIRE },
+	{ 0.26, SOPLA },
+	{ 0.46, SOPLA },
+	{ 0.55, AIRE },
+	{ 0.6, AIRE },
+	{ 0.66, SOPLA },
+	{ 0.88, SOPLA },
 	{ 1.0, REPOSO },
 }
-
--- Ventanas (fraccion de DURACION_PIPA) que usa el servidor para sincronizar efectos con la animacion:
---   CALADAS: la brasa se aviva; EXHALACIONES: cabeza alzada con la pipa apartada -> humo por la boca.
-AnimacionesExtra.CALADAS_PIPA = { { 0.1, 0.28 }, { 0.62, 0.74 } }
-AnimacionesExtra.EXHALACIONES_PIPA = { { 0.34, 0.55 }, { 0.79, 0.95 } }
+-- Mientras sopla salen burbujas del aro
+local SOPLIDOS = { { 0.27, 0.45 }, { 0.67, 0.87 } }
+local CADA_BURBUJA = 0.085 -- s
+local COLORES_BURBUJA = { Color3.fromRGB(150, 225, 255), Color3.fromRGB(255, 180, 236), Color3.fromRGB(200, 170, 255), Color3.fromRGB(190, 255, 226) }
 
 local function poseEn(u: number, fotogramas: { { any } }): Pose
 	for i = 1, #fotogramas - 1 do
@@ -267,9 +349,9 @@ local function poseEn(u: number, fotogramas: { { any } }): Pose
 	return REPOSO
 end
 
-local function posePipa(personaje: Model, u: number)
+local function poseVarita(personaje: Model, u: number)
 	local p = poseEn(u, FOTOGRAMAS)
-	local F = "pipa"
+	local F = "varita"
 	AnimacionJugador.establecer(personaje, F, "HombroDer", CFrame.Angles(0, p.giro, 0) * CFrame.Angles(p.alza, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "CodoDer", CFrame.Angles(p.codo, 0, 0))
 	AnimacionJugador.establecer(personaje, F, "MunecaDer", CFrame.Angles(p.muneca, 0, 0))
@@ -279,16 +361,58 @@ local function posePipa(personaje: Model, u: number)
 	controlarJuntas(personaje, F, { "HombroDer", "CodoDer", "MunecaDer" }, p.w)
 end
 
--- Se corta sola si el personaje deja de llevar la pipa en la mano
-function AnimacionesExtra.fumar(personaje: Model)
-	reproducir(personaje, "pipa", AnimacionesExtra.DURACION_PIPA, posePipa, function(p, u)
-		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_PIPA) ~= nil
+-- Una burbuja: crece en el aro, flota hacia delante y arriba y estalla
+local function burbuja(origen: Vector3, frente: Vector3)
+	local tam = 0.22 + math.random() * 0.4
+	local b = Instance.new("Part")
+	b.Name = "Burbuja"
+	b.Shape = Enum.PartType.Ball
+	b.Anchored, b.CanCollide, b.CanTouch, b.CanQuery, b.CastShadow = true, false, false, false, false
+	b.Material = Enum.Material.SmoothPlastic
+	b.Color = COLORES_BURBUJA[math.random(#COLORES_BURBUJA)]
+	b.Transparency = 0.5
+	b.Reflectance = 0.15
+	b.Size = Vector3.one * 0.08
+	b.Position = origen
+	b.Parent = workspace
+	local vida = 1.6 + math.random() * 1.4
+	local lateral = frente:Cross(Vector3.yAxis)
+	local destino = origen + frente * (2.5 + math.random() * 3.5) + lateral * (math.random() - 0.5) * 3 + Vector3.new(0, 0.8 + math.random() * 2.2, 0)
+	TweenService:Create(b, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.one * tam }):Play()
+	TweenService:Create(b, TweenInfo.new(vida, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = destino }):Play()
+	task.delay(vida, function()
+		if b.Parent then
+			TweenService:Create(b, TweenInfo.new(0.12), { Size = Vector3.one * tam * 1.5, Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(b, vida + 0.15)
+end
+
+-- Se corta sola si el personaje deja de llevar la varita en la mano
+function AnimacionesExtra.soplarBurbujas(personaje: Model)
+	local ultima = 0
+	reproducir(personaje, "varita", AnimacionesExtra.DURACION_VARITA, function(p, u)
+		poseVarita(p, u)
+		for _, v in ipairs(SOPLIDOS) do
+			if u >= v[1] and u <= v[2] and os.clock() - ultima >= CADA_BURBUJA then
+				ultima = os.clock()
+				local varita = p:FindFirstChild(AnimacionesExtra.NOMBRE_VARITA)
+				local handle = varita and varita:FindFirstChild("Handle")
+				local aro = handle and handle:FindFirstChild("Aro")
+				local cabeza = p:FindFirstChild("Head")
+				if aro and aro:IsA("Attachment") and cabeza and cabeza:IsA("BasePart") then
+					burbuja(aro.WorldPosition, cabeza.CFrame.LookVector)
+				end
+			end
+		end
+	end, function(p, u)
+		return u < 0.05 or p:FindFirstChild(AnimacionesExtra.NOMBRE_VARITA) ~= nil
 	end)
 end
 
 --------------------------------------------------------------------------------
 -- SETA MISTERIOSA (2026-12-22): se la lleva a la boca derecha, da dos mordiscos (la cabeza baja a por ella y vuelve),
--- mastica con la mejilla y se queda un instante mirando al cielo cuando sube el mareo. Mismas juntas que la pipa.
+-- mastica con la mejilla y se queda un instante mirando al cielo cuando sube el mareo. Mismas juntas que la varita.
 --------------------------------------------------------------------------------
 
 AnimacionesExtra.DURACION_SETA = 2.4
@@ -779,7 +903,7 @@ function AnimacionesExtra.detener(personaje: Model, fuente: string?)
 			pararSonido(personaje, 0.25)
 		end
 	else
-		for _, f in ipairs({ "voltereta", "pipa", "pico", "flauta" }) do
+		for _, f in ipairs({ "voltereta", "varita", "pico", "flauta" }) do
 			detener(personaje, f)
 		end
 		pararSonido(personaje, 0)
@@ -870,7 +994,7 @@ local function esArmaEnMano(t: Instance): boolean
 end
 
 -- Equipo visible en el personaje: (arma principal en la mano, escudo en la mano, otra herramienta en la
--- mano derecha: pipa, flauta, pico, farol...)
+-- mano derecha: varita, flauta, pico, farol...)
 function AnimacionesExtra.equipoMontura(personaje: Model): (boolean, boolean, boolean)
 	local arma = false
 	local herramienta = false
@@ -906,7 +1030,7 @@ local function brazoArma(personaje: Model, F: string, lado: string, s: number)
 	AnimacionJugador.establecer(personaje, F, "Muneca" .. lado, CFrame.Angles(ARMA_MUNECA, 0, 0))
 end
 
--- Herramienta (pipa, flauta, pico...) en reposo a caballo: brazo algo adelantado y abierto, codo doblado y
+-- Herramienta (varita, flauta, pico...) en reposo a caballo: brazo algo adelantado y abierto, codo doblado y
 -- el objeto sujeto delante del costado, por fuera del cuello del caballo. Al usarla, su animacion toma el
 -- brazo (AnimacionJugador.dominar) y al terminar vuelve aqui.
 local HERRAMIENTA_HOMBRO_ADELANTE = math.rad(22)
@@ -1043,7 +1167,7 @@ local function brazosMontura(personaje: Model)
 	local F = "montura"
 	local arma, escudo, herramienta = AnimacionesExtra.equipoMontura(personaje)
 	-- Riendas en las manos que quedan libres (derecha si no lleva arma ni herramienta, izquierda si no hay
-	-- escudo). Antes la rienda derecha iba a la mano de la pipa o la flauta y se estiraba hasta la boca.
+	-- escudo). Antes la rienda derecha iba a la mano de la varita o la flauta y se estiraba hasta la boca.
 	ponerRiendas(personaje, not escudo, not (arma or herramienta))
 	for lado, s in pairs({ Der = 1, Izq = -1 }) do
 		for _, j in ipairs({ "Hombro", "Codo", "Muneca" }) do

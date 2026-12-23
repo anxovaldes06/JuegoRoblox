@@ -10,7 +10,8 @@ generar_duendes_esporas_v2.py: guardias articulados; tambien vale el antiguo Due
     encima del rey.
   * DuendeLancero, DuendeEscudero, DuendeGuardian, DuendeAcechador y DuendeChaman: delante del trono, en el camino, en
     formacion de cuna (el Guardian en la punta, mas cerca de la entrada) mirando al acceso, cada uno asentado en el
-    terreno por raycast.
+    terreno por raycast. (2026-12-23) Todos se construyen por codigo (ModeloDuendeEspora.estatico y .rey); del .glb solo se usa que hay rey
+    y el sitio de cada guardia.
 
 Flujo (Command Bar):
 	1) Importar el .glb con el importador 3D de Studio y dejar el modelo en ServerStorage.PlantillasEnemigos (o en
@@ -23,7 +24,7 @@ Flujo (Command Bar):
 Marcadores del .glb (tetraedros diminutos; aqui se convierten en Attachments del Cuerpo y se borran):
 	<Duende>_Pivote_Base / _Pivote_Asiento (suelo / apoyo en el cojin), _Pivote_Frente (2 studs delante),
 	_Pivote_Escala (10 studs por encima de la base), articulaciones de los guardias v2 (_Pivote_Cadera, _Cuello, _HombroD,
-	_CodoD, _ManoD, _MusloD... las lee ModeloDuendeEspora), DuendeRey_Pivote_CentroAsiento (centro del cojin del trono).
+	_CodoD, _ManoD, _MusloD...), DuendeRey_Pivote_CentroAsiento (centro del cojin del trono).
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -32,6 +33,7 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 
 local DuendesEsporas = {}
 
+local ADELANTO_REY = 0.72 -- studs del centro del cojin hacia delante
 DuendesEsporas.NOMBRES = { "DuendeRey", "DuendeLancero", "DuendeEscudero", "DuendeGuardian", "DuendeAcechador", "DuendeChaman" }
 local NOMBRE_CARPETA = "DuendesEsporas"
 local ESCALA_DISENO = 10 -- distancia (studs) entre _Pivote_Base/_Asiento y _Pivote_Escala en Blender
@@ -299,6 +301,7 @@ function DuendesEsporas.colocar(): (boolean, string)
 	carpeta.Name = NOMBRE_CARPETA
 	carpeta.Parent = bosque
 	local informe = {}
+	local Duendes = (require :: any)((ServerStorage:FindFirstChild("HerramientasMapa") :: any):FindFirstChild("ModeloDuendeEspora"):Clone())
 
 	-- el asiento mira a la entrada (su LookVector); el trono, la plataforma y la formacion se orientan con el
 	local frente = Vector3.new(asiento.CFrame.LookVector.X, 0, asiento.CFrame.LookVector.Z).Unit
@@ -315,18 +318,12 @@ function DuendesEsporas.colocar(): (boolean, string)
 			continue
 		end
 		if d.Name == "DuendeRey" then
-			-- el centro del cojin de la replica de Blender = centro de la cara superior del AsientoTrono real
-			local centro = cuerpo:FindFirstChild("PivoteCentroAsiento") :: Attachment?
+			-- (2026-12-23) construido por codigo, como sus guardias; la plantilla del .glb solo indica que hay rey
 			local cara = (asiento.CFrame * CFrame.new(0, asiento.Size.Y / 2, 0)).Position
 			local giro = CFrame.lookAt(Vector3.zero, frente)
-			if centro then
-				local desfase = d:GetPivot():PointToObjectSpace(centro.WorldPosition)
-				d:PivotTo(CFrame.new(cara) * giro * CFrame.new(-desfase))
-			else
-				d:PivotTo(CFrame.new(cara) * giro)
-			end
+			d:Destroy()
+			Duendes.rey(carpeta, CFrame.new(cara) * giro * CFrame.new(0, 0, -ADELANTO_REY))
 			asiento.Disabled = true -- el trono ya tiene rey: nadie se sienta encima
-			d.Parent = carpeta
 			table.insert(informe, string.format("DuendeRey sentado en AsientoTrono (%.1f, %.1f, %.1f)", cara.X, cara.Y, cara.Z))
 		else
 			local puesto = FORMACION[d.Name]
@@ -348,7 +345,16 @@ function DuendesEsporas.colocar(): (boolean, string)
 			local yPie = math.min(suelo(p.X + izq.X, p.Z + izq.Z) or y, suelo(p.X - izq.X, p.Z - izq.Z) or y, y)
 			d:PivotTo(d:GetPivot() + (Vector3.new(p.X, yPie - 0.08, p.Z) - pies))
 			y = yPie
-			d.Parent = carpeta
+			-- (2026-12-23) la plantilla solo da el sitio: el guardia se construye por codigo 
+			local id = table.find(Duendes.PLANTILLAS, d.Name)
+			if id then
+				local nuevo = Duendes.estatico(carpeta, id, d:GetPivot())
+				nuevo:SetAttribute("DuendeEsporas", d.Name)
+				nuevo:SetAttribute("Rol", "GuardiaTrono")
+				d:Destroy()
+			else
+				d.Parent = carpeta
+			end
 			table.insert(informe, string.format("%s en (%.1f, %.1f, %.1f)", d.Name, p.X, y, p.Z))
 		end
 	end

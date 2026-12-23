@@ -244,7 +244,7 @@ end
 -- Compra `n` pociones de `tipo`. Cobro y entrega en el mismo frame (sin yields).
 local function comprar(player: Player, tipo: string, n: number): (boolean, string)
 	if player:GetAttribute("DatosCargados") ~= true then
-		return false, "Tus datos aun se estan cargando"
+		return false, "Tus datos aún se están cargando"
 	end
 	if not cercaDelNPC(player) then
 		return false, "Acércate al Comerciante Clandestino para comprar"
@@ -256,7 +256,7 @@ local function comprar(player: Player, tipo: string, n: number): (boolean, strin
 	local cantidad = valorPerfil(player, def.campo)
 	local oro = oroDe(player)
 	if not cantidad or not oro then
-		return false, "Tus datos aun se estan cargando"
+		return false, "Tus datos aún se están cargando"
 	end
 	local hueco = def.maximo - cantidad.Value
 	if hueco <= 0 then
@@ -325,7 +325,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		return
 	end
 	if player:GetAttribute("DatosCargados") ~= true then
-		Aviso:FireClient(player, "Tus datos aun se estan cargando")
+		Aviso:FireClient(player, "Tus datos aún se están cargando")
 		return
 	end
 	ocupado[player] = true

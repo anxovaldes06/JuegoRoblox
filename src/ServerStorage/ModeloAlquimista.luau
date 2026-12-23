@@ -216,7 +216,8 @@ function ModeloAlquimista.construir(cfSuelo: CFrame): Model
 	P("Hebilla", V3(0.42, 0.3, 0.1), tb * CF(0, -0.82, -0.56), MAT.Metal, c.laton)
 	P("HebillaHueco", V3(0.24, 0.16, 0.12), tb * CF(0, -0.82, -0.57), MAT.Leather, c.cinto)
 	for _, s in ipairs({ -1, 1 }) do
-		P("Hombro", V3(1.0, 1.0, 1.0), tb * CF(s * 1.3, 0.85, 0), MAT.Leather, c.manga, { Shape = Enum.PartType.Ball })
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro", V3(0.96, 0.8, 0.98), tb * CF(s * 1.42, 0.62, 0), MAT.Leather, c.manga)
 	end
 
 	-- ABRIGO LARGO de cuero abierto por delante, con solapas y faldones hasta las rodillas
@@ -244,9 +245,10 @@ function ModeloAlquimista.construir(cfSuelo: CFrame): Model
 	engranaje(m, "EngranajePecho", tb * CF(-0.66, 0.42, -0.64), 0.2, c.laton)
 
 	-- HOMBRERA de cobre con remaches (hombro derecho)
-	P("Hombrera", V3(1.2, 0.6, 1.2), tb * CF(1.3, 1.15, 0), MAT.Metal, c.cobre, { Shape = Enum.PartType.Ball })
+	P("Hombrera", V3(1.08, 0.26, 1.1), tb * CF(1.44, 0.98, 0), MAT.Metal, c.cobre)
+	P("HombreraAlta", V3(0.8, 0.14, 0.84), tb * CF(1.42, 1.17, 0), MAT.Metal, oscurecer(c.cobre, 1.15))
 	for i = -1, 1 do
-		P("Remache", V3(0.1, 0.1, 0.1), tb * CF(1.3 + i * 0.28, 1.4, -0.3), MAT.Metal, c.laton, { Shape = Enum.PartType.Ball })
+		P("Remache", V3(0.1, 0.1, 0.06), tb * CF(1.44 + i * 0.34, 0.98, -0.57), MAT.Metal, c.laton)
 	end
 
 	-- VIALES brillantes en el cinturon
@@ -326,9 +328,9 @@ function ModeloAlquimista.construir(cfSuelo: CFrame): Model
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), MAT.Leather, c.manga)
+		P("BrazoSup" .. n, V3(0.88, 1.0, 0.88), sh * CF(0, -0.725, 0), MAT.Leather, c.manga)
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.Leather, c.manga, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.82, 0.72, 0.82), codo * CFrame.Angles(p2 / 2, 0, 0), MAT.Leather, c.manga)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), MAT.Leather, c.manga)
 		P("Puno" .. n, V3(0.84, 0.22, 0.84), el * CF(0, -1.04, 0), MAT.Leather, oscurecer(c.manga, 0.75))

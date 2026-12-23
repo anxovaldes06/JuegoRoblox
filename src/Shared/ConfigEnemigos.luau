@@ -4,25 +4,24 @@
 -- SistemaCombate lee de aqui la vida maxima (la aplica al registrar cada enemigo), el dano por golpe,
 -- la resistencia al dano y la XP / Oro por baja; IAEnemigos lee la velocidad y la cadencia.
 --
--- REBALANCEO 2026-12-09 (vigente; las cifras de abajo son historicas). Objetivo: ~10-15 tajos por enemigo en los
--- primeros niveles y ~30-45 en los de elite con el equipo esperado de su tramo (antes 56-68 contra los golems y
--- el Trol: un muro), y que los enemigos altos peguen mas fuerte porque la armadura ya no lleva al tope de
--- mitigacion (Progresion: 3% por punto, tope 60%). XP pensada para 4-8 bajas por nivel con la curva nueva.
---   Nv | Enemigo              | Vida | Dano | Resist | XP  | Oro
---   1  | Duende               |  160 |  22  |   0%   |  30 |  12
---   2  | Bandido              |  260 |  28  |   0%   |  60 |  24
---   3  | Arana                |  380 |  40  |   0%   | 100 |  38
---   4  | Lobo                 |  500 |  56  |  10%   | 150 |  55
---   5  | Golem de Cuarzo      | 1000 |  90  |  30%   | 300 | 120
---   6  | Golem de Carbon      | 1300 | 120  |  30%   | 420 | 170
---   7  | Espiritu Amatista    | 1350 |  95  |  15%   | 520 | 210
---   7  | Guardian de Amatista | 1700 | 130  |  20%   | 560 | 230
---   7  | Trol de las Cavernas | 1900 | 150  |  20%   | 600 | 250
---   2  | Duende de Esporas    |  240 |  23  |   0%   |  52 |  20  (mision del Demoledor, Mushroom Forest)
--- (2026-12-22) Los dos duendes suben un poco: 12 y 18 tajos sin mejoras (Bandido 19, Arana 28) y tumban en 5 golpes a
--- un jugador de su nivel, como el Bandido; antes el de Esporas necesitaba 8 y no imponia.
---   8  | Esqueleto Arquero    | 1450 | 110  |   5%   | 640 | 240
---   8  | Esqueleto Guerrero   | 2100 | 160  |  15%   | 700 | 270
+-- REBALANCEO 2026-12-23 (vigente). Mitigacion nueva (Progresion.mitigacion: rendimientos decrecientes, +2% de vida efectiva
+-- por punto) y curva de vida sin escalones: antes el Golem de Cuarzo pedia el doble de tajos que el Lobo.
+-- "Tajos" y "golpes" son los del jugador esperado de ese tramo (reparte los puntos, arma al nivel de la presa y la
+-- armadura que ya puede tener); con la maza, el hacha o la guadana son un tercio de los tajos.
+--   Nv | Enemigo              | Vida | Dano | Resist | XP  | Oro | Jugador | Tajos | Golpes para caer
+--   1  | Duende               |  160 |  22  |   0%   |  30 |  12 | Nv 1    |  11   | 4,5
+--   2  | Bandido              |  260 |  28  |   0%   |  60 |  24 | Nv 3    |  12   | 5,5
+--   2  | Duende de Esporas    |  240 |  23  |   0%   |  52 |  20 | Nv 3    |  11   | 6,7 (y veneno)
+--   3  | Arana                |  420 |  40  |   0%   | 100 |  38 | Nv 5    |  15   | 4,7
+--   4  | Lobo                 |  580 |  56  |  10%   | 150 |  55 | Nv 7    |  20   | 4,4
+--   5  | Golem de Cuarzo      |  900 |  90  |  30%   | 300 | 120 | Nv 8    |  33   | 2,9 (lento)
+--   6  | Golem de Carbon      | 1250 | 115  |  30%   | 420 | 170 | Nv 10   |  39   | 3,5
+--   7  | Espiritu Amatista    | 1400 | 100  |  15%   | 520 | 210 | Nv 11   |  36   | 4,8
+--   7  | Guardian de Amatista | 1750 | 130  |  20%   | 560 | 230 | Nv 12   |  44   | 4,0
+--   7  | Trol de las Cavernas | 2000 | 150  |  20%   | 600 | 250 | Nv 12   |  50   | 3,5
+--   8  | Esqueleto Arquero    | 1550 | 115  |   5%   | 640 | 240 | Nv 13   |  29   | 5,3
+--   8  | Esqueleto Guerrero   | 2200 | 160  |  15%   | 700 | 270 | Nv 13   |  45   | 3,8
+--   10 | La Parca             | 9500 | 140  |  15%   |3200 |1500 | Nv 15+  | 165   | 5,3 (DatosPrimerJefe)
 -- Tras cambiarlo, en Edit: require(game.ServerStorage.HerramientasMapa.SincronizarVidaEnemigos).aplicar()
 --
 -- Curva de dificultad (jugador de nivel 1 sin mejoras: 100 HP, 14 de dano por tajo cada 0.45 s).
@@ -138,7 +137,21 @@ ConfigEnemigos.TICK_IA = 0.1
 ConfigEnemigos.TOLERANCIA_IMPACTO = 2.0
 ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
 ConfigEnemigos.CURAR_AL_REGRESAR = true
-ConfigEnemigos.DURACION_NACER = 1.6 -- (2026-12-23) segundos que tarda un esqueleto en salir de la tumba (no ataca hasta entonces)
+ConfigEnemigos.DURACION_NACER = 1.6 -- (2026-12-23) segundos que tarda un enemigo en aparecer (no ataca hasta entonces)
+-- (2026-12-23) Segundos que el cuerpo sigue a la vista mientras acaba su animacion de muerte (atributo MuerteLenta).
+-- Los esqueletos, La Parca y su cortejo traen el suyo.
+ConfigEnemigos.DURACION_MUERTE = {
+	Goblin = 1.9,
+	Bandido = 2,
+	DuendeEspora = 1.9,
+	Lobo = 2,
+	Arana = 2.2,
+	Golem = 2.4,
+	GolemCarbon = 2.4,
+	TrolCaverna = 2.6,
+	GuardianAmatista = 2.3,
+	EspirituAmatista = 1.8,
+} :: { [string]: number }
 ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
 
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
@@ -240,7 +253,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.4,
 		radianesPorStud = 0.8,
-		danoRespaldo = 20,
+		danoRespaldo = 22,
 		aggro = 30,
 	},
 	-- Nv 2: humanoide tactico. Mas vida y dano, ataques mas rapidos y embestida mas larga.
@@ -272,7 +285,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Arana = {
 		nivel = 3,
 		nombreMostrar = "Araña",
-		vidaMaxima = 380,
+		vidaMaxima = 420,
 		dano = 40,
 		resistencia = 0,
 		xp = 100,
@@ -297,7 +310,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Lobo = {
 		nivel = 4,
 		nombreMostrar = "Lobo",
-		vidaMaxima = 500,
+		vidaMaxima = 580,
 		dano = 56,
 		resistencia = 0.1,
 		xp = 150,
@@ -322,7 +335,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	Golem = {
 		nivel = 5,
 		nombreMostrar = "Gólem de Cuarzo",
-		vidaMaxima = 1000,
+		vidaMaxima = 900,
 		dano = 90,
 		resistencia = 0.3,
 		xp = 300,
@@ -349,8 +362,8 @@ local TIPOS: { [string]: ConfigTipo } = {
 	GolemCarbon = {
 		nivel = 6,
 		nombreMostrar = "Gólem de Carbón",
-		vidaMaxima = 1300,
-		dano = 120,
+		vidaMaxima = 1250,
+		dano = 115,
 		resistencia = 0.3,
 		xp = 420,
 		oro = 170,
@@ -367,7 +380,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 26,
 		sacudida = 1.4,
 		radianesPorStud = 0.5,
-		danoRespaldo = 120,
+		danoRespaldo = 115,
 		aggro = 44,
 		pesado = true,
 		radioArea = 11,
@@ -386,7 +399,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	GuardianAmatista = {
 		nivel = 7,
 		nombreMostrar = "Guardián de Amatista",
-		vidaMaxima = 1700,
+		vidaMaxima = 1750,
 		dano = 130,
 		resistencia = 0.2,
 		xp = 560,
@@ -414,8 +427,8 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EspirituAmatista = {
 		nivel = 7,
 		nombreMostrar = "Espíritu Amatista",
-		vidaMaxima = 1350,
-		dano = 95,
+		vidaMaxima = 1400,
+		dano = 100,
 		resistencia = 0.15,
 		xp = 520,
 		oro = 210,
@@ -432,7 +445,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 16,
 		sacudida = 0.7,
 		radianesPorStud = 0.35,
-		danoRespaldo = 95,
+		danoRespaldo = 100,
 		aggro = 34,
 		distanciaMinima = 9,
 		proyectil = {
@@ -448,7 +461,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	TrolCaverna = {
 		nivel = 7,
 		nombreMostrar = "Trol de las Cavernas",
-		vidaMaxima = 1900,
+		vidaMaxima = 2000,
 		dano = 150,
 		resistencia = 0.2,
 		xp = 600,
@@ -476,7 +489,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EsqueletoGuerrero = {
 		nivel = 8,
 		nombreMostrar = "Esqueleto Guerrero",
-		vidaMaxima = 2100,
+		vidaMaxima = 2200,
 		dano = 160,
 		resistencia = 0.15,
 		xp = 700,
@@ -509,8 +522,8 @@ local TIPOS: { [string]: ConfigTipo } = {
 	EsqueletoArquero = {
 		nivel = 8,
 		nombreMostrar = "Esqueleto Arquero",
-		vidaMaxima = 1450,
-		dano = 110,
+		vidaMaxima = 1550,
+		dano = 115,
 		resistencia = 0.05,
 		xp = 640,
 		oro = 240,
@@ -527,7 +540,7 @@ local TIPOS: { [string]: ConfigTipo } = {
 		knockbackVertical = 10,
 		sacudida = 0.5,
 		radianesPorStud = 0.7,
-		danoRespaldo = 110,
+		danoRespaldo = 115,
 		aggro = 40,
 		distanciaMinima = 13,
 		proyectil = {

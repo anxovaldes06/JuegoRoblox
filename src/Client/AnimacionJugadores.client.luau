@@ -12,7 +12,7 @@
 --   * Bloqueando    : bool                      -> guardia del escudo alzada / bajada
 --   * AnimBloqueo   : number (seq)              -> golpe absorbido por el escudo
 --   * AnimVoltereta : Vector2(seq, tipo)        -> voltereta procedural (tipo 1..4)
---   * AnimPipa      : number (seq)              -> calada de la pipa (SistemaAlquimista)
+--   * AnimVarita      : number (seq)              -> soplar la Varita de Burbujas (SistemaAlquimista)
 --   * AnimSeta      : number (seq)              -> mordisco a la Seta misteriosa (MisionMineroService)
 --   * AnimPico      : Vector2(seq, procedural)  -> golpe de pico (SistemaNPCsChozas)
 --   * AnimFlautaPan : Vector2(seq, procedural)  -> melodia de la flauta: siempre suena; se anima si
@@ -157,12 +157,22 @@ local function alVoltereta(jugador: Player)
 	AnimacionesExtra.voltereta(char, math.clamp(math.floor(valor.Y), 1, #AnimacionesExtra.TIPOS_VOLTERETA))
 end
 
-local function alFumar(jugador: Player)
+-- (2026-12-23) Dash sombrio del Vestido de la Parca: DashDesde / DashHasta (Vector3) y AnimDash = seq, en ese orden
+local function alDash(jugador: Player)
+	local char = personajeValido(jugador)
+	local desde, hasta = jugador:GetAttribute("DashDesde"), jugador:GetAttribute("DashHasta")
+	if not char or typeof(desde) ~= "Vector3" or typeof(hasta) ~= "Vector3" or not cercano(char) then
+		return
+	end
+	AnimacionesExtra.dashSombra(char, desde, hasta)
+end
+
+local function alSoplar(jugador: Player)
 	local char = personajeValido(jugador)
 	if not char or not cercano(char) then
 		return
 	end
-	AnimacionesExtra.fumar(char)
+	AnimacionesExtra.soplarBurbujas(char)
 end
 
 local function alComerSeta(jugador: Player)
@@ -246,7 +256,8 @@ local function vigilar(jugador: Player)
 		al("Bloqueando", alCambiarGuardia),
 		al("AnimBloqueo", alBloquear),
 		al("AnimVoltereta", alVoltereta),
-		al("AnimPipa", alFumar),
+		al("AnimDash", alDash),
+		al("AnimVarita", alSoplar),
 		al("AnimSeta", alComerSeta),
 		al("AnimPico", alPicar),
 		al("AnimFlautaPan", alTocarFlauta),

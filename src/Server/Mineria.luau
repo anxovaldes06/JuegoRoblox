@@ -256,7 +256,7 @@ function Mineria.golpear(player: Player, character: Model): (string?, Vector3?)
 		return nil, punto
 	end
 	if player:GetAttribute("DatosCargados") ~= true then
-		avisar(player, "Tus datos aun se estan cargando", true)
+		avisar(player, "Tus datos aún se están cargando", true)
 		return nil, punto
 	end
 

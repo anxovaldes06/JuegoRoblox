@@ -924,13 +924,14 @@ local function correr(e: Encuentro)
 		hum.WalkSpeed = 24
 		m:SetAttribute("EstadoIA", "Perseguir")
 		girar(m, e.dir)
-		while trasBarrera(e, raizDe(m).Position) < 3 and os.clock() - salida < 2.5 do
+		-- (2026-12-23) vivo(m): si el modelo desaparece a mitad de la salida no debe tumbar el encuentro entero
+		while vivo(m) and trasBarrera(e, raizDe(m).Position) < 3 and os.clock() - salida < 2.5 do
 			hum:MoveTo(puntos[tipo] + e.dir * 22)
 			if not esperar(e, 0.05) then
 				return
 			end
 		end
-		if trasBarrera(e, raizDe(m).Position) < 3 then
+		if vivo(m) and trasBarrera(e, raizDe(m).Position) < 3 then
 			colocar(m, puntos[tipo] + e.dir * (3 - trasBarrera(e, puntos[tipo])), e.dir)
 		end
 		hum.WalkSpeed = (Datos.TIPOS :: any)[tipo].velocidad
@@ -950,7 +951,8 @@ local function correr(e: Encuentro)
 		end
 		e.suelto = nil
 		telemetria("EliteDerrotado", string.format("%s en %.1f s", tipo, os.clock() - t0))
-		enviar({ tipo = "eliteCaido", punto = raizDe(m).Position })
+		local raizCaida = m:FindFirstChild("HumanoidRootPart")
+		enviar({ tipo = "eliteCaido", punto = if raizCaida and raizCaida:IsA("BasePart") then raizCaida.Position else puntos[tipo] })
 		if not esperar(e, E.pausaEntreElites) then
 			return
 		end

@@ -257,8 +257,9 @@ function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
 	-- TORSO DESNUDO VERDE, PINTURAS TRIBALES Y TAPARRABOS
 	local torso = P("Torso", V3(1.96, 2.0, 0.98), tb, MAT.SmoothPlastic, c.piel, { CanCollide = true })
 	for _, s in ipairs({ -1, 1 }) do
-		P("Hombro", V3(0.98, 0.98, 0.98), tb * CF(s * 1.28, 0.82, 0), MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
-		P("AroHombroOro", V3(1.04, 0.16, 1.04), tb * CF(s * 1.28, 0.62, 0), MAT.Metal, ORO_BRILLO)
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro", V3(0.88, 0.8, 0.9), tb * CF(s * 1.38, 0.62, 0), MAT.SmoothPlastic, c.piel)
+		P("AroHombroOro", V3(0.94, 0.14, 0.96), tb * CF(s * 1.38, 0.28, 0), MAT.Metal, ORO_BRILLO)
 		P("PinturaPecho" .. (s < 0 and "I" or "D"), V3(0.5, 0.1, 0.04), tb * CF(s * 0.52, 0.45, -0.51) * CFrame.Angles(0, 0, rad(s * -18)), MAT.SmoothPlastic, c.pintura)
 		P("PinturaCostilla" .. (s < 0 and "I" or "D"), V3(0.45, 0.08, 0.04), tb * CF(s * 0.58, 0.05, -0.51) * CFrame.Angles(0, 0, rad(s * 12)), MAT.SmoothPlastic, c.pintura)
 	end
@@ -275,7 +276,7 @@ function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
 		P("ColmilloCinto" .. (s < 0 and "I" or "D"), V3(0.14, 0.36, 0.14), tb * CF(s * 0.58, -1.12, -0.58) * CFrame.Angles(0, 0, rad(s * -18)), MAT.SmoothPlastic, c.hueso)
 	end
 	-- Mini calavera en la hebilla
-	P("HebillaCalavera", V3(0.36, 0.34, 0.2), tb * CF(0, -0.84, -0.62), MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+	P("HebillaCalavera", V3(0.34, 0.3, 0.16), tb * CF(0, -0.84, -0.62), MAT.SmoothPlastic, c.hueso)
 	for _, s in ipairs({ -1, 1 }) do
 		P("HebillaOjo", V3(0.08, 0.08, 0.06), tb * CF(s * 0.08, -0.82, -0.71), MAT.SmoothPlastic, rgb(18, 16, 20))
 	end
@@ -345,7 +346,8 @@ function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
 
 	-- CALAVERA CEREMONIAL EN LA CABEZA (estilo casco/mascara chamanica)
 	local cal = cab * CF(0, 0.56, -0.08) * CFrame.Angles(rad(-8), 0, 0)
-	P("CalaveraCraneo", V3(1.32, 0.88, 1.38), cal * CF(0, 0.32, 0.06), MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+	P("CalaveraCraneo", V3(1.26, 0.52, 1.3), cal * CF(0, 0.32, 0.06), MAT.SmoothPlastic, c.hueso)
+	P("CalaveraCima", V3(0.94, 0.18, 0.98), cal * CF(0, 0.66, 0.06), MAT.SmoothPlastic, c.hueso)
 	P("CalaveraFrente", V3(1.16, 0.46, 0.54), cal * CF(0, 0.12, -0.44), MAT.SmoothPlastic, c.hueso)
 	P("CalaveraPomuloI", V3(0.36, 0.26, 0.34), cal * CF(-0.44, -0.12, -0.52), MAT.SmoothPlastic, c.huesoOscuro)
 	P("CalaveraPomuloD", V3(0.36, 0.26, 0.34), cal * CF(0.44, -0.12, -0.52), MAT.SmoothPlastic, c.huesoOscuro)
@@ -363,16 +365,16 @@ function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
 		P("CalaveraDiente", V3(0.1, 0.14, 0.08), cal * CF(i * 0.13, -0.28, -0.76), MAT.SmoothPlastic, c.hueso)
 	end
 	-- Diadema de oro alrededor de la calavera
-	P("DiademaOro", V3(1.24, 0.1, 1.32), cal * CF(0, 0.28, 0), MAT.Metal, ORO_BRILLO)
+	P("DiademaOro", V3(1.34, 0.1, 1.38), cal * CF(0, 0.42, 0.06), MAT.Metal, ORO_BRILLO)
 
 	-- BRAZOS DESNUDOS CON BRAZALETES Y MUNECAS DE ORO
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.38, 0.8, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.8, 1.22, 0.8), sh * CF(0, -0.58, 0), MAT.SmoothPlastic, c.piel)
+		P("BrazoSup" .. n, V3(0.8, 0.97, 0.8), sh * CF(0, -0.705, 0), MAT.SmoothPlastic, c.piel)
 		P("BrazaleteSup" .. n, V3(0.88, 0.22, 0.88), sh * CF(0, -0.55, 0), MAT.Metal, ORO_BRILLO)
 		local codo = sh * CF(0, -1.18, 0)
-		P("Codo" .. n, V3(0.74, 0.74, 0.74), codo, MAT.SmoothPlastic, c.piel, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.74, 0.72, 0.74), codo * CFrame.Angles(p2 / 2, 0, 0), MAT.SmoothPlastic, c.piel)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.7, 1.12, 0.7), el * CF(0, -0.54, 0), MAT.SmoothPlastic, c.piel)
 		P("MunequeraOro" .. n, V3(0.78, 0.26, 0.78), el * CF(0, -0.96, 0), MAT.Metal, ORO_BRILLO)
@@ -394,7 +396,7 @@ function ModeloMedicoBrujo.construir(cfSuelo: CFrame): Model
 	end
 	-- Calavera en lo alto del cetro
 	local cabezaCetro = cfCetro * CF(0, 2.75, -0.22)
-	P("CetroCalavera", V3(0.62, 0.62, 0.68), cabezaCetro, MAT.SmoothPlastic, c.hueso, { Shape = Enum.PartType.Ball })
+	P("CetroCalavera", V3(0.56, 0.48, 0.6), cabezaCetro * CF(0, 0.04, 0), MAT.SmoothPlastic, c.hueso)
 	P("CetroMandibula", V3(0.38, 0.2, 0.36), cabezaCetro * CF(0, -0.24, -0.18), MAT.SmoothPlastic, c.huesoOscuro)
 	for _, s in ipairs({ -1, 1 }) do
 		P("CetroOjo", V3(0.14, 0.14, 0.08), cabezaCetro * CF(s * 0.14, 0.04, -0.32), MAT.Neon, c.vudu)

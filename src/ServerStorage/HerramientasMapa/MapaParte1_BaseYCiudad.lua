@@ -973,13 +973,13 @@ local function estiloMercader(X)
 	cilindroCF(X.m, "Gorguera", tb * CF(0, 1.02, 0), 0.8, 0.2, MAT.Fabric, rgb(240, 236, 226), { CanCollide = false })
 	for i = 1, 10 do
 		local a = (i / 10) * 2 * PI
-		P("GorgueraRizo", V3(0.3, 0.3, 0.3), tb * CF(cos(a) * 0.78, 1.0, sin(a) * 0.78), MAT.Fabric, rgb(240, 236, 226), { Shape = Enum.PartType.Ball })
+		P("GorgueraRizo", V3(0.26, 0.24, 0.26), tb * CF(cos(a) * 0.76, 1.0, sin(a) * 0.76) * CFrame.Angles(0, -a, 0), MAT.Fabric, rgb(240, 236, 226))
 	end
 	-- bolsas de dinero en el cinturon
-	P("BolsaDinero", V3(0.62, 0.66, 0.5), tb * CF(0.88, -1.2, -0.52), MAT.Fabric, rgb(126, 86, 44), { Shape = Enum.PartType.Ball })
+	P("BolsaDinero", V3(0.52, 0.52, 0.42), tb * CF(0.88, -1.2, -0.52), MAT.Fabric, rgb(126, 86, 44))
 	P("BolsaDineroAtadura", V3(0.28, 0.12, 0.28), tb * CF(0.88, -0.9, -0.52), MAT.Leather, rgb(60, 40, 24))
 	P("BolsaDineroMoneda", V3(0.2, 0.2, 0.05), tb * CF(0.88, -1.3, -0.78), MAT.Metal, COL.Dorado)
-	P("BolsaPequena", V3(0.48, 0.5, 0.4), tb * CF(-0.9, -1.15, -0.5), MAT.Leather, rgb(80, 54, 34), { Shape = Enum.PartType.Ball })
+	P("BolsaPequena", V3(0.42, 0.44, 0.34), tb * CF(-0.9, -1.15, -0.5), MAT.Leather, rgb(80, 54, 34))
 	P("LlaveCinturon", V3(0.08, 0.5, 0.05), tb * CF(0.3, -1.3, -0.64), MAT.Metal, COL.Dorado)
 	-- pelo, bigote y perilla
 	P("PeloAtras", V3(1.26, 0.8, 0.22), cab * CF(0, 0.1, 0.62), MAT.SmoothPlastic, c.pelo)
@@ -1126,7 +1126,8 @@ local function construirNPC(opts)
 	P("Cinturon", V3(2.08, 0.3, 1.08), tb * CF(0, -0.82, 0), MAT.Leather, c.cinto)
 	P("CuelloCamisa", V3(0.95, 0.22, 0.75), tb * CF(0, 1.0, -0.02), MAT.Fabric, oscurecer(c.camisa, 1.15))
 	for _, s in ipairs({ -1, 1 }) do
-		P("Hombro", V3(1.0, 1.0, 1.0), tb * CF(s * 1.3, 0.85, 0), MAT.Fabric, c.manga, { Shape = Enum.PartType.Ball })
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro", V3(0.96, 0.8, 0.98), tb * CF(s * 1.42, 0.62, 0), MAT.Fabric, c.manga)
 	end
 
 	local X = { m = m, P = P, base = base, tb = tb, cab = cab, c = c }
@@ -1135,10 +1136,10 @@ local function construirNPC(opts)
 	function X.brazo(lado, p1, r1, p2)
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), MAT.Fabric, c.manga)
-		P("CosturaManga" .. n, V3(0.9, 0.06, 0.9), sh * CF(0, -0.25, 0), MAT.Fabric, oscurecer(c.manga, 0.8))
+		P("BrazoSup" .. n, V3(0.88, 1.0, 0.88), sh * CF(0, -0.725, 0), MAT.Fabric, c.manga)
+		P("CosturaManga" .. n, V3(0.92, 0.08, 0.92), sh * CF(0, -0.72, 0), MAT.Fabric, oscurecer(c.manga, 0.8))
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, MAT.Fabric, c.manga, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.82, 0.72, 0.82), codo * CFrame.Angles(p2 / 2, 0, 0), MAT.Fabric, c.manga)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.72, 1.15, 0.72), el * CF(0, -0.56, 0), MAT.SmoothPlastic, c.piel)
 		P("Remango" .. n, V3(0.86, 0.3, 0.86), el * CF(0, -0.12, 0), MAT.Fabric, oscurecer(c.manga, 1.12))

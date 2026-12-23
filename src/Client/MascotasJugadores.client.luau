@@ -5,8 +5,9 @@
 --   * El servidor (SistemaInventario) publica en cada Player el atributo MascotaActiva (id de la criatura
 --     del invocador puesto en la ranura MASCOTA de su mochila, o ""). Aqui se crea un modelo local
 --     (Mascotas.construirMascota) por jugador y se mueve cada frame junto a su personaje:
---       - Conejo ("Saltar"): va por el suelo detras de su dueno, a saltitos mientras se mueve; parado da algun
---         saltito y mueve las orejas.
+--       - Conejo ("Saltar"): va por el suelo detras de su dueno a saltos: se encoge, se impulsa con las patas
+--         traseras estiradas atras, vuela y recibe con las manos por delante (2026-12-23). Parado mira a los
+--         lados, olfatea, mueve las orejas y da algun saltito.
 --     (2026-12-04, tarde) La tienda se quedo solo con la Zanahoria Carmesí: el hada y el dragoncito se
 --     retiraron, pero el pintado sigue admitiendo sus grupos de piezas por si vuelven.
 --   * Si el dueno va a caballo (atributo Montado) la mascota se aparta mas para no meterse en el caballo.
@@ -22,7 +23,8 @@ local Workspace = game:GetService("Workspace")
 local Mascotas = require(ReplicatedStorage:WaitForChild("Mascotas"))
 
 local DISTANCIA = 160
-local SALTO_ALTO = 0.55 -- studs de cada saltito del conejo
+local SALTO_ALTO = 0.85 -- studs de cada salto del conejo
+local VUELO = 0.72 -- parte del ciclo de salto que pasa en el aire (el resto, encogido en el suelo)
 local DISTANCIA_TELETRANSPORTE = 28 -- si se queda tan lejos, aparece junto al dueno
 
 local carpeta = Instance.new("Folder")
@@ -55,9 +57,10 @@ type Activa = {
 	pos: Vector3,
 	mira: Vector3,
 	fase: number,
-	salto: number, -- fase del salto (rad)
+	salto: number, -- fase del salto (0..1)
 	proximoSaltito: number,
 	saltando: number, -- 0..1 intensidad del saltito en reposo
+	atento: number, -- 0..1: parado mirando alrededor (con transicion, para que la cabeza no de tirones)
 	visible: boolean,
 	slime: EstadoSlime?,
 }
@@ -121,6 +124,7 @@ local function crear(jugador: Player)
 		salto = 0,
 		proximoSaltito = os.clock() + 2 + math.random() * 3,
 		saltando = 0,
+		atento = 1,
 		visible = true,
 		slime = if def and def.movimiento == "Slime"
 			then {
@@ -162,12 +166,31 @@ local function sueloEn(p: Vector3, respaldo: number): number
 	return if hit then hit.Position.Y else respaldo
 end
 
-local function rotacionGrupo(a: Activa, grupo: string, t: number, saltoActual: number): CFrame?
-	if grupo == "OrejaIzq" or grupo == "OrejaDer" then
-		-- Orejas: se agitan un poco y se echan atras en cada salto
+-- Salto del conejo en la fase f (0..1): altura (0..1), empuje (+1 despegando .. -1 cayendo) y encogido (0..1)
+local function cicloSalto(f: number): (number, number, number)
+	if f < VUELO then
+		local k = f / VUELO
+		return 4 * k * (1 - k), 1 - 2 * k, 0
+	end
+	return 0, 0, math.sin((f - VUELO) / (1 - VUELO) * math.pi)
+end
+
+-- empuje y encogido: ver cicloSalto; aire = altura del salto (0..1)
+local function rotacionGrupo(a: Activa, grupo: string, t: number, aire: number, empuje: number, encogido: number): CFrame?
+	if grupo == "Cabeza" then
+		-- En el suelo mira a los lados y olfatea; en el aire la cabeza compensa la inclinacion del cuerpo
+		local quieto = a.atento
+		local olfatea = math.max(0, math.sin(t * 0.8 + a.fase)) ^ 4 * math.sin(t * 16)
+		return CFrame.Angles(-0.2 * empuje * aire ^ 0.3 - 0.16 * encogido + 0.05 * olfatea * quieto, quieto * 0.5 * math.sin(t * 0.7 + a.fase) ^ 3, 0)
+	elseif grupo == "OrejaIzq" or grupo == "OrejaDer" then
+		-- Orejas: van con retraso, atras al subir y arriba al caer; paradas, algun tiron
 		local s = if grupo == "OrejaIzq" then 1 else -1
-		local tiron = math.max(0, math.sin(t * 2.3 + a.fase)) ^ 8
-		return CFrame.Angles(0.12 * math.sin(t * 3 + a.fase) + 0.45 * saltoActual, 0, s * 0.25 * tiron)
+		local tiron = math.max(0, math.sin(t * 2.3 + a.fase + s)) ^ 8
+		return CFrame.Angles(0.08 * math.sin(t * 3 + a.fase) + (0.35 + 0.4 * empuje) * aire ^ 0.5 + 0.3 * encogido, 0, s * (0.25 * tiron + 0.12 * aire))
+	elseif grupo == "PataDel" then
+		return CFrame.Angles(-1.05 * empuje * aire ^ 0.4 + 0.15 * encogido, 0, 0)
+	elseif grupo == "PataTras" then
+		return CFrame.Angles(-1.1 * empuje * aire ^ 0.4, 0, 0)
 	elseif grupo == "AlaIzq" or grupo == "AlaDer" then
 		local s = if grupo == "AlaIzq" then -1 else 1
 		local hada = a.criatura == "Hada"
@@ -175,7 +198,7 @@ local function rotacionGrupo(a: Activa, grupo: string, t: number, saltoActual: n
 		local amplitud = if hada then 0.55 else 0.65
 		return CFrame.Angles(0, 0, s * amplitud * math.sin(t * rapidez + a.fase))
 	elseif grupo == "Cola" then
-		return CFrame.Angles(0, 0.35 * math.sin(t * 4 + a.fase), 0)
+		return CFrame.Angles(0.3 * aire, 0.35 * math.sin(t * 7 + a.fase) * math.max(0, math.sin(t * 1.1 + a.fase)), 0)
 	end
 	return nil
 end
@@ -350,12 +373,15 @@ local function animar(a: Activa, raiz: BasePart, t: number, dt: number)
 	a.mira = horizontal(a.mira:Lerp(mirarA, math.min(1, dt * 6)))
 
 	local y: number
-	local saltoActual = 0
+	local aire, empuje, encogido = 0, 0, 0
 	if a.movimiento == "Saltar" then
 		local suelo = sueloEn(a.pos, cf.Position.Y - 3)
-		if velocidad > 0.8 then
-			a.salto += dt * (7 + velocidad * 0.35)
-			saltoActual = math.abs(math.sin(a.salto))
+		if velocidad > 0.8 or (a.salto > 0 and a.salto < VUELO) then
+			a.salto += dt * (1.9 + math.min(velocidad, 30) * 0.05)
+			if a.salto >= 1 then
+				a.salto -= 1
+			end
+			aire, empuje, encogido = cicloSalto(a.salto)
 		else
 			a.salto = 0
 			-- En reposo: algun saltito suelto
@@ -365,10 +391,13 @@ local function animar(a: Activa, raiz: BasePart, t: number, dt: number)
 			end
 			if a.saltando > 0 then
 				a.saltando = math.max(0, a.saltando - dt * 2.2)
-				saltoActual = math.sin((1 - a.saltando) * math.pi) * 0.6
+				aire, empuje, encogido = cicloSalto((1 - a.saltando) * 0.999)
+				aire *= 0.45
 			end
 		end
-		y = suelo + SALTO_ALTO * saltoActual
+		local parado = velocidad <= 0.8 and a.saltando <= 0
+		a.atento += ((if parado then 1 else 0) - a.atento) * (1 - math.exp(-dt * (if parado then 3 else 14)))
+		y = suelo + SALTO_ALTO * aire
 	elseif a.movimiento == "Flotar" then
 		local suelo = sueloEn(a.pos, cf.Position.Y - 3)
 		y = math.max(suelo + 1.2, cf.Position.Y - 3 + a.altura) + 0.25 * math.sin(t * 2 + a.fase)
@@ -377,15 +406,28 @@ local function animar(a: Activa, raiz: BasePart, t: number, dt: number)
 	end
 	a.pos = Vector3.new(a.pos.X, y, a.pos.Z)
 
-	-- El conejo se inclina un poco al saltar; el dragoncito al avanzar
-	local inclinacion = if a.movimiento == "Saltar" then -0.25 * saltoActual elseif a.movimiento == "Volar" then -math.clamp(velocidad / 40, 0, 0.3) else 0
+	-- El conejo levanta el pecho al despegar y lo baja al caer; el dragoncito se inclina al avanzar
+	local inclinacion = if a.movimiento == "Saltar" then 0.34 * empuje * aire ^ 0.4 - 0.08 * encogido elseif a.movimiento == "Volar" then -math.clamp(velocidad / 40, 0, 0.3) else 0
 	local base = CFrame.lookAt(a.pos, a.pos + a.mira) * CFrame.Angles(inclinacion, 0, 0)
+	-- Cada grupo gira sobre su pivote; las orejas cuelgan ademas de la cabeza
+	local function giro(grupo: string, pivote: Vector3): CFrame?
+		local rot = rotacionGrupo(a, grupo, t, aire, empuje, encogido)
+		return if rot then CFrame.new(pivote) * rot * CFrame.new(-pivote) else nil
+	end
+	local cabeza = CFrame.identity
 	for _, p in ipairs(a.piezas) do
-		local rot = rotacionGrupo(a, p.grupo, t, saltoActual)
-		if rot then
-			p.parte.CFrame = base * CFrame.new(p.pivote) * rot * CFrame.new(-p.pivote) * p.reposo
+		if p.grupo == "Cabeza" then
+			cabeza = giro("Cabeza", p.pivote) or cabeza
+			break
+		end
+	end
+	for _, p in ipairs(a.piezas) do
+		if p.grupo == "Cabeza" then
+			p.parte.CFrame = base * cabeza * p.reposo
 		else
-			p.parte.CFrame = base * p.reposo
+			local g = giro(p.grupo, p.pivote)
+			local padre = if p.grupo == "OrejaIzq" or p.grupo == "OrejaDer" then base * cabeza else base
+			p.parte.CFrame = if g then padre * g * p.reposo else padre * p.reposo
 		end
 	end
 end

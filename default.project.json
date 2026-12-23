@@ -96,7 +96,7 @@
         "ComprarAlquimista": {
           "$className": "RemoteEvent"
         },
-        "UsarPipa": {
+        "UsarVarita": {
           "$className": "RemoteEvent"
         },
         "AbrirTiendaDemoledor": {
@@ -326,16 +326,16 @@
           "$path": "src/Equipamiento/UsoFlautaPan.client.luau"
         }
       },
-      "PipaDeFumar": {
+      "VaritaBurbujas": {
         "$className": "Tool",
         "$keepUnknowns": true,
         "$properties": {
           "CanBeDropped": false,
           "RequiresHandle": true,
-          "ToolTip": "Pipa de fumar"
+          "ToolTip": "Varita de Burbujas"
         },
-        "UsoPipa": {
-          "$path": "src/Equipamiento/UsoPipa.client.luau"
+        "UsoVarita": {
+          "$path": "src/Equipamiento/UsoVarita.client.luau"
         }
       },
       "SetaMisteriosa": {

@@ -279,8 +279,8 @@ function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
 	P("PecheraLino", V3(0.52, 0.58, 0.08), tb * CF(0, 0.68, -0.52), LINO, c.camisaInterior)
 	P("CuelloTraje", V3(1.48, 0.24, 1.06), tb * CF(0, 0.98, 0.04), LINO, c.trajeBeisOsc)
 	for _, s in ipairs({ -1, 1 }) do
-		-- Hombros redondeados pero sin abultar por encima del torso
-		P("Hombro", V3(0.9, 0.9, 0.9), tb * CF(s * 1.22, 0.74, 0), LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
+		-- (2026-12-23) hombro CUADRADO: bloque recto a ras del torso; el brazo nace dentro de el
+		P("Hombro", V3(0.96, 0.8, 0.98), tb * CF(s * 1.42, 0.62, 0), LINO, c.trajeBeis)
 		P("SolapaTraje", V3(0.32, 0.68, 0.1), tb * CF(s * 0.34, 0.62, -0.54) * CFrame.Angles(0, 0, rad(s * 16)), LINO, c.trajeBeisOsc)
 		P("FaldonDelantero", V3(0.86, 0.62, 0.1), tb * CF(s * 0.52, -1.24, -0.53) * CFrame.Angles(rad(-4), 0, 0), LINO, c.trajeBeis)
 		P("FaldonTrasero", V3(0.96, 0.68, 0.1), tb * CF(s * 0.5, -1.26, 0.53) * CFrame.Angles(rad(4), 0, 0), LINO, c.trajeBeis)
@@ -361,9 +361,9 @@ function ModeloPicapedrero.construir(cfSuelo: CFrame): Model
 	local function brazo(lado: number, p1: number, r1: number, p2: number): CFrame
 		local n = lado < 0 and "Izq" or "Der"
 		local sh = tb * CF(lado * 1.42, 0.82, 0) * CFrame.Angles(p1, 0, r1)
-		P("BrazoSup" .. n, V3(0.88, 1.25, 0.88), sh * CF(0, -0.6, 0), LINO, c.trajeBeis)
+		P("BrazoSup" .. n, V3(0.88, 1.0, 0.88), sh * CF(0, -0.725, 0), LINO, c.trajeBeis)
 		local codo = sh * CF(0, -1.2, 0)
-		P("Codo" .. n, V3(0.8, 0.8, 0.8), codo, LINO, c.trajeBeis, { Shape = Enum.PartType.Ball })
+		P("Codo" .. n, V3(0.82, 0.72, 0.82), codo * CFrame.Angles(p2 / 2, 0, 0), LINO, c.trajeBeis)
 		local el = codo * CFrame.Angles(p2, 0, 0)
 		P("Antebrazo" .. n, V3(0.76, 1.15, 0.76), el * CF(0, -0.56, 0), LINO, c.trajeBeis)
 		P("Puno" .. n, V3(0.84, 0.24, 0.84), el * CF(0, -1.04, 0), LINO, c.trajeBeisOsc)

@@ -84,7 +84,7 @@ local function comprar(player: Player, nombre: string): (boolean, string)
 	ultimaCompra[player] = ahora
 	local ok, exito, mensaje = pcall(function(): (boolean, string)
 		if player:GetAttribute("DatosCargados") ~= true then
-			return false, "Tus datos aun se estan cargando"
+			return false, "Tus datos aún se están cargando"
 		end
 		local mision = valorPerfil(player, CAMPO_MISION)
 		if not mision or mision.Value ~= MISION_COMPLETADA then
@@ -96,7 +96,7 @@ local function comprar(player: Player, nombre: string): (boolean, string)
 		local oro = oroDe(player)
 		local marca = ObjetosUnicos.marcaDe(player, nombre)
 		if not oro or not marca then
-			return false, "Tus datos aun se estan cargando"
+			return false, "Tus datos aún se están cargando"
 		end
 		if oro.Value < def.oro then
 			return false, string.format("Te faltan %d de Oro", def.oro - oro.Value)
@@ -154,7 +154,7 @@ do
 	end
 	bindable.OnInvoke = function(player: any, nombre: any): (boolean, string)
 		if typeof(player) ~= "Instance" or not player:IsA("Player") or type(nombre) ~= "string" then
-			return false, "Peticion no valida"
+			return false, "Petición no válida"
 		end
 		return comprar(player, nombre)
 	end
