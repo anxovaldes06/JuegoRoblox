@@ -42,6 +42,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ModelosEquipo = require(ReplicatedStorage:WaitForChild("ModelosEquipo"))
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
+local DatosPrimerJefe = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")) -- (2026-12-23) La Parca y su equipo
 -- (2026-12-22) MisionMinero.visiblePara(player, modelo): los Duendes de Esporas solo existen para quien los necesita; ni
 -- golpean ni reciben golpes de los demas (para cualquier otro enemigo siempre es true)
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
@@ -81,6 +82,22 @@ local AlternarEscudo = asegurarRemote("AlternarEscudo")
 local LanzarRayoBaculo = asegurarRemote("LanzarRayoBaculo")
 -- (2026-12-09) Cliente -> servidor (Arco Esqueleto): punto apuntado (Vector3). El servidor lanza y simula la flecha.
 local DispararArco = asegurarRemote("DispararArco")
+-- (2026-12-23) Guadana Espectral (recompensa de La Parca, BotinEnemigos). LanzarGuadanaEspectral: cliente -> servidor,
+-- punto apuntado (Vector3). Los numeros salen de DatosPrimerJefe.RECOMPENSAS.guadana.
+local GUADANA = {
+	NOMBRE = "GuadanaEspectral",
+	DATOS = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")).RECOMPENSAS.guadana,
+	MULTIPLICADOR = 1.6, -- (espada + danoBase) * 1.6: algo menos de ritmo que el hacha, mas dano por golpe
+	PENETRACION = 0.35,
+	EMPUJE = 22,
+	ATURDIDO = 0.38,
+	EMPUJE_HOZ = 6, -- la hoz que sale en cada golpe casi no mueve
+	ATURDIDO_HOZ = 0.12,
+	VARIANTES = 3,
+	remoto = asegurarRemote("LanzarGuadanaEspectral"),
+	lista = {} :: { [Player]: number }, -- os.clock() en que se puede volver a lanzar
+	secuencia = {} :: { [Player]: number },
+}
 
 -- Reaccion fisica al espadazo: empujon y micro-aturdimiento (lo respeta IAEnemigos via AturdidoHasta).
 local EMPUJE_GOLPE = 16
@@ -411,6 +428,10 @@ local function armaEnMano(player: Player): string?
 	if arco and arco:IsA("Tool") then
 		return "arco"
 	end
+	local guadana = character:FindFirstChild(GUADANA.NOMBRE)
+	if guadana and guadana:IsA("Tool") then
+		return "guadana"
+	end
 	return nil
 end
 
@@ -434,6 +455,10 @@ local function danoBaseDe(player: Player, arma: string?): number
 		-- (2026-12-09) Flecha del Arco Esqueleto: Fuerza escalada + base + mejora de Herreria (NivelArco)
 		local bonoArco = (math.max(1, valorPerfil(player, "NivelArco")) - 1) * BONO_AFILADO
 		return math.floor(fuerza * MULTIPLICADOR_ARCO + BASE_ARCO + bonoArco + 0.5)
+	elseif arma == "guadana" then
+		-- mejora de Herreria (NivelGuadana), como la maza y el hacha
+		local bono = (math.max(1, valorPerfil(player, "NivelGuadana")) - 1) * BONO_AFILADO
+		return math.floor((espada + GUADANA.DATOS.danoBase + bono) * GUADANA.MULTIPLICADOR + 0.5)
 	elseif arma == "espada" then
 		return espada
 	end
@@ -595,7 +620,7 @@ local function actualizarEspadaEnfundada(player: Player)
 	if not character then
 		return
 	end
-	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada", "BaculoEnfundado", "HachaEnfundada" }) do
+	for _, nombre in ipairs({ "EspadaEnfundada", "MazaEnfundada", "BaculoEnfundado", "HachaEnfundada", "GuadanaEnfundada" }) do
 		local previa = character:FindFirstChild(nombre)
 		if previa then
 			previa:Destroy()
@@ -614,13 +639,28 @@ local function actualizarEspadaEnfundada(player: Player)
 		{ nombre = NOMBRE_MAZA, crear = ModelosEquipo.crearMazaEnfundada, funda = "FundaMaza", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
 		-- (2026-12-09) Hacha Vikinga en H1 guardada: al costado como la Maza
 		{ nombre = NOMBRE_HACHA, crear = ModelosEquipo.crearHachaEnfundada, funda = "FundaHacha", r15 = FUNDA_MAZA_R15, r6 = FUNDA_MAZA_R6 },
+		-- (2026-12-23) Guadana Espectral: cruzada a la espalda, con la hoja por encima del hombro izquierdo
+		{
+			nombre = GUADANA.NOMBRE,
+			crear = ModelosEquipo.crearGuadanaEnfundada,
+			funda = "FundaGuadana",
+			r15 = CFrame.new(0, -0.35, 0.3) * CFrame.Angles(0, 0, math.rad(-32)) * CFrame.Angles(0, math.rad(90), 0),
+			r6 = CFrame.new(0, -0.2, 0.8) * CFrame.Angles(0, 0, math.rad(-32)) * CFrame.Angles(0, math.rad(90), 0),
+			espalda = true,
+		},
 		-- (2026-12-05) El Baculo de Amatista NO se dibuja enfundado: guardado no se ve sobre el personaje
 		-- (2026-12-09) Tampoco el Arco Esqueleto
 	}) do
 		if datosArma.nombre and datosArma.nombre == h1 then
 			local tool = mochila:FindFirstChild(datosArma.nombre)
 			if tool and tool:IsA("Tool") then
-				local parte, c0 = anclajeCuerpo(character, "LowerTorso", "WaistCenterAttachment", datosArma.r15, datosArma.r6)
+				local parte, c0 = anclajeCuerpo(
+					character,
+					if datosArma.espalda then "UpperTorso" else "LowerTorso",
+					if datosArma.espalda then "BodyBackAttachment" else "WaistCenterAttachment",
+					datosArma.r15,
+					datosArma.r6
+				)
 				local modelo = parte and datosArma.crear(tool)
 				if modelo and modelo.PrimaryPart then
 					soldarAlCuerpo(modelo, parte, c0, datosArma.funda)
@@ -783,6 +823,14 @@ local EFECTOS_ARMA: { [string]: ConfigParticula } = {
 		luz = Color3.fromRGB(180, 80, 255),
 		aceleracion = Vector3.new(0, 2.0, 0),
 		velocidad = NumberRange.new(0.5, 1.4),
+	},
+	GuadanaEspectral = {
+		campo = "NivelGuadana",
+		colorA = Color3.fromRGB(150, 60, 255),
+		colorB = Color3.fromRGB(230, 180, 255),
+		luz = Color3.fromRGB(165, 70, 255),
+		aceleracion = Vector3.new(0, 1.6, 0),
+		velocidad = NumberRange.new(0.4, 1.2),
 	},
 }
 
@@ -959,6 +1007,7 @@ local VISUAL_ARMAS: { [string]: VisualArmaNivel } = {
 	[NOMBRE_HACHA] = { campo = "NivelHacha", aplicar = ModelosEquipo.aplicarHachaVikinga },
 	[NOMBRE_ARCO] = { campo = "NivelArco", aplicar = ModelosEquipo.aplicarArcoEsqueleto },
 	[NOMBRE_BACULO] = { campo = "NivelBaculo", aplicar = ModelosEquipo.aplicarBaculoAmatista },
+	[GUADANA.NOMBRE] = { campo = "NivelGuadana", aplicar = ModelosEquipo.aplicarGuadanaEspectral },
 }
 
 local function actualizarVisualArmas(player: Player)
@@ -1129,8 +1178,8 @@ local function ocultarEnemigo(modelo: Model)
 			d.CanCollide = false
 			d.CanTouch = false
 			d.CanQuery = false
-		elseif d:IsA("BillboardGui") or d:IsA("ProximityPrompt") then
-			d.Enabled = false
+		elseif d:IsA("BillboardGui") or d:IsA("ProximityPrompt") or d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Beam") or d:IsA("Trail") then
+			d.Enabled = false -- (2026-12-23) tambien ojos, llamas y cuerdas: seguian encendidos donde murio
 		end
 	end
 end
@@ -1182,7 +1231,7 @@ end
 
 -- Dano recibido: primero Escudo, despues Defensa de Perfil + armadura equipada (defensaTotal).
 -- Devuelve (danoAplicado o nil si no se aplico, bloqueado, guardiaRota) para IAEnemigos.
-local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string): (number?, boolean, boolean)
+local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: string, sinEscudo: boolean?): (number?, boolean, boolean)
 	-- nombreEnemigo es el nombre visible (Duende, Gólem de Cuarzo...), solo se usa en el aviso
 	local character = player.Character
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
@@ -1190,7 +1239,10 @@ local function danarJugador(player: Player, danoBruto: number, nombreEnemigo: st
 		return nil, false, false
 	end
 
-	local danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
+	local danoReducido, bloqueo, guardiaRota = danoBruto, false, false
+	if not sinEscudo then
+		danoReducido, bloqueo, guardiaRota = aplicarDanoConEscudo(player, danoBruto)
+	end
 	if bloqueo then
 		Aviso:FireClient(player, string.format("Golpe de %s bloqueado por el Escudo", nombreEnemigo))
 		return danoReducido, true, guardiaRota
@@ -1259,9 +1311,9 @@ local function reaccionarAlGolpe(player: Player, modelo: Model, raizEnemigo: Bas
 		return
 	end
 	local hacha = arma == "hacha" -- (2026-12-09) Hacha Vikinga: empuje y aturdimiento intermedios
-	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then aturdidoMaza(player) elseif hacha then ATURDIDO_HACHA else ATURDIDO_GOLPE))
+	modelo:SetAttribute("AturdidoHasta", os.clock() + (if maza then aturdidoMaza(player) elseif hacha then ATURDIDO_HACHA elseif arma == "guadana" then GUADANA.ATURDIDO elseif arma == "hoz" then GUADANA.ATURDIDO_HOZ else ATURDIDO_GOLPE))
 	if arma ~= "baculo" then
-		local empuje = if maza then EMPUJE_MAZA elseif hacha then EMPUJE_HACHA elseif arma == "arco" then 8 else EMPUJE_GOLPE
+		local empuje = if maza then EMPUJE_MAZA elseif hacha then EMPUJE_HACHA elseif arma == "guadana" then GUADANA.EMPUJE elseif arma == "hoz" then GUADANA.EMPUJE_HOZ elseif arma == "arco" then 8 else EMPUJE_GOLPE
 		local v = raizEnemigo.AssemblyLinearVelocity
 		raizEnemigo.AssemblyLinearVelocity = Vector3.new(dir.X * empuje, math.max(v.Y, if maza then 9 else 4), dir.Z * empuje)
 	end
@@ -1328,7 +1380,7 @@ local function cobrarGolpe(player: Player, arma: string): boolean
 	local hacha = arma == "hacha"
 	local ahora = os.clock()
 	-- Margen de 0.05 s por la latencia del aviso del cliente (el cliente espera 1.12 s con la maza, 0.78 con el hacha)
-	local enfriamiento = if maza then ENFRIAMIENTO_MAZA - 0.05 elseif hacha then ENFRIAMIENTO_HACHA - 0.05 else ENFRIAMIENTO_ATAQUE
+	local enfriamiento = if maza then ENFRIAMIENTO_MAZA - 0.05 elseif hacha then ENFRIAMIENTO_HACHA - 0.05 elseif arma == "guadana" then GUADANA.DATOS.enfriamiento - 0.05 else ENFRIAMIENTO_ATAQUE
 	if ahora - (golpeReciente[player] or 0) < enfriamiento then
 		return false
 	end
@@ -1338,7 +1390,7 @@ local function cobrarGolpe(player: Player, arma: string): boolean
 		return false -- con el escudo alzado no se ataca
 	end
 
-	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA else costeEstaminaEspada(player)
+	local coste = if maza then COSTE_ESTAMINA_MAZA elseif hacha then COSTE_ESTAMINA_HACHA elseif arma == "guadana" then GUADANA.DATOS.estamina else costeEstaminaEspada(player)
 	if estado.estamina < costeEstaminaReal(player, coste) then
 		Aviso:FireClient(player, "Estamina insuficiente")
 		return false
@@ -1384,6 +1436,7 @@ local function aplicarGolpeEnemigo(player: Player, modelo: Model, arma: string)
 	if cfg and cfg.resistencia > 0 then
 		local resistencia = if maza then cfg.resistencia * (1 - PENETRACION_MAZA)
 			elseif hacha then cfg.resistencia * (1 - penetracionHacha(player))
+			elseif arma == "guadana" then cfg.resistencia * (1 - GUADANA.PENETRACION)
 			else cfg.resistencia
 		dano = math.max(1, math.floor(dano * (1 - resistencia) + 0.5))
 	end
@@ -1517,10 +1570,21 @@ end
 	if not humEnemigo or humEnemigo.Health <= 0 then
 		return nil, false, false
 	end
+	-- (2026-12-23) Voltereta con invulnerabilidad: solo contra La Parca y su cortejo (atributo RespetaEsquiva)
+	if modelo:GetAttribute("RespetaEsquiva") == true then
+		local hasta = player:GetAttribute("EsquivaHasta")
+		if type(hasta) == "number" and os.clock() < hasta then
+			return nil, false, false
+		end
+	end
 	local _, _, danoBase = obtenerInfoEnemigo(modelo)
 	local multiplicador = modelo:GetAttribute("MultiplicadorDano")
 	if type(multiplicador) == "number" and multiplicador > 0 then
 		danoBase = math.floor(danoBase * multiplicador)
+	end
+	-- (2026-12-23) Ejecucion de La Parca: el escudo no la para, solo frena la mitad
+	if modelo:GetAttribute("IgnoraEscudo") == true then
+		return danarJugador(player, if obtenerEstado(player).bloqueando then danoBase * 0.5 else danoBase, nombreVisible(modelo), true)
 	end
 	return danarJugador(player, danoBase, nombreVisible(modelo))
 end
@@ -1612,7 +1676,17 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 
 		local idAtacante = modelo:GetAttribute("UltimoAtacante")
 		local atacante = if type(idAtacante) == "number" then Players:GetPlayerByUserId(idAtacante) else nil
-		if atacante and atacante.Parent then
+		-- (2026-12-23) La Parca y su cortejo (RecompensaCompartida): XP y oro para todos los que estan en el encuentro
+		if modelo:GetAttribute("RecompensaCompartida") == true then
+			local xp, oro = obtenerInfoEnemigo(modelo)
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr:GetAttribute("ParticipaJefe") == true then
+					sumarStat(plr, "XP", xp)
+					sumarStat(plr, "Oro", oro)
+					notificarMisionDerrota(plr, modelo.Name, xp, oro)
+				end
+			end
+		elseif atacante and atacante.Parent then
 			local xp, oro = obtenerInfoEnemigo(modelo)
 			sumarStat(atacante, "XP", xp)
 			sumarStat(atacante, "Oro", oro)
@@ -1629,7 +1703,13 @@ registrarEnemigo = function(modelo: Model, carpetaPadre: Instance)
 			end
 		end
 
-		ocultarEnemigo(modelo)
+		-- (2026-12-23) MuerteLenta: segundos que el cuerpo sigue a la vista mientras acaba su animacion de muerte
+		local lenta = modelo:GetAttribute("MuerteLenta")
+		if type(lenta) == "number" and lenta > 0 then
+			task.delay(lenta, ocultarEnemigo, modelo)
+		else
+			ocultarEnemigo(modelo)
+		end
 
 		if sinReaparicion then
 			task.delay(ESPERA_REAPARICION, function()
@@ -1742,13 +1822,13 @@ local function anotarMuneco(player: Player, modelo: Model, dano: number, origen:
 end
 
 -- Registra el golpe en el muneco y lo publica. `punto` / `direccion` opcionales (la flecha da el punto exacto).
-local function golpearMuneco(player: Player, modelo: Model, raizJugador: BasePart, arma: string, punto: Vector3?, direccion: Vector3?)
+local function golpearMuneco(player: Player, modelo: Model, raizJugador: BasePart, arma: string, punto: Vector3?, direccion: Vector3?, mult: number?)
 	local hitbox = munecosPrueba[modelo]
 	if not hitbox or not hitbox.Parent then
 		return
 	end
 	-- Dano exacto del arma (con la Escarcha del Hacha Nv.10 si esta activa, igual que en un enemigo)
-	local dano = math.max(1, math.floor(danoDe(player, arma) * factorVulnerable(modelo) + 0.5))
+	local dano = math.max(1, math.floor(danoDe(player, arma) * (mult or 1) * factorVulnerable(modelo) + 0.5))
 	local t, dps = anotarMuneco(player, modelo, dano, arma)
 
 	local dir = direccion
@@ -1780,7 +1860,9 @@ local function golpearMuneco(player: Player, modelo: Model, raizJugador: BasePar
 		maximo = t.maximo,
 		dps = math.floor(dps * 10 + 0.5) / 10,
 	})
-	efectoNivelMaximo(player, modelo, arma, dano, impacto) -- (2026-12-12) los efectos Nv.10 tambien se prueban aqui
+	if not mult then -- (la hoz y la lanza de la guadana no llevan efecto de nivel)
+		efectoNivelMaximo(player, modelo, arma, dano, impacto) -- (2026-12-12) los efectos Nv.10 tambien se prueban aqui
+	end
 end
 
 local function golpearMunecoCuerpoACuerpo(player: Player, modelo: Model, arma: string)
@@ -2077,6 +2159,13 @@ efectoNivelMaximo = function(player: Player, modelo: Model, arma: string, dano: 
 			escarcha(player, modelo, p)
 		elseif arma == "arco" then
 			flechaEspectral(player, modelo, dano)
+		elseif arma == "guadana" then
+			-- (2026-12-23) Cosecha de almas: el filo devuelve vida
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * EFECTOS.guadana.cura)
+				avisarEfecto(player, "cosecha", modelo, p)
+			end
 		end
 	end)
 	if not ok then
@@ -2706,6 +2795,224 @@ DispararArco.OnServerEvent:Connect(function(player: Player, puntoPedido: any)
 	end)
 end)
 
+--------------------------------------------------------------------------------
+-- (2026-12-23) Guadana Espectral: lanza magica
+--------------------------------------------------------------------------------
+-- Media guadana morada que vuela recta hacia el punto apuntado, atraviesa hasta `perfora` enemigos y se deshace contra
+-- lo solido. El servidor la simula y dana; los clientes la dibujan (EncuentroJefe, tipo = "lanza") con el mismo origen,
+-- direccion y hora de salida.
+-- Ademas cada golpe normal suelta una HOZ (DATOS.hoz): corta distancia, frena girando y atraviesa hasta 4 enemigos.
+do
+	local D = GUADANA.DATOS.disparo
+	local HOZ = GUADANA.DATOS.hoz
+	local Geometria = require(ReplicatedStorage:WaitForChild("GeometriaJefe"))
+	local RETRASO = GUADANA.DATOS.duracion * GUADANA.DATOS.impacto
+	local encuentro = asegurarRemote("EncuentroJefe")
+
+	function GUADANA.animar(player: Player, variante: number)
+		local n = (GUADANA.secuencia[player] or 0) + 1
+		GUADANA.secuencia[player] = n
+		player:SetAttribute("AnimGuadana", Vector2.new(n, variante))
+	end
+
+	local function danar(player: Player, modelo: Model, raizJugador: BasePart, desde: Vector3, mult: number, arma: string): boolean
+		if not enemigosActivos[modelo] or modelo:GetAttribute("Muerto") or not MisionMinero.visiblePara(player, modelo) then
+			return false
+		end
+		local humanoid = modelo:FindFirstChildOfClass("Humanoid")
+		local raizEnemigo = obtenerParteRaizEnemigo(modelo)
+		if not humanoid or humanoid.Health <= 0 or not raizEnemigo then
+			return false
+		end
+		local cfg = configDe(modelo)
+		local dano = danoDe(player, "guadana") * mult * (1 - (if cfg then cfg.resistencia else 0))
+		local parado = reduccionGuardia(modelo, raizEnemigo, desde)
+		dano = math.max(1, math.floor(dano * (1 - parado) * factorVulnerable(modelo) + 0.5))
+		modelo:SetAttribute("UltimoAtacante", player.UserId)
+		humanoid.Health = math.max(0, humanoid.Health - dano)
+		actualizarBarraVidaEnemigo(modelo, humanoid)
+		if parado > 0 and humanoid.Health > 0 then
+			reaccionarAlEscudo(player, modelo, raizEnemigo, raizJugador, dano)
+		else
+			reaccionarAlGolpe(player, modelo, raizEnemigo, raizJugador, dano, humanoid.Health <= 0, arma)
+		end
+		return true
+	end
+
+	type Vuelo = { mult: number, alcance: number, radio: number, perfora: number, velocidad: number?, duracion: number? }
+
+	-- `vuelo.duracion`: frena hasta pararse (hoz). Sin ella, velocidad constante (lanza).
+	local function lanzar(player: Player, origen: Vector3, raizJugador: BasePart, apuntado: Vector3, vuelo: Vuelo)
+		local hoz = vuelo.duracion ~= nil
+		local delta = apuntado - origen
+		local dir = if delta.Magnitude > 0.5 then delta.Unit else raizJugador.CFrame.LookVector
+		-- Hasta donde llega: lo primero solido que no sea un enemigo
+		local excluir: { Instance } = {}
+		for modelo in pairs(enemigosActivos) do
+			table.insert(excluir, modelo)
+		end
+		for modelo in pairs(munecosPrueba) do
+			table.insert(excluir, modelo)
+		end
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Character then
+				table.insert(excluir, plr.Character)
+			end
+		end
+		local monturas = Workspace:FindFirstChild("Monturas")
+		if monturas then
+			table.insert(excluir, monturas)
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = excluir
+		params.IgnoreWater = true
+		params.RespectCanCollide = true
+		local choque = Workspace:Raycast(origen, dir * vuelo.alcance, params)
+		local largo = if choque then math.max(1, (choque.Position - origen).Magnitude) else vuelo.alcance
+		local id = player.UserId .. "_" .. (GUADANA.secuencia[player] or 0)
+		encuentro:FireAllClients({
+			tipo = "lanza", id = id, origen = origen, dir = dir, largo = largo, velocidad = vuelo.velocidad, inicio = Workspace:GetServerTimeNow(),
+			alcance = vuelo.alcance, duracion = vuelo.duracion,
+		})
+
+		local tocados: { [Model]: boolean } = {}
+		local quedan = vuelo.perfora
+		local recorrido = 0
+		local t0 = os.clock()
+		local fin = false
+		while not fin and quedan > 0 and player.Parent do
+			RunService.Heartbeat:Wait()
+			local t = os.clock() - t0
+			local nuevo = if hoz
+				then Geometria.recorridoHoz(t, vuelo.alcance, vuelo.duracion :: number)
+				else t * (vuelo.velocidad :: number)
+			nuevo = math.min(largo, nuevo)
+			fin = if hoz then t >= (vuelo.duracion :: number) or (choque ~= nil and nuevo >= largo) else nuevo >= largo
+			local a, b = origen + dir * recorrido, origen + dir * nuevo
+			recorrido = nuevo
+			local function alcanza(raiz: BasePart): boolean
+				return distanciaSegmento(raiz.Position, a, b) <= vuelo.radio + math.clamp(raiz.Size.Magnitude * 0.2, 0, 2.5)
+			end
+			for modelo, activo in pairs(enemigosActivos) do
+				if quedan > 0 and activo and not tocados[modelo] and modelo.Parent then
+					local raiz = obtenerParteRaizEnemigo(modelo)
+					if raiz and alcanza(raiz) then
+						tocados[modelo] = true
+						if danar(player, modelo, raizJugador, origen, vuelo.mult, if hoz then "hoz" else "guadana") then
+							quedan -= 1
+						end
+					end
+				end
+			end
+			for modelo, hitbox in pairs(munecosPrueba) do
+				if quedan > 0 and not tocados[modelo] and hitbox.Parent and alcanza(hitbox) then
+					tocados[modelo] = true
+					quedan -= 1
+					golpearMuneco(player, modelo, raizJugador, "guadana", nil, dir, vuelo.mult)
+				end
+			end
+		end
+		encuentro:FireAllClients({ tipo = "finLanza", id = id, punto = origen + dir * math.min(recorrido, largo) })
+	end
+
+	-- Hacia donde sale la hoz: el enemigo (o muneco) mas cercano delante del jugador; si no hay, al frente
+	local function apuntarHoz(player: Player, raiz: BasePart, alcance: number): Vector3
+		local mirada = raiz.CFrame.LookVector
+		local frente = Vector3.new(mirada.X, 0, mirada.Z)
+		frente = if frente.Magnitude > 0.05 then frente.Unit else Vector3.zAxis
+		local mejor: Vector3?, menor = nil, alcance + 4
+		local function probar(p: BasePart?)
+			if not p then
+				return
+			end
+			local d = p.Position - raiz.Position
+			local h = Vector3.new(d.X, 0, d.Z)
+			-- cono de 40 grados y sin tiros casi verticales
+			if h.Magnitude < menor and (h.Magnitude < 4 or frente:Dot(h.Unit) >= 0.766) and math.abs(d.Y) < math.max(6, h.Magnitude * 0.7) then
+				mejor, menor = p.Position, h.Magnitude
+			end
+		end
+		for modelo, activo in pairs(enemigosActivos) do
+			if activo and modelo.Parent and not modelo:GetAttribute("Muerto") and MisionMinero.visiblePara(player, modelo) then
+				probar(obtenerParteRaizEnemigo(modelo))
+			end
+		end
+		for _, hitbox in pairs(munecosPrueba) do
+			probar(if hitbox.Parent then hitbox else nil)
+		end
+		return mejor or raiz.Position + frente * alcance
+	end
+
+	-- La llama el aviso de animacion "Guadanazo". Sin estamina para la hoz el golpe es solo fisico.
+	function GUADANA.lanzarHoz(player: Player, personaje: Model)
+		local estado = obtenerEstado(player)
+		local hum = personaje:FindFirstChildOfClass("Humanoid")
+		local raiz = personaje:FindFirstChild("HumanoidRootPart")
+		if not hum or not raiz or not raiz:IsA("BasePart") or estado.estamina < costeEstaminaReal(player, HOZ.estamina) then
+			return
+		end
+		task.delay(RETRASO, function()
+			if not player.Parent or player.Character ~= personaje or hum.Health <= 0 or armaEnMano(player) ~= "guadana" then
+				return
+			end
+			gastarEstamina(estado, HOZ.estamina)
+			sincronizar(player, nil)
+			local nivel = math.clamp(valorPerfil(player, "NivelGuadana"), 1, GUADANA.DATOS.nivelMaximo)
+			local vuelo: Vuelo = {
+				mult = HOZ.mult, radio = HOZ.radio, perfora = HOZ.perfora, duracion = HOZ.duracion,
+				alcance = HOZ.alcance + (nivel - 1) * HOZ.alcancePorNivel,
+			}
+			local ok, err = pcall(lanzar, player, raiz.Position + Vector3.new(0, 0.4, 0), raiz, apuntarHoz(player, raiz, vuelo.alcance), vuelo)
+			if not ok then
+				warn("[SistemaCombate] hoz de la guadana: " .. tostring(err))
+			end
+		end)
+	end
+
+	GUADANA.remoto.OnServerEvent:Connect(function(player: Player, puntoPedido: any)
+		if not vectorValido(puntoPedido) then
+			return
+		end
+		local character = player.Character
+		local hum = character and character:FindFirstChildOfClass("Humanoid")
+		local raiz = character and character:FindFirstChild("HumanoidRootPart")
+		if not character or not hum or hum.Health <= 0 or not raiz or not raiz:IsA("BasePart") or armaEnMano(player) ~= "guadana" then
+			return
+		end
+		local ahora = os.clock()
+		local estado = obtenerEstado(player)
+		if ahora < (GUADANA.lista[player] or 0) or estado.bloqueando then
+			return
+		end
+		if estado.estamina < costeEstaminaReal(player, D.estamina) then
+			Aviso:FireClient(player, "Estamina insuficiente")
+			return
+		end
+		GUADANA.lista[player] = ahora + D.enfriamiento - 0.05
+		player:SetAttribute("LanzaGuadanaHasta", Workspace:GetServerTimeNow() + D.enfriamiento)
+		gastarEstamina(estado, D.estamina)
+		sincronizar(player, nil)
+		estado.ultimoTajo = ahora
+		GUADANA.animar(player, 4)
+		local personaje: Model, humano: Humanoid, raizJugador: BasePart = character, hum, raiz
+		task.delay(RETRASO, function()
+			if not player.Parent or player.Character ~= personaje or humano.Health <= 0 or armaEnMano(player) ~= "guadana" then
+				return
+			end
+			local ok, err = pcall(lanzar, player, salidaFlecha(personaje, raizJugador, puntoPedido), raizJugador, puntoPedido, D :: any)
+			if not ok then
+				warn("[SistemaCombate] lanza de la guadana: " .. tostring(err))
+			end
+		end)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		GUADANA.lista[player] = nil
+		GUADANA.secuencia[player] = nil
+	end)
+end
+
 -- Escudo: el cliente solo avisa de si mantiene la tecla del escudo (F / L2); el servidor decide.
 -- Alzarlo tiene un coste inicial; mientras sigue alzado el Heartbeat drena estamina cada vez mas rapido
 -- y, si se agota, rompe la guardia (ver el bucle de estamina al final del script).
@@ -2796,6 +3103,8 @@ local function registrarVoltereta(player: Player, tipo: number, procedural: bool
 	gastarEstamina(e, COSTE_VOLTERETA)
 	sincronizar(player, nil)
 	v.t = ahora
+	-- (2026-12-23) i-frames de la voltereta frente a La Parca y su cortejo (reloj del servidor, ver DanarJugadorPorEnemigo)
+	player:SetAttribute("EsquivaHasta", ahora + DatosPrimerJefe.ENCUENTRO.iframesVoltereta)
 	if procedural then
 		v.seq += 1
 		player:SetAttribute("AnimVoltereta", Vector2.new(v.seq, math.clamp(math.floor(tipo), 1, TIPOS_VOLTERETA)))
@@ -2806,7 +3115,7 @@ end
 -- "Voltereta" admite un tercer argumento: false si el cliente usa una AnimationTrack propia (el Animator
 -- ya la replica y solo hay que cobrar la estamina).
 AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: any, variante: any, procedural: any)
-	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Hachazo" and accion ~= "Voltereta" and accion ~= "Arco") or type(variante) ~= "number" or variante ~= variante then
+	if (accion ~= "Tajo" and accion ~= "Mazazo" and accion ~= "Hachazo" and accion ~= "Guadanazo" and accion ~= "Voltereta" and accion ~= "Arco") or type(variante) ~= "number" or variante ~= variante then
 		return
 	end
 	local character = player.Character
@@ -2836,13 +3145,13 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 	end
 	-- El arma de la mano tiene que ser la de la animacion
 	local arma = armaEnMano(player)
-	local armaDeLaAnimacion = if accion == "Mazazo" then "maza" elseif accion == "Hachazo" then "hacha" else "espada"
+	local armaDeLaAnimacion = if accion == "Mazazo" then "maza" elseif accion == "Hachazo" then "hacha" elseif accion == "Guadanazo" then "guadana" else "espada"
 	if arma ~= armaDeLaAnimacion then
 		return
 	end
 	local e = obtenerEstado(player)
 	local ahora = os.clock()
-	local enfriamiento = if accion == "Mazazo" then ENFRIAMIENTO_MAZA elseif accion == "Hachazo" then ENFRIAMIENTO_HACHA else ENFRIAMIENTO_ATAQUE
+	local enfriamiento = if accion == "Mazazo" then ENFRIAMIENTO_MAZA elseif accion == "Hachazo" then ENFRIAMIENTO_HACHA elseif accion == "Guadanazo" then GUADANA.DATOS.enfriamiento else ENFRIAMIENTO_ATAQUE
 	if e.bloqueando or ahora - e.ultimoTajo < enfriamiento - 0.08 then
 		return
 	end
@@ -2854,6 +3163,9 @@ AnimacionCombateRemote.OnServerEvent:Connect(function(player: Player, accion: an
 		-- (2026-12-09) Hacha Vikinga: los demas clientes la animan con AnimHachazo (AnimacionJugadores)
 		e.seqHachazo += 1
 		player:SetAttribute("AnimHachazo", Vector2.new(e.seqHachazo, math.clamp(math.floor(variante), 1, VARIANTES_HACHAZO)))
+	elseif accion == "Guadanazo" then
+		GUADANA.animar(player, math.clamp(math.floor(variante), 1, GUADANA.VARIANTES))
+		GUADANA.lanzarHoz(player, character)
 	else
 		e.seqTajo += 1
 		player:SetAttribute("AnimTajo", Vector2.new(e.seqTajo, math.clamp(math.floor(variante), 1, VARIANTES_TAJO)))
@@ -2977,7 +3289,7 @@ local function alEntrar(player: Player)
 		end)
 	end
 
-	for _, campoNivel in ipairs({ "NivelMaza", "NivelHacha", "NivelArco", "NivelBaculo" }) do
+	for _, campoNivel in ipairs({ "NivelMaza", "NivelHacha", "NivelArco", "NivelBaculo", "NivelGuadana" }) do
 		local nv = perfil and perfil:FindFirstChild(campoNivel)
 		if nv and nv:IsA("IntValue") then
 			nv.Changed:Connect(function()

@@ -66,6 +66,21 @@
       "MisionMinero": {
         "$path": "src/Shared/MisionMinero.luau"
       },
+      "DatosPrimerJefe": {
+        "$path": "src/Shared/DatosPrimerJefe.luau"
+      },
+      "ClipsPrimerJefe": {
+        "$path": "src/Shared/ClipsPrimerJefe.luau"
+      },
+      "PiezasEquipoParca": {
+        "$path": "src/Shared/PiezasEquipoParca.luau"
+      },
+      "GeometriaJefe": {
+        "$path": "src/Shared/GeometriaJefe.luau"
+      },
+      "Veneno": {
+        "$path": "src/Shared/Veneno.luau"
+      },
       "Remotes": {
         "$className": "Folder",
         "$keepUnknowns": true,
@@ -149,6 +164,12 @@
         },
         "UsarSetaMisteriosa": {
           "$className": "RemoteEvent"
+        },
+        "EncuentroJefe": {
+          "$className": "RemoteEvent"
+        },
+        "LanzarGuadanaEspectral": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -206,6 +227,9 @@
       "MisionMineroService": {
         "$path": "src/Server/MisionMineroService.luau"
       },
+      "VenenoJugador": {
+        "$path": "src/Server/VenenoJugador.luau"
+      },
       "BotinEnemigos": {
         "$path": "src/Server/BotinEnemigos.luau"
       },
@@ -235,6 +259,9 @@
       },
       "SistemaCura": {
         "$path": "src/Server/SistemaCura.server.luau"
+      },
+      "JefeCementerio": {
+        "$path": "src/Server/JefeCementerio.server.luau"
       },
       "SistemaComercianteClandestino": {
         "$path": "src/Server/SistemaComercianteClandestino.server.luau"
@@ -267,6 +294,12 @@
       },
       "ModeloComercianteClandestino": {
         "$path": "src/ServerStorage/ModeloComercianteClandestino.luau"
+      },
+      "ModeloPrimerJefe": {
+        "$path": "src/ServerStorage/ModeloPrimerJefe.luau"
+      },
+      "PiezasPrimerJefe": {
+        "$path": "src/ServerStorage/PiezasPrimerJefe"
       },
       "Pico": {
         "$className": "Tool",
@@ -648,6 +681,12 @@
         },
         "EfectoSeta": {
           "$path": "src/Client/EfectoSeta.client.luau"
+        },
+        "EfectoVeneno": {
+          "$path": "src/Client/EfectoVeneno.client.luau"
+        },
+        "EncuentroJefe": {
+          "$path": "src/Client/EncuentroJefe.client.luau"
         },
         "AnimacionJugadores": {
           "$path": "src/Client/AnimacionJugadores.client.luau"

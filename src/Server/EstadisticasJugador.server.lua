@@ -56,6 +56,7 @@ local PERFIL_POR_DEFECTO = {
 	NivelHacha = 1,
 	NivelArco = 1,
 	NivelBaculo = 1,
+	NivelGuadana = 1,
 	MejoraCasco = 0,
 	MejoraCoraza = 0,
 	MejoraPerneras = 0,
@@ -131,6 +132,9 @@ local PERFIL_POR_DEFECTO = {
 	TieneCascoVikingo = 0,
 	TieneHachaVikinga = 0,
 	TieneArcoEsqueleto = 0,
+	-- (2026-12-23) Recompensas de La Parca: Guadana Espectral y Vestido (mismo trato que el botin vikingo)
+	TieneGuadanaEspectral = 0,
+	TieneVestidoParca = 0,
 	-- 1 = este jugador ya invoco al jefe en el altar del Cementerio: desde entonces los esqueletos del Cementerio
 	-- reaparecen con normalidad (modo farmeo) en cualquier servidor en el que este (SistemaCura).
 	JefeCementerioInvocado = 0,
@@ -302,7 +306,7 @@ local function cargar(player: Player, stats: Folder, perfil: Folder)
 		libro.Value = math.clamp(libro.Value, -1, 1)
 	end
 	-- (2026-12-09) Botin de los Esqueletos Vikingos: 0/1, o -1 si esta guardado en el almacen de Paco
-	for _, nombre in ipairs({ "TieneCascoVikingo", "TieneHachaVikinga", "TieneArcoEsqueleto" }) do
+	for _, nombre in ipairs({ "TieneCascoVikingo", "TieneHachaVikinga", "TieneArcoEsqueleto", "TieneGuadanaEspectral", "TieneVestidoParca" }) do
 		local v = perfil:FindFirstChild(nombre) :: IntValue?
 		if v then
 			v.Value = math.clamp(v.Value, -1, 1)

@@ -80,6 +80,10 @@ local function construirModelo(nombre: string): Model?
 			ModelosEquipo.aplicarHachaVikinga(falso)
 		elseif nombre == "ArcoEsqueleto" then
 			ModelosEquipo.aplicarArcoEsqueleto(falso)
+		elseif nombre == "GuadanaEspectral" then
+			ModelosEquipo.aplicarGuadanaEspectral(falso)
+		elseif nombre == "VestidoParca" then
+			ModelosEquipo.aplicarVestidoParca(falso)
 		else
 			local c = ArmaduraCuarzo.definicion(nombre)
 			local h = ArmaduraHierro.definicion(nombre)

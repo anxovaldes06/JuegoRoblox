@@ -79,6 +79,20 @@ export type ConfigTipo = {
 	proyectil: ConfigProyectil?, -- si existe, el golpe es un proyectil magico (ataque a distancia)
 	distanciaMinima: number?, -- si el objetivo esta mas cerca, retrocede (magos)
 	guardia: ConfigGuardia?, -- si existe, se cubre con el escudo (Esqueleto Guerrero)
+	veneno: ConfigVeneno?, -- si existe, sus golpes cuerpo a cuerpo envenenan (Duende de Esporas)
+	-- (2026-12-23) Primer jefe del cementerio (DatosPrimerJefe)
+	ritmo: number?, -- velocidad de sus clips (los tiempos de esta tabla ya van divididos)
+	clips: { string }?, -- clips de ataque de ClipsPrimerJefe; se alternan en cada golpe
+	impactos: { number }?, -- varios golpes en un mismo ataque (segundos desde el inicio); el primero es `impacto`
+	desaggro: number?, -- distancia propia a la que olvida al objetivo
+	correa: number?, -- distancia propia maxima al punto de aparicion
+}
+
+-- (2026-12-23) Igual que Veneno.ConfigVeneno: lo aplica VenenoJugador
+export type ConfigVeneno = {
+	duracion: number, -- segundos; otro golpe lo renueva entero, no se acumula
+	intervalo: number, -- segundos entre dos danos
+	porcentaje: number, -- fraccion de la vida maxima por dano (ignora Defensa y armadura)
 }
 
 export type ConfigProyectil = {
@@ -112,6 +126,8 @@ export type ConfigRodar = {
 	enfriamiento: number,
 }
 
+local DatosPrimerJefe = require(game:GetService("ReplicatedStorage"):WaitForChild("DatosPrimerJefe"))
+
 local ConfigEnemigos = {}
 
 ConfigEnemigos.ETIQUETA = "EnemigoIA" -- tag de CollectionService que usa el cliente
@@ -122,11 +138,17 @@ ConfigEnemigos.TICK_IA = 0.1
 ConfigEnemigos.TOLERANCIA_IMPACTO = 2.0
 ConfigEnemigos.ALTURA_MAXIMA_ATAQUE = 7
 ConfigEnemigos.CURAR_AL_REGRESAR = true
+ConfigEnemigos.DURACION_NACER = 1.6 -- (2026-12-23) segundos que tarda un esqueleto en salir de la tumba (no ataca hasta entonces)
 ConfigEnemigos.DISTANCIA_ANIMACION = 200 -- el cliente no anima enemigos mas lejos que esto
 
 -- Orden de deteccion por nombre de modelo (no cambiar: "Golem" antes que el resto, etc.).
 -- "GolemCarbon" va antes que "Golem" porque su nombre lo contiene.
 ConfigEnemigos.ORDEN = {
+	"SecuazGuerrero", -- (2026-12-23) cortejo de La Parca: antes que cualquier nombre corto
+	"SecuazVelocista",
+	"SecuazTitan",
+	"SecuazMago",
+	"JefeParca",
 	"DuendeEspora", -- antes que el alias "duende" (Goblin): no cuenta para el contrato de Duendes del Cazador
 	"EsqueletoGuerrero",
 	"EsqueletoArquero",
@@ -154,6 +176,11 @@ ConfigEnemigos.ORDEN_DIFICULTAD = {
 	"TrolCaverna",
 	"EsqueletoArquero",
 	"EsqueletoGuerrero",
+	"SecuazMago",
+	"SecuazVelocista",
+	"SecuazGuerrero",
+	"SecuazTitan",
+	"JefeParca",
 }
 
 -- Otros nombres que identifican a un tipo (en minusculas).
@@ -188,6 +215,8 @@ local TIPOS: { [string]: ConfigTipo } = {
 		radianesPorStud = 0.7,
 		danoRespaldo = 23,
 		aggro = 16,
+		-- 10% de la vida maxima en total; el escudo lo evita porque el golpe bloqueado no hace dano
+		veneno = { duracion = 10, intervalo = 1, porcentaje = 0.01 },
 	},
 	-- Nv 1: enemigo inicial. Pega lo bastante como para que haya que alzar el escudo y rodar.
 	Goblin = {
@@ -514,6 +543,29 @@ local TIPOS: { [string]: ConfigTipo } = {
 }
 ConfigEnemigos.TIPOS = TIPOS
 
+-- (2026-12-23) La Parca y su cortejo. El balance, los tiempos y los clips salen de DatosPrimerJefe (generado por el
+-- pipeline de Blender de diseño3d/PrimerJefe): aqui solo se traducen a ConfigTipo para que combate, IA, barras de vida y
+-- animaciones los traten como a cualquier otro enemigo. El orden del encuentro lo lleva JefeCementerio (servidor).
+for nombre, datos in pairs(DatosPrimerJefe.TIPOS :: { [string]: any }) do
+	local cfg: any = table.clone(datos)
+	local evento = (DatosPrimerJefe.EVENTOS :: any)[nombre][datos.clips[1]]
+	cfg.marcas = nil
+	local ritmo = datos.ritmo or 1 -- velocidad a la que reproduce sus clips de ataque
+	cfg.duracionAtaque = evento.dur / ritmo
+	cfg.impacto = evento.HitStart / ritmo
+	if datos.impactos then
+		cfg.impactos = table.create(#datos.impactos)
+		for i, t in ipairs(datos.impactos) do
+			cfg.impactos[i] = t / ritmo
+		end
+	end
+	cfg.danoRespaldo = datos.dano
+	cfg.aggro = 120 -- dentro de la arena siempre van a por el jugador mas cercano
+	cfg.desaggro = 200
+	cfg.correa = 200
+	TIPOS[nombre] = cfg
+end
+
 -- (2026-12-22) Variantes de un tipo (atributo TipoAnimacion del modelo): cambian solo IA y animacion. La vida, el dano y
 -- las recompensas son siempre las del tipo, que es lo que leen SistemaCombate y las barras de vida.
 local VARIANTES: { [string]: ConfigTipo } = {}
@@ -530,6 +582,7 @@ do
 	chaman.velocidad = 11
 	chaman.distanciaMinima = 8
 	chaman.proyectil = { velocidad = 34, radio = 2.2, tamano = 1.15, alcanceMax = 44, guiado = 1.2, estilo = "blanco", adelanto = 2.2 }
+	chaman.veneno = nil -- solo envenena el contacto, no el hechizo
 	VARIANTES.DuendeEspora_Variante5 = chaman
 end
 
@@ -802,7 +855,7 @@ ConfigEnemigos.MUNECO_PRUEBA = {
 	HITBOX = "HitboxMuneco", -- pieza anclada e invisible: centro del golpe en el servidor
 	VENTANA_TANDA = 6, -- s sin golpear que cierran la tanda (golpes / dano total / DPS)
 	-- Empuje relativo de cada arma para el balanceo (la espada = 1)
-	FUERZA_ARMA = { espada = 1, hacha = 1.45, maza = 2.2, arco = 0.65, baculo = 1.25 } :: { [string]: number },
+	FUERZA_ARMA = { espada = 1, hacha = 1.45, maza = 2.2, arco = 0.65, baculo = 1.25, guadana = 1.6 } :: { [string]: number },
 	COLOR_PAJA = Color3.fromRGB(232, 200, 112),
 	COLOR_PAJA_OSCURA = Color3.fromRGB(184, 146, 72),
 	COLOR_ARPILLERA = Color3.fromRGB(176, 140, 92),

@@ -28,6 +28,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local ConfigEnemigos = require(ReplicatedStorage:WaitForChild("ConfigEnemigos"))
 local MisionMinero = require(ReplicatedStorage:WaitForChild("MisionMinero"))
+local VenenoJugador = require(game:GetService("ServerScriptService"):WaitForChild("VenenoJugador"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -348,12 +349,14 @@ local function planPorDatos(raiz: BasePart, marco: CFrame, partes: { BasePart },
 			local padre = if type(padreNombre) == "string" then porNombre[padreNombre] or raiz else raiz
 			local at = p:FindFirstChild("PivoteIA")
 			local lado = p:GetAttribute("LadoIA")
+			local indice = p:GetAttribute("IndiceIA")
 			plan[p] = {
 				padre = padre,
 				motor = true,
 				rol = rol,
 				pivote = if at and at:IsA("Attachment") then at.WorldPosition else p.Position,
 				lado = if type(lado) == "number" then lado else ladoDe(marco, p.Position),
+				indice = if type(indice) == "number" then indice else nil, -- (2026-12-23) tramo de capa, bufanda o falda
 				arma = p:GetAttribute("ConArma") == true,
 			}
 			if rol == "Cuerpo" then
@@ -763,7 +766,9 @@ local function construirRig(modelo: Model, raiz: BasePart, tipo: string)
 	planUnidoA(partes, plan)
 
 	-- Altura de cadera con la pose original (antes de tocar uniones)
-	modelo:SetAttribute("AlturaCaderaIA", calcularAlturaCadera(modelo, raiz))
+	-- (2026-12-23) AlturaCaderaFija: modelos cuya arma o capa bajan del suelo en reposo (La Parca y su cortejo)
+	local fija = modelo:GetAttribute("AlturaCaderaFija")
+	modelo:SetAttribute("AlturaCaderaIA", if type(fija) == "number" then fija else calcularAlturaCadera(modelo, raiz))
 
 	-- Eliminar uniones internas antiguas (WeldConstraint/Weld/Motor6D entre piezas del modelo)
 	for _, d in ipairs(modelo:GetDescendants()) do
@@ -834,6 +839,7 @@ type Enemigo = {
 	proximaGuardia: number,
 	seqJugadorVisto: number, -- ultimo AnimTajo/AnimMazazo visto del objetivo (para reaccionar a sus golpes)
 	inicioRetirada: number?, -- desde cuando retrocede sin parar (si se atasca, dispara igualmente)
+	externo: boolean, -- (2026-12-23) lo mueve otro sistema (atributo ControlExterno, JefeCementerio)
 }
 
 local enemigos: { [Model]: Enemigo } = {}
@@ -1487,6 +1493,11 @@ local function resolverImpacto(e: Enemigo, objetivo: Player)
 		return
 	end
 	enviarFeedback(objetivo, e, delta, dano, bloqueado, roto)
+	-- (2026-12-23) Golpe por contacto con veneno: solo si ha hecho dano (el escudo lo evita; la guardia rota, no)
+	local veneno = e.cfg.veneno
+	if veneno and dano > 0 and (not bloqueado or roto) then
+		VenenoJugador.aplicar(objetivo, veneno)
+	end
 	if bloqueado then
 		aturdirPorBloqueo(e, r, delta)
 	end
@@ -1518,6 +1529,13 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	e.seq += 1
 	e.modelo:SetAttribute("AtaqueSeq", e.seq)
 	detener(e)
+	-- (2026-12-23) Enemigos con clips (La Parca y su cortejo): AnimadorEnemigos los reproduce desde ClipInicio
+	local clips = cfg.clips
+	if clips and #clips > 0 then
+		e.modelo:SetAttribute("RitmoIA", cfg.ritmo or 1)
+		e.modelo:SetAttribute("ClipInicio", Workspace:GetServerTimeNow())
+		e.modelo:SetAttribute("ClipIA", clips[e.seq % #clips + 1])
+	end
 
 	-- Conjuro (magos): los clientes muestran el orbe cargandose en el punto de magia hasta que sale
 	-- (los arqueros no: su tensado es la propia pose de ataque)
@@ -1564,6 +1582,17 @@ local function iniciarAtaque(e: Enemigo, objetivo: Player, ahora: number)
 	task.delay(cfg.impacto, function()
 		resolverImpacto(e, objetivo)
 	end)
+	-- (2026-12-23) Rafagas (Velocista): cada corte se resuelve por separado, asi se puede salir a mitad
+	local impactos = cfg.impactos
+	if impactos then
+		for i = 2, #impactos do
+			task.delay(impactos[i], function()
+				if sigueVivo(e) and e.estado == "Atacar" then
+					resolverImpacto(e, objetivo)
+				end
+			end)
+		end
+	end
 end
 
 -- Embestida rodante (Golem de Carbon): se encoge (prep), rueda hacia el objetivo y arrolla.
@@ -1689,7 +1718,7 @@ local RETIRADA_MAXIMA = 2.5 -- segundos retrocediendo antes de disparar igualmen
 -- Suma de las secuencias de golpe que SistemaCombate publica en el Player (cambia con cada ataque)
 local function seqGolpesJugador(player: Player): number
 	local s = 0
-	for _, nombre in ipairs({ "AnimTajo", "AnimMazazo", "AnimBaculo", "AnimArco" }) do
+	for _, nombre in ipairs({ "AnimTajo", "AnimMazazo", "AnimHachazo", "AnimGuadana", "AnimBaculo", "AnimArco" }) do
 		local v = player:GetAttribute(nombre)
 		if typeof(v) == "Vector2" then
 			s += v.X
@@ -1734,6 +1763,26 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 	local cfg = e.cfg
 	local hum = e.humanoid
 	local pos = e.raiz.Position
+
+	-- (2026-12-23) ControlExterno = true: JefeCementerio mueve el modelo y decide sus ataques (entrada, formacion y todo el
+	-- combate de La Parca). La IA solo conserva el rig y el registro; al soltarlo empieza de cero donde este.
+	if e.modelo:GetAttribute("ControlExterno") == true then
+		e.externo = true
+		return
+	elseif e.externo then
+		e.externo = false
+		e.spawnPos = pos
+		e.spawnRot = e.raiz.CFrame.Rotation
+		e.alinear.CFrame = e.spawnRot
+		e.objetivo = nil
+		e.finAtaque = 0
+		e.proximoAtaque = ahora + 0.6
+		e.proximaGuardia = ahora + 1.5
+		e.ultimaPosAtasco = pos
+		e.ultimoControlAtasco = ahora
+		hum.WalkSpeed = cfg.velocidad
+		fijarEstado(e, "Idle")
+	end
 
 	-- Aturdido (espadazo o golpe bloqueado): ni se mueve ni empieza ataques nuevos.
 	-- Un ataque ya iniciado sigue su curso (su impacto esta programado).
@@ -1789,15 +1838,15 @@ local function actualizarEnemigo(e: Enemigo, ahora: number)
 		local r = raizValida(objetivo)
 		if
 			not r
-			or plano(r.Position - pos).Magnitude > RADIO_DESAGGRO
-			or distSpawn > CORREA_SPAWN
+			or plano(r.Position - pos).Magnitude > (cfg.desaggro or RADIO_DESAGGRO)
+			or distSpawn > (cfg.correa or CORREA_SPAWN)
 			or not MisionMinero.visiblePara(objetivo, e.modelo)
 		then
 			objetivo = nil
 		end
 	end
 	-- Buscar uno nuevo (mientras regresa solo si aun esta cerca de casa)
-	if not objetivo and (e.estado ~= "Regresar" or distSpawn < CORREA_SPAWN * 0.5) then
+	if not objetivo and (e.estado ~= "Regresar" or distSpawn < (cfg.correa or CORREA_SPAWN) * 0.5) then
 		objetivo = buscarJugador(e.modelo, pos, cfg.aggro or RADIO_AGGRO)
 	end
 	e.objetivo = objetivo
@@ -2059,9 +2108,16 @@ local function prepararEnemigo(modelo: Model)
 		proximaGuardia = ahora + 1.5,
 		seqJugadorVisto = -1,
 		inicioRetirada = nil,
+		externo = false,
 	}
 	modelo:SetAttribute("Rodando", nil)
 	modelo:SetAttribute("Guardia", nil)
+	-- (2026-12-23) Los esqueletos salen de la tumba (pose de AnimadorEnemigos): hasta entonces ni se mueven ni atacan
+	if tipo == "EsqueletoGuerrero" or tipo == "EsqueletoArquero" then
+		modelo:SetAttribute("NacioEn", Workspace:GetServerTimeNow())
+		modelo:SetAttribute("AturdidoHasta", ahora + ConfigEnemigos.DURACION_NACER)
+		e.proximoAtaque = ahora + ConfigEnemigos.DURACION_NACER + 0.6
+	end
 	enemigos[modelo] = e
 
 	-- 3) Soltar el modelo (todas las piezas ya estan unidas al HRP)
@@ -2085,6 +2141,7 @@ local function prepararEnemigo(modelo: Model)
 			if raiz.Parent then
 				raiz.AssemblyLinearVelocity = Vector3.zero
 				raiz.Anchored = true -- SistemaCombate oculta el cuerpo; que no caiga del mapa
+				raiz.CanCollide = false -- ni estorbe mientras acaba su animacion de muerte (MuerteLenta)
 			end
 			alinear.Enabled = false
 			modelo:SetAttribute("EstadoIA", "Muerto")
@@ -2097,7 +2154,7 @@ local function prepararEnemigo(modelo: Model)
 			local id = modelo:GetAttribute("UltimoAtacante")
 			local atacante = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
 			local r = raizValida(atacante)
-			if atacante and r and plano(r.Position - raiz.Position).Magnitude <= RADIO_DESAGGRO then
+			if atacante and r and plano(r.Position - raiz.Position).Magnitude <= (cfg.desaggro or RADIO_DESAGGRO) then
 				e.objetivo = atacante
 				if e.estado == "Idle" or e.estado == "Regresar" then
 					fijarEstado(e, "Perseguir")

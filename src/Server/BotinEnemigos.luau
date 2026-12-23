@@ -23,6 +23,9 @@
 --   Este modulo tambien suelda el Arco a la mano izquierda al equiparlo (ModelosEquipo.agarrarArco).
 --   API de servidor (pruebas / entregas): ServerStorage.EventosBotin.EntregarObjetoUnico (BindableFunction)
 --     :Invoke(player: Player, id: "CascoVikingo" | "HachaVikinga" | "ArcoEsqueleto") -> (ok: boolean, motivo: string)
+--
+-- (2026-12-23) RECOMPENSAS DE LA PARCA (las entrega JefeCementerio con entregarUnico a cada participante; no hay tirada):
+--   GuadanaEspectral (arma principal TipoArma = "Guadana") y VestidoParca (TipoArmadura = "Coraza", ranura A2).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -210,7 +213,21 @@ do
 	arco:SetAttribute("Ranura", 1)
 	PLANTILLAS.ArcoEsqueleto = arco
 
-	for _, t in ipairs({ hacha, arco }) do
+	local recompensas = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")).RECOMPENSAS
+	local guadana = Instance.new("Tool")
+	guadana.Name = "GuadanaEspectral"
+	ModelosEquipo.aplicarGuadanaEspectral(guadana)
+	guadana:SetAttribute("Ranura", 1)
+	PLANTILLAS.GuadanaEspectral = guadana
+
+	local vestido = Instance.new("Tool")
+	vestido.Name = "VestidoParca"
+	ModelosEquipo.aplicarVestidoParca(vestido)
+	vestido:SetAttribute("Defensa", recompensas.vestido.defensa)
+	vestido:SetAttribute("Material", recompensas.vestido.estilo)
+	PLANTILLAS.VestidoParca = vestido
+
+	for _, t in ipairs({ hacha, arco, guadana }) do
 		if controlArma then
 			controlArma:Clone().Parent = t
 		end
@@ -226,16 +243,22 @@ local NOMBRES_UNICOS: { [string]: string } = {
 	CascoVikingo = "Casco Vikingo",
 	HachaVikinga = "Hacha Vikinga",
 	ArcoEsqueleto = "Arco Esqueleto",
+	GuadanaEspectral = "Guadaña Espectral",
+	VestidoParca = "Vestido de la Parca",
 }
 local DONDE_VA: { [string]: string } = {
 	CascoVikingo = "Ya está en tu ranura de Casco (o en la mochila) [B]",
 	HachaVikinga = "Arma principal: ponla en el hueco 1 desde la mochila [B]",
 	ArcoEsqueleto = "Arma principal: ponlo en el hueco 1 desde la mochila [B]",
+	GuadanaEspectral = "Arma principal: ponla en el hueco 1 desde la mochila [B]. Lanza espectral con [G]",
+	VestidoParca = "Ponlo en la ranura de Coraza desde la mochila [B]",
 }
 local VISUAL_DE: { [string]: string } = {
 	CascoVikingo = "VisualArmadura",
 	HachaVikinga = "VisualHacha",
 	ArcoEsqueleto = "VisualArco",
+	GuadanaEspectral = "VisualGuadana",
+	VestidoParca = "VisualArmadura",
 }
 
 -- Copia decorativa (anclada, sin colision, sin efectos) del modelo de una plantilla, para verla caer
@@ -400,7 +423,7 @@ do
 			return false, "player no valido"
 		end
 		if type(id) ~= "string" or not PLANTILLAS[id] then
-			return false, "id no valido (CascoVikingo, HachaVikinga o ArcoEsqueleto)"
+			return false, "id no valido (CascoVikingo, HachaVikinga, ArcoEsqueleto, GuadanaEspectral o VestidoParca)"
 		end
 		local ok, entregado, motivo = pcall(entregarUnico, player, id)
 		if not ok then

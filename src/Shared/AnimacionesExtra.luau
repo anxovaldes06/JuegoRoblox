@@ -382,6 +382,34 @@ function AnimacionesExtra.comerSeta(personaje: Model)
 end
 
 --------------------------------------------------------------------------------
+-- VENENO (2026-12-23): encorvado y tambaleandose; cada dano da un espasmo. EfectoVeneno la llama cada fotograma con
+-- peso 0..1 (entrada y salida) y espasmo 1 -> 0. Se suma a la animacion de andar; con el brazo libre la mano va a la tripa.
+--------------------------------------------------------------------------------
+
+function AnimacionesExtra.posarVeneno(personaje: Model, peso: number, espasmo: number, tiempo: number, brazoLibre: boolean)
+	local F = "veneno"
+	if peso <= 0 then
+		AnimacionJugador.limpiarFuente(personaje, F)
+		return
+	end
+	local vaiven = math.sin(tiempo * 2.3)
+	local jadeo = math.sin(tiempo * 5.2)
+	local doblar = 0.2 + 0.03 * jadeo + 0.22 * espasmo
+	AnimacionJugador.establecer(personaje, F, "Cintura", CFrame.Angles(-doblar * peso, 0.05 * vaiven * peso, 0.09 * vaiven * peso))
+	AnimacionJugador.establecer(personaje, F, "Cuello", CFrame.Angles((-0.16 - 0.12 * espasmo) * peso, 0, 0.1 * math.sin(tiempo * 1.7 + 0.8) * peso))
+	if brazoLibre then
+		AnimacionJugador.establecer(personaje, F, "HombroIzq", CFrame.Angles(0, -1.2 * peso, 0) * CFrame.Angles(-0.2 * peso, 0, 0))
+		AnimacionJugador.establecer(personaje, F, "CodoIzq", CFrame.Angles(0.9 * peso, 0, 0))
+	else
+		AnimacionJugador.establecer(personaje, F, "HombroIzq", nil)
+		AnimacionJugador.establecer(personaje, F, "CodoIzq", nil)
+	end
+	local control = if brazoLibre then peso else 0
+	AnimacionJugador.anularAnimador(personaje, F, "HombroIzq", control)
+	AnimacionJugador.anularAnimador(personaje, F, "CodoIzq", control)
+end
+
+--------------------------------------------------------------------------------
 -- PICO DE MINERO: anticipacion (lo alza a dos manos por encima de la cabeza arqueando la espalda)
 -- -> golpe seco que acelera hasta el suelo (ease-in) con flexion de piernas -> retemblor del impacto
 -- -> recuperacion. El impacto cae en IMPACTO_PICO (el servidor pica la veta en ese instante).

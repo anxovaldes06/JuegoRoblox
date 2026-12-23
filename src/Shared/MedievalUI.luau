@@ -257,6 +257,8 @@ local NOMBRES_OBJETOS: { [string]: string } = {
 	CascoVikingo = "Casco Vikingo",
 	HachaVikinga = "Hacha Vikinga",
 	ArcoEsqueleto = "Arco Esqueleto",
+	GuadanaEspectral = "Guadaña Espectral",
+	VestidoParca = "Vestido de la Parca",
 	SetaMisteriosa = "Seta misteriosa",
 }
 
@@ -275,6 +277,8 @@ local DESCRIPCIONES: { [string]: string } = {
 	LibroDeLosMuertos = "Grimorio antiguo entregado por el Cura. Úsalo de noche en el altar de la cruz y la rosa negra del cementerio. No se puede eliminar.",
 	HachaVikinga = "Botín del Esqueleto Guerrero. Arma principal (hueco 1): hachazos más fuertes que la espada y más rápidos que la maza.",
 	ArcoEsqueleto = "Botín del Esqueleto Arquero. Arma principal (hueco 1): dispara flechas reales hacia donde apuntas (hasta 70 studs).",
+	GuadanaEspectral = "Botín de La Parca. Arma principal (hueco 1): tres golpes amplios que además lanzan una hoz morada a media distancia y, con [G], una lanza espectral que atraviesa a 3 enemigos (30 de estamina, cada 4 s). Se mejora en el Herrero.",
+	VestidoParca = "Botín de La Parca. Túnica negra de cuerpo entero para la ranura de Coraza: +11 de Defensa. Tapa el casco y las perneras, que siguen dando su Defensa.",
 	SetaMisteriosa = "OBJETO DE MISIÓN. La seta que le robaron al Demoledor. Equípala y haz clic para darle un mordisquito: 15 segundos de mareo de colores. No se gasta, no se vende y no se puede eliminar.",
 }
 
@@ -621,7 +625,7 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "FlautaDePan" then
 		return CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16))
 	elseif nombre == "CascoCuarzo" or nombre == "CorazaCuarzo" or nombre == "PernerasCuarzo"
-		or nombre == "CascoHierro" or nombre == "CorazaHierro" or nombre == "PernerasHierro" or nombre == "CascoVikingo" then
+		or nombre == "CascoHierro" or nombre == "CorazaHierro" or nombre == "PernerasHierro" or nombre == "CascoVikingo" or nombre == "VestidoParca" then
 		-- Armadura (cuarzo o hierro): su frente es -Z (como el personaje) y la camara mira desde +Z, asi que se
 		-- gira media vuelta mas un poco (vista 3/4) y se inclina hacia la camara para ver tambien la parte de arriba.
 		local giro = if nombre == "PernerasCuarzo" or nombre == "PernerasHierro" then 20 else 28
@@ -639,6 +643,8 @@ function MedievalUI.giroVista(nombre: string): CFrame
 	elseif nombre == "HachaVikinga" then
 		-- (2026-12-09) Hoja de perfil (su plano YZ hacia la camara), mango en diagonal y la cabeza arriba a la derecha
 		return CFrame.Angles(0, 0, math.rad(-40)) * CFrame.Angles(0, math.rad(-75), 0)
+	elseif nombre == "GuadanaEspectral" then
+		return CFrame.Angles(0, 0, math.rad(-28)) * CFrame.Angles(0, math.rad(-80), 0)
 	elseif nombre == "ArcoEsqueleto" then
 		-- (2026-12-09) Arco de perfil (se ve la curva de las palas y la cuerda), algo inclinado
 		return CFrame.Angles(0, 0, math.rad(-30)) * CFrame.Angles(0, math.rad(-80), 0)
@@ -663,6 +669,7 @@ function MedievalUI.modeloDeTool(tool: Tool): Model?
 		or tool:FindFirstChild("VisualSeta")
 		or tool:FindFirstChild("VisualHacha")
 		or tool:FindFirstChild("VisualArco")
+		or tool:FindFirstChild("VisualGuadana")
 		or tool:FindFirstChild(Mascotas.VISUAL)
 		or tool:FindFirstChild("Handle")
 	if not visual then

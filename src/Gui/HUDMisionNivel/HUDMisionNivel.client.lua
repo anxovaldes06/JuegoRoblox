@@ -253,6 +253,8 @@ escalaStats.Parent = panelStats
 
 local Pociones = require(ReplicatedStorage:WaitForChild("Pociones"))
 
+local Veneno = require(ReplicatedStorage:WaitForChild("Veneno"))
+
 local filaBuffs = Instance.new("Frame")
 filaBuffs.Name = "BuffsActivos"
 filaBuffs.BackgroundTransparency = 1
@@ -299,8 +301,36 @@ for orden, tipo in ipairs(Pociones.ORDEN) do
 	end
 end
 
+-- (2026-12-23) Veneno de los Duendes de Esporas: misma ficha, la primera de la fila
+local marcoVeneno = Instance.new("Frame")
+marcoVeneno.Name = "Veneno"
+marcoVeneno.LayoutOrder = 0
+marcoVeneno.Size = UDim2.fromOffset(74, 26)
+marcoVeneno.Visible = false
+marcoVeneno.Parent = filaBuffs
+estiloPanel(marcoVeneno, 7, Veneno.COLOR)
+local tiempoVeneno: TextLabel
+do
+	local gota = Instance.new("Frame")
+	gota.Size = UDim2.fromOffset(10, 14)
+	gota.Position = UDim2.fromOffset(6, 6)
+	gota.BackgroundColor3 = Veneno.COLOR
+	gota.BorderSizePixel = 0
+	gota.Parent = marcoVeneno
+	local cg = Instance.new("UICorner")
+	cg.CornerRadius = UDim.new(0.5, 0)
+	cg.Parent = gota
+	crearTexto(marcoVeneno, "VENENO", FUENTE_BOLD, Veneno.COLOR:Lerp(C_TEXTO, 0.35), UDim2.fromOffset(52, 10), UDim2.fromOffset(20, 2))
+	tiempoVeneno = crearTexto(marcoVeneno, "0s", FUENTE_BOLD, C_TEXTO, UDim2.fromOffset(52, 12), UDim2.fromOffset(20, 12))
+end
+
 local function actualizarBuffs()
 	local ahora = os.clock()
+	local restoVeneno = Veneno.restante(player)
+	marcoVeneno.Visible = restoVeneno > 0
+	if restoVeneno > 0 then
+		tiempoVeneno.Text = Pociones.formatoTiempo(restoVeneno)
+	end
 	for _, f in ipairs(fichasBuff) do
 		local resto = Pociones.restante(player, f.tipo)
 		f.marco.Visible = resto > 0
@@ -322,6 +352,7 @@ do
 			actualizarBuffs()
 		end
 	end)
+	player:GetAttributeChangedSignal(Veneno.ATR_FIN):Connect(actualizarBuffs)
 	-- Respuesta inmediata al beber (sin esperar al siguiente tic)
 	for _, tipo in ipairs(Pociones.ORDEN) do
 		local atributo = Pociones.DEF[tipo].atributo

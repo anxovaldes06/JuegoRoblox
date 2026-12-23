@@ -57,7 +57,7 @@ local FIJOS: { [string]: boolean } = { Escudo = true }
 local INDESTRUCTIBLES: { [string]: boolean } = { Espada = true, Escudo = true, BaculoAmatista = true, LibroDeLosMuertos = true, SetaMisteriosa = true }
 -- Armas principales reconocidas por nombre (aunque su Tool aun no haya llegado: reaparicion, guardado viejo)
 -- (2026-12-09) Hacha Vikinga y Arco Esqueleto (botin de los esqueletos vikingos): solo H1 o M1..M30, tambien al cargar
-local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true, HachaVikinga = true, ArcoEsqueleto = true }
+local ARMAS_POR_NOMBRE: { [string]: boolean } = { Espada = true, BaculoAmatista = true, HachaVikinga = true, ArcoEsqueleto = true, GuadanaEspectral = true }
 -- Materiales apilables: nombre en la ranura = nombre del IntValue del Perfil con la cantidad.
 -- (2026-12-01) Hierro (mena de las Minas de Hierro) y LingoteHierro (horno de la Herreria).
 -- (2026-12-01) Tela y Savia: lo que se recoge con E en el bosque de aranas y el bosque de lobos.

@@ -3,7 +3,7 @@
 - Place: `MI JUEGO` (placeId `129075104324994`, universeId `10778725794`)
 - Argon: `2.0.29` (`argon serve --host localhost --port 8000`)
 - Fuente de verdad: `src/` + `default.project.json`. `sourcemap.json` es generado.
-- Ultima actualizacion: 2026-12-22
+- Ultima actualizacion: 2026-12-23
 
 ## Configuracion del plugin Argon
 
@@ -12,7 +12,7 @@
 - `Two-Way Sync = false`
 - Sync/auto-apply on save: desactivado (los cambios se aplican aceptando el diff en Studio)
 
-## Arbol fuente (136 archivos, todos mapeados en `default.project.json`)
+## Arbol fuente (151 archivos, todos mapeados en `default.project.json`)
 
 ```
 src/
@@ -27,6 +27,8 @@ src/
     AnimacionVelas.client.luau            (2026-12-03, parpadeo de velas del cruceiro y la iglesia)
     ControlMontura.client.luau            (2026-12-04, tecla V / boton tactil y conduccion; 2026-12-05 salto y obstaculos; 2026-12-12 suelo solido)
     EfectoSeta.client.luau                (2026-12-22, mareo de colores mientras EfectoSetaActivo)
+    EfectoVeneno.client.luau              (2026-12-23, burbujas, numeros y tinte del veneno)
+    EncuentroJefe.client.luau             (2026-12-23, La Parca: barra del jefe, telegrafos, hoces, muro espectral y efectos)
     Main.client.luau
     MascotasJugadores.client.luau         (2026-12-04, mascotas acompanantes dibujadas en local)
     ReaccionesCombate.client.luau         (2026-12-05, rayo morado del Baculo de Amatista; 2026-12-12 muneco de prueba y efectos Nv.10; 2026-12-22 duendes ocultos)
@@ -63,6 +65,7 @@ src/
     EstadisticasJugador.server.lua        (2026-12-22 campos de la mision del Demoledor)
     HunterQuestService.luau
     IAEnemigos.server.luau                (2026-12-22 visibilidad por jugador)
+    JefeCementerio.server.luau            (2026-12-23, encuentro de La Parca: maquina de estados, ataques, barrera, castigo y recompensas)
     Main.server.luau
     Mineria.luau                          (2026-11-27)
     MisionMineroService.luau              (2026-12-22, mision del Demoledor, duendes, Duende Rey y seta)
@@ -86,6 +89,7 @@ src/
     SistemaNPCsChozas.server.luau         (2026-11-27; 2026-12-22 tienda del Demoledor bloqueada hasta completar la mision)
     SistemaPicapedrero.server.luau        (2026-11-29)
     TablonClasificacion.server.luau
+    VenenoJugador.luau                    (2026-12-23, veneno de los Duendes de Esporas)
   ServerStorage/
     HerramientasMapa/
       AmueblarIglesia.lua                  (2026-12-03, Command Bar: interior de Workspace.Church)
@@ -115,7 +119,7 @@ src/
       ModelosCriaturas.luau                (2026-11-28, compartido constructor/Command Bar)
       ModeloEspirituAmatista.luau          (2026-11-30, convierte el .glb importado)
       ModeloDuendeEspora.luau              (2026-12-22, convierte los guardias estaticos en enemigos; plantilla articulada v2 o antigua)
-      ModeloEsqueleto.luau                 (2026-12-07, convierte los esqueletos vikingos importados en enemigos Nv 8)
+      ModeloEsqueleto.luau                 (2026-12-07, convierte los esqueletos vikingos importados en enemigos Nv 8; 2026-12-23 v3: rodillas, armadura, capa y alma en Parts)
       ModeloGuardianAmatista.luau          (2026-11-30)
       ModeloJinete.lua                     (2026-12-04, escala realista de caballos y jinete; posado sobre la silla)
       ModeloTrolCaverna.luau               (2026-11-30, convierte el Trol articulado)
@@ -141,6 +145,8 @@ src/
     ModeloMedicoBrujo.luau                 (2026-11-27, compartido servidor/Edit)
     ModeloPaco.luau                        (2026-12-07, compartido servidor/Edit: Paco el tendero)
     ModeloPicapedrero.luau                 (2026-11-29, compartido servidor/Edit)
+    ModeloPrimerJefe.luau                 (2026-12-23, La Parca y su cortejo: plantilla .glb o Parts)
+    PiezasPrimerJefe/                     (2026-12-23, GENERADO por Blender: JefeParca, SecuazMago, SecuazVelocista, SecuazTitan, SecuazGuerrero)
   Shared/
     AnimacionCombate.luau                 (2026-12-05, pose de lanzamiento con el baculo)
     AnimacionesExtra.luau                 (2026-12-04, poses de pipa/pico/flauta/farol a caballo; 2026-12-22 comerSeta)
@@ -148,18 +154,23 @@ src/
     AnimadorEnemigos.luau                 (2026-12-22 5 variantes del Duende de Esporas, tambien articuladas; codo y cabeza de los golems)
     ArmaduraCuarzo.luau                   (2026-11-29, definiciones compartidas)
     ArmaduraHierro.luau                   (2026-12-01, definiciones compartidas)
+    ClipsPrimerJefe.luau                  (2026-12-23, GENERADO por Blender: animaciones del encuentro)
     Comercio.luau                         (2026-12-01, precios de venta del Mercader)
     ConfigEnemigos.luau                   (2026-12-12, MUNECO_PRUEBA y munecoDe; 2026-12-22 DuendeEspora Nv 2, VARIANTES y obtenerDe)
     ConfigMontura.luau                    (2026-12-04, escala y velocidades del caballo; 2026-12-05 caballo a 1000 Oro; 2026-12-12 suelo solido)
     ControladorInputs.luau                (2026-12-04, entorno movil, menus abiertos y botones tactiles en arco)
+    DatosPrimerJefe.luau                  (2026-12-23, GENERADO por Blender: balance, ataques y recompensas)
+    GeometriaJefe.luau                    (2026-12-23, areas de golpe compartidas por servidor y cliente)
     Hello.luau
     Mascotas.luau                         (2026-12-04, invocadores y modelos de las mascotas; 2026-12-05 boca del Slime)
     MisionMinero.luau                     (2026-12-22, contrato de la mision: estados, nombres y visibilidad)
     MedievalUI.luau                       (2026-12-04, iconos 3D con el giro estable; 2026-12-22 icono de la seta)
     ModelosAmatista.luau                  (2026-12-05, Nucleo de Amatista y piezas de amatista)
     ModelosEquipo.luau                    (2026-12-04, pivote anclado al Handle; 2026-12-05 Baculo de Amatista; 2026-12-22 aplicarSetaMisteriosa)
+    PiezasEquipoParca.luau                (2026-12-23, GENERADO por Blender: guadana y vestido)
     Pociones.luau                         (2026-12-09, definicion de las 4 pociones, huecos y buffs)
     Progresion.luau                       (2026-12-09, curva de XP, vida/estamina maximas y mitigacion; 2026-12-12 EFECTOS_NV10)
+    Veneno.luau                           (2026-12-23, contrato compartido del veneno)
 ```
 
 Las carpetas vacias `src/Server/Espada`, `src/ServerStorage/Espada`, `src/ServerStorage/Shared`, `src/Equipamiento/Espada` y `src/Equipamiento/Escudo` se eliminaron. `src/Server/SistemaRebirth.server.lua` tambien se elimino: no estaba mapeado y su UI ya habia sido retirada. El escudo del servidor se integro en `SistemaCombate`, por lo que `SistemaEscudo.server.lua` dejo de existir.
@@ -240,6 +251,12 @@ Los archivos del Picapedrero (entradas del 2026-11-29) ya estan declarados en `d
 - **Mision del Demoledor (2026-12-22)**: `MisionMineroService` es la unica autoridad y lo arranca `SistemaNPCsChozas`. Estados en `Perfil.MisionMinero`: 0 NoIniciada, 1 EnCurso_Caza, 2 ListaParaReclamarSeta, 3 ConSeta_PendienteEntrega, 4 Completada. Aceptar, reclamar y entregar van por `AbrirDialogoNPC` / `ContinuarDialogoNPC` (ids internos `Minero` y `DuendeRey`); el servidor valida distancia, dialogo vigente, estado y cerrojo por UserId. La tienda del Demoledor (Pico y Linterna) se bloquea en servidor y en la tarjeta hasta Completada; quien ya tenia los objetos los conserva.
 - **Duendes de Esporas (2026-12-22)**: enemigo `DuendeEspora` (Nv 2, vida 240, dano 23, 52 XP, 20 Oro). Al arrancar, los 5 guardias estaticos de `Workspace["Mushroom Forest"].DuendesEsporas` pasan a ser puntos de aparicion. Hay una instancia compartida por puesto y el progreso es una mascara de 5 bits por jugador (`DuendesEsporaDerrotados`): `MisionMinero.visiblePara` decide quien la ve, la ataca y es atacado. Solo aparecen si alguien los necesita; durante la mision no vuelven para quien ya los derroto y tras completarla reaparecen siempre a los 12 s. Cada duende usa su atributo `TipoAnimacion` (`Variante1`..`Variante5`, con `Variante1` de reserva). El Chaman (`Variante5`) ataca a distancia con un hechizo blanco (`ConfigEnemigos.VARIANTES`).
 - **Seta misteriosa (2026-12-22)**: objeto unico de la ranura 5 que existe solo en el estado 3. Uso ilimitado con 1 s de enfriamiento; el efecto dura 15 s, se renueva sin acumularse y se limpia al caducar, morir o salir. No se tira, no se elimina y Paco no la guarda; solo se retira al entregarla.
+
+- **La Parca (2026-12-23)**: primer jefe del Cementerio, invocado de noche en el altar con el Libro de los Muertos (`EventosCementerio.InvocarJefe`; de dia o sin libro, muerte instantanea). Estados: `Idle -> Spawning -> Gauntlet_Mago -> Gauntlet_Velocista -> Gauntlet_Titan -> Gauntlet_Guerrero -> Boss_Phase1 -> Boss_Phase2 -> Defeated -> Idle`, o `Reset` con la arena vacia 6 s. `JefeCementerio` es la unica autoridad; el HUD lee `ReplicatedStorage.EstadoJefe`. Balance en `diseño3d/PrimerJefe/datos_combate.py`; contratos completos en `diseño3d/PrimerJefe/README_integracion.md` (esa carpeta esta en `.gitignore`: solo existe en el equipo).
+- **Recompensas de La Parca (2026-12-23)**: `GuadanaEspectral` (ranura H1; cada tajo lanza ademas una hoz magica morada de alcance medio) y `VestidoParca` (ranura A2; tunica negra que oculta el cuerpo y el resto de la armadura, cuya Defensa sigue contando). La guadana se mejora en el Herrero hasta Nv.10 (`Perfil.NivelGuadana`).
+- **Contratos de Esqueletos y Duendes de Esporas (2026-12-23)**: claves `Esqueleto` (cuentan Guerreros y Arqueros) y `DuendeEspora`. Aparecen al desbloquear su reaparicion sin limite (`JefeCementerioInvocado >= 1` / `MisionMinero >= 4`) y van en la pestana de su nivel: NIVEL 8 (nueva) y NIVEL 1-2.
+- **Veneno (2026-12-23)**: el golpe cuerpo a cuerpo de un Duende de Esporas envenena 10 s (se renueva, no se acumula). `VenenoJugador` aplica el dano y publica `VenenoFin` y `VenenoGolpe` en el Player.
+- **Mejoras del Herrero**: armas y escudo tienen tope en Nv.10; los refuerzos de Casco, Coraza y Perneras **no tienen tope** (+1 Defensa por nivel, 120 + 85 por nivel de Oro).
 
 ## Verificacion de sincronizacion
 
@@ -607,6 +624,17 @@ Demoledor, dificultad, hechizo blanco, comer la seta y golems nuevos (2026-12-22
 - **Probado en Play**: seta (vertical en reposo y andando, tapa en la boca en los dos mordiscos, efecto, cancelacion); Chaman (dispara, acierta 9 con armadura 13+27, bloqueado con escudo, muere y da 52 XP y 20 Oro); golems (persiguen, golpean, el de Carbon rueda, reaparecen con sus 8 uniones); Lobo, Arana, Bandido, Goblin y Trol alcanzan al jugador; una veta de Cuarzo y una de Carbon dan mineral. Consola sin errores del juego. El rig y las poses articuladas se probaron con cajas de las medidas del modelo v2, no con las mallas finales.
 - **Tipos**: `luau-lsp` no da errores nuevos reales frente al commit anterior (quedan avisos por las variables compartidas entre `MapaParte1` y `MapaParte2` y por `require` de copias).
 - **Pendiente**: (1) guardar el place (Ctrl+S): golems, zonas y vidas se cambiaron en Edit; (2) importar `DuendesEsporas_v2_Roblox.glb` en `ServerStorage` con el importador 3D y ejecutar `require(game.ServerStorage.HerramientasMapa.DuendesEsporas).aplicar(true)`; (3) revisar los duendes v2 en Play y probar con 2 jugadores reales.
+
+La Parca, recompensas, esqueletos v3, contratos por nivel, veneno y puesto de Paco (2026-12-23; probado en Play con un jugador)
+- **Encuentro**: cuatro elites de uno en uno y el jefe en dos fases. En la segunda, Tormenta y Ejecucion se combinan con Tajo, Barrido y Embestida, y el ritmo sube de 1.03 a 1.3. Un muro espectral impide pasar a la zona de los que esperan; el elite invocado sale y persigue al jugador. Todos los numeros salen de `DatosPrimerJefe` 1.2.0.
+- **Modelos**: 7 `.glb` generados; mientras no se importen a `ServerStorage.PlantillasEnemigos` se usan Parts generadas por el mismo script. La importacion con el 3D Importer no se ha probado.
+- **Guadana**: tajo + hoz magica (22 studs, +0.8 por nivel, atraviesa 4), lanza espectral con la habilidad, 4 aspectos segun el nivel y efecto Nv.10 "Cosecha de almas" (cura un 3 % por golpe de la hoja).
+- **Esqueletos v3**: `ModeloEsqueleto` ensancha las mallas importadas y anade en Parts piernas con rodilla y tobillo, cota de malla o gambeson rotos, pieles, hombreras, trenzas, capa, faldones y un alma azul entre las costillas. Animaciones nuevas en `AnimadorEnemigos`: salida de la tumba (1.6 s sin atacar, `NacioEn`), grito al ver al jugador, dos hachazos alternos con estela, guardia agazapada, arquero de lado que camina hacia atras al retroceder y muerte en la que se desarma (`MuerteLenta` = 2). Vida y dano no cambian.
+- **Al morir un enemigo** se apagan tambien sus luces, particulas y cuerdas (`ocultarEnemigo`), que seguian encendidas.
+- **Arreglado en el Herrero**: el refuerzo de Perneras cobraba el Oro sin mejorar nada (guardaba en `MejoraPernera`, el campo es `MejoraPerneras`). La correccion esta en el codigo; la compra no se ha vuelto a probar en Play.
+- **Puesto de Paco**: `MejorarAlmacen.colisionPuesto()` crea bloques invisibles en el toldo, el mostrador y la mercancia; ya no se atraviesan al saltar.
+- **Probado en Play**: secuencia completa hasta la victoria y vuelta de los cinco esqueletos; castigo de dia y sin libro; muro; mejora de la guadana 1 a 10; ponerse y quitarse el vestido; aceptar, contar, entregar y pasar a la fase 2 del contrato de Esqueletos; esqueletos (salir de la tumba, perseguir, atacar, disparar, morir y reaparecer a los 12 s). Consola sin errores.
+- **Pendiente**: (1) guardar el place (Ctrl+S) por la colision del puesto; (2) importar `DuendesEsporas_v2_Roblox.glb` y ejecutar `require(game.ServerStorage.HerramientasMapa.DuendesEsporas).aplicar(true)`; (3) probar el encuentro y el veneno con 2 jugadores reales; (4) probar en Play los i-frames de la voltereta contra el jefe, el boton tactil de la guadana y guardar las recompensas en el almacen de Paco.
 
 ## Backups
 

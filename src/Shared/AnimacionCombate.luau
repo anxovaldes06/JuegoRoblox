@@ -68,6 +68,12 @@ AnimacionCombate.FRACCION_SUELTA = 0.72 -- instante en el que sale la flecha
 AnimacionCombate.DURACION_HACHAZO = 0.7
 AnimacionCombate.FRACCION_IMPACTO_HACHA = 0.55 -- fin de la descarga: aqui el cliente avisa al servidor
 AnimacionCombate.NUM_VARIANTES_HACHA = 2
+-- (2026-12-23) Guadana Espectral (TipoArma = "Guadana"): siega, reves y tajo desde arriba; la variante 4 es la lanza
+-- magica (tecla G). Las demas maquinas la reproducen con AnimGuadana (Vector2 seq, variante).
+AnimacionCombate.DURACION_GUADANAZO = 0.8
+AnimacionCombate.FRACCION_IMPACTO_GUADANA = 0.5
+AnimacionCombate.NUM_VARIANTES_GUADANA = 3
+AnimacionCombate.VARIANTE_LANZA_GUADANA = 4
 
 local SONIDO_TAJO = "rbxasset://sounds/swordslash.wav"
 local SONIDO_BLOQUEO = "rbxassetid://9119072660" -- "Shield Clang As Hit Metal Sword" (ProSoundEffects)
@@ -99,9 +105,11 @@ type Pose = {
 	giro: number,
 	iph: number,
 	ico: number,
+	my: number, -- giro lateral de la muneca (solo la guadana)
+	ro: number, -- giro de la muneca sobre el asta (solo la guadana)
 }
 
-local CAMPOS = { "th", "ph", "ze", "co", "mu", "yaw", "pit", "cab", "izq", "flex", "paso", "giro", "iph", "ico" }
+local CAMPOS = { "th", "ph", "ze", "co", "mu", "yaw", "pit", "cab", "izq", "flex", "paso", "giro", "iph", "ico", "my", "ro" }
 
 local function pose(valores: { [string]: number }): Pose
 	local p: any = {}
@@ -180,6 +188,36 @@ local VARIANTES_HACHA: { { Pose } } = {
 }
 -- Carga media, descarga rapida hasta el impacto, remate corto y recuperacion
 local FASES_HACHA = { preparacion = 0.42, golpe = AnimacionCombate.FRACCION_IMPACTO_HACHA, remate = 0.72 }
+
+-- (2026-12-23) Guadana Espectral. mu / my / ro (muneca) estan calculados para que el asta y la hoja apunten hacia donde
+-- va el golpe; iph / ico adelantan el brazo izquierdo
+local VARIANTES_GUADANA: { { Pose } } = {
+	{ -- 1. Siega: carga a la derecha con el cuerpo girado y barre a ras de cintura hacia la izquierda
+		REPOSO,
+		pose({ th = 0.35, ph = -1.35, ze = -0.2, co = 0.55, mu = -2.27, my = -0.13, ro = -1.37, yaw = -0.95, pit = -0.05, cab = 0.08, izq = 0.9, iph = 1, ico = 0.7, flex = 0.5, paso = -0.2, giro = -0.6 }),
+		pose({ th = 0.1, ph = 0.75, ze = 0.1, co = 0.1, mu = -2.24, my = -0.93, ro = -2.02, yaw = 0.6, pit = 0.18, cab = -0.08, izq = 0.7, iph = 0.35, ico = 0.5, flex = 0.95, paso = 0.9, giro = 0.4 }),
+		pose({ th = 0.05, ph = 1.2, ze = 0.15, co = 0.15, mu = -2.07, my = -0.72, ro = -1.96, yaw = 0.95, pit = 0.2, cab = -0.1, izq = 0.6, iph = 0.2, ico = 0.5, flex = 1, paso = 1, giro = 0.6 }),
+	},
+	{ -- 2. Reves: la hoja vuelve de izquierda a derecha, mas alta
+		REPOSO,
+		pose({ th = 0.4, ph = 1.3, ze = 0.2, co = 0.7, mu = -2.46, my = -0.36, ro = 1.55, yaw = 0.95, cab = -0.05, izq = 0.7, iph = 0.3, ico = 0.6, flex = 0.45, paso = 0.1, giro = 0.55 }),
+		pose({ th = 0.3, ph = -0.6, ze = -0.1, co = 0.1, mu = -2.04, my = 0.62, ro = 1.72, yaw = -0.55, pit = 0.12, cab = 0.05, izq = 0.9, iph = 0.9, ico = 0.4, flex = 0.85, paso = 0.8, giro = -0.35 }),
+		pose({ th = 0.3, ph = -1.15, ze = -0.2, co = 0.1, mu = -1.98, my = 0.44, ro = 1.83, yaw = -0.9, pit = 0.14, cab = 0.06, izq = 0.95, iph = 1, ico = 0.4, flex = 0.9, paso = 0.9, giro = -0.55 }),
+	},
+	{ -- 3. Tajo desde arriba: la alza sobre la cabeza y clava la punta delante
+		REPOSO,
+		pose({ th = 1.9, ph = 0.05, co = 0.7, mu = -1.62, my = -0.07, ro = 0.05, yaw = -0.15, pit = -0.32, cab = 0.18, izq = 2, iph = 0.5, ico = 0.7, flex = 0.2, paso = -0.25, giro = -0.1 }),
+		pose({ th = 0.05, ph = 0.2, co = 0.1, mu = -1.96, my = -0.32, ro = -0.04, yaw = 0.1, pit = 0.45, cab = -0.22, izq = 0.45, iph = 0.55, ico = 0.3, flex = 1.15, paso = 1, giro = 0.1 }),
+		pose({ th = -0.15, ph = 0.22, co = 0.1, mu = -2.12, my = -0.32, ro = -0.18, yaw = 0.12, pit = 0.52, cab = -0.24, izq = 0.35, iph = 0.55, ico = 0.3, flex = 1.25, paso = 1.1, giro = 0.12 }),
+	},
+	{ -- 4. Lanza espectral: recoge la guadana al costado y la proyecta al frente con un paso
+		REPOSO,
+		pose({ th = 1.1, ph = -0.9, ze = -0.2, co = 1, mu = -2.19, my = -0.7, ro = -1.38, yaw = -0.85, pit = -0.18, cab = 0.12, izq = 1.5, iph = 0.2, ico = 0.1, flex = 0.4, paso = -0.3, giro = -0.45 }),
+		pose({ th = 0.3, ph = 0.35, mu = -1.63, my = -0.8, ro = 0.2, yaw = 0.5, pit = 0.24, cab = -0.08, izq = -0.5, flex = 0.8, paso = 1.1, giro = 0.3 }),
+		pose({ th = 0.22, ph = 0.45, mu = -1.86, my = -0.98, ro = -0.03, yaw = 0.58, pit = 0.26, cab = -0.1, izq = -0.6, flex = 0.85, paso = 1.2, giro = 0.34 }),
+	},
+}
+local FASES_GUADANA = { preparacion = 0.36, golpe = AnimacionCombate.FRACCION_IMPACTO_GUADANA, remate = 0.7 }
 
 -- Invocacion con el baculo: reposo -> alza el baculo por encima de la cabeza con el cristal al cielo (cuerpo
 -- arqueado atras, mirada arriba, mano izquierda abierta hacia arriba) -> lo baja de golpe apuntando con el cristal
@@ -550,7 +588,7 @@ local function estelaDe(e: Estado): Trail?
 	e.estela = nil
 	local tool = e.personaje:FindFirstChildOfClass("Tool")
 	local t = tool
-		and (tool:FindFirstChild("EstelaEspada", true) or tool:FindFirstChild("EstelaMaza", true) or tool:FindFirstChild("EstelaHacha", true))
+		and (tool:FindFirstChild("EstelaEspada", true) or tool:FindFirstChild("EstelaMaza", true) or tool:FindFirstChild("EstelaHacha", true) or tool:FindFirstChild("EstelaGuadana", true))
 	if t and t:IsA("Trail") then
 		e.estela = t
 		return t
@@ -872,6 +910,18 @@ function AnimacionCombate.hachazo(personaje: Model, variante: number, conSonido:
 	e.propio = propio == true
 end
 
+-- (2026-12-23) Golpe con la Guadana Espectral (variante 1..3) o lanza magica (4)
+function AnimacionCombate.guadanazo(personaje: Model, variante: number, conSonido: boolean?, propio: boolean?)
+	local e = obtenerEstado(personaje)
+	e.arma = "guadana"
+	e.tajoVariante = math.clamp(math.floor(variante), 1, #VARIANTES_GUADANA)
+	e.tajoInicio = os.clock()
+	e.congelado = nil
+	e.sonidoPendiente = conSonido ~= false
+	e.impactoPendiente = conSonido ~= false
+	e.propio = propio == true
+end
+
 -- Lanza un rayo con el Baculo de Amatista (pose de lanzamiento; el rayo lo dibuja ReaccionesCombate).
 function AnimacionCombate.lanzamiento(personaje: Model, propio: boolean?)
 	local e = obtenerEstado(personaje)
@@ -902,11 +952,11 @@ end
 function AnimacionCombate.previsualizar(personaje: Model, variante: number?, u: number?, arma: string?)
 	local e = obtenerEstado(personaje)
 	if variante and u then
-		e.arma = if arma == "maza" then "maza" elseif arma == "arco" then "arco" elseif arma == "hacha" then "hacha" else "espada"
+		e.arma = if arma == "maza" then "maza" elseif arma == "arco" then "arco" elseif arma == "hacha" then "hacha" elseif arma == "guadana" then "guadana" else "espada"
 		e.tajoVariante = math.clamp(
 			math.floor(variante),
 			1,
-			if e.arma == "maza" then #VARIANTES_MAZA elseif e.arma == "arco" then 1 elseif e.arma == "hacha" then #VARIANTES_HACHA else #VARIANTES
+			if e.arma == "maza" then #VARIANTES_MAZA elseif e.arma == "arco" then 1 elseif e.arma == "hacha" then #VARIANTES_HACHA elseif e.arma == "guadana" then #VARIANTES_GUADANA else #VARIANTES
 		)
 		e.tajoInicio = os.clock()
 		e.congelado = math.clamp(u, 0, 0.999)
@@ -943,6 +993,8 @@ local function duracionDe(e: Estado): number
 		return AnimacionCombate.DURACION_DISPARO_ARCO
 	elseif e.arma == "hacha" then
 		return AnimacionCombate.DURACION_HACHAZO
+	elseif e.arma == "guadana" then
+		return AnimacionCombate.DURACION_GUADANAZO
 	end
 	return AnimacionCombate.DURACION_TAJO
 end
@@ -1089,6 +1141,7 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	local esBaculo = e.arma == "baculo"
 	local esArco = e.arma == "arco"
 	local esHacha = e.arma == "hacha"
+	local esGuadana = e.arma == "guadana"
 	if not esArco and (e.cuerdaTensa or e.flechaLocal) then
 		tensarCuerda(e, false)
 	end
@@ -1096,6 +1149,7 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		elseif esBaculo then FASES_BACULO
 		elseif esArco then FASES_ARCO
 		elseif esHacha then FASES_HACHA
+		elseif esGuadana then FASES_GUADANA
 		else FASES_ESPADA
 	local u = e.congelado or (os.clock() - inicio) / duracionDe(e)
 	if u >= 1 then
@@ -1121,6 +1175,8 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		elseif esHacha then
 			-- el hacha corta el aire con un silbido mas grave que la espada
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.6, 0.72 + 0.06 * math.random())
+		elseif esGuadana then
+			reproducirSonido(e.personaje, SONIDO_TAJO, 0.65, 0.6 + 0.06 * math.random())
 		else
 			reproducirSonido(e.personaje, SONIDO_TAJO, 0.55, 0.95 + 0.1 * math.random())
 		end
@@ -1132,12 +1188,12 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		e.impactoPendiente = false
 		-- chasquido de la cuerda al soltar
 		reproducirSonido(e.personaje, SONIDO_TAJO, 0.5, 1.9 + 0.1 * math.random())
-	elseif esHacha and e.impactoPendiente and u >= fases.golpe then
+	elseif (esHacha or esGuadana) and e.impactoPendiente and u >= fases.golpe then
 		e.impactoPendiente = false
 		-- final de la descarga: leve sacudida de camara del que golpea (el impacto en el enemigo va en ReaccionesCombate)
 		if e.propio then
 			e.sacudidaHasta = os.clock() + 0.14
-			e.sacudidaFuerza = if e.tajoVariante == 1 then 0.14 else 0.09
+			e.sacudidaFuerza = if e.tajoVariante == (if esGuadana then 3 else 1) then 0.14 else 0.09
 		end
 	end
 	fijarEstela(e, not esArco and e.congelado == nil and u >= fases.preparacion - 0.04 and u <= fases.remate + 0.06)
@@ -1147,6 +1203,7 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 		elseif esBaculo then poseEn(VARIANTES_BACULO[1], u, FASES_BACULO)
 		elseif esArco then poseArco(u)
 		elseif esHacha then poseEn(VARIANTES_HACHA[e.tajoVariante], u, FASES_HACHA)
+		elseif esGuadana then poseEn(VARIANTES_GUADANA[e.tajoVariante], u, FASES_GUADANA)
 		else poseEn(VARIANTES[e.tajoVariante], u)
 	local char = e.personaje
 	local f = if rig.r15 then 1 else 0.6
@@ -1166,8 +1223,13 @@ local function pasoEspada(e: Estado, rig: AnimacionJugador.Rig)
 	end
 	AnimacionJugador.establecer(char, "espada", "HombroDer", CFrame.Angles(0, p.ph, 0) * CFrame.Angles(p.th, 0, 0) * CFrame.Angles(0, 0, p.ze))
 	AnimacionJugador.establecer(char, "espada", "CodoDer", CFrame.Angles(p.co, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, 0, 0))
-	AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
+	AnimacionJugador.establecer(char, "espada", "MunecaDer", CFrame.Angles(p.mu, p.my, p.ro))
+	if esGuadana then
+		AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(0, -p.iph, 0) * CFrame.Angles(p.izq, 0, 0))
+		AnimacionJugador.establecer(char, "espada", "CodoIzq", CFrame.Angles(p.ico, 0, 0))
+	else
+		AnimacionJugador.establecer(char, "espada", "HombroIzq", CFrame.Angles(p.izq, 0, -0.18 * math.abs(p.izq)))
+	end
 	-- El giro de cintura y cadera se atenua: con ambos al completo el personaje quedaba de espaldas
 	local yaw = p.yaw * GIRO_CINTURA
 	AnimacionJugador.establecer(char, "espada", "Cintura", CFrame.Angles(p.pit * f, yaw * f, 0))

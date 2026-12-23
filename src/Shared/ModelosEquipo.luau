@@ -12,6 +12,8 @@
 -- (acabadoMaza, acabadoHacha, acabadoArco, acabadoBaculo) de 4 tramos y crecimiento por nivel hasta Nv.10. Todas
 -- las armas dejan un Attachment "PuntaArma" en el filo o la punta para los efectos de nivel (SistemaCombate).
 
+local PiezasEquipoParca = require(game:GetService("ReplicatedStorage"):WaitForChild("PiezasEquipoParca"))
+
 local ModelosEquipo = {}
 
 local PI = math.pi
@@ -1714,6 +1716,10 @@ local CUERPO_NOMINAL: { [string]: SegmentoArmadura } = {
 	Head = { cf = CF(0, 2.45, 0), tam = V3(1.2, 1.2, 1.2) },
 	UpperTorso = { cf = CF(0, 1.0, 0), tam = V3(2, 1.6, 1) },
 	LowerTorso = { cf = CF(0, 0, 0), tam = V3(2, 0.4, 1) },
+	RightUpperArm = { cf = CF(1.5, 1.17, 0), tam = V3(1, 1.24, 1) },
+	LeftUpperArm = { cf = CF(-1.5, 1.17, 0), tam = V3(1, 1.24, 1) },
+	RightLowerArm = { cf = CF(1.5, 0.04, 0), tam = V3(1, 1.02, 1) },
+	LeftLowerArm = { cf = CF(-1.5, 0.04, 0), tam = V3(1, 1.02, 1) },
 	LeftUpperLeg = { cf = CF(-0.5, -0.8, 0), tam = V3(1, 1.2, 1) },
 	LeftLowerLeg = { cf = CF(-0.5, -2.0, 0), tam = V3(1, 1.2, 1) },
 	RightUpperLeg = { cf = CF(0.5, -0.8, 0), tam = V3(1, 1.2, 1) },
@@ -2225,6 +2231,74 @@ local function construirCascoVikingo(ctx: CtxArmadura, cabeza: SegmentoArmadura)
 	end
 end
 
+-- (2026-12-23) Una Part a partir de { forma, color, sx, sy, sz, x, y, z, qx, qy, qz, qw } (datos que genera Blender:
+-- PiezasEquipoParca y PiezasPrimerJefe). forma: 1 bloque, 2 elipsoide, 3 cilindro en X, 4 cuna
+function ModelosEquipo.parteGenerada(d: { number }): Part
+	local mat = PiezasEquipoParca.LISTA[d[2]]
+	local p = Instance.new("Part")
+	local tam = V3(d[3], d[4], d[5])
+	p.Size = tam
+	p.CFrame = CF(d[6], d[7], d[8], d[9], d[10], d[11], d[12])
+	p.Color = mat.color
+	p.Material = mat.material
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if d[1] == 4 then
+		p.Shape = Enum.PartType.Wedge
+	elseif d[1] == 3 and math.abs(tam.Y - tam.Z) < 0.02 then
+		p.Shape = Enum.PartType.Cylinder
+	elseif d[1] == 2 and math.abs(tam.X - tam.Y) < 0.02 and math.abs(tam.X - tam.Z) < 0.02 then
+		p.Shape = Enum.PartType.Ball
+	elseif d[1] == 2 or d[1] == 3 then
+		-- Elipsoide y cilindro ovalado: Part.Shape no los admite
+		local malla = Instance.new("SpecialMesh")
+		malla.MeshType = if d[1] == 2 then Enum.MeshType.Sphere else Enum.MeshType.Cylinder
+		malla.Parent = p
+	end
+	return p
+end
+
+-- (2026-12-23) Vestido de la Parca (recompensa del jefe, ranura A2): cada grupo de piezas se escala a su segmento del
+-- cuerpo. Es una tunica de cuerpo entero (capucha, mangas y faldon hasta el suelo): mangas y faldon van por tramos en
+-- brazos y piernas, asi acompanan a las animaciones.
+local function construirVestidoParca(ctx: CtxArmadura, seg: { [string]: SegmentoArmadura })
+	for _, grupo in ipairs(PiezasEquipoParca.Vestido.piezas) do
+		local destino = seg[grupo.nombre]
+		local ref = (PiezasEquipoParca.SEGMENTOS :: any)[grupo.nombre]
+		if destino and ref then
+			local f = destino.tam / ref.tam
+			for _, d in ipairs(grupo.partes) do
+				local p = ModelosEquipo.parteGenerada(d)
+				local giro = p.CFrame.Rotation
+				-- escala de cada eje propio de la pieza segun hacia donde apunta
+				p.Size = V3(
+					p.Size.X * (giro.XVector * f).Magnitude,
+					p.Size.Y * (giro.YVector * f).Magnitude,
+					p.Size.Z * (giro.ZVector * f).Magnitude
+				)
+				local offset = destino.cf * CF((p.Position - ref.centro) * f) * giro
+				p.Name = "TelaParca"
+				p.CanCollide = false
+				p.CanTouch = false
+				p.CanQuery = false
+				p.Massless = true
+				p.CastShadow = false
+				p.CFrame = offset
+				p.Anchored = ctx.anclado
+				if not ctx.anclado and destino.parte then
+					local w = Instance.new("Weld")
+					w.Name = "UnionArmadura"
+					w.Part0 = destino.parte
+					w.Part1 = p
+					w.C0 = offset
+					w.Parent = p
+				end
+				p.Parent = ctx.modelo
+			end
+		end
+	end
+end
+
 local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [string]: SegmentoArmadura }): boolean
 	if tipo == "Casco" then
 		local cabeza = seg.Head
@@ -2240,6 +2314,10 @@ local function construirPiezaArmadura(ctx: CtxArmadura, tipo: string, seg: { [st
 		local torso = seg.UpperTorso
 		if not torso then
 			return false
+		end
+		if ctx.estilo == "Parca" then
+			construirVestidoParca(ctx, seg)
+			return true
 		end
 		construirCoraza(ctx, torso, seg.LowerTorso)
 	elseif tipo == "Pernera" then
@@ -2328,6 +2406,11 @@ local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadur
 		entreArticulaciones(l .. "UpperLeg", l .. "HipRigAttachment", l .. "KneeRigAttachment")
 		entreArticulaciones(l .. "LowerLeg", l .. "KneeRigAttachment", l .. "AnkleRigAttachment")
 		directo(l .. "Foot")
+		-- (2026-12-23) mangas del Vestido de la Parca
+		directo(l .. "UpperArm")
+		entreArticulaciones(l .. "UpperArm", l .. "ShoulderRigAttachment", l .. "ElbowRigAttachment")
+		directo(l .. "LowerArm")
+		entreArticulaciones(l .. "LowerArm", l .. "ElbowRigAttachment", l .. "WristRigAttachment")
 	end
 	-- Torso R15: de la cintura al cuello (la caja de la malla tambien es mayor: 1.90 de alto con 1.60 entre
 	-- WaistRigAttachment y NeckRigAttachment en el avatar medido) y la cadera de la cintura a la raiz
@@ -2341,6 +2424,12 @@ local function segmentosPersonaje(personaje: Model): { [string]: SegmentoArmadur
 		seg.LowerTorso = { cf = torso.CFrame * CF(0, -t.Y * 0.4, 0), tam = V3(t.X, t.Y * 0.2, t.Z), parte = torso }
 	end
 	for _, lado in ipairs({ "Left", "Right" }) do
+		local brazo = parte(lado .. " Arm")
+		if brazo and not seg[lado .. "UpperArm"] then
+			local b = brazo.Size
+			seg[lado .. "UpperArm"] = { cf = brazo.CFrame * CF(0, b.Y * 0.2, 0), tam = V3(b.X, b.Y * 0.6, b.Z), parte = brazo }
+			seg[lado .. "LowerArm"] = { cf = brazo.CFrame * CF(0, -b.Y * 0.28, 0), tam = V3(b.X, b.Y * 0.36, b.Z), parte = brazo }
+		end
 		local pierna = parte(lado .. " Leg")
 		if pierna and not seg[lado .. "UpperLeg"] then
 			local l = pierna.Size
@@ -2407,6 +2496,16 @@ end
 
 function ModelosEquipo.vestirCascoVikingo(personaje: Model): Model?
 	return vestirArmadura(personaje, "Casco", "Vikingo")
+end
+
+-- (2026-12-23) Vestido de la Parca (recompensa del primer jefe): Model "ArmaduraParca_Coraza" en el personaje
+function ModelosEquipo.aplicarVestidoParca(herramienta: Tool)
+	aplicarArmadura(herramienta, "Coraza", "Parca")
+	herramienta.ToolTip = "Vestido de la Parca"
+end
+
+function ModelosEquipo.vestirVestidoParca(personaje: Model): Model?
+	return vestirArmadura(personaje, "Coraza", "Parca")
 end
 
 --------------------------------------------------------------------------------
@@ -3544,6 +3643,125 @@ end
 -- Hacha en la cintura (Tool "HachaVikinga": Handle + VisualHacha), cuando esta en el hueco 1 y guardada.
 function ModelosEquipo.crearHachaEnfundada(herramienta: Tool): Model?
 	return crearArmaEnfundada(herramienta, "VisualHacha", "HachaEnfundada")
+end
+
+--------------------------------------------------------------------------------
+-- GUADANA ESPECTRAL (recompensa de La Parca, 2026-12-23)
+--------------------------------------------------------------------------------
+-- Mismo contrato que el Hacha: Handle invisible en el puno (+Y = asta, -Z = filo) y piezas soldadas. El modelo sale de
+-- diseño3d/PrimerJefe/guadana.py (PiezasEquipoParca). Estela morada "EstelaGuadana" en el filo y Attachment
+-- "PuntoMagia" en la calavera, de donde sale la lanza espectral.
+-- Acabado por tramos de la Herreria (NivelGuadana, como las demas armas): brillo de runas y filo, estela y llama crecen
+local TRAMOS_GUADANA: { { brillo: Color3?, metal: Color3?, estelaA: Color3, estelaB: Color3, llama: number, ancho: number } } = {
+	{ estelaA = rgb(224, 176, 255), estelaB = rgb(120, 40, 210), llama = 9, ancho = 1 },
+	{ brillo = rgb(184, 92, 255), metal = rgb(112, 104, 138), estelaA = rgb(230, 180, 255), estelaB = rgb(140, 50, 230), llama = 14, ancho = 1.1 },
+	{ brillo = rgb(208, 112, 255), metal = rgb(136, 118, 172), estelaA = rgb(240, 196, 255), estelaB = rgb(164, 60, 245), llama = 20, ancho = 1.2 },
+	{ brillo = rgb(236, 156, 255), metal = rgb(74, 48, 104), estelaA = rgb(255, 226, 255), estelaB = rgb(196, 70, 255), llama = 30, ancho = 1.35 },
+}
+
+function ModelosEquipo.aplicarGuadanaEspectral(herramienta: Tool, nivel: number?)
+	local nv = math.clamp(math.floor(tonumber(nivel) or 1), 1, ModelosEquipo.NIVEL_MAX_ARMA)
+	local acabado = TRAMOS_GUADANA[ModelosEquipo.tramoNivel(nv)]
+	local datos = PiezasEquipoParca.Guadana
+	local previo = herramienta:FindFirstChild("Handle")
+	local handle: BasePart
+	if previo and previo:IsA("BasePart") then
+		handle = previo
+	else
+		local nuevo = Instance.new("Part")
+		nuevo.Name = "Handle"
+		nuevo.Parent = herramienta
+		handle = nuevo
+	end
+	handle.Size = V3(0.3, 0.9, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.Massless = true
+	handle.Anchored = false
+	herramienta.RequiresHandle = true
+	herramienta.CanBeDropped = false
+	herramienta.ToolTip = "Guadaña Espectral Nv." .. nv
+	herramienta:SetAttribute("TipoArma", "Guadana")
+	herramienta:SetAttribute("NivelArma", nv)
+	local viejo = herramienta:FindFirstChild("VisualGuadana")
+	if viejo then
+		viejo:Destroy()
+	end
+	limpiarHandle(handle)
+
+	local visual = Instance.new("Model")
+	visual.Name = "VisualGuadana"
+	visual.Parent = herramienta
+	local base = handle.CFrame
+	local primera: BasePart? = nil
+	for _, d in ipairs(datos.piezas[1].partes) do
+		local p = ModelosEquipo.parteGenerada(d)
+		p.Name = "PiezaGuadana"
+		if p.Material == Enum.Material.Neon then
+			p.Color = acabado.brillo or p.Color
+		elseif p.Material == Enum.Material.Metal then
+			p.Color = acabado.metal or p.Color
+		end
+		p.CFrame = base * p.CFrame
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Massless = true
+		p.CastShadow = false
+		p.Parent = visual
+		soldar(handle, p)
+		primera = primera or p
+	end
+
+	local s: any = datos.sockets
+	local function punto(nombre: string, t: { number }): Attachment
+		return anclarPunta(handle, V3(t[1], t[2], t[3]), nombre)
+	end
+	local filo = punto("EstelaFin", s.Filo.pos)
+	local filoBase = punto("EstelaInicio", s.FiloBase.pos)
+	local magia = punto("PuntoMagia", s.PuntoMagia.pos)
+	punto("PuntaArma", s.Filo.pos)
+
+	local estela = Instance.new("Trail")
+	estela.Name = "EstelaGuadana"
+	estela.Attachment0 = filoBase
+	estela.Attachment1 = filo
+	estela.Enabled = false
+	estela.FaceCamera = false
+	estela.Lifetime = 0.26
+	estela.MinLength = 0.05
+	estela.LightEmission = 0.9
+	estela.LightInfluence = 0
+	estela.Color = ColorSequence.new(acabado.estelaA, acabado.estelaB)
+	estela.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(0.6, 0.7),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	estela.WidthScale = NumberSequence.new(acabado.ancho, acabado.ancho * 0.5)
+	estela.Parent = handle
+
+	local brasa = Instance.new("ParticleEmitter")
+	brasa.Name = "LlamaGuadana"
+	brasa.Texture = "rbxasset://textures/particles/fire_main.dds"
+	brasa.Color = ColorSequence.new(rgb(224, 176, 255), rgb(140, 60, 230))
+	brasa.LightEmission = 0.85
+	brasa.Lifetime = NumberRange.new(0.3, 0.6)
+	brasa.Speed = NumberRange.new(0.5, 1.4)
+	brasa.Acceleration = V3(0, 2, 0)
+	brasa.Rate = acabado.llama
+	brasa.Size = NumberSequence.new(0.35, 0)
+	brasa.Transparency = NumberSequence.new(0.4, 1)
+	brasa.Parent = magia
+
+	fijarPivoteVisual(visual, handle, primera)
+end
+
+-- Guadana a la espalda (hueco 1 y guardada)
+function ModelosEquipo.crearGuadanaEnfundada(herramienta: Tool): Model?
+	return crearArmaEnfundada(herramienta, "VisualGuadana", "GuadanaEnfundada")
 end
 
 --------------------------------------------------------------------------------

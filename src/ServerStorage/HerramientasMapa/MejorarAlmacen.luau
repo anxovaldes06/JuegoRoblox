@@ -24,6 +24,8 @@
 --   7. Paco: retira el Paco importado (mallas sin prompt) y planta NPC_Paco (ServerStorage.ModeloPaco) en el
 --      marcador PuntoPaco, detras del mostrador, mirando a la calle; verifica que cuaderno y pluma no atraviesan las
 --      manos (ModeloPaco.verificar).
+--   8. Puesto de Paco solido (2026-12-23): bloques invisibles en el toldo, el mostrador y su mercancia, que se
+--      atravesaban al saltar. Solo ese paso: require(...).colisionPuesto()
 -- Las mallas sustituidas NO se borran: se guardan en ServerStorage.PiezasRetiradasAlmacen (y se vuelven a leer de ahi
 -- si se ejecuta otra vez).
 
@@ -1785,6 +1787,57 @@ local function colocarPaco(informe: Informe)
 end
 
 --------------------------------------------------------------------------------
+-- 8. Colision del puesto de Paco
+--------------------------------------------------------------------------------
+
+-- (2026-12-23) La lona del toldo no tenia colision: al saltar debajo, la cabeza salia por encima, y desde arriba se caia
+-- a traves. Una malla fina no frena bien a un personaje rapido, asi que se usan bloques invisibles con grosor, medidos
+-- con rayos sobre las mallas: cara superior de la lona de (-154.5, 7.99) a (-139.5, 10.43), de z 48.55 a 69.05.
+local CARPETA_COLISION = "ColisionPuesto"
+
+local function crearColisionPuesto(edificio: Model): number
+	local c = carpeta(edificio, CARPETA_COLISION, true)
+	local function bloque(nombre: string, tam: Vector3, cf: CFrame)
+		solida(c, nombre, tam, cf, MAT.SmoothPlastic, COLOR.tela, { Transparency = 1, CastShadow = false })
+	end
+	local Z, LARGO = 58.8, 20.5
+	-- Lona: losa inclinada con la cara superior a ras de la tela y el grosor hacia abajo (entre las vigas)
+	local PENDIENTE = (10.43 - 7.99) / 15
+	local function alturaLona(x: number): number
+		return 7.99 + (x + 154.5) * PENDIENTE
+	end
+	local GROSOR = 0.6
+	local a = V3(-154.8, alturaLona(-154.8), Z)
+	local b = V3(-138.6, alturaLona(-138.6), Z)
+	local eje = (b - a).Unit
+	local normal = V3(-eje.Y, eje.X, 0)
+	bloque("Toldo", V3((b - a).Magnitude, GROSOR, LARGO), CF((a + b) / 2 - normal * GROSOR / 2) * CFrame.Angles(0, 0, math.atan(PENDIENTE)))
+	-- Faldon delantero: hasta 7.0; por debajo se entra andando (la cabeza queda a unos 5.4)
+	bloque("Faldon", V3(0.5, 0.95, LARGO), CF(-154.6, 7.475, Z))
+	-- Mostrador macizo (la malla es una chapa de 0.35 hueca por detras) y lo que lleva encima
+	bloque("Mostrador", V3(2.2, 3.6, 12), CF(-146.8, 2.2, Z))
+	bloque("Cajitas", V3(1.1, 1, 3.9), CF(-146.75, 4.55, 58.95))
+	bloque("Balanza", V3(0.9, 1.7, 2.9), CF(-146.75, 4.9, 62.7))
+	bloque("Farol", V3(0.6, 0.95, 0.6), CF(-146.79, 4.52, 64.7))
+	return #c:GetChildren()
+end
+
+-- Solo la colision del puesto, sin rehacer el resto del almacen (idempotente)
+function MejorarAlmacen.colisionPuesto(): number
+	local a = Workspace:FindFirstChild(NOMBRE)
+	assert(a and a:IsA("Model"), "No existe Workspace." .. NOMBRE)
+	local grabacion = ChangeHistoryService:TryBeginRecording("ColisionPuesto")
+	local ok, res = pcall(crearColisionPuesto, a)
+	if grabacion then
+		ChangeHistoryService:FinishRecording(grabacion, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	end
+	if not ok then
+		error("[MejorarAlmacen] " .. tostring(res), 0)
+	end
+	return res
+end
+
+--------------------------------------------------------------------------------
 -- Ejecucion
 --------------------------------------------------------------------------------
 
@@ -1847,6 +1900,7 @@ function MejorarAlmacen.ejecutar(): Informe
 		interior(informe)
 		colocarPaco(informe) -- (antes de comprobar solapes: crea la tarima de Paco en InteriorAlmacen)
 		comprobarSolapes(informe)
+		crearColisionPuesto(almacen)
 		-- Todo anclado (tambien lo nuevo)
 		for _, d in ipairs(almacen:GetDescendants()) do
 			if d:IsA("BasePart") and not d.Anchored then

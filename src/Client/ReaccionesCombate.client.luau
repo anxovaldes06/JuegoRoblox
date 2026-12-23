@@ -329,7 +329,8 @@ local function alGolpe(
 	maza: boolean?,
 	magia: boolean?,
 	hacha: boolean?,
-	flecha: boolean?
+	flecha: boolean?,
+	espectral: boolean? -- (2026-12-23) Guadana Espectral: tajo grande y morado
 )
 	-- La maza sacude el cuerpo del enemigo mucho mas que la espada (el hacha algo mas; la flecha, poco)
 	AnimadorEnemigos.reaccionar(
@@ -338,7 +339,7 @@ local function alGolpe(
 		if maza then (if letal then 2.2 else 1.8) elseif hacha then (if letal then 1.8 else 1.35) elseif flecha then (if letal then 1.3 else 0.7) elseif letal then 1.5 else 1
 	)
 	-- El rayo del baculo deja un destello morado (el tajo luminoso y el sonido los pone el propio rayo)
-	destellar(modelo, if magia then Color3.fromRGB(205, 130, 255) else Color3.fromRGB(255, 255, 255), if maza or magia or hacha then 0.3 else 0.22)
+	destellar(modelo, if magia or espectral then Color3.fromRGB(205, 130, 255) else Color3.fromRGB(255, 255, 255), if maza or magia or hacha then 0.3 else 0.22)
 	if maza then
 		golpeSecoMaza(modelo, punto, direccion, propio)
 	elseif not magia and not flecha then
@@ -357,7 +358,7 @@ local function alGolpe(
 	local base = soporte(punto, 1.4)
 	local colores = COLOR_FRAGMENTOS[tipoDe(modelo)] or COLOR_FRAGMENTOS_DEFECTO
 	local chispas = emisor(base, {
-		Color = if magia
+		Color = if magia or espectral
 			then ColorSequence.new(Color3.fromRGB(245, 220, 255), Color3.fromRGB(186, 96, 255))
 			else ColorSequence.new(Color3.fromRGB(255, 250, 220), Color3.fromRGB(255, 190, 90)),
 		LightEmission = 1,
@@ -1214,7 +1215,7 @@ local function alGolpeMuneco(datos: { [string]: any }, modelo: Model, punto: Vec
 	if arma == "maza" then
 		golpeSecoMaza(modelo, punto, direccion, propio) -- onda, polvo, golpe grave y sacudida de camara
 		mostrarAturdido(modelo, 0.6)
-	elseif arma == "hacha" then
+	elseif arma == "hacha" or arma == "guadana" then
 		tajoLuminoso(punto, direccion, true)
 		mostrarAturdido(modelo, 0.35)
 	elseif arma == "espada" then
@@ -1251,10 +1252,10 @@ local function alGolpeMuneco(datos: { [string]: any }, modelo: Model, punto: Vec
 
 	-- Sonido: golpe sordo de saco relleno (+ madera del poste con los golpes pesados)
 	sonido(base, SONIDO_GOLPE_SORDO, if propio then 0.9 else 0.55, 0.6 + math.random() * 0.12)
-	if arma == "espada" or arma == "hacha" then
+	if arma == "espada" or arma == "hacha" or arma == "guadana" then
 		sonido(base, SONIDO_IMPACTO, if propio then 0.3 else 0.18, 0.55 + math.random() * 0.08) -- filo contra la tela
 	end
-	if arma == "hacha" then
+	if arma == "hacha" or arma == "guadana" then
 		sonido(base, SONIDO_GOLPE_SECO, if propio then 0.35 else 0.22, 1.25 + math.random() * 0.1)
 	elseif arma == "arco" then
 		sonido(base, SONIDO_IMPACTO, if propio then 0.45 else 0.28, 1.45 + math.random() * 0.15) -- flecha en la paja
@@ -1275,6 +1276,7 @@ end
 --   escarcha   aura helada y copos (3 s) + esquirlas de hielo
 --   espectral  estallido verde y numero verde
 --   vortice    disco morado girando en el suelo (sin modelo) y numeros morados en cada pulso
+--   cosecha    almas moradas que vuelan del enemigo a quien le ha cortado (Guadana Espectral)
 --------------------------------------------------------------------------------
 
 local COLOR_EFECTO: { [string]: Color3 } = {
@@ -1283,6 +1285,7 @@ local COLOR_EFECTO: { [string]: Color3 } = {
 	escarcha = Color3.fromRGB(176, 232, 255),
 	espectral = Color3.fromRGB(90, 245, 185),
 	vortice = Color3.fromRGB(196, 110, 255),
+	cosecha = Color3.fromRGB(190, 120, 255),
 }
 
 local function raizDeModelo(modelo: Model): BasePart?
@@ -1579,6 +1582,40 @@ local function efectoVortice(punto: Vector3, duracion: number, radio: number, pr
 	end)
 end
 
+-- Guadana Espectral: las almas cosechadas vuelan hasta el jugador
+local function efectoCosecha(punto: Vector3, atacante: any)
+	local plr = if type(atacante) == "number" then Players:GetPlayerByUserId(atacante) else nil
+	local raiz = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	if not raiz or not raiz:IsA("BasePart") then
+		return
+	end
+	for i = 1, 3 do
+		local alma = Instance.new("Part")
+		alma.Name = "Alma"
+		alma.Shape = Enum.PartType.Ball
+		alma.Anchored, alma.CanCollide, alma.CanQuery, alma.CanTouch, alma.CastShadow = true, false, false, false, false
+		alma.Material = Enum.Material.Neon
+		alma.Color = COLOR_EFECTO.cosecha
+		alma.Transparency = 0.15
+		alma.Size = Vector3.one * 0.45
+		alma.Position = punto
+		alma.Parent = contenedor()
+		local desvio = Vector3.new(math.random() - 0.5, 0.6 + math.random() * 0.6, math.random() - 0.5) * 5
+		local inicio, dur = os.clock(), 0.4 + i * 0.08
+		local conexion: RBXScriptConnection
+		conexion = RunService.RenderStepped:Connect(function()
+			local t = (os.clock() - inicio) / dur
+			if t >= 1 or not raiz.Parent or not alma.Parent then
+				conexion:Disconnect()
+				alma:Destroy()
+				return
+			end
+			alma.Position = punto:Lerp(raiz.Position, t * t) + desvio * math.sin(t * math.pi) * 0.5
+			alma.Size = Vector3.one * (0.45 - 0.25 * t)
+		end)
+	end
+end
+
 local function alEfecto(datos: { [string]: any })
 	local efecto = datos.efecto
 	local punto = datos.punto
@@ -1622,6 +1659,8 @@ local function alEfecto(datos: { [string]: any })
 		efectoQuemadura(m, punto, d, propio)
 	elseif efecto == "escarcha" then
 		efectoEscarcha(m, punto, d, propio)
+	elseif efecto == "cosecha" then
+		efectoCosecha(punto, datos.atacante)
 	end
 end
 
@@ -1684,8 +1723,9 @@ ReaccionCombate.OnClientEvent:Connect(function(datos: any)
 			datos.atacante == jugador.UserId,
 			datos.arma == "maza",
 			datos.arma == "baculo",
-			datos.arma == "hacha",
-			datos.arma == "arco"
+			datos.arma == "hacha" or datos.arma == "guadana",
+			datos.arma == "arco",
+			datos.arma == "guadana" or datos.arma == "hoz"
 		)
 	elseif datos.tipo == "bloqueado" then
 		local duracion = if type(datos.duracion) == "number" then math.clamp(datos.duracion, 0.1, 3) else 1

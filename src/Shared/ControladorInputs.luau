@@ -357,6 +357,7 @@ local RANURAS_TACTILES: { [string]: { x: number, y: number, d: number } } = {
 	Rodar = { x = -0.10, y = -1.06, d = 0.64 },
 	Escudo = { x = -1.30, y = -1.02, d = 0.72 },
 	Montura = { x = -0.70, y = -1.80, d = 0.62 },
+	Especial = { x = -2.06, y = -0.42, d = 0.62 }, -- (2026-12-23) lanza de la Guadana Espectral
 }
 
 -- Iconos genericos fijos de los botones de combate (no dependen del arma o escudo equipado)

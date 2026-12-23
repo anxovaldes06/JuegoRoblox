@@ -43,6 +43,7 @@ end
 --   hacha   Escarcha          +12% (el objetivo recibe +12% de dano de TODO durante 3 s: tambien ayuda al grupo)
 --   arco    Flecha espectral  ~+20% (cada 3a flecha seguida al mismo objetivo hace +60%)
 --   baculo  Vortice arcano    +20% a un objetivo (2 pulsos del 10%) y mas contra grupos (radio 7)
+--   guadana Cosecha de almas  0% de dano: cada golpe de filo cura el 3% de la vida maxima (2026-12-23)
 Progresion.NIVEL_EFECTO_ARMA = 10
 Progresion.CAMPO_NIVEL_ARMA = {
 	espada = "Afilado",
@@ -50,6 +51,7 @@ Progresion.CAMPO_NIVEL_ARMA = {
 	hacha = "NivelHacha",
 	arco = "NivelArco",
 	baculo = "NivelBaculo",
+	guadana = "NivelGuadana",
 } :: { [string]: string }
 Progresion.EFECTOS_NV10 = {
 	espada = { nombre = "Chispazo", duracion = 1.0, ralentizar = 0.4, ralentizarPesado = 0.2, enfriamientoAtaques = 1.35,
@@ -62,6 +64,8 @@ Progresion.EFECTOS_NV10 = {
 		texto = "Nv.10 Flecha espectral: cada 3ª flecha seguida hace +60%" },
 	baculo = { nombre = "Vórtice arcano", radio = 7, pulsos = 2, porPulso = 0.10, duracion = 1.6,
 		texto = "Nv.10 Vórtice arcano: 2 pulsos del 10% en área" },
+	guadana = { nombre = "Cosecha de almas", cura = 0.03,
+		texto = "Nv.10 Cosecha de almas: cada golpe de filo cura el 3% de tu vida" },
 }
 
 return Progresion

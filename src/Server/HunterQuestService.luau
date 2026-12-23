@@ -4,8 +4,11 @@
 --   Contratos separados, en orden de dificultad: "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon",
 --   "TrolCaverna", "GuardianAmatista" y "EspirituAmatista" (el menu los agrupa por nivel de la presa).
 --   Flujo por enemigo: Aceptar (5) -> Completar y Entregar -> Matar 15 -> Entregar -> Matar 30 -> Entregar
---   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 7).
+--   Las recompensas siguen la misma curva que el balance de ConfigEnemigos (Nv 1 -> Nv 8).
 --   "GolemCarbon" (Gólem de Carbón, zona sur) es un contrato aparte: sus bajas NO cuentan para "Golem".
+--   (2026-12-23) Contratos GENERALES "Esqueleto" (cuentan Guerreros y Arqueros) y "DuendeEspora" (cuentan los cinco Duendes
+--   de Esporas). Van en la pestana de su nivel (Esqueletos en NIVEL 8, Duendes de Esporas en NIVEL 1-2)
+--   y solo aparecen cuando esos enemigos ya se pueden cazar sin limite (REQUISITOS: La Parca derrotada / mision del Demoledor completada).
 --   Se pueden tener VARIOS contratos en curso a la vez (uno por tipo de presa) y el progreso se guarda en
 --   DataStore (MisionesCazador_v1), asi que se conserva al salir y al volver a entrar.
 
@@ -41,7 +44,7 @@ export type RecompensaFase = {
 	xp: number,
 }
 
-HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon", "TrolCaverna", "GuardianAmatista", "EspirituAmatista" }
+HunterQuestService.ENEMIGOS = { "Duende", "Bandido", "Araña", "Lobo", "Golem", "GolemCarbon", "TrolCaverna", "GuardianAmatista", "EspirituAmatista", "Esqueleto", "DuendeEspora" }
 HunterQuestService.METAS_FASE = { 5, 15, 30 }
 
 local PLURALES: { [string]: string } = {
@@ -54,10 +57,13 @@ local PLURALES: { [string]: string } = {
 	TrolCaverna = "Troles de las Cavernas",
 	GuardianAmatista = "Guardianes de Amatista",
 	EspirituAmatista = "Espíritus Amatista",
+	Esqueleto = "Esqueletos",
+	DuendeEspora = "Duendes de Esporas",
 }
 HunterQuestService.PLURALES = PLURALES
 
-local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string, tipoModelo: string } } = {
+-- tiposModelo: contratos que cuentan varios enemigos (la recompensa sale de su media)
+local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string, tipoModelo: string, tiposModelo: { string }? } } = {
 	Duende = { texto = "DUENDES", color = Color3.fromRGB(70, 110, 40), idMenu = "Caza_Duende", tipoModelo = "Goblin" },
 	Bandido = { texto = "BANDIDOS", color = Color3.fromRGB(132, 62, 52), idMenu = "Caza_Bandido", tipoModelo = "Bandido" },
 	["Araña"] = { texto = "ARAÑAS", color = Color3.fromRGB(84, 58, 102), idMenu = "Caza_Arana", tipoModelo = "Arana" },
@@ -67,7 +73,25 @@ local ICONOS_NPC: { [string]: { texto: string, color: Color3, idMenu: string, ti
 	TrolCaverna = { texto = "TROL", color = Color3.fromRGB(96, 104, 88), idMenu = "Caza_TrolCaverna", tipoModelo = "TrolCaverna" },
 	GuardianAmatista = { texto = "GUARDIÁN", color = Color3.fromRGB(112, 70, 152), idMenu = "Caza_GuardianAmatista", tipoModelo = "GuardianAmatista" },
 	EspirituAmatista = { texto = "ESPÍRITU", color = Color3.fromRGB(78, 58, 122), idMenu = "Caza_EspirituAmatista", tipoModelo = "EspirituAmatista" },
+	Esqueleto = { texto = "ESQUELETOS", color = Color3.fromRGB(120, 116, 104), idMenu = "Caza_Esqueleto", tipoModelo = "EsqueletoGuerrero", tiposModelo = { "EsqueletoGuerrero", "EsqueletoArquero" } },
+	DuendeEspora = { texto = "ESPORAS", color = Color3.fromRGB(116, 62, 128), idMenu = "Caza_DuendeEspora", tipoModelo = "DuendeEspora" },
 }
+
+-- Campo del Perfil y valor desde el que se ofrece el contrato
+local REQUISITOS: { [string]: { campo: string, minimo: number } } = {
+	Esqueleto = { campo = "JefeCementerioInvocado", minimo = 1 }, -- modo farmeo del Cementerio (SistemaCura)
+	DuendeEspora = { campo = "MisionMinero", minimo = 4 }, -- mision del Demoledor completada: reaparecen sin limite
+}
+
+local function desbloqueado(player: Player, enemigo: string): boolean
+	local r = REQUISITOS[enemigo]
+	if not r then
+		return true
+	end
+	local perfil = player:FindFirstChild("Perfil")
+	local v = perfil and perfil:FindFirstChild(r.campo)
+	return v ~= nil and v:IsA("IntValue") and v.Value >= r.minimo
+end
 
 -- Recompensa de cada fase (5 / 15 / 30 bajas), escalada con la dificultad de la presa.
 -- (2026-12-09) Rebalanceo: se CALCULA a partir de la XP y el Oro por baja de ConfigEnemigos, asi el contrato
@@ -85,13 +109,21 @@ local function calcularRecompensas(): { [string]: { RecompensaFase } }
 	local tabla: { [string]: { RecompensaFase } } = {}
 	for _, nombre in ipairs(HunterQuestService.ENEMIGOS) do
 		local icono = ICONOS_NPC[nombre]
-		local cfg = icono and ConfigEnemigos.TIPOS[icono.tipoModelo]
-		if cfg then
+		local xpMedia, oroMedio, n = 0, 0, 0
+		for _, tipo in ipairs(if icono then icono.tiposModelo or { icono.tipoModelo } else {}) do
+			local cfg = ConfigEnemigos.TIPOS[tipo]
+			if cfg then
+				xpMedia += cfg.xp
+				oroMedio += cfg.oro
+				n += 1
+			end
+		end
+		if n > 0 then
 			local fases: { RecompensaFase } = {}
 			for i, meta in ipairs(HunterQuestService.METAS_FASE) do
 				fases[i] = {
-					oro = redondear5(meta * cfg.oro * FACTOR_ORO_CONTRATO),
-					xp = redondear5(meta * cfg.xp * FACTOR_XP_CONTRATO),
+					oro = redondear5(meta * oroMedio / n * FACTOR_ORO_CONTRATO),
+					xp = redondear5(meta * xpMedia / n * FACTOR_XP_CONTRATO),
 				}
 			end
 			tabla[nombre] = fases
@@ -207,12 +239,16 @@ local function obtenerDestinoPlaza(): CFrame
 end
 
 local CLAVES_CONTRATO: { [string]: boolean } = {}
+local CLAVES_MENU: { [string]: string } = {} -- id del menu -> contrato
 for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
 	CLAVES_CONTRATO[enemigo] = true
 end
 
 -- Los nombres internos de ConfigEnemigos que no coinciden con la clave del contrato
-local CONTRATO_DE_TIPO: { [string]: string } = { Goblin = "Duende", Arana = "Araña" }
+local CONTRATO_DE_TIPO: { [string]: string } = { Goblin = "Duende", Arana = "Araña", EsqueletoGuerrero = "Esqueleto", EsqueletoArquero = "Esqueleto" }
+for enemigo, info in pairs(ICONOS_NPC) do
+	CLAVES_MENU[info.idMenu] = enemigo
+end
 
 -- Acepta la clave del contrato ("Duende", "TrolCaverna"...), el id del menu ("Caza_GolemCarbon") o el
 -- nombre del modelo ("Goblin", "Arana", "EspirituAmatista"...). ConfigEnemigos resuelve el tipo real;
@@ -220,6 +256,9 @@ local CONTRATO_DE_TIPO: { [string]: string } = { Goblin = "Duende", Arana = "Ara
 local function normalizarEnemigo(tipo: string): string?
 	if CLAVES_CONTRATO[tipo] then
 		return tipo
+	end
+	if CLAVES_MENU[tipo] then
+		return CLAVES_MENU[tipo]
 	end
 	local modelo = ConfigEnemigos.tipoDeNombre(tipo)
 	if not modelo then
@@ -387,7 +426,7 @@ function HunterQuestService:AceptarContrato(player: Player, tipoEnemigo: string)
 	end
 	local estadoJugador = self:ObtenerProgreso(player)
 	local cadena = estadoJugador[enemigo]
-	if not cadena or cadena.completada or cadena.estado ~= "Disponible" then
+	if not cadena or cadena.completada or cadena.estado ~= "Disponible" or not desbloqueado(player, enemigo) then
 		return false
 	end
 
@@ -497,6 +536,9 @@ function HunterQuestService:ObtenerOpcionesMenu(player: Player): { { [string]: a
 
 	for _, enemigo in ipairs(HunterQuestService.ENEMIGOS) do
 		local cadena = estadoJugador[enemigo]
+		if cadena.estado == "Disponible" and not desbloqueado(player, enemigo) then
+			continue
+		end
 		local plural = PLURALES[enemigo] or enemigo
 		local metaInfo = ICONOS_NPC[enemigo]
 		local tablaRec = HunterQuestService.RECOMPENSAS[enemigo]
@@ -555,7 +597,8 @@ local GRUPOS_NIVEL = {
 	{ id = "Nv1_2", nombre = "NIVEL 1-2", minimo = 1, maximo = 2 },
 	{ id = "Nv3_4", nombre = "NIVEL 3-4", minimo = 3, maximo = 4 },
 	{ id = "Nv5_6", nombre = "NIVEL 5-6", minimo = 5, maximo = 6 },
-	{ id = "Nv7", nombre = "NIVEL 7", minimo = 7, maximo = 99 },
+	{ id = "Nv7", nombre = "NIVEL 7", minimo = 7, maximo = 7 },
+	{ id = "Nv8", nombre = "NIVEL 8", minimo = 8, maximo = 99 }, -- Esqueletos (solo si hay algun contrato que mostrar)
 }
 
 function HunterQuestService:ObtenerSeccionesMenu(player: Player): { { [string]: any } }

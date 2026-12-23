@@ -23,6 +23,8 @@
 --     responde de noche (Lighting.ClockTime >= 20:00 o < 05:30) y con el Libro de los Muertos. Si se cumplen ambas,
 --     dispara ServerStorage.EventosCementerio.InvocarJefe (BindableEvent: player, altar) -- gancho para el jefe --
 --     con efectos en la cruz y la rosa.
+--   * (2026-12-23) El jefe es La Parca (JefeCementerio): de dia o sin el libro el altar castiga (CastigoAltar) y el modo
+--     farmeo se gana al DERROTARLA, no al invocarla (EstadoEncuentro). Quien ya la invoco antes de esta fecha lo conserva.
 --   * (2026-12-09) MODO FARMEO: en cuanto se dispara InvocarJefe (lo dispare el altar o el futuro sistema del jefe),
 --     el Cementerio pasa a modo farmeo PARA ESTE SERVIDOR (atributo ModoFarmeo = true en
 --     ServerStorage.EventosCementerio) y se guarda en el Perfil de quien lo invoco (JefeCementerioInvocado = 1): cuando
@@ -353,6 +355,7 @@ local creando: { [number]: boolean } = {}
 local revisar: () -> ()
 -- (2026-12-09) Modo farmeo del servidor y reapariciones en curso (id -> os.clock() de la muerte)
 local modoFarmeo = false
+local encuentroActivo = false -- (2026-12-23) La Parca esta en la arena
 local pendientes: { [number]: number } = {}
 
 local function puntoPorId(id: number): Punto?
@@ -451,7 +454,7 @@ local function seguirEsqueleto(id: number, modelo: Model)
 end
 
 crearEsqueleto = function(punto: Punto)
-	if not ModeloEsqueleto or creando[punto.id] or vivos[punto.id] then
+	if not ModeloEsqueleto or creando[punto.id] or vivos[punto.id] or encuentroActivo then
 		return
 	end
 	local plantilla = plantillaDe(punto.tipo)
@@ -496,6 +499,12 @@ Workspace.ChildAdded:Connect(function(hijo)
 	end
 	local id = hijo:GetAttribute("EsqueletoCementerio")
 	if type(id) ~= "number" or creando[id] or vivos[id] == hijo then
+		return
+	end
+	if encuentroActivo then
+		task.defer(function()
+			hijo:Destroy() -- reaparicion pendiente de antes del combate con La Parca
+		end)
 		return
 	end
 	local anterior = vivos[id]
@@ -746,6 +755,9 @@ local function activarFarmeo(motivo: string)
 		return
 	end
 	modoFarmeo = true
+	if encuentroActivo then
+		return -- saldran al acabar el combate con La Parca
+	end
 	;(eventos :: Instance):SetAttribute("ModoFarmeo", true)
 	print("[SistemaCura] Cementerio en modo farmeo (" .. motivo .. "): los esqueletos reaparecen con normalidad")
 	for _, punto in ipairs(puntosEsqueletos()) do
@@ -755,21 +767,53 @@ local function activarFarmeo(motivo: string)
 	end
 end
 
--- Al invocar al jefe (altar o futuro sistema del jefe): se guarda en el Perfil de quien lo invoca y el servidor
--- pasa a modo farmeo
-if InvocarJefe then
-	InvocarJefe.Event:Connect(function(player: any)
-		if typeof(player) == "Instance" and player:IsA("Player") then
-			local marca = valorPerfil(player, CAMPO_JEFE)
+local function asegurarEvento(nombre: string): BindableEvent
+	local existente = (eventos :: Instance):FindFirstChild(nombre)
+	if existente and existente:IsA("BindableEvent") then
+		return existente
+	end
+	local b = Instance.new("BindableEvent")
+	b.Name = nombre
+	b.Parent = eventos
+	return b
+end
+local CastigoAltar = asegurarEvento("CastigoAltar") -- (player, motivo): lo ejecuta JefeCementerio
+local EstadoEncuentro = asegurarEvento("EstadoEncuentro") -- (activo, victoria, participantes): lo dispara JefeCementerio
+
+-- (2026-12-23) Encuentro de La Parca. Mientras dura no hay esqueletos en la arena; al terminar vuelven los que tocaban.
+-- Con la victoria, los participantes quedan marcados (JefeCementerioInvocado = 1) y el servidor pasa a modo farmeo. Si se
+-- pierde, el Cementerio queda como estaba.
+EstadoEncuentro.Event:Connect(function(activo: any, victoria: any, participantes: any)
+	encuentroActivo = activo == true
+	if encuentroActivo then
+		for id, modelo in pairs(table.clone(vivos)) do
+			vivos[id] = nil
+			modelo:Destroy()
+		end
+		table.clear(pendientes)
+		return
+	end
+	if victoria == true then
+		for _, plr in ipairs((participantes or {}) :: { Player }) do
+			local marca = valorPerfil(plr, CAMPO_JEFE)
 			if marca and marca.Value < 1 then
 				marca.Value = 1
 			end
-			activarFarmeo("jefe invocado por " .. player.Name)
-		else
-			activarFarmeo("jefe invocado")
 		end
-	end)
-end
+		activarFarmeo("La Parca derrotada")
+	end
+	if modoFarmeo then
+		for _, punto in ipairs(puntosEsqueletos()) do
+			if not vivos[punto.id] and not pendientes[punto.id] then
+				crearEsqueleto(punto)
+			end
+		end
+	else
+		for _, plr in ipairs(Players:GetPlayers()) do
+			aparecerPara(plr)
+		end
+	end
+end)
 
 local function esDeNoche(): boolean
 	local h = Lighting.ClockTime
@@ -901,12 +945,17 @@ local function invocarEnAltar(player: Player, prompt: ProximityPrompt)
 		Aviso:FireClient(player, "Tus datos aun se estan cargando")
 		return
 	end
+	if encuentroActivo then
+		Aviso:FireClient(player, "La Parca ya ha respondido a la llamada")
+		return
+	end
+	-- (2026-12-23) Llamar a La Parca de dia o sin el libro se paga con la vida (JefeCementerio)
 	if not esDeNoche() then
-		Aviso:FireClient(player, "El altar solo responde en la oscuridad de la noche")
+		CastigoAltar:Fire(player, "de dia")
 		return
 	end
 	if not tieneLibro(player) or ObjetosUnicos.enAlmacen(player, NOMBRE_LIBRO) then
-		Aviso:FireClient(player, "Necesitas el Libro de los Muertos para realizar el ritual")
+		CastigoAltar:Fire(player, "sin libro")
 		return
 	end
 	if ahora - ultimoRitual < ENFRIAMIENTO_ALTAR then

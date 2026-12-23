@@ -19,6 +19,11 @@ local PLURALES: { [string]: string } = {
 	Lobo = "Lobos",
 	Golem = "Gólems de Cuarzo",
 	GolemCarbon = "Gólems de Carbón",
+	TrolCaverna = "Troles de las Cavernas",
+	GuardianAmatista = "Guardianes de Amatista",
+	EspirituAmatista = "Espíritus Amatista",
+	Esqueleto = "Esqueletos",
+	DuendeEspora = "Duendes de Esporas",
 }
 
 local bannerLogro = MedievalUI.panelMadera(

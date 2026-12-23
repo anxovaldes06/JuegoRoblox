@@ -369,8 +369,13 @@ local function destapar(acc: Accessory)
 end
 
 -- Deja tapados (o devueltos) los accesorios segun las piezas puestas.
-local function ajustarRopa(player: Player, character: Model, hum: Humanoid, puestas: { [string]: boolean })
+local function ajustarRopa(player: Player, character: Model, hum: Humanoid, puestas: { [string]: boolean }, todo: boolean)
 	local tapar: { [Enum.AccessoryType]: boolean } = {}
+	if todo then
+		for _, t in ipairs(Enum.AccessoryType:GetEnumItems()) do
+			tapar[t :: Enum.AccessoryType] = true
+		end
+	end
 	for tipo, tipos in pairs(TAPADOS) do
 		if puestas[tipo] then
 			for _, t in ipairs(tipos) do
@@ -421,7 +426,8 @@ local vistiendo: { [Player]: boolean } = {}
 -- SistemaForjaHierro). Un unico sitio viste el personaje y gestiona la ropa por capas, asi dos sistemas no se
 -- pelean por ocultar/devolver la misma tunica.
 -- (2026-12-09) Tambien el Casco Vikingo (botin del Esqueleto Guerrero, BotinEnemigos): estilo "Vikingo".
-local ESTILOS = { "Cuarzo", "Hierro", "Vikingo" }
+-- (2026-12-23) Y el Vestido de la Parca (recompensa del jefe): estilo "Parca".
+local ESTILOS = { "Cuarzo", "Hierro", "Vikingo", "Parca" }
 local PIEZAS_VIKINGAS: { [string]: string } = { CascoVikingo = "Casco" }
 
 -- Estilo ("Cuarzo" | "Hierro" | "Vikingo") y TipoArmadura de una pieza, o nil si no es armadura conocida.
@@ -429,6 +435,9 @@ local function piezaArmadura(nombre: string): (string?, string?)
 	local vikinga = PIEZAS_VIKINGAS[nombre]
 	if vikinga then
 		return "Vikingo", vikinga
+	end
+	if nombre == "VestidoParca" then
+		return "Parca", "Coraza"
 	end
 	local c = ArmaduraCuarzo.definicion(nombre)
 	if c then
@@ -441,9 +450,41 @@ local function piezaArmadura(nombre: string): (string?, string?)
 	return nil, nil
 end
 
+-- (2026-12-23) El Vestido de la Parca es una tunica de cuerpo ENTERO: mientras esta en la pechera no se dibujan el casco,
+-- las perneras, el pelo, la ropa ni el cuerpo (solo las manos). La Defensa de esas piezas sigue contando: la calcula
+-- SistemaInventario por ranuras.
+local ATRIBUTO_VESTIDO = "OcultoPorVestido"
+local VISIBLES_CON_VESTIDO: { [string]: boolean } = { LeftHand = true, RightHand = true, HumanoidRootPart = true }
+
+local function ocultarCuerpo(character: Model, ocultar: boolean)
+	local function aplicar(d: any)
+		local original = d:GetAttribute(ATRIBUTO_VESTIDO)
+		if ocultar and original == nil then
+			d:SetAttribute(ATRIBUTO_VESTIDO, d.Transparency)
+			d.Transparency = 1
+		elseif not ocultar and type(original) == "number" then
+			d.Transparency = original
+			d:SetAttribute(ATRIBUTO_VESTIDO, nil)
+		end
+	end
+	for _, parte in ipairs(character:GetChildren()) do
+		if parte:IsA("BasePart") and not VISIBLES_CON_VESTIDO[parte.Name] then
+			aplicar(parte)
+			for _, d in ipairs(parte:GetChildren()) do
+				if d:IsA("Decal") then
+					aplicar(d) -- la cara
+				end
+			end
+		end
+	end
+end
+
 local function vestirEstilo(character: Model, estilo: string, tipo: string): Model?
 	if estilo == "Vikingo" then
 		return if tipo == "Casco" then ModelosEquipo.vestirCascoVikingo(character) else nil
+	end
+	if estilo == "Parca" then
+		return if tipo == "Coraza" then ModelosEquipo.vestirVestidoParca(character) else nil
 	end
 	if estilo == "Hierro" then
 		return ModelosEquipo.vestirArmaduraHierro(character, tipo)
@@ -463,11 +504,15 @@ local function actualizarArmadura(player: Player)
 		return
 	end
 	local puestas: { [string]: boolean } = {}
+	local tunica = false
+	for id, tipo in pairs(TIPOS_RANURA) do
+		tunica = tunica or (tipo == "Coraza" and carpeta:GetAttribute(id) == "VestidoParca")
+	end
 	for id, tipo in pairs(TIPOS_RANURA) do
 		local valor = carpeta:GetAttribute(id)
 		local nombre = if type(valor) == "string" then valor else ""
 		local estilo, tipoPieza = piezaArmadura(nombre)
-		local quiere = estilo ~= nil and tipoPieza == tipo
+		local quiere = estilo ~= nil and tipoPieza == tipo and not (tunica and tipo ~= "Coraza")
 		for _, e in ipairs(ESTILOS) do
 			local puesta = character:FindFirstChild("Armadura" .. e .. "_" .. tipo)
 			if quiere and e == estilo then
@@ -485,7 +530,8 @@ local function actualizarArmadura(player: Player)
 			puestas[tipo] = true
 		end
 	end
-	ajustarRopa(player, character, hum, puestas)
+	ajustarRopa(player, character, hum, puestas, tunica)
+	ocultarCuerpo(character, tunica)
 end
 
 local function programarArmadura(player: Player)

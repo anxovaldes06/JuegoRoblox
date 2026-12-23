@@ -24,12 +24,20 @@ local FUENTES: { [string]: string } = {
 	TrolCaverna = "TrolCaverna",
 	GuardianAmatista = "GuardianAmatista",
 	EspirituAmatista = "EspirituAmatista",
+	Esqueleto = "EsqueletoGuerrero",
+	DuendeEspora = "DuendeLancero", -- PlantillasEnemigos.DuendesEsporas
 }
 
 local function buscarModelo(prefijo: string): Model?
 	for _, carpeta in ipairs({ ServerStorage:FindFirstChild("PrototiposEnemigos"), ServerStorage:FindFirstChild("PlantillasEnemigos") }) do
 		if carpeta then
-			for _, hijo in ipairs(carpeta:GetChildren()) do
+			local candidatos = carpeta:GetChildren()
+			for _, sub in ipairs(carpeta:GetChildren()) do
+				if sub:IsA("Folder") then
+					table.move(sub:GetChildren(), 1, #sub:GetChildren(), #candidatos + 1, candidatos)
+				end
+			end
+			for _, hijo in ipairs(candidatos) do
 				if hijo:IsA("Model") and (hijo.Name == prefijo or string.sub(hijo.Name, 1, #prefijo + 1) == prefijo .. "_") then
 					return hijo
 				end
@@ -73,7 +81,17 @@ local function construir()
 	for clave, prefijo in pairs(FUENTES) do
 		if not carpeta:FindFirstChild(clave) then
 			local origen = buscarModelo(prefijo)
-			if origen then
+			if origen and clave == "Esqueleto" then
+				-- (2026-12-23) la plantilla es solo la malla importada: el equipo y las piernas los pone ModeloEsqueleto
+				local ok, modelo = pcall(function(): Model
+					local M = (require :: any)((ServerStorage:WaitForChild("HerramientasMapa") :: any):WaitForChild("ModeloEsqueleto"))
+					if not M.esPlantilla(origen) then
+						return origen
+					end
+					return (M.crear(Instance.new("Folder"), origen, CFrame.new(), prefijo))
+				end)
+				copiaVisual(if ok then modelo else origen, clave).Parent = carpeta
+			elseif origen then
 				copiaVisual(origen, clave).Parent = carpeta
 			else
 				-- Los enemigos viven tambien en el mapa: se usa el primero que aparezca (solo su parte visual).

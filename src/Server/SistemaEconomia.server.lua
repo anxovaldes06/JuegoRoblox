@@ -93,6 +93,7 @@ end
 -- (2026-12-09) Rebalanceo: las mejoras de la Herreria suben algo mas por nivel (la curva de Oro por baja es
 -- ahora mas plana arriba) para que cada nivel cueste ~3-4 bajas de tu tramo. Antes 85 + 65 por nivel.
 local NIVEL_MAX_ARMA = 10
+local DATOS_GUADANA = require(ReplicatedStorage:WaitForChild("DatosPrimerJefe")).RECOMPENSAS.guadana
 local BONO_DANO_MEJORA = 4
 local NIVEL_MATERIAL_ARMA = 5 -- a partir de Nv.5 (para subir a Nv.6..10) pide Oro + material
 
@@ -120,6 +121,10 @@ local function precioBaculo(player: Player): number
 	return 140 + (math.max(1, valor(player, "NivelBaculo")) - 1) * 100
 end
 
+local function precioGuadana(player: Player): number
+	return 220 + (math.max(1, valor(player, "NivelGuadana")) - 1) * 140
+end
+
 -- Material requerido para mejorar un arma desde `nivelActual` a `nivelActual + 1` (nil si < NIVEL_MATERIAL_ARMA)
 type CosteMaterial = { campo: string, nombre: string, cantidad: number }
 
@@ -128,7 +133,7 @@ local function materialMejoraArma(equipoId: string, nivelActual: number): CosteM
 		return nil
 	end
 	local tramo = nivelActual - NIVEL_MATERIAL_ARMA + 1 -- 1 en Nv.5->6 ... 5 en Nv.9->10
-	if equipoId == "Baculo" then
+	if equipoId == "Baculo" or equipoId == "Guadana" then
 		return { campo = "Amatista", nombre = "Amatista", cantidad = tramo * 2 }
 	elseif equipoId == "Arco" then
 		return { campo = "Cuarzo", nombre = "Cuarzo", cantidad = tramo * 2 }
@@ -162,6 +167,9 @@ local function calcularDanoArma(player: Player, equipoId: string, nivelEvaluado:
 	elseif equipoId == "Hacha" then
 		local base = fuerza + afilado * BONO_DANO_MEJORA + (nivelEvaluado - 1) * BONO_DANO_MEJORA
 		return math.floor(base * 1.6 + 0.5)
+	elseif equipoId == "Guadana" then
+		local base = fuerza + afilado * BONO_DANO_MEJORA + DATOS_GUADANA.danoBase + (nivelEvaluado - 1) * BONO_DANO_MEJORA
+		return math.floor(base * 1.6 + 0.5)
 	elseif equipoId == "Arco" then
 		return math.floor(fuerza * 1.15 + 10 + (nivelEvaluado - 1) * BONO_DANO_MEJORA + 0.5)
 	elseif equipoId == "Baculo" then
@@ -173,7 +181,7 @@ end
 local MEJORA_ARMADURA: { [string]: { campo: string, pieza: string } } = {
 	Casco = { campo = "MejoraCasco", pieza = "Casco" },
 	Coraza = { campo = "MejoraCoraza", pieza = "Coraza" },
-	Pernera = { campo = "MejoraPernera", pieza = "Perneras" },
+	Pernera = { campo = "MejoraPerneras", pieza = "Perneras" },
 }
 
 local function nivelMejoraArmadura(player: Player, tipo: string): number
@@ -299,6 +307,19 @@ local function forjarEquipo(player: Player, equipoId: any)
 		sumarPerfil(player, "NivelHacha", 1)
 		local nuevo = valor(player, "NivelHacha")
 		Aviso:FireClient(player, string.format("Hacha Vikinga mejorada a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Hacha", nuevo)))
+	elseif equipoId == "Guadana" then
+		if valor(player, "TieneGuadanaEspectral") == 0 then
+			Aviso:FireClient(player, "Necesitas la Guadaña Espectral de La Parca")
+			return
+		end
+		local nv = math.max(1, valor(player, "NivelGuadana"))
+		local costo = precioGuadana(player)
+		if not cobrarMejoraArma(player, "Guadana", nv, costo) then
+			return
+		end
+		sumarPerfil(player, "NivelGuadana", 1)
+		local nuevo = valor(player, "NivelGuadana")
+		Aviso:FireClient(player, string.format("Guadaña Espectral mejorada a Nv.%d (Daño: %d)", nuevo, calcularDanoArma(player, "Guadana", nuevo)))
 	elseif equipoId == "Arco" then
 		if valor(player, "TieneArcoEsqueleto") == 0 then
 			Aviso:FireClient(player, "Necesitas el Arco Esqueleto")
@@ -1301,6 +1322,22 @@ local function seccionArmas(player: Player): { [string]: any }
 		))
 	end
 
+	-- Guadaña Espectral (2026-12-23, solo si la posee)
+	if valor(player, "TieneGuadanaEspectral") ~= 0 then
+		local nv = math.max(1, valor(player, "NivelGuadana"))
+		local d1, d2 = calcularDanoArma(player, "Guadana", nv), calcularDanoArma(player, "Guadana", nv + 1)
+		local hoz = DATOS_GUADANA.hoz
+		local alc1, alc2 = hoz.alcance + (nv - 1) * hoz.alcancePorNivel, hoz.alcance + nv * hoz.alcancePorNivel
+		table.insert(opciones, construirOpcionArma(
+			player, "Guadana", "Guadaña Espectral", nv, precioGuadana(player),
+			"Golpes, hoz y lanza más fuertes, y la hoz llega más lejos. " .. EFECTOS_NV10.guadana.texto .. ".",
+			if nv >= NIVEL_MAX_ARMA
+				then string.format("Daño: %d  ·  Hoz: %.0f studs (Máximo)", d1, alc1)
+				else string.format("Daño: %d → %d  ·  Hoz: %.1f → %.1f studs", d1, d2, alc1, alc2),
+			{ tipo = "arma", id = "GuadanaEspectral", nivel = math.min(NIVEL_MAX_ARMA, nv + 1) }
+		))
+	end
+
 	return {
 		id = "Armas",
 		nombre = "ARMAS",
@@ -1349,6 +1386,9 @@ local function enviarMenuNPC(player: Player, tipo: string)
 		end
 		if valor(player, "TieneBaculoAmatista") ~= 0 then
 			table.insert(partes, string.format("Báculo Nv.%d", math.max(1, valor(player, "NivelBaculo"))))
+		end
+		if valor(player, "TieneGuadanaEspectral") ~= 0 then
+			table.insert(partes, string.format("Guadaña Nv.%d", math.max(1, valor(player, "NivelGuadana"))))
 		end
 		table.insert(
 			partes,

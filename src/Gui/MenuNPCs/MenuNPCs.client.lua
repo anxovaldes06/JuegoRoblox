@@ -259,6 +259,9 @@ local function modeloEquipo(def: { [string]: any }): Model?
 	elseif id == "HachaVikinga" then
 		ModelosEquipo.aplicarHachaVikinga(falso, math.max(1, tonumber(def.nivel) or 1))
 		modelo = MedievalUI.modeloDeTool(falso)
+	elseif id == "GuadanaEspectral" then
+		ModelosEquipo.aplicarGuadanaEspectral(falso, math.max(1, tonumber(def.nivel) or 1))
+		modelo = MedievalUI.modeloDeTool(falso)
 	elseif id == "ArcoEsqueleto" then
 		ModelosEquipo.aplicarArcoEsqueleto(falso, math.max(1, tonumber(def.nivel) or 1))
 		modelo = MedievalUI.modeloDeTool(falso)
@@ -605,6 +608,14 @@ end
 
 local function crearPestanas()
 	limpiar(pestanas)
+	-- (2026-12-23) Si no caben todas (el Cazador puede tener 6), se estrechan en proporcion y el texto se ajusta
+	local anchos: { number }, total = {}, 0
+	for i, seccion in ipairs(seccionesActuales) do
+		anchos[i] = math.max(110, 10 * #tostring(seccion.nombre or ("SECCION " .. i)) + 52)
+		total += anchos[i]
+	end
+	local libre = pestanas.AbsoluteSize.X - 8 * (#seccionesActuales - 1)
+	local factor = if libre > 100 then math.min(1, libre / math.max(1, total)) else 1
 	for i, seccion in ipairs(seccionesActuales) do
 		local activa = i == seccionActiva
 		local nombre = tostring(seccion.nombre or ("SECCION " .. i))
@@ -612,7 +623,7 @@ local function crearPestanas()
 
 		local btn = Instance.new("TextButton")
 		btn.Name = "Pestana_" .. i
-		btn.Size = UDim2.fromOffset(math.max(110, 10 * #nombre + 52), 32)
+		btn.Size = UDim2.fromOffset(math.floor(anchos[i] * factor), 32)
 		btn.LayoutOrder = i
 		btn.BackgroundColor3 = if activa then Paleta.Oro else Paleta.MaderaClara
 		btn.AutoButtonColor = not activa
@@ -627,6 +638,14 @@ local function crearPestanas()
 		local l = texto(btn, "Texto", nombre, Fuentes.Negrita, 13, if activa then Paleta.MaderaOscura else Paleta.TextoSecundario)
 		l.Size = UDim2.new(1, -40, 1, 0)
 		l.Position = UDim2.fromOffset(12, 0)
+		if factor < 1 then
+			l.Size = UDim2.new(1, -38, 0, 16)
+			l.Position = UDim2.new(0, 8, 0.5, -8)
+			l.TextScaled = true
+			local tope = Instance.new("UITextSizeConstraint")
+			tope.MaxTextSize = 13
+			tope.Parent = l
+		end
 
 		local insignia = Instance.new("TextLabel")
 		insignia.Name = "Cuenta"

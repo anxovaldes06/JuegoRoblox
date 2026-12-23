@@ -117,7 +117,11 @@ function MisionMinero.necesita(player: Player, id: number): boolean
 end
 
 -- Puede ver, atacar y ser atacado por `modelo`. Siempre true si no es un duende de la mision.
+-- (2026-12-23) Un modelo Invulnerable (La Parca y su cortejo fuera de su turno) no ataca ni se puede fijar o danar.
 function MisionMinero.visiblePara(player: Player, modelo: Instance): boolean
+	if modelo:GetAttribute("Invulnerable") == true then
+		return false
+	end
 	local id = MisionMinero.idDe(modelo)
 	return id == nil or MisionMinero.necesita(player, id)
 end
